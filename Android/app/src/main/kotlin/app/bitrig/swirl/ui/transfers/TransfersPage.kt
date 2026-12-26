@@ -66,6 +66,7 @@ import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
+import app.bitrig.swirl.ui.parts.LocalPageSide
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
 import app.bitrig.swirl.ui.parts.greeting
@@ -119,7 +120,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
   ) { padding ->
     Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
       AnimatedVisibility(app.isSearching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        SearchField(app.query, { app.query = it }, stringResource(R.string.search_transfers), Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+        SearchField(app.query, { app.query = it }, stringResource(R.string.search_transfers), Modifier.padding(horizontal = 16.dp + LocalPageSide.current).padding(bottom = 8.dp)) {
           app.isSearching = false
           app.query = ""
         }
@@ -219,7 +220,7 @@ private fun FilterChips(app: AppModel, state: Transfers) {
   val shown = Filter.Kind.entries.map { kind -> kind to state.torrents.count(kind::matches) }.filter { (kind, count) -> kind == Filter.Kind.All || count > 0 || app.filter == kind }
   val list = rememberLazyListState()
   LaunchedEffect(app.filter) { list.animateScrollToItem(shown.indexOfFirst { it.first == app.filter }.coerceAtLeast(0), -48) }
-  LazyRow(Modifier.fillMaxWidth(), list, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  LazyRow(Modifier.fillMaxWidth(), list, PaddingValues(horizontal = 16.dp + LocalPageSide.current), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val own = app.filter
     if (own is Filter.Label || own is Filter.Tracker) item("own") {
       FilterChip(

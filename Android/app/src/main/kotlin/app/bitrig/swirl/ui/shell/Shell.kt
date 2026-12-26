@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -168,7 +170,7 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
       Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      SnackbarHost(snackbar)
+      SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) }
       if (!isAdding && !isTyping) FloatingCapsule(app, state, media, settings.alternativeSpeedsEnabled, backdrop)
       if (layout == Layout.Phone && !isTyping) {
         Row(Modifier.widthIn(max = 520.dp).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

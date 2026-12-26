@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -81,6 +81,7 @@ import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Skeleton
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.color
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.shell.glassTint
@@ -158,7 +159,7 @@ private fun SectionTabs(chosen: Int, choose: (Int) -> Unit) {
       }
     }
   }
-  if (LocalDensity.current.fontScale > 1.35f) PrimaryScrollableTabRow(chosen, containerColor = Color.Transparent, edgePadding = 12.dp, divider = {}, minTabWidth = 88.dp, tabs = tabs)
+  if (hasLargeText) PrimaryScrollableTabRow(chosen, containerColor = Color.Transparent, edgePadding = 12.dp, divider = {}, minTabWidth = 88.dp, tabs = tabs)
   else PrimaryTabRow(chosen, Modifier.padding(horizontal = 8.dp), containerColor = Color.Transparent, divider = {}, tabs = tabs)
 }
 
@@ -185,7 +186,7 @@ private fun Header(torrent: Torrent, back: () -> Unit) {
         Text(torrent.status(LocalResources.current), color = if (torrent.errorMessage != null) status.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(4.dp), maxItemsInEachRow = if (hasLargeText) 2 else 4) {
       Stat(stringResource(R.string.download), Format.rate(torrent.downloadRate), Modifier.weight(1f), R.drawable.ic_arrow_down, status.download)
       Stat(stringResource(R.string.upload), Format.rate(torrent.uploadRate), Modifier.weight(1f), R.drawable.ic_arrow_up, status.upload)
       Stat(stringResource(R.string.ratio), Format.ratio(torrent.ratio), Modifier.weight(0.7f))

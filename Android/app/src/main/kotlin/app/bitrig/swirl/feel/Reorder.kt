@@ -1,7 +1,9 @@
 package app.bitrig.swirl.feel
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
@@ -16,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -131,10 +134,19 @@ fun Modifier.reorderable(state: ReorderState, key: Any): Modifier =
     }
   }
 
-/** The part of the row that picks it up. */
+/** The part of the row that picks it up, as soon as it's touched. Otherwise resting on it would count as holding the row. */
 fun Modifier.dragHandle(state: ReorderState, key: Any): Modifier = pointerInput(state, key) {
-  detectDragGestures(onDragStart = { state.start(key) }, onDragEnd = { state.end() }, onDragCancel = { state.end() }) { change, amount ->
-    change.consume()
-    state.drag(amount.y)
+  awaitEachGesture {
+    val down = awaitFirstDown()
+    down.consume()
+    state.start(key)
+    try {
+      drag(down.id) { change ->
+        state.drag(change.positionChange().y)
+        change.consume()
+      }
+    } finally {
+      state.end()
+    }
   }
 }

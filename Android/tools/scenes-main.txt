@@ -1,0 +1,11 @@
+# The ten main screens, for looking at them in every shape: SCENES=scenes-main.txt Android/tools/shots-all.sh
+transfers            | stop; start --es tab transfers
+detail-general       | start --es section 0 --es page transfer/0
+detail-files         | input keyevent BACK; start --es section 1 --es page transfer/0; tap Extras
+media                | input keyevent BACK; start --es tab media
+cloud                | start --es tab cloud
+feeds                | start --es tab feeds
+settings             | start --es tab settings
+settings-haptics     | start --es tab settings --es page settings/haptics
+magnet               | start --es tab transfers --es sheet magnet
+overview             | start --es sheet none; start --es sheet overview

@@ -45,7 +45,12 @@ until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 
 "$adb" shell settings put global animator_duration_scale "${ANIMATIONS:-0.05}"
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard
-[ -n "${KEEP:-}" ] || "$adb" install -r -g "$apk" | tail -1
+if [ -z "${KEEP:-}" ]; then
+  "$adb" install -r -g "$apk" | tail -1
+  # As a new phone would have it, whatever was looked at last time.
+  "$adb" shell "pm clear $app; wm size reset; wm density reset; cmd uimode night no; settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put secure contrast_level 0.0; settings put global disable_window_blurs 0; cmd locale set-app-locales $app --locales ''"
+  for permission in POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do "$adb" shell pm grant $app android.permission.$permission 2>/dev/null; done
+fi
 "$adb" logcat -c
 
 shot() { "$adb" exec-out screencap -p > "$out/${PREFIX:-}$1.png" </dev/null; }

@@ -17,13 +17,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
@@ -64,10 +67,14 @@ fun FloatingCapsule(app: AppModel, state: Transfers, media: List<MediaItem>, isS
             .padding(start = 12.dp, end = 16.dp),
           Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-          FillingArrow(26.dp, state.overallProgress)
-          Speed(R.drawable.ic_arrow_down, download, LocalStatusColors.current.download, stringResource(R.string.download_speed))
-          Speed(R.drawable.ic_arrow_up, upload, LocalStatusColors.current.upload, stringResource(R.string.upload_speed))
-          if (isSlow) Icon(painterResource(R.drawable.ic_turtle_fill), stringResource(R.string.alternative_on), Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+          // Both speeds have to fit, so they don't follow the largest text sizes.
+          val density = LocalDensity.current
+          CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+            FillingArrow(26.dp, state.overallProgress)
+            Speed(R.drawable.ic_arrow_down, download, LocalStatusColors.current.download, stringResource(R.string.download_speed))
+            Speed(R.drawable.ic_arrow_up, upload, LocalStatusColors.current.upload, stringResource(R.string.upload_speed))
+            if (isSlow) Icon(painterResource(R.drawable.ic_turtle_fill), stringResource(R.string.alternative_on), Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+          }
         }
       }
       Capsule.Actions -> SelectionActions(app, state, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow))

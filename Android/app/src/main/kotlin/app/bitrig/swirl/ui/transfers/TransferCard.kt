@@ -60,6 +60,7 @@ import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.color
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.parts.title
@@ -114,7 +115,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
           if (isCompact) "${Format.percent(torrent.shownProgress, true)} · $status" else status, Modifier.weight(1f), if (torrent.errorMessage != null) color else MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = if (torrent.errorMessage != null) 3 else 1, overflow = TextOverflow.Ellipsis)
+          style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = if (torrent.errorMessage != null) 3 else if (hasLargeText) 2 else 1, overflow = TextOverflow.Ellipsis)
         if (!isCompact && torrent.hasMetadata) Text(
           if (torrent.isComplete) Format.bytes(torrent.wantedSize) else Format.percent(torrent.shownProgress, true), color = MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))

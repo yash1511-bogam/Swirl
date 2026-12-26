@@ -112,7 +112,7 @@ fun FeedsPage(app: AppModel) {
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds)) { query = null } } }
+        query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds), Modifier.readable()) { query = null } } }
         item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread) { chosen = it } }
         if (feed != null) item("rule") { FeedRule(app, feed) { chosen = null } }
         if (items.isEmpty()) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) } }
@@ -141,7 +141,7 @@ private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> In
     leadingIcon = { Icon(painterResource(if (id == null) R.drawable.ic_inbox else R.drawable.ic_rss), null, Modifier.size(18.dp)) })
   val list = rememberLazyListState()
   LaunchedEffect(chosen) { list.animateScrollToItem((feeds.indexOfFirst { it.id == chosen } + 1).coerceAtLeast(0), -48) }
-  LazyRow(Modifier.fillMaxWidth(), list, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  LazyRow(Modifier.readable(), list, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Chip(null, stringResource(R.string.all_feeds), all) }
     items(feeds, { it.id }) { Chip(it.id, it.title, unread(it.id)) }
   }

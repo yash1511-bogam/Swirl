@@ -3,13 +3,13 @@ film-wait      | stop; start --ez welcome true; wait 4
 film-pulled    | down 50 50; move 50 52; move 50 55; move 50 58; wait 1
 film-flood     | up; swipe 50 52 50 85 100; wait 1
 film-colours   | wait 1
-film-tunnel    | wait 1
+film-tunnel    | wait 3
 film-icon      | wait 2
-film-writing   | wait 1
-film-written   | wait 8
+film-writing   | wait 9
+film-written   | wait 12
 film-leaving   | tap Get Started
 film-setup     | wait 3
-player         | stop; start --es tab media; wait 6; tap Play; wait 5; input tap 540 600; wait 1
+player         | settings put secure immersive_mode_confirmations confirmed; stop; start --es tab media; wait 6; tap Play; wait 5; input tap 540 600; wait 1
 player-seek    | down 30 50; move 40 50; move 55 50; move 65 50; wait 1
 player-volume  | up; wait 1; down 80 60; move 80 55; move 80 45; move 80 35; wait 1
 player-wide    | up; settings put system accelerometer_rotation 0; settings put system user_rotation 1; wait 3; swipe 50 50 50 50 60; wait 1

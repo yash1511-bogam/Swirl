@@ -49,7 +49,10 @@ object Channels {
     val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) = NotificationChannel(id, words.getString(name), importance).apply(change)
     context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
-      channel(PROGRESS, R.string.channel_progress, NotificationManager.IMPORTANCE_LOW) {
+      channel(PROGRESS, R.string.channel_progress, NotificationManager.IMPORTANCE_DEFAULT) {
+        // Silent, but not one of the "silent" ones, which the lock screen leaves out.
+        setSound(null, null)
+        enableVibration(false)
         description = words.getString(R.string.channel_progress_detail)
         setShowBadge(false)
       },
@@ -171,7 +174,7 @@ object LiveUpdate {
     val builder = NotificationCompat.Builder(context, Channels.PROGRESS)
       .setSmallIcon(R.drawable.ic_notification).setColor(color).setContentTitle(title).setContentText(speeds.ifEmpty { null }).setContentIntent(show)
       .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_PROGRESS).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setSilent(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
     val isPaused = state.waiting != null
     if (!isPaused) builder.addAction(0, words.getString(if (count == 1) R.string.pause else R.string.pause_all), CommandReceiver.intent(context, Command.PauseAll, CommandReceiver.LIVE))
     else builder.addAction(0, words.getString(R.string.open), show)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,22 +88,24 @@ private fun AddButton(choices: List<PlusChoice>) {
 fun Rail(app: AppModel, choices: List<PlusChoice>) {
   val haptics = LocalHaptics.current
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
-  Column(
-    Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-      .verticalScroll(rememberScrollState()).padding(vertical = 8.dp, horizontal = 8.dp).width(80.dp),
-    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
-  ) {
-    AddButton(choices)
-    Spacer(Modifier.size(6.dp))
-    Tab.entries.forEach { tab ->
-      NavigationRailItem(
-        app.tab == tab,
-        {
-          if (app.tab != tab) haptics.select()
-          app.show(tab)
-        },
-        { BadgedBox({ if (tab == Tab.feeds && feeds.unread > 0) Badge { Text(feeds.unread.toString()) } }) { Icon(painterResource(tab.icon), null) } },
-        label = { Text(stringResource(tab.shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+  BoxWithConstraints(Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))) {
+    // A phone on its side only has room for the chosen one's name.
+    val isLow = maxHeight < 520.dp
+    Column(
+      Modifier.verticalScroll(rememberScrollState()).padding(8.dp).width(80.dp), Arrangement.spacedBy(if (isLow) 0.dp else 8.dp), Alignment.CenterHorizontally,
+    ) {
+      AddButton(choices)
+      Spacer(Modifier.size(8.dp))
+      Tab.entries.forEach { tab ->
+        NavigationRailItem(
+          app.tab == tab,
+          {
+            if (app.tab != tab) haptics.select()
+            app.show(tab)
+          },
+          { BadgedBox({ if (tab == Tab.feeds && feeds.unread > 0) Badge { Text(feeds.unread.toString()) } }) { Icon(painterResource(tab.icon), null) } },
+          label = { Text(stringResource(tab.shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) }, alwaysShowLabel = !isLow)
+      }
     }
   }
 }

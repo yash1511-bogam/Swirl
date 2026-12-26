@@ -61,11 +61,12 @@ class TransfersWidget : GlanceAppWidget() {
     val wide = DpSize(250.dp, 100.dp)
     val wideTall = DpSize(250.dp, 170.dp)
     val large = DpSize(250.dp, 240.dp)
-    val tall = DpSize(250.dp, 300.dp)
+    val tall = DpSize(250.dp, 290.dp)
+    val tallest = DpSize(250.dp, 325.dp)
   }
 
-  override val sizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall))
-  override val previewSizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall))
+  override val sizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall, tallest))
+  override val previewSizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall, tallest))
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     Format.use(context)
@@ -88,7 +89,7 @@ class TransfersWidget : GlanceAppWidget() {
         state == null -> Nothing()
         size.width < wide.width -> Small(state, size.height >= smallTall.height)
         size.height < large.height -> Wide(state, if (size.height < wideTall.height) 2 else 3)
-        else -> Large(state, if (size.height < tall.height) 2 else 3)
+        else -> Large(state, if (size.height < tall.height) 2 else if (size.height < tallest.height) 3 else 4)
       }
     }
   }
@@ -154,7 +155,13 @@ private fun Wide(state: WidgetState, room: Int) = Row(GlanceModifier.fillMaxSize
     Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 17.sp)
     Speed(R.drawable.ic_arrow_up, word(R.string.upload_speed), state.upload, 14.sp)
     Spacer(GlanceModifier.defaultWeight())
-    Words(word(R.string.count_active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    // Where it's taller, the counts fill the room below the speeds.
+    if (room > 2) listOf(R.string.downloading to state.downloading, R.string.seeding to state.seeding, R.string.paused to state.paused).forEach { (title, count) ->
+      Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp)) {
+        Words(word(title), GlanceModifier.defaultWeight(), 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
+        Words(Format.number(count), size = 12.sp, weight = FontWeight.Bold)
+      }
+    } else Words(word(R.string.count_active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
   }
   Spacer(GlanceModifier.width(12.dp))
   Column(GlanceModifier.defaultWeight().fillMaxHeight(), Alignment.CenterVertically) {
@@ -178,7 +185,7 @@ private fun TransferRow(row: WidgetState.Row) {
         val detail = when {
           row.isPaused -> word(R.string.paused)
           row.isComplete -> if (row.upload >= 1) "↑ " + Format.rate(row.upload) else word(R.string.done)
-          row.eta != null -> Format.percent(row.progress) + " · " + Format.eta(row.eta)
+          row.eta != null -> Format.percent(row.progress) + " · " + Format.eta(row.eta, 1)
           else -> Format.percent(row.progress)
         }
         Words(detail, size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
@@ -217,7 +224,11 @@ private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMax
   Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
     val rows = state.transfers.filter { !it.isComplete || it.upload >= 1 }.take(room)
     if (rows.isEmpty()) Words(word(R.string.no_active), size = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)
-    rows.forEach { TransferRow(it) }
+    rows.forEach {
+      TransferRow(it)
+      // What's left over is shared between them, rather than lying below the last one.
+      Spacer(GlanceModifier.defaultWeight())
+    }
     // There's only room for what finished when little else is going on.
     if (rows.size < room - 1) state.finished.take(2).forEach { name ->
       Row(GlanceModifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

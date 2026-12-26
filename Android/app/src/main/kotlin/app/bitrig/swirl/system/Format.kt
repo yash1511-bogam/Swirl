@@ -66,12 +66,13 @@ object Format {
   fun number(value: Number): String = NumberFormat.getNumberInstance(locale).format(value)
   fun compact(value: Int): String = CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(value.toLong())
 
-  fun eta(seconds: Double?): String {
+  /** @param units How exact it is: "1h 12m", or only "1h". */
+  fun eta(seconds: Double?, units: Int = 2): String {
     if (seconds == null || !seconds.isFinite() || seconds <= 0) return "—"
     if (seconds > 60 * 60 * 24 * 30) return "∞"
     val total = max(seconds.toLong(), 1)
     val parts = listOf(MeasureUnit.DAY to total / 86_400, MeasureUnit.HOUR to total / 3_600 % 24, MeasureUnit.MINUTE to total / 60 % 60, MeasureUnit.SECOND to total % 60)
-    val shown = parts.dropWhile { it.second == 0L }.take(2).filter { it.second > 0 }.map { Measure(it.second, it.first) }
+    val shown = parts.dropWhile { it.second == 0L }.take(units).filter { it.second > 0 }.map { Measure(it.second, it.first) }
     return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.NARROW).formatMeasures(*shown.toTypedArray())
   }
 

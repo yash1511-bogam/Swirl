@@ -315,38 +315,38 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
   var hasSpeeds by remember { mutableStateOf(false) }
   val activity = LocalActivity.current
   BoxWithConstraints(modifier.fillMaxWidth()) {
-  // Beside the buttons where there's room for a name, and otherwise under them.
-  val isWide = maxWidth >= 560.dp
-  if (!isWide) Text(
-    name, Modifier.padding(start = 4.dp, end = 4.dp, top = 56.dp), Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(Color.Black, blurRadius = 12f)), maxLines = 2,
-    overflow = TextOverflow.Ellipsis)
-  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    GlassButton(R.drawable.ic_close, stringResource(R.string.close), 48.dp, act = close)
-    Text(if (isWide) name else "", Modifier.weight(1f).padding(horizontal = 8.dp), Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Row(Modifier.glass(null, filmGlass, hasShadow = false), verticalAlignment = Alignment.CenterVertically) {
-      Small(R.drawable.ic_speed, stringResource(R.string.playback_speed)) { hasSpeeds = true }
-      Box {
-        DropdownMenu(hasSpeeds, { hasSpeeds = false }, shape = MaterialTheme.shapes.large) {
-          listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-            DropdownMenuItem(
-              { Text("${Format.number(speed)}×") },
-              {
-                // A little less than two, which is what holding a finger down uses.
-                player?.setPlaybackSpeed(if (speed == 2f) 1.999f else speed)
-                hasSpeeds = false
-              }, trailingIcon = { if (abs((player?.playbackParameters?.speed ?: 1f) - speed) < 0.01f) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on)) })
+    // Beside the buttons where there's room for a name, and otherwise under them.
+    val isWide = maxWidth >= 560.dp
+    if (!isWide) Text(
+      name, Modifier.padding(start = 4.dp, end = 4.dp, top = 56.dp), Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(Color.Black, blurRadius = 12f)), maxLines = 2,
+      overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      GlassButton(R.drawable.ic_close, stringResource(R.string.close), 48.dp, act = close)
+      Text(if (isWide) name else "", Modifier.weight(1f).padding(horizontal = 8.dp), Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Row(Modifier.glass(null, filmGlass, hasShadow = false), verticalAlignment = Alignment.CenterVertically) {
+        Small(R.drawable.ic_speed, stringResource(R.string.playback_speed)) { hasSpeeds = true }
+        Box {
+          DropdownMenu(hasSpeeds, { hasSpeeds = false }, shape = MaterialTheme.shapes.large) {
+            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+              DropdownMenuItem(
+                { Text("${Format.number(speed)}×") },
+                {
+                  // A little less than two, which is what holding a finger down uses.
+                  player?.setPlaybackSpeed(if (speed == 2f) 1.999f else speed)
+                  hasSpeeds = false
+                }, trailingIcon = { if (abs((player?.playbackParameters?.speed ?: 1f) - speed) < 0.01f) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on)) })
+            }
           }
         }
+        Small(R.drawable.ic_fit, stringResource(R.string.fit_or_fill), fills, fill)
+        Small(R.drawable.ic_fullscreen, stringResource(R.string.rotate)) {
+          val isWide = activity?.resources?.configuration?.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+          activity?.requestedOrientation = if (isWide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        Small(R.drawable.ic_lock_open, stringResource(R.string.lock_controls), act = lock)
+        Small(R.drawable.ic_pip, stringResource(R.string.picture_in_picture), act = shrink)
       }
-      Small(R.drawable.ic_fit, stringResource(R.string.fit_or_fill), fills, fill)
-      Small(R.drawable.ic_fullscreen, stringResource(R.string.rotate)) {
-        val isWide = activity?.resources?.configuration?.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        activity?.requestedOrientation = if (isWide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-      }
-      Small(R.drawable.ic_lock_open, stringResource(R.string.lock_controls), act = lock)
-      Small(R.drawable.ic_pip, stringResource(R.string.picture_in_picture), act = shrink)
     }
-  }
   }
 }
 

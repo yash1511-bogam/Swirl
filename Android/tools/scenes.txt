@@ -6,7 +6,7 @@ transfers-swiped     | stop; start --es tab transfers; down 25 40; move 35 40; m
 transfers-pulled     | up; stop; start --es tab transfers; down 50 40; move 50 45; move 50 55; move 50 66
 search               | up
 search-none          | fill Search Transfers = zzz
-selecting            | tap Close; input keyevent BACK; hold Big Buck Bunny; hold Debian
+selecting            | tap Close; hold Big Buck Bunny; hold Debian
 actions-several      | tap More
 actions              | input keyevent BACK; tap Cancel; start --es sheet actions
 actions-end          | swipe 50 80 50 20 300
@@ -34,7 +34,7 @@ add-feed             | start --es sheet feed
 detail-general       | start --es sheet none --es section 0 --es page transfer/0
 detail-general-end   | swipe 50 80 50 20 200; swipe 50 80 50 20 200
 detail-files         | input keyevent BACK; start --es section 1 --es page transfer/0; tap Extras
-detail-file-menu     | tap More
+detail-file-menu     | tap More#2
 rename-file          | tap Rename…
 detail-peers         | tap Cancel; input keyevent BACK; start --es section 2 --es page transfer/0
 add-peer             | tap Add Peer…
@@ -63,7 +63,7 @@ cloud-empty          | tap Cancel; input keyevent BACK; tap Music
 connect-sftp         | start --es tab cloud --es page connect/new/sftp
 connect-ftp          | start --es tab cloud --es page connect/new/ftp
 connect-s3           | start --es tab cloud --es page connect/new/s3
-connect-wrong        | fill us-east-1 = eu; fill my-files = films; fill Access Key ID = SAMPLE; fill Secret Access Key = wrong; tap Connect; wait 3
+connect-wrong        | fill Region = eu; fill Bucket = films; fill Access Key ID = SAMPLE; fill Secret Access Key = wrong; tap Connect; wait 3
 connect-edit         | start --es tab cloud --es page connect/edit/00000000-0000-0000-0000-00000000C10D
 feeds                | start --es tab feeds
 feeds-end            | swipe 50 80 50 15 150; swipe 50 80 50 15 150

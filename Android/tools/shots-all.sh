@@ -7,7 +7,7 @@ adb() { "$sdk/platform-tools/adb" "$@" </dev/null; }
 "$here/shots.sh" /dev/null
 export KEEP=1
 reset() {
-  adb shell "wm size reset; wm density reset; cmd uimode night no; settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; cmd locale set-app-locales app.bitrig.swirl --locales en"
+  adb shell "wm size reset; wm density reset; cmd uimode night no; settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; cmd locale set-app-locales app.bitrig.swirl --locales ''"
 }
 for shape in "${@:-phone small text tablet german}"; do
   for one in $shape; do
@@ -20,7 +20,7 @@ for shape in "${@:-phone small text tablet german}"; do
       tablet) prefix=tablet-; adb shell "wm size 2560x1600; wm density 320" ;;
     esac
     sleep 3
-    PREFIX=$prefix "$here/shots.sh" "$here/scenes.txt" "${OUT:-}"
+    PREFIX=$prefix "$here/shots.sh" "$here/${SCENES:-scenes.txt}" "${OUT:-}"
   done
 done
 reset

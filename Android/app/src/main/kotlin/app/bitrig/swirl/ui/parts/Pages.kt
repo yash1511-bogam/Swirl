@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,8 +49,13 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,29 +86,40 @@ val LocalFloatingSpace = compositionLocalOf { 0.dp }
 /** Text and rows never get wider than this, so they stay easy to read on a tablet. */
 val readableWidth = 720.dp
 
+/** How far that leaves a page's content from its sides, for what runs across the whole page. */
+val LocalPageSide = compositionLocalOf { 0.dp }
+
+/** Whether words need so much room that what's beside each other should go below each other. */
+val hasLargeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.35f
+
 /** A page with its title beside its buttons, so that nothing above the content is empty. */
 @Composable
 fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
   val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
   val titleStyle = if (back == null) MaterialTheme.typography.headlineLargeEmphasized else MaterialTheme.typography.titleLargeEmphasized
   val subtitleStyle = MaterialTheme.typography.bodyMedium
+  var lines by remember(subtitle) { mutableIntStateOf(1) }
   // As tall as the words are at the person's text size.
-  val height = with(LocalDensity.current) { titleStyle.lineHeight.toDp() + (if (subtitle != null) subtitleStyle.lineHeight.toDp() else 0.dp) + 12.dp }.coerceAtLeast(60.dp)
-  Scaffold(
-    Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = {
-      TopAppBar(
-        {
-          Column {
-            Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, titleStyle.fontSize, 1.sp))
-            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
-        },
-        navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
-        actions = actions, expandedHeight = height, scrollBehavior = scroll, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = canvas, scrolledContainerColor = canvas))
-    },
-    containerColor = canvas, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom), content = content)
+  val height = with(LocalDensity.current) { titleStyle.lineHeight.toDp() + (if (subtitle != null) subtitleStyle.lineHeight.toDp() * lines else 0.dp) + 12.dp }.coerceAtLeast(60.dp)
+  BoxWithConstraints(Modifier.background(canvas)) {
+    // The title begins where the content does.
+    val side = ((maxWidth - readableWidth - 32.dp) / 2).coerceAtLeast(0.dp)
+    Scaffold(
+      Modifier.nestedScroll(scroll.nestedScrollConnection),
+      topBar = {
+        TopAppBar(
+          {
+            Column {
+              Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, titleStyle.fontSize, 1.sp))
+              if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = subtitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { lines = it.lineCount })
+            }
+          },
+          navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
+          actions = actions, expandedHeight = height, scrollBehavior = scroll, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+          modifier = Modifier.padding(horizontal = side), colors = TopAppBarDefaults.topAppBarColors(containerColor = canvas, scrolledContainerColor = canvas))
+      },
+      containerColor = canvas, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) { padding -> CompositionLocalProvider(LocalPageSide provides side) { content(padding) } }
+  }
 }
 
 /** A page that's a list of groups. */

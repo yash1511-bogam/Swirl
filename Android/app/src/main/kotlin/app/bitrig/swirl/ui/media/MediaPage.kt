@@ -99,6 +99,7 @@ import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.detail
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
@@ -343,7 +344,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
         }
         Text(
           item.status(LocalResources.current), color = if (item.state == MediaItem.State.failed) colors.error else colors.onSurfaceVariant,
-          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished) 2 else 3, overflow = TextOverflow.Ellipsis)
+          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished && !hasLargeText) 2 else if (hasLargeText) 5 else 3, overflow = TextOverflow.Ellipsis)
       }
       when {
         item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }
