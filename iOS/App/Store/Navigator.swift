@@ -42,6 +42,9 @@ enum Place: Hashable {
 final class Navigator {
   var place: Place = .tab(.transfers)
 
+  /// On an iPad with enough room.
+  var hasSidebar = false
+
   /// Pages opened from the transfers list.
   var transfers: [TorrentID] = []
   var cloud: [CloudLocation] = []

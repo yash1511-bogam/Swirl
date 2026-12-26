@@ -22,6 +22,9 @@ final class BackgroundTransfers {
 
   private var running: BGContinuedProcessingTask?
   private var requested: String?
+  /// After iOS said no, or the person ended it, there's no point in asking again right away.
+  private var asksAgain = Date.distantPast
+  private static let patience: TimeInterval = 5 * 60
   private var grace = UIBackgroundTaskIdentifier.invalid
 
   /// Whether transfers keep moving with the app in the background.
@@ -38,7 +41,7 @@ final class BackgroundTransfers {
 
   /// Asks for time to finish. Nothing happens if there's some already.
   func begin(_ active: ActiveTransfers) {
-    guard running == nil, requested == nil, !active.isEmpty, UIApplication.shared.applicationState != .background else { return }
+    guard running == nil, requested == nil, !active.isEmpty, .now >= asksAgain, UIApplication.shared.applicationState != .background else { return }
     let identifier = Self.prefix + UUID().uuidString
     BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
       MainActor.assumeIsolated { self?.started(task) }
@@ -49,6 +52,7 @@ final class BackgroundTransfers {
       try BGTaskScheduler.shared.submit(request)
       requested = identifier
     } catch {
+      asksAgain = .now + Self.patience
       Self.logger.info("No time in the background: \(error)")
     }
   }
@@ -60,6 +64,7 @@ final class BackgroundTransfers {
     task.expirationHandler = { [weak self] in
       Task { @MainActor in
         self?.end(success: false)
+        self?.asksAgain = .now + Self.patience
         self?.onExpire?()
       }
     }

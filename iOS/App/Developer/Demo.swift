@@ -14,15 +14,25 @@ enum Demo {
     return arguments[index + 1]
   }
 
+  /// Says that the screen can be photographed, by making the file after `-ready`.
+  private static func announce(after delay: Duration) {
+    guard let path = value("-ready") else { return }
+    Task {
+      try? await Task.sleep(for: delay)
+      FileManager.default.createFile(atPath: path, contents: nil)
+    }
+  }
+
   /// Fills the app with samples instead of starting the engine.
   static func prepare(_ app: AppModel) {
-    if value("-screen") != "welcome" { UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding") }
+    UserDefaults.standard.set(value("-screen") != "welcome", forKey: "hasCompletedOnboarding")
     app.settings.compactRows = has("-compact")
     app.settings.alternativeSpeedsEnabled = has("-slow")
     app.phone.sort = value("-sort").flatMap(TransferSort.init) ?? .queue
     app.cloud.showSample()
     if value("-screen") == "empty" {
       app.store.showNothing()
+      announce(after: .seconds(2))
       return
     }
     app.media.showSamples()
@@ -69,6 +79,7 @@ enum Demo {
       case "player": if let file = value("-file") { navigator.player = StreamRequest(file: URL(filePath: file), name: "Big Buck Bunny (4K, 60 fps)") }
       default: break
       }
+      announce(after: .seconds(2))
     }
   }
 

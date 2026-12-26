@@ -45,7 +45,8 @@ struct RootView: View {
     }
     .onChange(of: navigator.place) { _, new in follow(new) }
     .onChange(of: store.sidebarSelection) { _, new in follow(new) }
-    .onChange(of: isWide) { _, isWide in
+    .onChange(of: isWide, initial: true) { _, isWide in
+      navigator.hasSidebar = isWide
       if !isWide, case .list = navigator.place { navigator.place = .tab(.transfers) }
     }
   }

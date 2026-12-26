@@ -148,6 +148,7 @@ final class AppModel {
     }
     if lastUpdate == nil { noteWhatFinished(in: update.torrents) }
     lastUpdate = update
+    conditions.check()
     history.add(download: store.downloadRate, upload: update.statistics.uploadRate)
     refreshStatus()
   }

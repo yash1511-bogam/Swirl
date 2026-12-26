@@ -22,6 +22,8 @@ final class Conditions {
     set { UserDefaults.standard.set(newValue, forKey: "heldTransfers") }
   }
 
+  @ObservationIgnored private var heldMedia: Set<String> = []
+
   init(store: TorrentStore, phone: PhoneSettings) {
     self.store = store
     self.phone = phone
@@ -66,17 +68,27 @@ final class Conditions {
   func check() {
     guard store.hasLoaded, !store.isShowingSamples else { return }
     let new: Reason? = !phone.usesMobileData && isOnMobileData ? .mobileData : phone.pausesOnLowBattery && isLowOnBattery ? .lowBattery : nil
-    guard new != reason else { return }
-    reason = new
+    if new != reason { reason = new }
     if new != nil {
-      let moving = store.torrents.filter { $0.canPause && !($0.activity == .checking) }.map(\.id)
+      hold()
+    } else if !held.isEmpty || !heldMedia.isEmpty {
+      store.resume(held.map(TorrentID.init(rawValue:)))
+      for id in heldMedia { store.media?.resume(id) }
+      held = []
+      heldMedia = []
+    }
+  }
+
+  /// Stops whatever moves, also what was only just added.
+  private func hold() {
+    let moving = store.torrents.filter { [.downloading, .fetchingMetadata, .seeding, .queuedForDownload, .queuedForSeeding].contains($0.activity) }.map(\.id)
+    if !moving.isEmpty {
       held = Array(Set(held).union(moving.map(\.rawValue)))
       store.pause(moving)
-      store.media?.pauseAll()
-    } else {
-      store.resume(held.map(TorrentID.init(rawValue:)))
-      held = []
-      store.media?.resumeAll()
+    }
+    for item in store.media?.items ?? [] where item.isActive {
+      heldMedia.insert(item.id)
+      store.media?.pause(item.id)
     }
   }
 }

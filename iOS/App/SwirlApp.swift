@@ -29,6 +29,7 @@ struct SwirlApp: App {
       .modifier(DemoOptions())
       #endif
     }
+    .commands { SwirlCommands(app: app) }
     .onChange(of: phase) { _, new in
       switch new {
       case .active: app.becameActive()
@@ -41,6 +42,7 @@ struct SwirlApp: App {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
   func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    VideoTools.register()
     AppModel.shared.background.register()
     AppModel.shared.start()
     return true

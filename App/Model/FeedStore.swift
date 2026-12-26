@@ -220,7 +220,7 @@ final class FeedParser: NSObject, XMLParserDelegate {
     let parser = XMLParser(data: data)
     parser.delegate = delegate
     parser.shouldResolveExternalEntities = false
-    parser.parse()
+    _ = parser.parse()
     return (delegate.title, delegate.items)
   }
 

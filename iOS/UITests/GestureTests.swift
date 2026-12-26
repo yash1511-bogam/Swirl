@@ -1,0 +1,200 @@
+import XCTest
+
+/// Real touches on the simulator, with sample data only. Pictures of each step go to `build/screens/ios/gestures`.
+@MainActor
+final class GestureTests: XCTestCase {
+  private var app: XCUIApplication!
+
+  override func setUp() async throws { continueAfterFailure = false }
+
+  private func launch(_ arguments: String...) {
+    app = XCUIApplication()
+    app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-haptics", "NO"] + arguments
+    app.launch()
+  }
+
+  /// Saves what's on screen, where it can be looked at afterwards.
+  private func picture(_ name: String) {
+    let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build/screens/ios/gestures").standardized
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: name + ".png"))
+  }
+
+  private func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+  private func element(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+  private func card(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+  private func expect(_ element: XCUIElement, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(element.waitForExistence(timeout: 12), message, file: file, line: line)
+  }
+
+  // MARK: Rows
+
+  func testSwipeAcrossDoesTheFirstAction() {
+    launch("-swipeRight", "copyMagnetLink")
+    let ubuntu = card("Ubuntu")
+    expect(ubuntu, "The sample transfers are shown")
+    let start = ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5))
+    start.press(forDuration: 0.03, thenDragTo: ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 0.25)
+    expect(element("Magnet link copied"), "Swiping all the way copies the link")
+    picture("swipe-all-the-way")
+  }
+
+  func testShortSwipeShowsButtonsAndRemoveAsks() {
+    launch()
+    let ubuntu = card("Ubuntu")
+    expect(ubuntu, "The sample transfers are shown")
+    ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+      .press(forDuration: 0.03, thenDragTo: ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)), withVelocity: 300, thenHoldForDuration: 0.3)
+    sleep(1)
+    picture("swipe-buttons")
+    // Remove is the outermost button.
+    point(0.9, 0.44).tap()
+    expect(app.buttons["Remove and Delete Data"], "Remove asks first")
+    picture("remove-asks")
+  }
+
+  func testScrollingStillWorksOverTheRows() {
+    launch()
+    expect(card("Ubuntu"), "The sample transfers are shown")
+    point(0.5, 0.7).press(forDuration: 0.02, thenDragTo: point(0.52, 0.2), withVelocity: 1500, thenHoldForDuration: 0)
+    expect(card("Big Buck Bunny"), "The list scrolls")
+    sleep(1)
+    picture("scrolled")
+  }
+
+  // MARK: The queue
+
+  func testDraggingChangesTheQueue() {
+    launch()
+    expect(app.buttons["More"], "The menu is there")
+    app.buttons["More"].tap()
+    expect(app.buttons["Change Queue Order"], "The queue can be changed")
+    app.buttons["Change Queue Order"].tap()
+    let first = card("Ubuntu"), second = card("Blender Studio")
+    expect(first, "Rows with handles")
+    sleep(1)
+    XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    let handle = first.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+    handle.press(forDuration: 0.2, thenDragTo: handle.withOffset(CGVector(dx: 0, dy: 165)), withVelocity: 200, thenHoldForDuration: 0.4)
+    sleep(1)
+    picture("queue-dragged")
+    XCTAssertGreaterThan(first.frame.minY, second.frame.minY, "Ubuntu moved below Blender Studio")
+  }
+
+  // MARK: The + button
+
+  func testHoldingPlusAndSlidingChooses() {
+    launch()
+    expect(card("Ubuntu"), "The sample transfers are shown")
+    let plus = app.buttons["Add Transfer"].firstMatch
+    expect(plus, "The + button is there")
+    let middle = plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    // Add Magnet Link is the second of six rows, 52 points each, above the button.
+    middle.press(forDuration: 0.7, thenDragTo: middle.withOffset(CGVector(dx: -90, dy: -266)), withVelocity: 350, thenHoldForDuration: 0.4)
+    expect(app.navigationBars["Add Magnet Link"], "Letting go on Add Magnet Link opens it")
+    picture("plus-slide")
+  }
+
+  func testTappingPlusOpensIt() {
+    launch()
+    expect(card("Ubuntu"), "The sample transfers are shown")
+    let middle = app.buttons["Add Transfer"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    middle.tap()
+    sleep(1)
+    picture("plus-open")
+    middle.withOffset(CGVector(dx: -90, dy: -58)).tap()
+    expect(app.navigationBars["Create Torrent"], "The last row creates a torrent")
+  }
+
+  // MARK: Pages
+
+  func testDetailOpensPagesAndClosesWithTheFinger() {
+    launch()
+    let ubuntu = card("Ubuntu")
+    expect(ubuntu, "The sample transfers are shown")
+    ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25)).tap()
+    let general = app.buttons["General"], files = app.buttons["Files"]
+    expect(general, "The detail page opens")
+    XCTAssertTrue(general.isSelected)
+    sleep(1)
+    point(0.85, 0.65).press(forDuration: 0.02, thenDragTo: point(0.1, 0.65), withVelocity: 900, thenHoldForDuration: 0)
+    sleep(1)
+    XCTAssertTrue(files.isSelected, "Swiping goes to the next part")
+    picture("detail-swiped")
+    app.buttons["Activity"].tap()
+    sleep(1)
+    XCTAssertTrue(app.buttons["Activity"].isSelected, "The bar goes to any part")
+    picture("detail-activity")
+    app.buttons["General"].tap()
+    sleep(1)
+    point(0.5, 0.18).press(forDuration: 0.02, thenDragTo: point(0.5, 0.85), withVelocity: 1200, thenHoldForDuration: 0)
+    sleep(1)
+    picture("detail-pulled")
+    expect(card("Blender Studio"), "Pulling the page down puts it back")
+  }
+
+  func testCapsuleOpensTheOverview() {
+    launch()
+    let capsule = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'remaining' AND label CONTAINS 'transfers'")).firstMatch
+    expect(capsule, "The capsule shows what's moving")
+    capsule.tap()
+    expect(app.switches["Alternative Speed Limits"].firstMatch, "It opens the overview")
+    sleep(1)
+    picture("overview-opened")
+    point(0.5, 0.25).press(forDuration: 0.02, thenDragTo: point(0.5, 0.9), withVelocity: 1300, thenHoldForDuration: 0)
+    sleep(1)
+    XCTAssertTrue(card("Ubuntu").isHittable, "Pulling it down closes it")
+  }
+
+  func testChoosingSeveral() {
+    launch("-screen", "select")
+    expect(element("3 selected"), "Three are chosen")
+    card("Blender Studio").tap()
+    expect(element("4 selected"), "Tapping chooses another")
+    picture("selecting")
+    app.buttons["Done"].firstMatch.tap()
+    expect(app.buttons["Add Transfer"].firstMatch, "Done ends choosing")
+  }
+
+  // MARK: Welcome
+
+  func testFlickingTheArrowStartsTheWelcome() {
+    launch("-screen", "welcome", "-film")
+    sleep(3)
+    picture("welcome-arrow")
+    point(0.5, 0.5).press(forDuration: 0.05, thenDragTo: point(0.5, 0.75), withVelocity: 1800, thenHoldForDuration: 0)
+    sleep(2)
+    picture("welcome-pouring")
+    XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 30), "The film ends with Get Started")
+    picture("welcome-written")
+    app.buttons["Get Started"].tap()
+    expect(app.buttons["Continue"], "The setup follows")
+    sleep(1)
+    picture("welcome-setup")
+    for step in 1...4 {
+      app.buttons["Continue"].tap()
+      sleep(1)
+      picture("welcome-setup-\(step)")
+    }
+    expect(app.buttons["Start Using Swirl"], "The last card finishes")
+  }
+
+  // MARK: Player
+
+  func testPlayerGestures() throws {
+    let video = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build/screens/test.mp4").standardized
+    guard FileManager.default.fileExists(atPath: video.path) else { throw XCTSkip("There's no test video") }
+    launch("-screen", "player", "-file", video.path)
+    expect(app.buttons["Pause"].firstMatch, "It plays")
+    picture("player")
+    point(0.88, 0.5).doubleTap()
+    usleep(300_000)
+    picture("player-skip")
+    sleep(1)
+    point(0.3, 0.6).press(forDuration: 0.05, thenDragTo: point(0.7, 0.6), withVelocity: 200, thenHoldForDuration: 0.5)
+    picture("player-scrubbed")
+    point(0.5, 0.3).press(forDuration: 0.02, thenDragTo: point(0.5, 0.95), withVelocity: 1500, thenHoldForDuration: 0)
+    expect(card("Ubuntu"), "Pulling the player down closes it")
+    XCTAssertTrue(card("Ubuntu").isHittable)
+  }
+}

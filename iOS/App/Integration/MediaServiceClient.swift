@@ -7,7 +7,7 @@ import MediaKit
 final class MediaServiceClient {
   private let service = InAppMediaService(
     folder: URL.applicationSupportDirectory.appending(path: "Media"),
-    tools: Bundle.main.resourceURL?.appending(path: "Tools") ?? Bundle.main.bundleURL)
+    tools: VideoTools.resources)
 
   var onEvent: ((MediaEvent) -> Void)? {
     get { service.onEvent }
