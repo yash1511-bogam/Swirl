@@ -8,6 +8,9 @@ enum SharedInbox {
     case link(String)
   }
 
+  /// Whether adding something may be felt, as chosen in the app.
+  static let hapticsKey = "playsResults"
+
   private static var folder: URL { SharedFolder.url.appending(path: "Inbox", directoryHint: .isDirectory) }
 
   static func add(_ item: Item) throws {

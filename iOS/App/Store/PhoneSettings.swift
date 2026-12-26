@@ -128,5 +128,9 @@ final class PhoneSettings {
     applyHaptics()
   }
 
-  private func applyHaptics() { Haptics.shared.configure(isOn: haptics, strength: hapticStrength, kinds: hapticKinds) }
+  private func applyHaptics() {
+    Haptics.shared.configure(isOn: haptics, strength: hapticStrength, kinds: hapticKinds)
+    // The Share sheet has settings of its own and only plays results.
+    UserDefaults(suiteName: SharedFolder.group)?.set(haptics && hapticKinds.contains(.results), forKey: SharedInbox.hapticsKey)
+  }
 }

@@ -77,7 +77,9 @@ private struct ShareView: View {
         }
       }
     }
-    .sensoryFeedback(.success, trigger: isAdded) { $1 }
+    .sensoryFeedback(trigger: isAdded) { _, isAdded in
+      isAdded && UserDefaults(suiteName: SharedFolder.group)?.object(forKey: SharedInbox.hapticsKey) as? Bool ?? true ? .success : nil
+    }
     .task { await load() }
   }
 
