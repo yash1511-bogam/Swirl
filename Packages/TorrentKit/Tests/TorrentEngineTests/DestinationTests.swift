@@ -240,6 +240,8 @@ struct DestinationTests {
     await session.destinationsChanged(for: [setup.id])
     let stopped = try await Self.wait(session, setup.id) { $0.activity == .error }
     #expect(stopped.errorMessage == "The connection was removed." && !stopped.isComplete)
+    // Something that was on its way already may still land. Nothing comes after it.
+    try await Task.sleep(for: .milliseconds(300))
     let written = destination.state.withLock { $0.written }
     try await Task.sleep(for: .seconds(1))
     #expect(destination.state.withLock { $0.written } == written)

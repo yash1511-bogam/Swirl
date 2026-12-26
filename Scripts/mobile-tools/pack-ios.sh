@@ -31,8 +31,7 @@ framework "$python/$slice/Python.framework/Python" Python
 for file in "$python/$slice"/lib-arm64/"$version"/lib-dynload/*.so; do
   name=$(basename "$file" | cut -d. -f1)
   case $name in _test*|xx*|_ctypes_test|_sqlite3|_lsprof|_remote_debugging|syslog|resource) continue ;; esac
-  framework "$file" "py-$(echo "$name" | sed 's/^_*//; s/_*$//')"
-  [ "$(find "$out/Frameworks/py-$(echo "$name" | sed 's/^_*//; s/_*$//').framework" -type f | wc -l)" -eq 2 ]
+  framework "$file" "py-$name"
 done
 cp -R "$vendor/$platform/FFmpeg.framework" "$out/Frameworks/"
 

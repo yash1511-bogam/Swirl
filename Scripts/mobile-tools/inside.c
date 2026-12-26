@@ -150,7 +150,7 @@ static const char *finder =
   "from importlib.machinery import ExtensionFileLoader, ModuleSpec\n"
   "class Native:\n"
   "  def find_spec(name, path=None, target=None):\n"
-  "    file = f'{sys.exec_prefix}/py-{name.strip(\"_\")}.framework/py-{name.strip(\"_\")}'\n"
+  "    file = f'{sys.exec_prefix}/py-{name}.framework/py-{name}'\n"
   "    try: open(file, 'rb').close()\n"
   "    except OSError: return None\n"
   "    return ModuleSpec(name, ExtensionFileLoader(name, file), origin=file)\n"

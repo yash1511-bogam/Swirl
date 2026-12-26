@@ -5,7 +5,7 @@ cat <<END
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>$1</string>
-<key>CFBundleIdentifier</key><string>app.bitrig.swirl.ios.tools.$(echo "$1" | tr '_' '-' | sed 's/^-/x-/')</string>
+<key>CFBundleIdentifier</key><string>app.bitrig.swirl.ios.tools.$(echo "$1" | tr '_' '-')</string>
 <key>CFBundleName</key><string>$1</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
