@@ -149,7 +149,7 @@
           "kind": "script",
           "shell": "/bin/sh",
           "name": "Embed yt-dlp and FFmpeg",
-          "based-on-dependency-analysis": false,
+          "run-on-every-build": true,
           "script": "\"$SRCROOT/Tools/embed.sh\"\n",
         },
       ],
