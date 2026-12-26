@@ -185,3 +185,5 @@ haptic_land = Abgelegt
 haptic_success = Fertig
 haptic_warning = Nicht widerrufbar
 haptic_failure = Etwas ist schiefgegangen
+tab_transfers = Transfers
+tab_settings = Optionen

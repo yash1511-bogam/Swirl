@@ -167,7 +167,7 @@ private fun SectionTabs(chosen: Int, choose: (Int) -> Unit) {
 fun SectionList(content: LazyListScope.() -> Unit) {
   val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   LazyColumn(
-    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = bottom + 96.dp),
+    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottom + 96.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
 }
 

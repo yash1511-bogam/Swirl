@@ -674,6 +674,8 @@
   <string name="less">減らす</string>
   <string name="add_more">その他</string>
   <string name="tab_media">メディア</string>
+  <string name="tab_transfers">転送</string>
+  <string name="tab_settings">設定</string>
   <string name="sections">セクション</string>
   <string name="share_files">ファイルを共有</string>
   <string name="download_action">ダウンロード</string>

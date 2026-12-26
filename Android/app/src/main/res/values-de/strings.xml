@@ -691,6 +691,8 @@
   <string name="less">Weniger</string>
   <string name="add_more">Mehr</string>
   <string name="tab_media">Medien</string>
+  <string name="tab_transfers">Transfers</string>
+  <string name="tab_settings">Optionen</string>
   <string name="sections">Bereiche</string>
   <string name="share_files">Dateien teilen</string>
   <string name="download_action">Laden</string>

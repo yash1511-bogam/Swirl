@@ -725,6 +725,8 @@
   <string name="less">Меньше</string>
   <string name="add_more">Еще</string>
   <string name="tab_media">Медиа</string>
+  <string name="tab_transfers">Передачи</string>
+  <string name="tab_settings">Настройки</string>
   <string name="sections">Разделы</string>
   <string name="share_files">Поделиться файлами</string>
   <string name="download_action">Загрузить</string>

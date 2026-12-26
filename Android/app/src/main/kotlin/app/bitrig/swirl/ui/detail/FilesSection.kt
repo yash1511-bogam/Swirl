@@ -53,6 +53,7 @@ import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.TextDialog
@@ -84,9 +85,9 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
   SectionList {
     if (files.isEmpty()) {
       item {
-        Empty(
+        Centered { Empty(
           stringResource(if (torrent.hasMetadata) R.string.no_files else R.string.waiting_metadata), if (torrent.hasMetadata) "" else stringResource(R.string.waiting_metadata_detail),
-          icon = R.drawable.ic_folder)
+          icon = R.drawable.ic_folder) }
       }
       return@SectionList
     }

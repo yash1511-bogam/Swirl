@@ -180,3 +180,5 @@ haptic_land = 放下
 haptic_success = 完成
 haptic_warning = 无法撤销
 haptic_failure = 出错了
+tab_transfers = 任务
+tab_settings = 设置

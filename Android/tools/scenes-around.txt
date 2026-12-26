@@ -1,6 +1,6 @@
 # Outside the app and in other shapes, sizes and languages.
-lockscreen     | stop; start --es tab transfers; wait 6; input keyevent SLEEP; wait 2; input keyevent WAKEUP; wait 3
-statusbar      | wm dismiss-keyguard; input keyevent HOME; wait 3
+lockscreen     | locksettings set-disabled false; stop; start --es tab transfers; wait 6; input keyevent SLEEP; wait 2; input keyevent WAKEUP; wait 3
+statusbar      | wm dismiss-keyguard; locksettings set-disabled true; input keyevent HOME; wait 3
 shade          | cmd statusbar expand-notifications; wait 3
 tiles          | cmd statusbar collapse; cmd statusbar add-tile app.bitrig.swirl/.service.SlowTile; cmd statusbar add-tile app.bitrig.swirl/.service.PauseTile; cmd statusbar add-tile app.bitrig.swirl/.service.ResumeTile; cmd statusbar add-tile app.bitrig.swirl/.service.PasteTile; cmd statusbar expand-settings; wait 3
 widgets        | cmd statusbar collapse; appwidget grantbind --package app.bitrig.swirl --user 0; am start -n app.bitrig.swirl/.WidgetGallery; wait 6

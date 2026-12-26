@@ -98,6 +98,15 @@ val FilePriority.title: Int
     FilePriority.skip -> R.string.dont_download
   }
 
+/** For under an icon, where there's only room for a short word. */
+val Tab.shortTitle: Int
+  @StringRes get() = when (this) {
+    Tab.transfers -> R.string.tab_transfers
+    Tab.media -> R.string.tab_media
+    Tab.settings -> R.string.tab_settings
+    else -> title
+  }
+
 val Tab.title: Int
   @StringRes get() = when (this) {
     Tab.transfers -> R.string.transfers

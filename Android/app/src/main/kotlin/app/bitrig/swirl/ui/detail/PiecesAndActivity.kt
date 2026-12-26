@@ -49,6 +49,7 @@ import app.bitrig.swirl.engine.SpeedSample
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.InfoRow
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PiecesSection(torrent: Torrent, pieces: Pieces?) = SectionList {
   if (pieces == null || pieces.pieceCount == 0) {
-    item { Empty(stringResource(R.string.no_pieces), "", icon = R.drawable.ic_pieces) }
+    item { Centered { Empty(stringResource(R.string.no_pieces), "", icon = R.drawable.ic_pieces) } }
     return@SectionList
   }
   item {

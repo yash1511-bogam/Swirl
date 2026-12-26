@@ -62,6 +62,7 @@ import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.logo
+import app.bitrig.swirl.ui.parts.shortTitle
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +102,7 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
           app.show(tab)
         },
         { BadgedBox({ if (tab == Tab.feeds && feeds.unread > 0) Badge { Text(feeds.unread.toString()) } }) { Icon(painterResource(tab.icon), null) } },
-        label = { Text(if (tab == Tab.media) stringResource(R.string.tab_media) else stringResource(tab.title), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        label = { Text(stringResource(tab.shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) })
     }
   }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,6 +32,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,10 +126,15 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
   val holder = rememberSaveableStateHolder()
   val reduceMotion = LocalReduceMotion.current
   var isAdding by remember { mutableStateOf(false) }
+  LaunchedEffect(app.sheet, app.pages.size) { isAdding = false }
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(Unit) { app.news.collect { snackbar.showSnackbar(it) } }
 
-  val floating = (if (layout == Layout.Phone) 70.dp else 0.dp) + capsule(app, state, media).height
+  // Nothing floats over the keyboard, so there's room for what's being searched.
+  val keyboard = WindowInsets.ime
+  val density = LocalDensity.current
+  val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+  val floating = if (isTyping) 0.dp else (if (layout == Layout.Phone) 70.dp else 0.dp) + capsule(app, state, media).height
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
       CompositionLocalProvider(LocalFloatingSpace provides floating) {
@@ -161,8 +169,8 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       SnackbarHost(snackbar)
-      if (!isAdding) FloatingCapsule(app, state, media, settings.alternativeSpeedsEnabled, backdrop)
-      if (layout == Layout.Phone) {
+      if (!isAdding && !isTyping) FloatingCapsule(app, state, media, settings.alternativeSpeedsEnabled, backdrop)
+      if (layout == Layout.Phone && !isTyping) {
         Row(Modifier.widthIn(max = 520.dp).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
           TabBar(app.tab, mapOf(Tab.feeds to feeds.unread, Tab.media to media.count { it.isActive }), backdrop, Modifier.weight(1f)) {
             isAdding = false

@@ -691,6 +691,8 @@
   <string name="less">कम</string>
   <string name="add_more">और</string>
   <string name="tab_media">मीडिया</string>
+  <string name="tab_transfers">ट्रांसफ़र</string>
+  <string name="tab_settings">सेटिंग्ज़</string>
   <string name="sections">सेक्शन</string>
   <string name="share_files">फ़ाइलें शेयर करें</string>
   <string name="download_action">डाउनलोड करें</string>

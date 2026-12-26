@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,6 +65,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -179,3 +182,13 @@ fun Skeleton(modifier: Modifier = Modifier, rows: Int = 6) {
     }
   }
 }
+
+/** In the middle of the room that's left in a list, under what's above it. */
+@Composable
+fun LazyItemScope.Centered(above: Dp = 0.dp, content: @Composable () -> Unit) = Box(
+  Modifier.fillParentMaxHeight().layout { measurable, constraints ->
+    val height = (constraints.maxHeight - above.roundToPx()).coerceAtLeast(0)
+    // Large text may need more than there is.
+    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = Constraints.Infinity))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }, Alignment.Center) { content() }

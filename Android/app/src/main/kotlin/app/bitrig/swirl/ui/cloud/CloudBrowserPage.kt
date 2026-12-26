@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -72,10 +73,12 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.detail.FileNode
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
+import app.bitrig.swirl.ui.parts.Skeleton
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.fileIcon
@@ -135,7 +138,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   val shown = all?.filter { it.name.contains(query.orEmpty().trim(), true) }
 
   PageFrame(
-    account.name, account.detail.ifEmpty { null }, back,
+    if (selection.isEmpty()) account.name else pluralStringResource(R.plurals.selected_count, selection.size, selection.size), account.detail.ifEmpty { null }, back,
     actions = {
       if (selection.isNotEmpty()) {
         ActionIcon(R.drawable.ic_delete, stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) { deleting = all.orEmpty().filter { it.path in selection } }
@@ -150,7 +153,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   ) { padding ->
     PullToRefreshBox(isLoading && all != null, { attempt++ }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
       LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         item("path") { PathBar(account.name, path, Modifier.readable().padding(bottom = 8.dp), ::open) }
@@ -160,11 +163,11 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
         val failure = problem
         when {
           failure != null -> item("problem") {
-            Empty(stringResource(R.string.couldnt_open_folder), failure, icon = R.drawable.ic_cloud_off) { RetryButtons({ attempt++ }) { app.open("connect/edit/$id") } }
+            Centered(56.dp) { Empty(stringResource(R.string.couldnt_open_folder), failure, icon = R.drawable.ic_cloud_off) { RetryButtons({ attempt++ }) { app.open("connect/edit/$id") } } }
           }
-          shown == null -> item("loading") { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { LoadingIndicator(Modifier.size(60.dp)) } }
-          shown.isEmpty() && query.isNullOrBlank() -> item("empty") { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = R.drawable.ic_folder_open) }
-          shown.isEmpty() -> item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
+          shown == null -> item("loading") { Skeleton(Modifier.readable()) }
+          shown.isEmpty() && query.isNullOrBlank() -> item("empty") { Centered(56.dp) { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = R.drawable.ic_folder_open) } }
+          shown.isEmpty() -> item("none") { Centered(56.dp) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) } }
           else -> itemsIndexed(shown, { _, item -> item.path }) { index, item ->
             ItemRow(
               item, item.path in selection, selection.isNotEmpty(), Modifier.readable().animateItem().clip(groupShape(index, shown.size)),

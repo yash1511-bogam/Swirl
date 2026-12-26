@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.system.Release
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.Badge
@@ -50,9 +51,10 @@ enum class Pane(val title: Int, val icon: Int, val tone: Int) {
 
 @Composable
 fun SettingsPage(app: AppModel) {
+  val update by Updates.available.collectAsStateWithLifecycle()
   val hasMotor = LocalHaptics.current.isAvailable
   ListPage(stringResource(R.string.settings), null) {
-    item("update") { UpdateNotice(app) }
+    update?.let { item("update") { UpdateNotice(it) } }
     item("app") { Panes(app, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
     item("transfers") { Panes(app, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
     item("network") { Panes(app, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
@@ -79,10 +81,8 @@ private fun Panes(app: AppModel, title: Int, panes: List<Pane>) {
 
 /** Shows up when there's a newer version on GitHub. */
 @Composable
-private fun UpdateNotice(app: AppModel) {
-  val update by Updates.available.collectAsStateWithLifecycle()
+private fun UpdateNotice(shown: Release) {
   val context = LocalContext.current
-  val shown = update ?: return
   Group(modifier = Modifier.readable()) {
     row {
       Row(stringResource(R.string.update_available), detail = stringResource(R.string.version_name, shown.version), icon = R.drawable.ic_update, iconColor = LocalStatusColors.current.upload) {

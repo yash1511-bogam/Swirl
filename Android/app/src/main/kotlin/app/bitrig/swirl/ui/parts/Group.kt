@@ -121,6 +121,7 @@ fun Row(
   ) {
     start?.invoke()
     if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), iconColor)
+    val detail = detail?.ifBlank { null }
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.bodyLarge)
       if (detail != null) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium)
@@ -152,11 +153,15 @@ fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes
   Row(
     title, Modifier.toggleable(isOn, interaction, androidx.compose.foundation.LocalIndication.current, isEnabled, Role.Switch, set), detail, icon, isEnabled = isEnabled,
   ) {
-    Switch(
-      isOn, null, enabled = isEnabled, interactionSource = interaction,
-      thumbContent = if (isOn) { { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
+    Toggle(isOn, null, isEnabled = isEnabled, interaction = interaction)
   }
 }
+
+/** Every switch in the app, with a check mark while it's on. */
+@Composable
+fun Toggle(isOn: Boolean, change: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, isEnabled: Boolean = true, interaction: MutableInteractionSource? = null) = Switch(
+  isOn, change, modifier, enabled = isEnabled, interactionSource = interaction,
+  thumbContent = if (isOn) { { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
 
 /** A fact, with its value at the end. */
 @Composable

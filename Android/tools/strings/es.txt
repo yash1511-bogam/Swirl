@@ -185,3 +185,5 @@ haptic_land = Soltado
 haptic_success = Terminado
 haptic_warning = No se puede deshacer
 haptic_failure = Algo salió mal
+tab_transfers = Descargas
+tab_settings = Ajustes

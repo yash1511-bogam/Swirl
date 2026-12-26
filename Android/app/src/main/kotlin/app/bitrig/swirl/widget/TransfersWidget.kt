@@ -57,13 +57,15 @@ import app.bitrig.swirl.ui.Actions
 class TransfersWidget : GlanceAppWidget() {
   private companion object {
     val small = DpSize(110.dp, 100.dp)
+    val smallTall = DpSize(110.dp, 140.dp)
     val wide = DpSize(250.dp, 100.dp)
+    val wideTall = DpSize(250.dp, 170.dp)
     val large = DpSize(250.dp, 240.dp)
     val tall = DpSize(250.dp, 300.dp)
   }
 
-  override val sizeMode = SizeMode.Responsive(setOf(small, wide, large, tall))
-  override val previewSizeMode = SizeMode.Responsive(setOf(small, wide, large, tall))
+  override val sizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall))
+  override val previewSizeMode = SizeMode.Responsive(setOf(small, smallTall, wide, wideTall, large, tall))
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     Format.use(context)
@@ -84,8 +86,8 @@ class TransfersWidget : GlanceAppWidget() {
     Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius).clickable(open).padding(12.dp)) {
       when {
         state == null -> Nothing()
-        size.width < wide.width -> Small(state)
-        size.height < large.height -> Wide(state)
+        size.width < wide.width -> Small(state, size.height >= smallTall.height)
+        size.height < large.height -> Wide(state, if (size.height < wideTall.height) 2 else 3)
         else -> Large(state, if (size.height < tall.height) 2 else 3)
       }
     }
@@ -131,7 +133,7 @@ private fun Line(progress: Double, isPaused: Boolean = false) = LinearProgressIn
   progress.toFloat(), GlanceModifier.fillMaxWidth().height(5.dp).cornerRadius(3.dp), if (isPaused) GlanceTheme.colors.outline else GlanceTheme.colors.primary, GlanceTheme.colors.surfaceVariant)
 
 @Composable
-private fun Small(state: WidgetState) = Column(GlanceModifier.fillMaxSize()) {
+private fun Small(state: WidgetState, hasCounts: Boolean) = Column(GlanceModifier.fillMaxSize()) {
   Header(state.isSlow)
   Spacer(GlanceModifier.defaultWeight())
   Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 18.sp)
@@ -139,13 +141,13 @@ private fun Small(state: WidgetState) = Column(GlanceModifier.fillMaxSize()) {
   Spacer(GlanceModifier.defaultWeight())
   state.progress?.let {
     Line(it)
-    Spacer(GlanceModifier.height(5.dp))
+    if (hasCounts) Spacer(GlanceModifier.height(4.dp))
   }
-  Words(word(R.string.active_done, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+  if (hasCounts) Words(word(R.string.active_done, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
 }
 
 @Composable
-private fun Wide(state: WidgetState) = Row(GlanceModifier.fillMaxSize()) {
+private fun Wide(state: WidgetState, room: Int) = Row(GlanceModifier.fillMaxSize()) {
   Column(GlanceModifier.width(112.dp).fillMaxHeight()) {
     Header(state.isSlow)
     Spacer(GlanceModifier.defaultWeight())
@@ -156,7 +158,7 @@ private fun Wide(state: WidgetState) = Row(GlanceModifier.fillMaxSize()) {
   }
   Spacer(GlanceModifier.width(12.dp))
   Column(GlanceModifier.defaultWeight().fillMaxHeight(), Alignment.CenterVertically) {
-    val rows = state.transfers.filter { !it.isComplete }.take(2)
+    val rows = state.transfers.filter { !it.isComplete || room > 2 }.take(room)
     if (rows.isEmpty()) Words(word(R.string.nothing_downloading), size = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)
     rows.forEach { TransferRow(it) }
   }

@@ -185,3 +185,5 @@ haptic_land = रखा गया
 haptic_success = पूरा हुआ
 haptic_warning = पहले जैसा नहीं हो सकता
 haptic_failure = कुछ गड़बड़ हुई
+tab_transfers = ट्रांसफ़र
+tab_settings = सेटिंग्ज़

@@ -67,7 +67,7 @@ object Demo {
       "none" -> app.sheet = null
     }
     intent.getStringExtra("media")?.let(app::downloadMedia)
-    listOf("tap", "hold", "fill").forEach { action -> intent.getStringExtra(action)?.let { touch(app.localized, it, action, intent.getStringExtra("with")) } }
+    listOf("tap", "hold", "fill", "find").forEach { action -> intent.getStringExtra(action)?.let { touch(app.localized, it, action, intent.getStringExtra("with")) } }
     intent.getIntExtra("step", 0).let { if (it > 0) announce(app, it) }
     intent.getStringExtra("call")?.let { call(app, it, intent.getStringExtra("args") ?: "{}") }
   }
@@ -119,15 +119,19 @@ object Demo {
 
   /**
    * Presses, holds or fills in what has this text or description, in whichever window is on top:
-   * --es tap Remove, --es hold "Debian 13 netinst", --es fill Name --es with Films
+   * --es tap Remove, --es tap "More#2" for the second one, --es hold "Debian 13 netinst", --es fill Name --es with Films.
+   * --es find Remove writes where it is to the log.
    */
   private fun touch(context: Context, text: String, action: String, value: String?) {
     fun words(node: SemanticsNode) = listOfNotNull(
       node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }, node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
     val nodes = nodes()
     // The same steps work in every language: the English words lead to the translated ones.
-    val here = translated(context, text)
-    val found = nodes.firstOrNull { here in words(it) } ?: nodes.firstOrNull { node -> words(node).any { here in it } }
+    val number = text.substringAfter("#", "").toIntOrNull()?.minus(1) ?: 0
+    val here = translated(context, text.substringBefore("#"))
+    val exact = nodes.filter { here in words(it) }
+    val found = exact.getOrNull(number) ?: nodes.firstOrNull { node -> words(node).any { here in it } }
+    if (action == "find") return Log.i("SwirlAt", found?.boundsInWindow?.center?.let { "${it.x.toInt()} ${it.y.toInt()}" } ?: "0 0").let {}
     // What can be pressed is often around the words.
     val done = generateSequence(found) { it.parent }.any { node ->
       when (action) {

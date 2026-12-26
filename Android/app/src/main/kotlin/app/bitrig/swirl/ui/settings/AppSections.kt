@@ -99,7 +99,7 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
           val found = update
           Row(
             if (found != null) stringResource(R.string.version_available, found.version) else "Swirl ${BuildConfig.VERSION_NAME}",
-            detail = prefs.lastUpdateCheck.takeIf { it > 0 }?.let { stringResource(R.string.last_checked, Format.ago(it / 1000.0)) },
+            detail = prefs.lastUpdateCheck.takeIf { it > 0 }?.let { stringResource(R.string.last_checked, Format.agoInside(it / 1000.0)) },
           ) {
             when {
               isChecking -> LoadingIndicator()

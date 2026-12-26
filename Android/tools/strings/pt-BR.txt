@@ -185,3 +185,5 @@ haptic_land = Colocado
 haptic_success = Concluído
 haptic_warning = Não pode ser desfeito
 haptic_failure = Algo deu errado
+tab_transfers = Downloads
+tab_settings = Ajustes

@@ -103,7 +103,7 @@ fun OpenSourcePage(back: () -> Unit) {
   shown?.let { project ->
     ModalBottomSheet({ shown = null }, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
       val lines by produceState(emptyList<String>(), project) {
-        value = withContext(Dispatchers.IO) { context.assets.open("License-${project.file}.txt").bufferedReader().readLines() }
+        value = withContext(Dispatchers.IO) { context.assets.open("License-${project.file}.txt").bufferedReader().readText().paragraphs() }
       }
       Text(project.name, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
       // Some of these are thousands of lines long, so only the visible ones are laid out.
@@ -113,3 +113,6 @@ fun OpenSourcePage(back: () -> Unit) {
     }
   }
 }
+
+/** Lines that were broken for a terminal's width run on, so that they only break where the screen does. */
+private fun String.paragraphs(): List<String> = replace(Regex("(?<=[^\\n]{56})\\n(?=[a-zA-Z(\"“])"), " ").lines()

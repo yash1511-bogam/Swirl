@@ -46,6 +46,7 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.TextDialog
@@ -74,7 +75,7 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
       }
     }
     if (peers.isEmpty()) item {
-      Empty(stringResource(R.string.no_peers), stringResource(if (torrent.activity.isActive) R.string.looking_for_peers else R.string.peers_when_active), icon = R.drawable.ic_group)
+      Centered(56.dp) { Empty(stringResource(R.string.no_peers), stringResource(if (torrent.activity.isActive) R.string.looking_for_peers else R.string.peers_when_active), icon = R.drawable.ic_group) }
     } else item {
       Group(modifier = Modifier.readable(), footer = stringResource(R.string.flags_help)) {
         peers.forEach { peer ->
@@ -132,7 +133,7 @@ fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
       }
     }
     if (trackers.isEmpty()) item {
-      Empty(stringResource(R.string.no_trackers), if (torrent.isPrivate) "" else stringResource(R.string.no_trackers_detail), icon = R.drawable.ic_tracker)
+      Centered(80.dp) { Empty(stringResource(R.string.no_trackers), if (torrent.isPrivate) "" else stringResource(R.string.no_trackers_detail), icon = R.drawable.ic_tracker) }
     } else item {
       Group(modifier = Modifier.readable()) { trackers.forEach { tracker -> row { TrackerRow(tracker, { app.copy(tracker.url) }) { app.transfers.removeTracker(torrent.id, tracker.url) } } } }
     }
@@ -179,5 +180,5 @@ private fun summary(tracker: Tracker): String = when (tracker.state) {
   Tracker.State.working -> listOfNotNull(
     tracker.seeders?.let { pluralStringResource(R.plurals.seeds_count, it, it) }, tracker.leechers?.let { pluralStringResource(R.plurals.leechers_count, it, it) },
     pluralStringResource(R.plurals.peers_received, tracker.peersReceived, tracker.peersReceived), tracker.responseTime?.let { stringResource(R.string.milliseconds, (it * 1000).toInt()) },
-    tracker.nextAnnounce?.takeIf { it > System.currentTimeMillis() / 1000.0 }?.let { stringResource(R.string.next_announce, Format.ago(it)) }).joinToString(" · ")
+    tracker.nextAnnounce?.takeIf { it > System.currentTimeMillis() / 1000.0 }?.let { stringResource(R.string.next_announce, Format.agoInside(it)) }).joinToString(" · ")
 }

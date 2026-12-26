@@ -2,8 +2,8 @@
 transfers            | stop; start --es tab transfers
 transfers-scrolled   | swipe 50 70 50 25 400
 transfers-end        | swipe 50 80 50 15 150; swipe 50 80 50 15 150; swipe 50 80 50 15 150
-transfers-swiped     | swipe 50 25 50 90 150; swipe 50 25 50 90 150; swipe 50 25 50 90 150; down 25 40; move 35 40; move 55 40; move 68 40
-transfers-pulled     | up; down 50 40; move 50 45; move 50 55; move 50 66
+transfers-swiped     | stop; start --es tab transfers; down 25 40; move 35 40; move 55 40; move 68 40
+transfers-pulled     | up; stop; start --es tab transfers; down 50 40; move 50 45; move 50 55; move 50 66
 search               | up
 search-none          | fill Search Transfers = zzz
 selecting            | tap Close; input keyevent BACK; hold Big Buck Bunny; hold Debian
@@ -18,15 +18,15 @@ overview             | tap Cancel; start --es sheet overview
 sort                 | start --es sheet sort
 filters              | start --es sheet filters
 compact              | start --es sheet sort; tap Compact Rows; start --es sheet none
-queue-drag           | start --es sheet sort; tap Compact Rows; start --es sheet none; down 92 38; move 92 41; move 92 46; move 92 52
+queue-drag           | start --es sheet sort; tap Compact Rows; start --es sheet none; grab Drag to reorder#2; drag 0 3; drag 0 5; drag 0 6
 plus                 | up; tap Add Transfer
 lens                 | input keyevent BACK; down 13 94; move 20 94; move 28 94; move 36 94; move 44 94
 magnet               | up; start --es tab transfers --es sheet magnet
 magnet-wrong         | fill Magnet Links = magnet:?xt=wrong
-place                | fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; input keyevent BACK; tap Save To
+place                | fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; tap Save To
 place-cloud          | tap Backblaze B2
 new-folder           | tap New Folder
-snackbar             | tap Cancel; input keyevent BACK; input keyevent BACK; tap Add; wait 1
+snackbar             | tap Cancel; input keyevent BACK; tap Add; wait 1
 problem              | start --es call torrent.addMagnet --es args {\"uri\":\"wrong\"}; start --es sheet magnet; fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; tap Add
 create               | tap OK; start --es sheet create
 create-end           | swipe 50 70 50 20 300
@@ -56,14 +56,14 @@ cloud-end            | swipe 50 80 50 15 150; swipe 50 80 50 15 150
 cloud-menu           | swipe 50 25 50 90 150; swipe 50 25 50 90 150; tap More
 cloud-remove         | tap Remove Connection…
 cloud-browser        | tap Cancel; start --es page cloud/00000000-0000-0000-0000-00000000C10D/
-cloud-item-menu      | tap More
+cloud-item-menu      | tap More#4
 cloud-selecting      | input keyevent BACK; start --es page cloud/00000000-0000-0000-0000-00000000C10D/; hold Sintel.mp4
 cloud-delete         | tap Delete
 cloud-empty          | tap Cancel; input keyevent BACK; tap Music
 connect-sftp         | start --es tab cloud --es page connect/new/sftp
 connect-ftp          | start --es tab cloud --es page connect/new/ftp
 connect-s3           | start --es tab cloud --es page connect/new/s3
-connect-wrong        | fill us-east-1 = eu; fill my-files = films; fill Access Key ID = SAMPLE; fill Secret Access Key = wrong; input keyevent BACK; tap Connect; wait 3
+connect-wrong        | fill us-east-1 = eu; fill my-files = films; fill Access Key ID = SAMPLE; fill Secret Access Key = wrong; tap Connect; wait 3
 connect-edit         | start --es tab cloud --es page connect/edit/00000000-0000-0000-0000-00000000C10D
 feeds                | start --es tab feeds
 feeds-end            | swipe 50 80 50 15 150; swipe 50 80 50 15 150

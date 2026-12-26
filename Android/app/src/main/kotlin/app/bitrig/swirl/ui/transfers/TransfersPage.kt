@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -142,7 +143,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
         LazyColumn(
           Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }
             .selectsWithTwoFingers(list, haptics, { app.selectionBefore = app.selection }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } },
-          list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+          list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
           verticalArrangement = Arrangement.spacedBy(if (settings.compactRows) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           if (state.hasLoaded && shown.isEmpty()) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }
@@ -164,7 +165,8 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
                 if (!canReorder || rows.size < 2) null else {
                   {
                     Icon(
-                      painterResource(R.drawable.ic_drag), stringResource(R.string.drag_to_reorder), Modifier.dragHandle(reorder, id).padding(vertical = 12.dp).size(24.dp),
+                      painterResource(R.drawable.ic_drag), stringResource(R.string.drag_to_reorder), // Reaches to the edge of the card, for a finger that isn't aimed.
+                      Modifier.dragHandle(reorder, id).padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).size(24.dp),
                       MaterialTheme.colorScheme.outline)
                   }
                 })
@@ -215,7 +217,9 @@ private fun option(action: SwipeAction, torrent: Torrent, app: AppModel): SwipeO
 private fun FilterChips(app: AppModel, state: Transfers) {
   val haptics = LocalHaptics.current
   val shown = Filter.Kind.entries.map { kind -> kind to state.torrents.count(kind::matches) }.filter { (kind, count) -> kind == Filter.Kind.All || count > 0 || app.filter == kind }
-  LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+  val list = rememberLazyListState()
+  LaunchedEffect(app.filter) { list.animateScrollToItem(shown.indexOfFirst { it.first == app.filter }.coerceAtLeast(0), -48) }
+  LazyRow(Modifier.fillMaxWidth(), list, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val own = app.filter
     if (own is Filter.Label || own is Filter.Tracker) item("own") {
       FilterChip(

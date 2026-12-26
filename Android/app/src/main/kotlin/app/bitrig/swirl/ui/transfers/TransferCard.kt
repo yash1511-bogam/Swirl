@@ -92,7 +92,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
           CustomAccessibilityAction(toggle) { actions.toggle(); true }, CustomAccessibilityAction(select) { actions.hold(); true },
           CustomAccessibilityAction(remove) { actions.remove(); true })
       }
-      .padding(start = 12.dp, end = 16.dp, top = if (isCompact) 8.dp else 12.dp, bottom = if (isCompact) 8.dp else 12.dp),
+      .padding(start = 12.dp, end = if (handle != null) 0.dp else 16.dp, top = if (isCompact) 8.dp else 12.dp, bottom = if (isCompact) 8.dp else 12.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     StateButton(torrent, color, isSelected, isSelecting, if (isCompact) 44 else 52, toggle, if (isSelecting) actions.open else actions.toggle)

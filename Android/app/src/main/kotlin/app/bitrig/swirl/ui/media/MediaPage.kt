@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -121,9 +120,10 @@ fun MediaPage(app: AppModel) {
     actions = { if (items.isNotEmpty()) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
   ) { padding ->
     LazyColumn(
-      Modifier.fillMaxSize().imePadding(),
-      contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
-      verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+      Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+      // With nothing else on the page, what's there is in the middle.
+      verticalArrangement = Arrangement.spacedBy(8.dp, if (isWelcoming && composer.links.isEmpty()) Alignment.CenterVertically else Alignment.Top), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       if (isWelcoming && composer.links.isEmpty()) item("welcome") {
         Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem(), R.drawable.ic_video_library)
@@ -331,7 +331,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
       Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 96.dp)
+        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 96.dp, hasSymbol = !canPlay)
         if (canPlay) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) {
           Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(22.dp), Color.White)
         }

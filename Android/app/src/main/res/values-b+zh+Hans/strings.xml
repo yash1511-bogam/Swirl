@@ -674,6 +674,8 @@
   <string name="less">减少</string>
   <string name="add_more">更多</string>
   <string name="tab_media">媒体</string>
+  <string name="tab_transfers">任务</string>
+  <string name="tab_settings">设置</string>
   <string name="sections">分区</string>
   <string name="share_files">共享文件</string>
   <string name="download_action">下载</string>

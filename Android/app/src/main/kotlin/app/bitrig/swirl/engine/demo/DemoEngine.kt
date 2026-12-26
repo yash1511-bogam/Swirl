@@ -40,6 +40,7 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
     send = onEvent
     if (torrents.isEmpty()) {
       folder = json.parseToJsonElement(options).jsonObject["downloadDir"]?.jsonPrimitive?.content ?: "/storage/emulated/0/Download/Swirl"
+      settings = settings + ("downloadFolderPath" to JsonPrimitive(folder))
       if (isEmpty) return@synchronized run()
       torrents = DemoData.torrents(folder)
       media = DemoData.media(folder)
@@ -293,6 +294,7 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
       "torrent.addPeer" -> JsonNull
       "torrent.details" -> {
         val t = torrents.firstOrNull { it.id == args.text("id") } ?: throw EngineException(null, "The transfer was removed.", "notFound")
+        if (!t.hasMetadata) return json.encodeToJsonElement(Details.serializer(), Details(t))
         val progress = file(t).map { if (it.index == 2) it else it.copy(progress = t.progress) }
         json.encodeToJsonElement(Details.serializer(), DemoData.details(t, progress, trackers.getOrPut(t.id) { DemoData.trackers(t) }))
       }

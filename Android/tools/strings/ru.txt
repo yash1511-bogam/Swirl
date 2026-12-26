@@ -195,3 +195,5 @@ haptic_land = Положено
 haptic_success = Готово
 haptic_warning = Нельзя отменить
 haptic_failure = Что-то пошло не так
+tab_transfers = Передачи
+tab_settings = Настройки

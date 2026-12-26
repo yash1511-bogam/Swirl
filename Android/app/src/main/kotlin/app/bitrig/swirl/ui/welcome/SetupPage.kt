@@ -29,7 +29,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.LayeredArrow
+import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.settings.askForBackground
@@ -127,7 +127,7 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
         }
         Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) { Ask { askForBackground(context) } }
         if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
-          Switch(prefs.haptics.isOn, {
+          Toggle(prefs.haptics.isOn, {
             app.swirl.prefs.update { copy(haptics = this.haptics.copy(isOn = it)) }
             haptics.switched(it)
           })

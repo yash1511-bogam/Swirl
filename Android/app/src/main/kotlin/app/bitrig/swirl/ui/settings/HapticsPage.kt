@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +29,7 @@ import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.readable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -104,7 +104,7 @@ private fun strengthName(strength: HapticStrength) = when (strength) {
 private fun KindRow(text: KindText, isOn: Boolean, tryIt: () -> Unit, change: (Boolean) -> Unit) {
   val title = stringResource(text.title)
   Row(title, Modifier.clickable(onClickLabel = stringResource(R.string.haptic_try), role = Role.Button, onClick = tryIt), stringResource(text.detail), text.icon) {
-    Switch(isOn, change, Modifier.semantics { contentDescription = title })
+    Toggle(isOn, change, Modifier.semantics { contentDescription = title })
   }
 }
 

@@ -72,6 +72,7 @@ import app.bitrig.swirl.glass.magnifies
 import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.ui.parts.icon
+import app.bitrig.swirl.ui.parts.shortTitle
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import kotlinx.coroutines.launch
@@ -189,7 +190,7 @@ private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, modifier: Modifier,
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
       BasicText(
-        if (tab == Tab.media) stringResource(R.string.tab_media) else name, Modifier.padding(horizontal = 3.dp),
+        stringResource(tab.shortTitle), Modifier.padding(horizontal = 3.dp),
         MaterialTheme.typography.labelSmall.copy(color = color, fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium),
         overflow = TextOverflow.Ellipsis, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 11.sp, 0.5.sp))
     }

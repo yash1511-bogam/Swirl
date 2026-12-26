@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +68,7 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.ActionIcon
+import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.PageFrame
@@ -107,13 +109,13 @@ fun FeedsPage(app: AppModel) {
       indicator = { PullToRefreshDefaults.LoadingIndicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter)) },
     ) {
       LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds)) { query = null } } }
         item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread) { chosen = it } }
         if (feed != null) item("rule") { FeedRule(app, feed) { chosen = null } }
-        if (items.isEmpty()) item("empty") { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) }
+        if (items.isEmpty()) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) } }
         items(items, { it.feedID + it.id }) { item ->
           val colors = MaterialTheme.colorScheme
           SwipeRow(
@@ -137,7 +139,9 @@ private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> In
       choose(id)
     }, { Text(if (count > 0) "$title  ${Format.number(count)}" else title, maxLines = 1) }, shape = MaterialTheme.shapes.large,
     leadingIcon = { Icon(painterResource(if (id == null) R.drawable.ic_inbox else R.drawable.ic_rss), null, Modifier.size(18.dp)) })
-  LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  val list = rememberLazyListState()
+  LaunchedEffect(chosen) { list.animateScrollToItem((feeds.indexOfFirst { it.id == chosen } + 1).coerceAtLeast(0), -48) }
+  LazyRow(Modifier.fillMaxWidth(), list, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Chip(null, stringResource(R.string.all_feeds), all) }
     items(feeds, { it.id }) { Chip(it.id, it.title, unread(it.id)) }
   }

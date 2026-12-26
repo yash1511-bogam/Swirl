@@ -25,7 +25,7 @@ import app.bitrig.swirl.system.Thumbnails
 
 /** A picture of a video or song, or an icon until there is one. */
 @Composable
-fun Thumbnail(address: String?, file: String?, isAudio: Boolean, width: Dp, modifier: Modifier = Modifier) {
+fun Thumbnail(address: String?, file: String?, isAudio: Boolean, width: Dp, modifier: Modifier = Modifier, hasSymbol: Boolean = true) {
   val context = LocalContext.current
   val picture by produceState<Bitmap?>(Thumbnails.ready(address, file), address, file) {
     if (value == null) value = Thumbnails.load(context, address, file)
@@ -34,7 +34,7 @@ fun Thumbnail(address: String?, file: String?, isAudio: Boolean, width: Dp, modi
     Crossfade(picture, label = "picture") { shown ->
       if (shown != null) Image(shown.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
       else Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Icon(painterResource(if (isAudio) R.drawable.ic_music else R.drawable.ic_movie), null, Modifier.size(width * 0.28f), MaterialTheme.colorScheme.onSecondaryContainer)
+        if (hasSymbol) Icon(painterResource(if (isAudio) R.drawable.ic_music else R.drawable.ic_movie), null, Modifier.size(width * 0.28f), MaterialTheme.colorScheme.onSecondaryContainer)
       }
     }
   }

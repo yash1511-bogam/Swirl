@@ -708,6 +708,8 @@
   <string name="less">Meno</string>
   <string name="add_more">Altro</string>
   <string name="tab_media">Media</string>
+  <string name="tab_transfers">Download</string>
+  <string name="tab_settings">Opzioni</string>
   <string name="sections">Sezioni</string>
   <string name="share_files">Condividi file</string>
   <string name="download_action">Scarica</string>

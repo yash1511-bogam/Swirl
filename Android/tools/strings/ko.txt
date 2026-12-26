@@ -180,3 +180,5 @@ haptic_land = 내려놓음
 haptic_success = 완료
 haptic_warning = 실행 취소 불가
 haptic_failure = 문제 발생
+tab_transfers = 전송
+tab_settings = 설정

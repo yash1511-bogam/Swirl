@@ -31,7 +31,7 @@ class WidgetGallery : Activity() {
       gravity = Gravity.CENTER
     }
     setContentView(column)
-    val sizes = if (page == 0) listOf(listOf(170 to 110, 80 to 90), listOf(360 to 110), listOf(360 to 200)) else listOf(listOf(360 to 250), listOf(360 to 330))
+    val sizes = if (page == 0) listOf(listOf(170 to 110, 80 to 90), listOf(170 to 160), listOf(360 to 110), listOf(360 to 200)) else listOf(listOf(360 to 250), listOf(360 to 330))
     host.deleteHost()
     host.startListening()
     sizes.forEach { line ->

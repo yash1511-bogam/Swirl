@@ -5,10 +5,11 @@
 #
 # A scene is "name | what to do, separated by ;":
 #   start --es tab media        opens the app with sample transfers and these extras
-#   tap Remove, hold Films      presses or holds what has this text or description
+#   tap Remove, hold Films#2    presses or holds what has this text or description, or the second one
 #   fill Name = Films           types
 #   swipe 50 70 50 30 300       a finger from one place to another, in percent of the screen, and for how long
 #   down 20 40, move 60 40, up  the same in steps, to take a picture halfway
+#   grab Reorder, drag 0 5      a finger on something, and then on from there
 #   shot name, wait 2, stop     an extra picture, a pause, closing the app
 # Everything else is an adb shell command. PREFIX goes before every name. The first run saves a snapshot, so the
 # next ones start in seconds.
@@ -52,6 +53,8 @@ step=0
 isThere=no
 # The app says when a step is done and nothing moves any more. A picture that didn't wait for that shows something else.
 settled() {
+  # A film never stands still.
+  [ -n "${NOWAIT:-}" ] && { sleep 0.3; return; }
   local tries=0
   until "$adb" logcat -d -s SwirlReady </dev/null | grep -q "step $step\$"; do
     tries=$((tries + 1))
@@ -102,6 +105,16 @@ while IFS='|' read -r scene steps; do
       swipe*) "$adb" shell input swipe $(place ${part#swipe }) </dev/null; tell ;;
       down*) last=$(place ${part#down }); "$adb" shell input motionevent DOWN $last </dev/null ;;
       move*) last=$(place ${part#move }); "$adb" shell input motionevent MOVE $last </dev/null; tell ;;
+      grab*)
+        tell "--es find '${part#grab }'"
+        last=$("$adb" logcat -d -s SwirlAt </dev/null | tail -1 | grep -oE '[0-9]+ [0-9]+$')
+        "$adb" shell input motionevent DOWN $last </dev/null
+        sleep 0.6 ;;
+      drag*)
+        by=($(place ${part#drag }))
+        last="$((${last% *} + by[0])) $((${last#* } + by[1]))"
+        "$adb" shell input motionevent MOVE $last </dev/null
+        tell ;;
       up) "$adb" shell input motionevent UP $last </dev/null; tell ;;
       "input keyevent BACK") "$adb" shell input keyevent BACK </dev/null; tell ;;
       stop) "$adb" shell am force-stop $app </dev/null; isThere=no ;;
@@ -117,7 +130,7 @@ while IFS='|' read -r scene steps; do
     echo "  MISSED: $(sed 's/.*Nothing/nothing/' "$out/missed.txt")"
     cp "$out/missed.txt" "$out/missed-before.txt"
   fi
-done < "$1"
+done < <(cat "$1")
 "$adb" logcat -d -v brief '*:W' | grep -E "swirl|Swirl|AndroidRuntime|FATAL" > "$out/log.txt"
 grep -A12 "FATAL EXCEPTION" "$out/log.txt" | head -60
 exit 0

@@ -3,9 +3,12 @@ package app.bitrig.swirl.system
 import android.annotation.SuppressLint
 import android.content.Context
 import android.icu.text.CompactDecimalFormat
+import android.icu.text.DisplayContext
 import android.icu.text.MeasureFormat
+import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import android.icu.util.ULocale
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import app.bitrig.swirl.R
@@ -13,6 +16,8 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 
 /** Sizes, speeds and times in the person's language, the same everywhere in the app. */
@@ -25,7 +30,8 @@ object Format {
     this.context = Languages.wrap(context.applicationContext)
   }
 
-  fun bytes(value: Long): String = Formatter.formatFileSize(context, max(value, 0))
+  /** The number and its unit stay on one line. */
+  fun bytes(value: Long): String = Formatter.formatFileSize(context, max(value, 0)).replace(' ', '\u00A0')
   fun bytes(value: Double): String = bytes(value.toLong())
 
   /** A speed, or a dash when there is none. */
@@ -73,7 +79,23 @@ object Format {
   fun duration(seconds: Double): String = DateUtils.formatElapsedTime(seconds.toLong()).removePrefix("0")
 
   fun ago(date: Double): String =
-    DateUtils.getRelativeTimeSpanString((date * 1000).toLong(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+    ago(date, DisplayContext.CAPITALIZATION_FOR_STANDALONE)
+
+  /** The same for the middle of a sentence: "next in 23 min." */
+  fun agoInside(date: Double): String = ago(date, DisplayContext.CAPITALIZATION_FOR_MIDDLE_OF_SENTENCE)
+
+  private fun ago(date: Double, place: DisplayContext): String {
+    val words = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale), null, RelativeDateTimeFormatter.Style.SHORT, place)
+    val minutes = (date - System.currentTimeMillis() / 1000.0) / 60
+    val direction = if (minutes < 0) RelativeDateTimeFormatter.Direction.LAST else RelativeDateTimeFormatter.Direction.NEXT
+    val away = abs(minutes)
+    return when {
+      away < 1 -> words.format(RelativeDateTimeFormatter.Direction.PLAIN, RelativeDateTimeFormatter.AbsoluteUnit.NOW)
+      away < 60 -> words.format(floor(away), direction, RelativeDateTimeFormatter.RelativeUnit.MINUTES)
+      away < 60 * 24 -> words.format(floor(away / 60), direction, RelativeDateTimeFormatter.RelativeUnit.HOURS)
+      else -> words.format(floor(away / 60 / 24), direction, RelativeDateTimeFormatter.RelativeUnit.DAYS)
+    }
+  }
 
   fun day(date: Double): String = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date((date * 1000).toLong()))
   fun moment(date: Double): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date((date * 1000).toLong()))

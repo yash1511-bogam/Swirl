@@ -674,6 +674,8 @@
   <string name="less">줄이기</string>
   <string name="add_more">더 보기</string>
   <string name="tab_media">미디어</string>
+  <string name="tab_transfers">전송</string>
+  <string name="tab_settings">설정</string>
   <string name="sections">섹션</string>
   <string name="share_files">파일 공유</string>
   <string name="download_action">다운로드</string>
