@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -177,7 +178,7 @@ private fun summary(tracker: Tracker): String = when (tracker.state) {
   Tracker.State.disabled -> stringResource(R.string.disabled)
   Tracker.State.failed -> tracker.message ?: stringResource(R.string.tracker_failed)
   Tracker.State.working -> listOfNotNull(
-    tracker.seeders?.let { stringResource(R.string.seeds_count, it) }, tracker.leechers?.let { stringResource(R.string.leechers_count, it) },
-    stringResource(R.string.peers_received, tracker.peersReceived), tracker.responseTime?.let { stringResource(R.string.milliseconds, (it * 1000).toInt()) },
+    tracker.seeders?.let { pluralStringResource(R.plurals.seeds_count, it, it) }, tracker.leechers?.let { pluralStringResource(R.plurals.leechers_count, it, it) },
+    pluralStringResource(R.plurals.peers_received, tracker.peersReceived, tracker.peersReceived), tracker.responseTime?.let { stringResource(R.string.milliseconds, (it * 1000).toInt()) },
     tracker.nextAnnounce?.takeIf { it > System.currentTimeMillis() / 1000.0 }?.let { stringResource(R.string.next_announce, Format.ago(it)) }).joinToString(" · ")
 }

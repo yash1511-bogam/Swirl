@@ -47,7 +47,7 @@ sealed interface Filter {
 val SortKey.title: Int
   @StringRes get() = when (this) {
     SortKey.queue -> R.string.sort_queue
-    SortKey.name -> R.string.sort_name
+    SortKey.title -> R.string.sort_name
     SortKey.progress -> R.string.sort_progress
     SortKey.priority -> R.string.priority
     SortKey.status -> R.string.sort_status
@@ -67,7 +67,7 @@ val SortKey.title: Int
 fun List<Torrent>.sorted(by: SortKey, isReversed: Boolean): List<Torrent> {
   val order: Comparator<Torrent> = when (by) {
     SortKey.queue -> compareBy { it.queuePosition }
-    SortKey.name -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+    SortKey.title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
     SortKey.progress -> compareByDescending { it.progress }
     SortKey.priority -> compareByDescending { it.priority }
     SortKey.status -> compareBy { it.activity }

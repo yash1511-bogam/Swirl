@@ -55,6 +55,7 @@ import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.cloud.CloudPage
 import app.bitrig.swirl.ui.feeds.FeedsPage
 import app.bitrig.swirl.ui.media.MediaPage
+import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.settings.SettingsPage
@@ -76,12 +77,13 @@ fun Shell(app: AppModel) {
       maxWidth >= 600.dp -> Layout.Rail
       else -> Layout.Phone
     }
+    val isLarge = maxWidth >= 1040.dp
     if (layout == Layout.Phone) {
       PageStack(app.pages, app::back, below = { Sections(app, layout, pick) }) { PageContent(app, it, app::back) }
     } else {
       Row(Modifier.fillMaxSize()) {
         if (layout == Layout.Rail) Rail(app, choices(app, pick)) else Sidebar(app, choices(app, pick))
-        val hasTwoPanes = maxWidth >= 1040.dp && app.tab == Tab.transfers
+        val hasTwoPanes = isLarge && app.tab == Tab.transfers
         val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
         Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start).clipToBounds()) {
           if (hasTwoPanes) TwoPanes(app, layout, pick)
@@ -103,7 +105,7 @@ private fun TwoPanes(app: AppModel, layout: Layout, pick: () -> Unit) {
       AnimatedContent(page, transitionSpec = { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "detail") { name ->
         if (name != null) PageContent(app, name, app::back)
         else Box(Modifier.fillMaxSize().background(canvas), Alignment.Center) {
-          app.bitrig.swirl.ui.parts.Empty(stringResource(R.string.no_selection), stringResource(R.string.no_selection_detail), icon = R.drawable.ic_info)
+          Empty(stringResource(R.string.no_selection), stringResource(R.string.no_selection_detail), icon = R.drawable.ic_info)
         }
       }
     }

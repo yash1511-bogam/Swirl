@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="paste" android:enabled="true" android:icon="@drawable/shortcut_paste" android:shortcutShortLabel="@string/paste_link" android:shortcutLongLabel="@string/add_from_clipboard">
+    <intent android:action="app.bitrig.swirl.PASTE" android:targetPackage="app.bitrig.swirl" android:targetClass="app.bitrig.swirl.MainActivity"/>
+  </shortcut>
+  <shortcut android:shortcutId="media" android:enabled="true" android:icon="@drawable/shortcut_media" android:shortcutShortLabel="@string/video_audio" android:shortcutLongLabel="@string/media_title">
+    <intent android:action="app.bitrig.swirl.ADD_MEDIA" android:targetPackage="app.bitrig.swirl" android:targetClass="app.bitrig.swirl.MainActivity"/>
+  </shortcut>
+</shortcuts>

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -107,7 +108,7 @@ fun QueueSettings(app: AppModel, back: () -> Unit) {
         row { SwitchRow(stringResource(R.string.stop_after_time), settings.seedTimeLimitEnabled) { store.set(EngineSettings::seedTimeLimitEnabled, it) } }
         if (settings.seedTimeLimitEnabled) row {
           val hours = settings.seedTimeLimitMinutes / 60
-          StepperRow(stringResource(R.string.seeding_time), hours, 1..720, detail = stringResource(R.string.hours_count, hours)) { store.set(EngineSettings::seedTimeLimitMinutes, it * 60) }
+          StepperRow(stringResource(R.string.seeding_time), hours, 1..720, detail = pluralStringResource(R.plurals.hours_count, hours, hours)) { store.set(EngineSettings::seedTimeLimitMinutes, it * 60) }
         }
       }
     }

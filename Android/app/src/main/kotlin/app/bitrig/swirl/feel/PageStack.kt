@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -77,6 +79,7 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
   val isFirst = remember { mutableStateOf(true) }
   val holder = rememberSaveableStateHolder()
   val back by rememberUpdatedState(onBack)
+  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
 
   // Adds what's new right away, so there's no frame without it.
   names.forEach { name ->
@@ -106,7 +109,7 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
         // What's below moves back a little, as if it were further away.
         if (reduceMotion || top == null) return@graphicsLayer
         val k = top.shown.value * (1 - top.pull * 0.4f)
-        if (top.origin == null) translationX = -size.width * 0.22f * k.coerceIn(0f, 1f) * (if (layoutDirection == LayoutDirection.Rtl) -1 else 1)
+        if (top.origin == null) translationX = -size.width * 0.22f * k.coerceIn(0f, 1f) * (if (isMirrored) -1 else 1)
         else { scaleX = 1 - 0.045f * k; scaleY = scaleX }
       },
     ) { below() }
@@ -137,7 +140,7 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
         var place by remember { mutableStateOf(Offset.Zero) }
         Box(
           Modifier.fillMaxSize().onGloballyPositioned { place = it.positionInRoot() }
-            .graphicsLayer { if (reduceMotion) alpha = item.shown.value.coerceIn(0f, 1f) else item.place(this, place) }
+            .graphicsLayer { if (reduceMotion) alpha = item.shown.value.coerceIn(0f, 1f) else item.place(this, place, isMirrored) }
             .background(color),
         ) {
           Box(Modifier.fillMaxSize().graphicsLayer {
@@ -152,7 +155,7 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
 }
 
 /** Puts the page where its spring and the finger want it. */
-private fun Page.place(scope: androidx.compose.ui.graphics.GraphicsLayerScope, at: Offset) = with(scope) {
+private fun Page.place(scope: GraphicsLayerScope, at: Offset, isMirrored: Boolean) = with(scope) {
   val k = shown.value
   val full = Rect(Offset.Zero, size)
   val held = pull * k.coerceIn(0f, 1f)
@@ -168,7 +171,7 @@ private fun Page.place(scope: androidx.compose.ui.graphics.GraphicsLayerScope, a
   val target = if (card != null) {
     Rect(mix(card.left, holding.left, k), mix(card.top, holding.top, k), mix(card.right, holding.right, k), mix(card.bottom, holding.bottom, k))
   } else {
-    val out = (1 - k) * size.width * if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+    val out = (1 - k) * size.width * if (isMirrored) -1 else 1
     holding.translate(out, 0f)
   }
   transformOrigin = TransformOrigin(0f, 0f)

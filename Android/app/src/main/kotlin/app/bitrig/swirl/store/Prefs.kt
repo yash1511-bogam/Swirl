@@ -21,7 +21,7 @@ enum class Tab { transfers, media, cloud, feeds, settings }
 enum class SwipeAction { pauseOrResume, remove, priority, select, share, none }
 
 @Serializable
-enum class SortKey { queue, name, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added, labels }
+enum class SortKey { queue, title, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added, labels }
 
 /** What only a phone has to remember. Everything the Mac app also has is in `EngineSettings`. */
 @Serializable
@@ -45,6 +45,9 @@ data class PrefValues(
   val hasFinishedSetup: Boolean = false,
   /** Downloads that finished since the app was last open, for the greeting. */
   val finishedWhileAway: Int = 0,
+  /** Paused until there's Wi-Fi or enough battery again, not by the person. */
+  val held: Set<String> = emptySet(),
+  val heldMedia: Set<String> = emptySet(),
   val mediaOptions: MediaOptions = MediaOptions(),
   /** Android's own list of languages starts with version 13. */
   val language: String = "",

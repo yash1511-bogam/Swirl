@@ -49,6 +49,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.InspectedTorrent
 import app.bitrig.swirl.engine.TransferPriority
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.ui.AddOptions
@@ -87,7 +88,11 @@ private fun AddOptions.cleaned() = copy(labels = labels.map(String::trim).filter
 @Composable
 fun MainButton(text: String, icon: Int, isEnabled: Boolean = true, act: () -> Unit) {
   val haptics = LocalHaptics.current
-  Button({ haptics.success(); act() }, Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight), isEnabled, shapes = ButtonDefaults.shapes()) {
+  Button(
+    {
+      haptics.success()
+      act()
+    }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight), isEnabled) {
     Icon(painterResource(icon), null, Modifier.size(24.dp))
     Text(text, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
   }
@@ -209,7 +214,7 @@ fun AddFeedSheet(app: AppModel, draft: String, close: () -> Unit) {
   fun add() {
     if (!isValid) return
     app.swirl.feeds.add(address.trim(), filter.trim())
-    app.show(app.bitrig.swirl.store.Tab.feeds)
+    app.show(Tab.feeds)
     close()
   }
   Sheet(stringResource(R.string.add_feed), close, bottom = { MainButton(stringResource(R.string.subscribe), R.drawable.ic_rss, isValid, ::add) }) {

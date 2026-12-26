@@ -149,7 +149,7 @@ fun MediaOptions.summary(resources: Resources): String = when (kind) {
 
 /** "Someone · 12 items · 10:35". */
 fun MediaInfo.detail(resources: Resources): String = listOfNotNull(
-  author, entries.size.takeIf { it > 0 }?.let { resources.getString(R.string.items_count, it) }, duration?.let(Format::duration)).joinToString(" · ")
+  author, entries.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.items_count, it, it) }, duration?.let(Format::duration)).joinToString(" · ")
 
 fun MediaItem.status(resources: Resources): String {
   val parts = mutableListOf<String>()

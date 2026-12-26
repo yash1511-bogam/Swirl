@@ -1,0 +1,4 @@
+This Mac can’t protect your keys with its Secure Enclave, so they weren’t saved. = このデバイスの安全なハードウェアでキーを保護できないため、保存されませんでした。
+This Mac’s date and time are wrong, so the service refused the connection. Correct them in System Settings. = このデバイスの日付と時刻が正しくないため、接続が拒否されました。設定で修正してください。
+Your saved connections couldn’t be unlocked. They only open on the Mac they were added on. = 保存した接続のロックを解除できませんでした。追加したデバイスでのみ開けます。
+“%@” is no longer on this Mac, so it can’t be uploaded. = “%@”はこのデバイスにもうないため、アップロードできません。

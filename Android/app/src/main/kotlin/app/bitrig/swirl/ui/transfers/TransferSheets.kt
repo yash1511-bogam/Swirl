@@ -60,6 +60,7 @@ import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.shell.StorageRow
+import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.title
 
@@ -82,7 +83,7 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
   val one = chosen.singleOrNull()
   val isInCloud = app.isInCloud(ids)
   val store = app.transfers
-  val pickFolder = app.bitrig.swirl.ui.shell.rememberFolderPicker(app) { path ->
+  val pickFolder = rememberFolderPicker(app) { path ->
     if (path != null) store.move(ids, path)
     close()
   }
@@ -226,7 +227,7 @@ fun SortSheet(app: AppModel, close: () -> Unit) {
 
 private fun sortIcon(key: SortKey) = when (key) {
   SortKey.queue -> R.drawable.ic_queue
-  SortKey.name -> R.drawable.ic_text_size
+  SortKey.title -> R.drawable.ic_text_size
   SortKey.progress -> R.drawable.ic_download_done
   SortKey.priority -> R.drawable.ic_double_up
   SortKey.status -> R.drawable.ic_info

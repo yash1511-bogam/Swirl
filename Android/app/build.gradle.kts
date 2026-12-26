@@ -60,6 +60,8 @@ android {
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     // The tools for videos are programs, which have to be files to run.
     jniLibs.useLegacyPackaging = true
+    // A zip that only has a library's name, so that Android puts it with them.
+    jniLibs.keepDebugSymbols += "**/libmodules.so"
   }
 }
 
@@ -96,5 +98,7 @@ dependencies {
   implementation(libs.work)
   implementation(libs.serialization)
   implementation(libs.coroutines)
+  // For the bridge, which runs the scripts that some sites need.
+  implementation(libs.javascript)
   testImplementation(libs.junit)
 }

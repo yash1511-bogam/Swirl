@@ -1,0 +1,4 @@
+This Mac can’t protect your keys with its Secure Enclave, so they weren’t saved. = यह डिवाइस अपने सुरक्षित हार्डवेयर से आपकी कीज़ सुरक्षित नहीं कर सकता, इसलिए वे सहेजी नहीं गईं।
+This Mac’s date and time are wrong, so the service refused the connection. Correct them in System Settings. = इस डिवाइस की तारीख़ और समय ग़लत हैं, इसलिए सेवा ने कनेक्शन अस्वीकार कर दिया। सेटिंग्स में इन्हें ठीक करें।
+Your saved connections couldn’t be unlocked. They only open on the Mac they were added on. = आपके सहेजे गए कनेक्शन अनलॉक नहीं हो सके। वे सिर्फ़ उसी डिवाइस पर खुलते हैं जिस पर जोड़े गए थे।
+“%@” is no longer on this Mac, so it can’t be uploaded. = “%@” अब इस डिवाइस पर नहीं है, इसलिए अपलोड नहीं हो सकता।

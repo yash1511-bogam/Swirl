@@ -1,0 +1,9 @@
+<data-extraction-rules>
+  <!-- The library belongs to files that stay on this device, and the cloud keys only open here. -->
+  <cloud-backup>
+    <include domain="sharedpref" path="swirl.xml"/>
+  </cloud-backup>
+  <device-transfer>
+    <include domain="sharedpref" path="swirl.xml"/>
+  </device-transfer>
+</data-extraction-rules>

@@ -97,6 +97,7 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
   var over by remember { mutableIntStateOf(chosen.ordinal) }
   var width by remember { mutableIntStateOf(1) }
   val pick by rememberUpdatedState(choose)
+  val now by rememberUpdatedState(chosen)
   val content = rememberGraphicsLayer()
   val lens = MaterialTheme.colorScheme.secondaryContainer
 
@@ -112,51 +113,55 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
     LensBounds(Offset(at.value * step + step / 2 - size.width / 2, 31.dp.toPx() - size.height / 2), size, lift.value)
   }
 
-  Box(
-    modifier.height(62.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow).padding(horizontal = 5.dp)
-      .onSizeChanged { width = it.width }
-      .pointerInput(width) {
-        val step = width / tabs.size.toFloat()
-        awaitEachGesture {
-          val down = awaitFirstDown(requireUnconsumed = false)
-          val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-          val velocity = VelocityTracker()
-          held = true
-          haptics.lift()
-          scope.launch { lift.animateTo(1f, Springs.light()) }
-          scope.launch { at.animateTo((slop.position.x / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
-          val done = horizontalDrag(slop.id) { change ->
-            velocity.addPointerInputChange(change)
-            if (change.positionChange() != Offset.Zero) change.consume()
-            val place = (change.position.x / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
-            scope.launch { at.snapTo(place) }
-            val now = place.roundToInt().coerceIn(tabs.indices)
-            if (now != over) {
-              over = now
-              haptics.click()
+  Box(modifier.height(62.dp).lightsUpWhenTouched(glow)) {
+    // Beside the lens rather than around it, so the lens can rise past its edge.
+    Box(Modifier.matchParentSize().glass(backdrop, glassTint(), glow = glow))
+    Box(
+      Modifier.fillMaxSize().padding(horizontal = 5.dp)
+        .onSizeChanged { width = it.width }
+        .pointerInput(width) {
+          val step = width / tabs.size.toFloat()
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+            val velocity = VelocityTracker()
+            held = true
+            haptics.lift()
+            scope.launch { lift.animateTo(1f, Springs.light()) }
+            scope.launch { at.animateTo((slop.position.x / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
+            val done = horizontalDrag(slop.id) { change ->
+              velocity.addPointerInputChange(change)
+              if (change.positionChange() != Offset.Zero) change.consume()
+              val place = (change.position.x / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
+              scope.launch { at.snapTo(place) }
+              val nearest = place.roundToInt().coerceIn(tabs.indices)
+              if (nearest != over) {
+                over = nearest
+                haptics.click()
+              }
             }
+            held = false
+            scope.launch { lift.animateTo(0f, Springs.medium()) }
+            val target = if (done) over else now.ordinal
+            scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step) }
+            if (done) pick(tabs[target]) else over = target
           }
-          held = false
-          scope.launch { lift.animateTo(0f, Springs.medium()) }
-          val target = if (done) over else chosen.ordinal
-          scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step) }
-          if (done) pick(tabs[target]) else over = target
         }
-      }
-      .drawBehind {
-        val lies = bounds()
-        drawRoundRect(lens.copy(alpha = mix(0.85f, 0.35f, lies.lift)), lies.topLeft, lies.size, CornerRadius(lies.size.height / 2))
-      },
-  ) {
-    Row(
-      Modifier.fillMaxSize().selectableGroup().drawWithContent {
-        content.record { this@drawWithContent.drawContent() }
-        drawLayer(content)
-      },
+        .drawBehind {
+          val lies = bounds()
+          drawRoundRect(lens.copy(alpha = mix(0.85f, 0.35f, lies.lift)), lies.topLeft, lies.size, CornerRadius(lies.size.height / 2))
+        },
     ) {
-      tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, Modifier.weight(1f)) { pick(tab) } }
+      Row(
+        Modifier.fillMaxSize().selectableGroup().drawWithContent {
+          content.record { this@drawWithContent.drawContent() }
+          drawLayer(content)
+        },
+      ) {
+        tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, Modifier.weight(1f)) { pick(tab) } }
+      }
+      Box(Modifier.fillMaxSize().magnifies(content, bounds, lens))
     }
-    Box(Modifier.fillMaxSize().magnifies(content, bounds, lens.copy(alpha = 0.55f)))
   }
 }
 

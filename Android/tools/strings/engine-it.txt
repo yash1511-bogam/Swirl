@@ -1,0 +1,4 @@
+This Mac can’t protect your keys with its Secure Enclave, so they weren’t saved. = Questo dispositivo non può proteggere le chiavi con il suo hardware sicuro, quindi non sono state salvate.
+This Mac’s date and time are wrong, so the service refused the connection. Correct them in System Settings. = Data e ora di questo dispositivo sono errate, quindi il servizio ha rifiutato la connessione. Correggile nelle Impostazioni.
+Your saved connections couldn’t be unlocked. They only open on the Mac they were added on. = Impossibile sbloccare le connessioni salvate. Si aprono solo sul dispositivo su cui sono state aggiunte.
+“%@” is no longer on this Mac, so it can’t be uploaded. = “%@” non è più su questo dispositivo, quindi non può essere caricato.

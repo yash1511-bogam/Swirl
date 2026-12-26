@@ -173,4 +173,40 @@ vector("ic_notification", 24, solid(12, 12, 21, 24))
 for name, body in TURTLE.items():
     vector(name, 24, body)
 logos()
+
+
+def icon(name):
+    """The paths of one of the icons made by icons/ExtractIcons.java, or of the turtle."""
+    return re.findall(r'pathData="([^"]+)"', (OUT / f"ic_{name}.xml").read_text())
+
+
+def shortcut(name, paths):
+    """A symbol on a pale disc, the size launchers expect for shortcuts."""
+    body = '  <path android:fillColor="#FFE3EDFB" android:pathData="M24,2A22,22,0,1,1,24,46A22,22,0,1,1,24,2Z"/>\n'
+    body += '  <group android:translateX="12" android:translateY="12">\n'
+    body += "".join(f'    <path android:fillColor="#FF0B61A4" android:pathData="{path}"/>\n' for path in paths)
+    vector(name, 48, body + "  </group>\n")
+
+
+shortcut("shortcut_paste", icon("paste"))
+shortcut("shortcut_media", icon("video_library"))
+shortcut("shortcut_transfer", icon("swap"))
+
+
+def line(x, y, wide, color):
+    return f'  <path android:fillColor="{color}" android:pathData="M{x},{y}h{wide:g}a4,4,0,0,1,0,8h-{wide:g}a4,4,0,0,1,0,-8Z"/>\n'
+
+
+# Before Android 15 widgets are chosen by a picture, which can't have the person's transfers in it.
+body = '  <path android:fillColor="#FFF3F6FB" android:pathData="M28,0H292A28,28,0,0,1,320,28V132A28,28,0,0,1,292,160H28A28,28,0,0,1,0,132V28A28,28,0,0,1,28,0Z"/>\n'
+body += colored(52, 58, 60) + line(28, 112, 50, "#FF8A97A8") + line(28, 130, 34, "#FF8A97A8")
+for row, part in enumerate((0.72, 0.41, 0.18)):
+    y = 26 + row * 42
+    body += line(124, y, 110 - row * 22, "#FF8A97A8") + line(124, y + 16, 164, "#FFD5DEEA") + line(124, y + 16, 164 * part, "#FF0B61A4")
+(OUT / "widget_preview.xml").write_text(
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="320dp" android:height="160dp"\n'
+    f'    android:viewportWidth="320" android:viewportHeight="160">\n{body}</vector>\n')
+vector("slow_widget_preview", 72, '  <path android:fillColor="#FF0B61A4" android:pathData="M22,0H50A22,22,0,0,1,72,22V50A22,22,0,0,1,50,72H22A22,22,0,0,1,0,50V22A22,22,0,0,1,22,0Z"/>\n'
+       '  <group android:translateX="18" android:translateY="18" android:scaleX="1.5" android:scaleY="1.5">\n'
+       + "".join(f'    <path android:fillColor="#FFFFFFFF" android:pathData="{path}"/>\n' for path in icon("turtle_fill")) + "  </group>\n")
 print("Outline for the app:", outline(CORNERS, Place((1, 500), 512, 500, 616)))

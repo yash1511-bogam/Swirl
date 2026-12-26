@@ -4,11 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.engine.*
 import app.bitrig.swirl.engine.demo.DemoEngine
+import app.swirl.bridge.ScriptRunner
 import app.swirl.bridge.SwirlNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,18 +71,27 @@ class Swirl private constructor(private val context: Context) {
     scope.launch {
       holders.collectLatest { reasons ->
         if (reasons.isNotEmpty() && !running.value) {
-          withContext(Dispatchers.IO) { client.engine.start(EngineOptions.make(context).toString(), ::receive) }
-          running.value = true
-          if (wantsDemo) runCatching { client.call("app.samples") }
-          runCatching { settings.apply(client.call("settings.get") as JsonObject) }
+          // Once begun, neither of these may end halfway because somebody else asks for the engine.
+          withContext(NonCancellable) { start() }
         } else if (reasons.isEmpty() && running.value) {
           // Someone who comes right back finds everything as it was.
           delay(8_000)
-          withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { client.engine.stop() }
-          running.value = false
+          withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { client.engine.stop() }
+            running.value = false
+          }
         }
       }
     }
+  }
+
+  private suspend fun start() {
+    withContext(Dispatchers.IO) {
+      if (!client.engine.isDemo) ScriptRunner.start(context)
+      client.engine.start(EngineOptions.make(context).toString(), ::receive)
+    }
+    running.value = true
+    runCatching { settings.apply(client.call("settings.get") as JsonObject) }
   }
 
   /** Downloads that finished since the app was last open. Asking forgets them. */
@@ -105,6 +117,7 @@ class Swirl private constructor(private val context: Context) {
 
   /** Called on the engine's thread. */
   private fun receive(name: String, text: String) {
+    if (BuildConfig.DEBUG) Log.d("SwirlEvent", "$name ${text.take(160)}")
     fun <T> read(type: DeserializationStrategy<T>, use: (T) -> Unit) {
       val value = runCatching { EngineClient.json.decodeFromString(type, text) }.onFailure { Log.e("Swirl", "Couldn't read $name", it) }.getOrNull() ?: return
       scope.launch(Dispatchers.Main) { use(value) }

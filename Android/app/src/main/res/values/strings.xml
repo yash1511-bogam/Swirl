@@ -60,11 +60,7 @@
   <string name="queue">Queue</string>
   <string name="move_to_top">Move to Top</string>
   <string name="move_to_bottom">Move to Bottom</string>
-  <string name="move_up">Move Up</string>
-  <string name="move_down">Move Down</string>
   <string name="new_label">New Label</string>
-  <string name="new_label_dots">New Label…</string>
-  <string name="label_name">Label Name</string>
   <string name="remove_label_everywhere">Remove Label from All Transfers</string>
   <string name="share">Share</string>
   <string name="open">Open</string>
@@ -91,7 +87,6 @@
   <string name="select_all">Select All</string>
   <string name="select_none">Select None</string>
   <string name="nothing">Nothing</string>
-  <string name="undo">Undo</string>
   <string name="choose">Choose…</string>
   <string name="allow">Allow</string>
   <string name="allowed">Allowed</string>
@@ -161,13 +156,11 @@
   <string name="alternative_limits">Alternative Speed Limits</string>
   <string name="alternative_on">Alternative speed limits are on</string>
   <string name="session">This Session</string>
-  <string name="all_time">All Time</string>
   <string name="listening_on">Accepting connections on %1$s</string>
   <string name="not_listening">Not listening</string>
   <string name="dht_nodes">DHT nodes</string>
   <string name="connected_peers">Connected peers</string>
   <string name="free_space">%1$s free</string>
-  <string name="storage">Storage</string>
   <string name="overview_open">Show Overview</string>
   <string name="download_speed">Download speed</string>
   <string name="upload_speed">Upload speed</string>
@@ -203,7 +196,6 @@
   <string name="choose_a_folder">Choose a Folder</string>
   <string name="sd_card">SD Card</string>
   <string name="cloud_note">Files go straight there without being saved on this device, so torrents can’t be shared with others afterwards.</string>
-  <string name="connection_gone">This cloud connection was removed. Choose another place.</string>
   <string name="removed_connection">Removed Connection</string>
   <string name="folder_not_allowed">Android doesn’t let apps save in this folder. Choose one inside Download or Documents, or on an SD card.</string>
   <string name="folder_no_path">This place can’t be used for downloads. Choose a folder in the phone’s own storage.</string>
@@ -241,7 +233,6 @@
   <string name="copying">Copying to your downloads folder…</string>
   <string name="copy_note">Swirl keeps its own copy of what you share, in your downloads folder.</string>
   <string name="torrent_created">“%1$s” is ready</string>
-  <string name="share_torrent_file">Share Torrent File</string>
   <string name="remove_one_title">Remove “%1$s”?</string>
   <plurals name="remove_many_title">
     <item quantity="one">Remove %1$d Transfer?</item>
@@ -273,16 +264,20 @@
   <string name="seeding_goals">Seeding Goals</string>
   <string name="stop_at_ratio">Stop seeding at ratio</string>
   <string name="stop_after_time">Stop seeding after a time</string>
-  <string name="hours_count">%1$d hours</string>
+  <plurals name="hours_count">
+    <item quantity="one">%1$d hour</item>
+    <item quantity="other">%1$d hours</item>
+  </plurals>
   <string name="identity">Identity</string>
   <string name="hash_v1">Info Hash v1</string>
   <string name="hash_v2">Info Hash v2</string>
   <string name="privacy">Privacy</string>
   <string name="created_by">Created By</string>
   <string name="created">Created</string>
-  <string name="seeds_count">%1$d seeds</string>
-  <string name="peers_count">%1$d peers</string>
-  <string name="seeds">Seeds</string>
+  <plurals name="seeds_count">
+    <item quantity="one">%1$d seed</item>
+    <item quantity="other">%1$d seeds</item>
+  </plurals>
   <string name="no_files">No Files</string>
   <string name="waiting_metadata">Waiting for Metadata</string>
   <string name="waiting_metadata_detail">Files appear once peers share the torrent’s details.</string>
@@ -312,8 +307,14 @@
   <string name="announcing">Announcing…</string>
   <string name="disabled">Disabled</string>
   <string name="tracker_failed">Couldn’t reach the tracker</string>
-  <string name="leechers_count">%1$d leechers</string>
-  <string name="peers_received">%1$d peers received</string>
+  <plurals name="leechers_count">
+    <item quantity="one">%1$d leecher</item>
+    <item quantity="other">%1$d leechers</item>
+  </plurals>
+  <plurals name="peers_received">
+    <item quantity="one">%1$d peer received</item>
+    <item quantity="other">%1$d peers received</item>
+  </plurals>
   <string name="milliseconds">%1$d ms</string>
   <string name="next_announce">next %1$s</string>
   <string name="no_pieces">No Pieces Yet</string>
@@ -330,7 +331,6 @@
   <string name="media_title">Download Video &amp; Audio</string>
   <string name="media_detail">Save videos, music and playlists from the web in the format you want.</string>
   <string name="paste_links">Paste one or more links</string>
-  <string name="links">Links</string>
   <string name="looking_up">Looking up the link…</string>
   <string name="media_hint_several">To download several at once, paste one link per line.</string>
   <string name="media_hint_sites">Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.</string>
@@ -347,11 +347,20 @@
   <string name="kbps">%1$d kbps</string>
   <string name="about_size">About %1$s</string>
   <string name="download_file">Download File</string>
-  <string name="links_count">%1$d links</string>
+  <plurals name="links_count">
+    <item quantity="one">%1$d link</item>
+    <item quantity="other">%1$d links</item>
+  </plurals>
   <string name="links_checked">%1$d of %2$d checked</string>
-  <string name="links_failed">%1$d links can’t be downloaded</string>
+  <plurals name="links_failed">
+    <item quantity="one">%1$d link can’t be downloaded</item>
+    <item quantity="other">%1$d links can’t be downloaded</item>
+  </plurals>
   <string name="links_ready">All ready to download</string>
-  <string name="items_count">%1$d items</string>
+  <plurals name="items_count">
+    <item quantity="one">%1$d item</item>
+    <item quantity="other">%1$d items</item>
+  </plurals>
   <string name="remove_link">Remove Link</string>
   <string name="live_stream">Live streams can’t be downloaded until they’ve ended.</string>
   <string name="downloads">Downloads</string>
@@ -370,7 +379,6 @@
   <string name="add_named">Add %1$s</string>
   <string name="edit_named">Edit %1$s</string>
   <string name="on_their_way">%1$d downloads on their way</string>
-  <string name="browse">Browse</string>
   <string name="edit_connection">Edit Connection…</string>
   <string name="remove_connection">Remove Connection…</string>
   <string name="stop_and_remove">Stop Downloads and Remove</string>
@@ -453,7 +461,6 @@
   <string name="unsubscribe">Unsubscribe</string>
   <string name="unsubscribe_title">Unsubscribe from “%1$s”?</string>
   <string name="auto_download_rule">Automatically download items containing…</string>
-  <string name="refresh_feeds">Refresh Feeds</string>
   <string name="mark_all_read">Mark All as Read</string>
   <string name="mark_read">Mark as Read</string>
   <string name="mark_unread">Mark as Unread</string>
@@ -481,7 +488,6 @@
   <string name="swirl_help">Swirl Help</string>
   <string name="review_setup">Review Setup…</string>
   <string name="review_setup_detail">Shows the welcome screen again so you can review notifications, folders and other permissions.</string>
-  <string name="opens_links">Opens .torrent files and magnet links in Swirl.</string>
   <string name="default_app">Default Torrent App</string>
   <string name="default_app_detail">Choose which links and files always open in Swirl.</string>
   <string name="software_update">Software Update</string>
@@ -507,7 +513,6 @@
   <string name="port">Port</string>
   <string name="random">Random</string>
   <string name="random_at_launch">Pick a random port at launch</string>
-  <string name="status">Status</string>
   <string name="connections">Connections</string>
   <string name="max_connections">Maximum connections</string>
   <string name="per_transfer">Per transfer</string>
@@ -560,9 +565,7 @@
   <string name="notify_errors">Notify when a transfer stops with an error</string>
   <string name="notifications_off">Notifications are off for Swirl</string>
   <string name="notifications_on">Notifications are allowed</string>
-  <string name="allow_notifications">Allow Notifications</string>
   <string name="sounds_and_more">Sounds and Importance</string>
-  <string name="open_settings">Open Settings</string>
   <string name="include_completed">Include recently completed transfers</string>
   <string name="add_widget">Add Widget</string>
   <string name="add_tile">Add to Quick Settings</string>
@@ -600,7 +603,6 @@
   <string name="about_icons">The icons</string>
   <string name="about_swift">Runs the engine</string>
   <string name="open_website">Open Website</string>
-  <string name="show_license">Show License</string>
   <string name="help_adding">Adding Transfers</string>
   <string name="help_torrent_files">Torrent files</string>
   <string name="help_torrent_files_detail">Tap + and choose Open Torrent File, or open one from your browser or Files.</string>
@@ -640,11 +642,8 @@
   <string name="setup_background_detail">Android stops most apps when you leave them. With this, Swirl keeps downloading, which uses more battery while it does. Nothing runs when there’s nothing to do.</string>
   <string name="setup_haptics_detail">Feel clicks and soft taps as you touch things.</string>
   <string name="no_analytics">Swirl never collects analytics.</string>
-  <string name="granted">Allowed</string>
   <string name="storage_permission">Storage</string>
   <string name="storage_permission_detail">Lets Swirl save to your downloads folder.</string>
-  <string name="buffering">Buffering…</string>
-  <string name="buffering_ready">Buffering… %1$s ready</string>
   <string name="cant_play_yet">Can’t Play Yet</string>
   <string name="cant_play_format">Can’t Play This Format</string>
   <string name="cant_play_detail">This phone can’t play this kind of file, but another app such as VLC may.</string>
@@ -685,8 +684,21 @@
   <string name="no_active">No active transfers</string>
   <string name="active_done">%1$d active · %2$d done</string>
   <string name="count_active">%1$d active</string>
-  <string name="not_running">Not running</string>
   <string name="resume_named">Resume %1$s</string>
   <string name="pause_named">Pause %1$s</string>
   <string name="add_from_clipboard">Add from Clipboard</string>
+  <string name="per_second">%1$s/s</string>
+  <string name="highest_priority">Highest Priority</string>
+  <string name="less">Less</string>
+  <string name="add_more">More</string>
+  <string name="tab_media">Media</string>
+  <string name="sections">Sections</string>
+  <string name="share_files">Share Files</string>
+  <string name="download_action">Download</string>
+  <string name="refresh_widgets">Refresh Widgets</string>
+  <string name="rotate">Turn the Screen</string>
+  <string name="channel_finished_quiet">Finished Downloads, Silent</string>
+  <string name="local_network">Local Network</string>
+  <string name="setup_network_detail">Find peers and servers on your own network, for faster transfers.</string>
+  <string name="buffering">Buffering…</string>
 </resources>

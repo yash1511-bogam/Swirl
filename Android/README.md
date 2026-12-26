@@ -1,0 +1,39 @@
+# Swirl for Android
+
+Jetpack Compose on top of the same Swift engine as the Mac app. `Docs/MOBILE.md` has the plan, the look and the messages
+between the two.
+
+```
+app/src/main/kotlin/app/bitrig/swirl/
+  engine/    what the engine says, as Kotlin types; engine/demo has sample transfers for trying the app without it
+  store/     the engine, settings and lists that the whole app shares
+  service/   transfers in the background, notifications, tiles, and when transfers may run
+  glass/     liquid glass: captures what's behind it, blurs and bends it, and lights its rim
+  feel/      springs, haptics, swiping, reordering, pages that grow out of their cards
+  ui/        the screens
+  player/    films and music
+  widget/    home screen widgets
+Bridge/      the Swift library, see Bridge/README.md
+tools/       makes the texts, icons and artwork, and takes pictures of every screen
+```
+
+## Building
+JDK 21 and the Android SDK are needed. `Bridge/build.sh` builds the engine; without it the app runs with sample transfers.
+
+```
+./gradlew :app:assembleDebug
+```
+
+## Texts, icons and artwork
+- Texts are in `tools/strings`. Run `python3 tools/strings.py` after changing them. Translations that the Mac app already has
+  come from there.
+- `tools/artwork.py` draws the launcher, notification and shortcut icons from the arrows in `Shared/LayeredArrow.swift`.
+- `tools/icons` takes the Material icons the app uses out of Google's library.
+
+## Pictures of every screen
+`tools/shots.sh tools/scenes.txt` starts the emulator without a window, goes through the scenes and shuts it down again.
+Debug builds open any screen with sample transfers:
+
+```
+adb shell am start -n app.bitrig.swirl/.MainActivity --ez demo true --es tab media --es page transfer/0 --es sheet overview
+```

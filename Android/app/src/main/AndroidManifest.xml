@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+  <!-- Finds peers on the same network, and servers at home. -->
+  <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+  <!-- Android 10 only. Later versions let every app save in Download. -->
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:ignore="ScopedStorage"/>
+
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW"/>
+      <data android:mimeType="video/*"/>
+    </intent>
+  </queries>
+
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+
+  <application
+      android:name=".SwirlApplication"
+      android:allowBackup="true"
+      android:appCategory="productivity"
+      android:dataExtractionRules="@xml/backup_rules"
+      android:enableOnBackInvokedCallback="true"
+      android:fullBackupContent="@xml/backup_rules_old"
+      android:icon="@mipmap/ic_launcher"
+      android:label="@string/app_name"
+      android:largeHeap="true"
+      android:requestLegacyExternalStorage="true"
+      android:supportsRtl="true"
+      android:theme="@style/Theme.Swirl"
+      android:usesCleartextTraffic="true"
+      tools:ignore="UnusedAttribute">
+    <!-- Clear text: trackers and torrent files are often on plain http, and the player reads from the engine on this device. -->
+
+    <activity
+        android:name=".MainActivity"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:theme="@style/Theme.Swirl.Launch"
+        android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="magnet"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:mimeType="application/x-bittorrent"/>
+      </intent-filter>
+      <!-- Many apps don't know the type of torrent files, only their names. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:host="*"/>
+        <data android:mimeType="application/octet-stream"/>
+        <data android:pathPattern=".*\\.torrent"/>
+        <data android:pathPattern=".*\\..*\\.torrent"/>
+        <data android:pathPattern=".*\\..*\\..*\\.torrent"/>
+      </intent-filter>
+      <intent-filter tools:ignore="AppLinkUrlError">
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:scheme="http"/>
+        <data android:scheme="https"/>
+        <data android:host="*"/>
+        <data android:pathPattern=".*\\.torrent"/>
+        <data android:pathPattern=".*\\..*\\.torrent"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="text/plain"/>
+        <data android:mimeType="application/x-bittorrent"/>
+        <data android:mimeType="application/octet-stream"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/x-bittorrent"/>
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+    </activity>
+
+    <activity
+        android:name=".player.PlayerActivity"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
+        android:exported="false"
+        android:launchMode="singleTask"
+        android:supportsPictureInPicture="true"
+        android:taskAffinity="app.bitrig.swirl.player"/>
+
+    <service android:name=".player.PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback" tools:ignore="ExportedService">
+      <intent-filter>
+        <action android:name="androidx.media3.session.MediaSessionService"/>
+      </intent-filter>
+    </service>
+
+    <service android:name=".service.TransferService" android:exported="false" android:foregroundServiceType="dataSync|specialUse">
+      <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="Peer-to-peer transfers that the person started. They can take many hours, and sharing goes on for as long as the person wants it to."/>
+    </service>
+    <receiver android:name=".service.CommandReceiver" android:exported="false"/>
+
+    <service android:name=".service.SlowTile" android:exported="true" android:icon="@drawable/ic_turtle_fill" android:label="@string/alternative_speeds" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+      <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+    </service>
+    <service android:name=".service.PauseTile" android:exported="true" android:icon="@drawable/ic_pause" android:label="@string/pause_all" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+    </service>
+    <service android:name=".service.ResumeTile" android:exported="true" android:icon="@drawable/ic_play" android:label="@string/resume_all" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+    </service>
+    <service android:name=".service.PasteTile" android:exported="true" android:icon="@drawable/ic_paste" android:label="@string/add_from_clipboard" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+    </service>
+
+    <receiver android:name=".widget.TransfersWidgetReceiver" android:exported="true" android:label="@string/transfers">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/transfers_widget"/>
+    </receiver>
+    <receiver android:name=".widget.SlowWidgetReceiver" android:exported="true" android:label="@string/alternative_speeds">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/slow_widget"/>
+    </receiver>
+
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/>
+    </provider>
+  </application>
+</manifest>

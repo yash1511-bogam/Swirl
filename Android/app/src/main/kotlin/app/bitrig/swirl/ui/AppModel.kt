@@ -34,6 +34,7 @@ import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.PastedLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -98,6 +99,12 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   fun back() {
     pages.removeLastOrNull()
     saved["pages"] = ArrayList(pages)
+  }
+
+  /** Opens the page of the transfer at a place in the list, such as "transfer/0", once there is one. For tests. */
+  internal fun openSoon(page: String) {
+    val index = page.substringAfter('/').toIntOrNull() ?: return open(page)
+    viewModelScope.launch { open("transfer/" + transfers.state.first { it.torrents.size > index }.torrents[index].id) }
   }
 
   /** Goes to the start of a section, wherever the person is. */

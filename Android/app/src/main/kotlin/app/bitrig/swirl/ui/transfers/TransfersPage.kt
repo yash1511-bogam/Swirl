@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TransferPriority
 import app.bitrig.swirl.feel.LocalHaptics
@@ -182,7 +183,7 @@ private fun subtitle(app: AppModel, state: Transfers): String {
   val away = rememberSaveable { app.swirl.finishedWhileAway() }
   val hello = stringResource(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
   val resources = LocalResources.current
-  val downloading = state.torrents.count { it.activity == app.bitrig.swirl.engine.Activity.downloading }
+  val downloading = state.torrents.count { it.activity == Activity.downloading }
   return when {
     app.filter is Filter.Label -> (app.filter as Filter.Label).name
     app.filter is Filter.Tracker -> (app.filter as Filter.Tracker).host

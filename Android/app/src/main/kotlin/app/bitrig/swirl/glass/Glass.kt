@@ -163,9 +163,10 @@ private fun DrawScope.rimLight(corner: Float, light: Offset, isDark: Boolean) {
 /**
  * A magnifying glass over something that's been drawn into `content`, for the tab bar's lens. It follows
  * `bounds`, given in the coordinates of this.
+ * @param background What the content is on, because light can't bend through nothing.
  */
 @Composable
-fun Modifier.magnifies(content: GraphicsLayer, bounds: Density.() -> LensBounds, tint: Color): Modifier {
+fun Modifier.magnifies(content: GraphicsLayer, bounds: Density.() -> LensBounds, background: Color): Modifier {
   val quality = LocalGlassQuality.current
   val light = LocalLight.current
   val layer = rememberGraphicsLayer()
@@ -175,11 +176,12 @@ fun Modifier.magnifies(content: GraphicsLayer, bounds: Density.() -> LensBounds,
     if (at.lift <= 0.01f || lens == null || Build.VERSION.SDK_INT < 33) return@drawBehind
     val rim = at.size.minDimension * 0.42f
     layer.record(size = IntSize(at.size.width.roundToInt(), at.size.height.roundToInt())) {
+      drawRect(background)
       translate(-at.topLeft.x, -at.topLeft.y) { drawLayer(content) }
     }
     layer.alpha = at.lift
     layer.renderEffect = lens.effect(
-      LensShape(at.size, at.size.minDimension / 2, rim, rim * 0.55f * at.lift, 0f, 1f + 0.16f * at.lift), 0f, tint, light.value,
+      LensShape(at.size, at.size.minDimension / 2, rim, rim * 0.55f * at.lift, 0f, 1f + 0.16f * at.lift), 0f, Color.Transparent, light.value,
       at.lift, Offset.Zero, 0f, density).asComposeRenderEffect()
     translate(at.topLeft.x, at.topLeft.y) { drawLayer(layer) }
   }

@@ -48,9 +48,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -130,7 +132,10 @@ fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: 
     }
 
     if (problem != null) Problem(problem, address, retry, Modifier.align(Alignment.Center))
-    else if (state.isBuffering) LoadingIndicator(Modifier.align(Alignment.Center).size(72.dp))
+    else if (state.isBuffering) {
+      val buffering = stringResource(R.string.buffering)
+      LoadingIndicator(Modifier.align(Alignment.Center).size(72.dp).semantics { contentDescription = buffering })
+    }
     hint?.let { HintCard(it, Modifier.align(Alignment.Center)) }
 
     AnimatedVisibility(hasControls, enter = fadeIn(), exit = fadeOut()) {
@@ -187,7 +192,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
   val activity = LocalActivity.current
   val audio = LocalContext.current.getSystemService(Context.AUDIO_SERVICE) as AudioManager
   val resources = LocalResources.current
-  val duration by androidx.compose.runtime.rememberUpdatedState(state.duration)
+  val duration by rememberUpdatedState(state.duration)
   Box(
     Modifier.fillMaxSize()
       .pointerInput(player, isLocked) {
@@ -222,7 +227,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           var kind = 0 // 1 seeks, 2 is brightness, 3 is volume, 4 pinches
-          var moved = androidx.compose.ui.geometry.Offset.Zero
+          var moved = Offset.Zero
           var zoom = 1f
           var level = 0f
           var target = 0L
@@ -242,7 +247,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
               kind = if (abs(moved.x) > abs(moved.y)) 1 else if (down.position.x < size.width / 2) 2 else 3
               level = if (kind == 2) brightness(activity) else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
               target = player.currentPosition
-              moved = androidx.compose.ui.geometry.Offset.Zero
+              moved = Offset.Zero
             }
             if (kind == 0 || kind == 4) continue
             change.consume()

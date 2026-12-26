@@ -131,10 +131,10 @@ class Notifier(private val context: Context, private val swirl: Swirl) {
 object LiveUpdate {
   const val ID = 7
 
-  data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null) {
+  data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null, val isHeld: Boolean = false) {
     val downloading = torrents.filter { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }
     val running = media.filter { it.isActive }
-    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || running.isNotEmpty()
+    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || running.isNotEmpty() || isHeld
 
     /** Everything that's arriving, together. */
     val progress: Double?

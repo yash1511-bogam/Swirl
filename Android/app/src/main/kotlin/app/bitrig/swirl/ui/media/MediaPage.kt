@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -264,11 +265,11 @@ private fun ColumnScope.LinkList(composer: ComposerModel) {
   val resources = LocalResources.current
   val failures = composer.links.count { it.problem != null }
   Column {
-    Text(stringResource(R.string.links_count, composer.links.size), style = MaterialTheme.typography.titleMedium)
+    Text(pluralStringResource(R.plurals.links_count, composer.links.size, composer.links.size), style = MaterialTheme.typography.titleMedium)
     Text(
       when {
         composer.isLooking -> stringResource(R.string.links_checked, composer.links.count { !it.isLooking }, composer.links.size)
-        failures > 0 -> stringResource(R.string.links_failed, failures)
+        failures > 0 -> pluralStringResource(R.plurals.links_failed, failures, failures)
         else -> stringResource(R.string.links_ready)
       }, color = if (failures > 0 && !composer.isLooking) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
   }

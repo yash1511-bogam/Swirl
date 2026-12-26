@@ -1,0 +1,5 @@
+# The engine's words that say "Mac", for a phone.
+This Mac can’t protect your keys with its Secure Enclave, so they weren’t saved. = This device can’t protect your keys with its secure hardware, so they weren’t saved.
+This Mac’s date and time are wrong, so the service refused the connection. Correct them in System Settings. = This device’s date and time are wrong, so the service refused the connection. Correct them in Settings.
+Your saved connections couldn’t be unlocked. They only open on the Mac they were added on. = Your saved connections couldn’t be unlocked. They only open on the device they were added on.
+“%@” is no longer on this Mac, so it can’t be uploaded. = “%@” is no longer on this device, so it can’t be uploaded.

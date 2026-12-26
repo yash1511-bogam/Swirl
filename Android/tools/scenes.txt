@@ -1,0 +1,39 @@
+# name | steps
+transfers      | stop; start --es tab transfers; wait 6
+transfers-more | input swipe 540 1700 540 700 300; wait 2
+overview       | start --es sheet overview; wait 3
+sort           | start --es sheet sort; wait 2
+filters        | start --es sheet filters; wait 2
+detail-general | start --es sheet none --es section 0 --es page transfer/0; wait 4
+detail-files   | input keyevent BACK; wait 1; start --es section 1 --es page transfer/0; wait 3
+detail-peers   | input keyevent BACK; wait 1; start --es section 2 --es page transfer/0; wait 3
+detail-trackers | input keyevent BACK; wait 1; start --es section 3 --es page transfer/0; wait 3
+detail-pieces  | input keyevent BACK; wait 1; start --es section 4 --es page transfer/0; wait 3
+detail-activity | input keyevent BACK; wait 1; start --es section 5 --es page transfer/0; wait 3
+actions        | start --es sheet actions; wait 3
+media          | start --es sheet none --es tab media; wait 3
+media-choices  | start --es media https://example.org/watch; wait 5
+cloud          | start --es tab cloud; wait 3
+cloud-browser  | start --es page cloud/00000000-0000-0000-0000-00000000C10D/; wait 4
+cloud-connect  | start --es tab cloud --es page connect/new/sftp; wait 3
+feeds          | start --es tab feeds; wait 3
+settings       | start --es tab settings; wait 3
+settings-appearance | start --es page settings/appearance; wait 3
+settings-bandwidth | start --es tab settings --es page settings/bandwidth; wait 3
+settings-widgets | start --es tab settings --es page settings/widgets; wait 3
+settings-help  | start --es tab settings --es page settings/help; wait 3
+magnet         | start --es tab transfers --es sheet magnet; wait 3
+create         | start --es sheet create; wait 3
+plus           | start --es sheet none --es tab transfers; wait 2; input tap 975 2275; wait 2
+selecting      | input keyevent BACK; wait 1; input swipe 540 900 540 900 700; wait 2
+lens           | input keyevent BACK; wait 1; input motionevent DOWN 150 2275; input motionevent MOVE 250 2275; input motionevent MOVE 330 2275; input motionevent MOVE 400 2275; input motionevent MOVE 460 2275; wait 1; shot lens-held; input motionevent UP 460 2275; wait 1
+notification   | cmd statusbar expand-notifications; wait 3
+dark           | cmd statusbar collapse; cmd uimode night yes; start --es tab transfers; wait 4
+dark-detail    | start --es section 0 --es page transfer/1; wait 4
+dark-media     | start --es tab media; wait 3
+setup          | cmd uimode night no; stop; start --ez setup true; wait 5
+film-wait      | stop; start --ez welcome true; wait 4
+film-flood     | input swipe 540 1200 540 1900 120; wait 2
+film-tunnel    | wait 1
+film-icon      | wait 3
+film-written   | wait 8

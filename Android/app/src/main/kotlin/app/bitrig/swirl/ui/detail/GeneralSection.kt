@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,7 +101,7 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
         if (ratio != null) row { RatioRow(ratio) { store.setSeedingGoals(torrent.id, it, minutes) } }
         row { SwitchRow(stringResource(R.string.stop_after_time), minutes != null) { store.setSeedingGoals(torrent.id, ratio, if (it) 24 * 60 else null) } }
         if (minutes != null) row {
-          StepperRow(stringResource(R.string.seeding_time), minutes / 60, 1..720, detail = stringResource(R.string.hours_count, minutes / 60)) { store.setSeedingGoals(torrent.id, ratio, it * 60) }
+          StepperRow(stringResource(R.string.seeding_time), minutes / 60, 1..720, detail = pluralStringResource(R.plurals.hours_count, minutes / 60, minutes / 60)) { store.setSeedingGoals(torrent.id, ratio, it * 60) }
         }
       }
     }
