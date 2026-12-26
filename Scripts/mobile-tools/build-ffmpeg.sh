@@ -118,6 +118,9 @@ vpx() {
   fi
   ./configure --target=$vpx --prefix="$prefix" --disable-vp8 --disable-vp9-decoder --enable-vp9-highbitdepth --enable-pic \
     --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-runtime-cpu-detect --extra-cflags="$flags"
+  # Like FFmpeg, it remembers its configuration.
+  sed -i '' -E 's|(cfg = ).*|\1"for Swirl";|' vpx_config.c
+  grep -q 'for Swirl' vpx_config.c
   make -sj"$jobs" install
 }
 # One after another: this may run beside other builds.
