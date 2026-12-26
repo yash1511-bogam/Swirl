@@ -173,7 +173,7 @@ else
   printf '_swirl_ffmpeg_run\n_swirl_ffmpeg_cancel\n' > exports.txt
   $CC -dynamiclib -o "$out/FFmpeg.framework/FFmpeg" -install_name @rpath/FFmpeg.framework/FFmpeg -exported_symbols_list exports.txt -Wl,-dead_strip \
     inside.o $(find fftools -name '*.o' ! -name 'ffprobe*' ! -name 'ffplay*') lib*/lib*.a "$prefix"/lib/lib{dav1d,mp3lame,opus,vorbis,vorbisenc,ogg,vpx}.a \
-    $libraries 2>> "$work/ffmpeg.log"
+    $libraries -liconv 2>> "$work/ffmpeg.log"
   "$STRIP" -x "$out/FFmpeg.framework/FFmpeg"
   "$root/Scripts/mobile-tools/framework-info.sh" FFmpeg "$platform" > "$out/FFmpeg.framework/Info.plist"
 fi
