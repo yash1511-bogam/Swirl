@@ -56,7 +56,7 @@ struct SecretFileTests {
   }
 
   @Test func protectsAccounts() throws { try check(SoftwareKeys()) }
-  @Test(.enabled(if: SecureEnclave.isAvailable)) func protectsAccountsWithTheSecureEnclave() throws { try check(EnclaveKeys()) }
+  @Test(.enabled(if: SecureEnclave.isAvailable)) func protectsAccountsWithTheSecureEnclave() throws { try check(DeviceKeys()) }
 }
 
 @Suite("Cloud protocols")

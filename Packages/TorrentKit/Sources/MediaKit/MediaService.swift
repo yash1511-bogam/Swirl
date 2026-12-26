@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// How the app talks to its media service, a small helper that only runs while it's needed.
@@ -130,3 +131,4 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
   func cancel(_ id: String) { Task { await runner.cancel(id) } }
   func discard(_ id: String) { Task { await runner.discard(id) } }
 }
+#endif

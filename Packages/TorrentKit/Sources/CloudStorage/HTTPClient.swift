@@ -16,7 +16,9 @@ struct HTTPClient: Sendable {
     configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
     configuration.httpMaximumConnectionsPerHost = 8
+    #if !os(Android)  // There, 1.2 is the least it accepts anyway.
     configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
+    #endif
     if !services.isEmpty { configuration.protocolClasses = services }
     return URLSession(configuration: configuration)
   }

@@ -12,22 +12,46 @@ public struct PastedLinks: Equatable, Sendable {
 
   public init(_ text: String) {
     var rest = text
-    if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-      let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
-      var seen: Set<String> = []
-      for match in matches {
-        guard let range = Range(match.range, in: text), let url = YTDLP.webURL(String(text[range])) else { continue }
-        // An email address is a link too, but there's nothing to download from it.
-        guard match.url?.scheme != "mailto" else { continue }
-        let link = url.absoluteString
-        if links.count < Self.maximum, seen.insert(link).inserted { links.append(link) }
-      }
-      // From the end, so that earlier ranges stay valid.
-      for match in matches.reversed() where match.url?.scheme != "mailto" {
-        if let range = Range(match.range, in: rest), YTDLP.webURL(String(rest[range])) != nil { rest.removeSubrange(range) }
-      }
+    let found = Self.find(in: text)
+    var seen: Set<String> = []
+    for range in found {
+      guard let link = YTDLP.webURL(String(text[range]))?.absoluteString else { continue }
+      if links.count < Self.maximum, seen.insert(link).inserted { links.append(link) }
     }
+    // From the end, so that earlier ranges stay valid.
+    for range in found.reversed() where YTDLP.webURL(String(text[range])) != nil { rest.removeSubrange(range) }
     hasMagnetLink = rest.localizedCaseInsensitiveContains("magnet:?")
     hasOtherText = rest.contains { $0.isLetter || $0.isNumber }
+  }
+
+  /// Where links are, without email addresses, which are links too but have nothing to download.
+  private static func find(in text: String) -> [Range<String.Index>] {
+    #if os(Android)
+    WebLinks.find(in: text)
+    #else
+    guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+    return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+      match.url?.scheme == "mailto" ? nil : Range(match.range, in: text)
+    }
+    #endif
+  }
+}
+
+/// Finds links where the system has nothing for it: Android's Foundation.
+enum WebLinks {
+  static func find(in text: String) -> [Range<String.Index>] {
+    let link = /(?i)[a-z][a-z0-9+.\-]*:(?:\/\/)?[^\s<>"“”„«»]+|(?:[a-z0-9\-]+\.)+[a-z]{2,}(?::\d+)?(?:[\/?#][^\s<>"“”„«»]*)?/
+    return text.matches(of: link).compactMap { match in
+      var range = match.range
+      if range.lowerBound > text.startIndex, "@".contains(text[text.index(before: range.lowerBound)]) { return nil }
+      if range.upperBound < text.endIndex, text[range.upperBound] == "@" { return nil }
+      // The end of a sentence isn't part of the link, nor is a bracket around it.
+      while let last = text[range].last {
+        let isOpen = last == ")" && text[range].filter { $0 == "(" }.count < text[range].filter { $0 == ")" }.count
+        guard ".,;:!?'’*]}".contains(last) || isOpen else { break }
+        range = range.lowerBound..<text.index(before: range.upperBound)
+      }
+      return range.isEmpty ? nil : range
+    }
   }
 }

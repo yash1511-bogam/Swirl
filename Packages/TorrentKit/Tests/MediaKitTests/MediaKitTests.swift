@@ -41,6 +41,16 @@ struct MediaKitTests {
     #expect(PastedLinks((1...80).map { "https://a.org/\($0)" }.joined(separator: "\n")).links.count == PastedLinks.maximum)
   }
 
+  /// What Android uses instead of the system's detector.
+  @Test(arguments: [
+    ("https://a.org/1\nhttps://a.org/2, https://a.org/1", ["https://a.org/1", "https://a.org/2", "https://a.org/1"]),
+    ("Watch this: https://vimeo.com/76979871. It's great!", ["https://vimeo.com/76979871"]),
+    ("(see www.youtube.com/watch?v=1)", ["www.youtube.com/watch?v=1"]), ("https://en.wikipedia.org/wiki/Sintel_(film)", ["https://en.wikipedia.org/wiki/Sintel_(film)"]),
+    ("just some notes", []), ("me@example.org", []), ("first.last@example.org", []), ("", []),
+  ] as [(String, [String])]) func findsLinksWithoutTheSystem(_ text: String, _ links: [String]) {
+    #expect(WebLinks.find(in: text).map { String(text[$0]) } == links)
+  }
+
   @Test func theLinkIsNeverReadAsAnOption() {
     let arguments = job { _ in }
     #expect(arguments.suffix(2) == ["--", "https://example.org/v"])

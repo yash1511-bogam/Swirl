@@ -1,3 +1,6 @@
+#if os(Android)
+import Android
+#endif
 import Foundation
 import Synchronization
 
@@ -158,7 +161,7 @@ final class ProcessChain: Sendable {
   }
 
   private struct State {
-    var running: [pid_t] = []
+    var running: [ObjectIdentifier: ProcessChild] = [:]
     var failed = false
     var wasCancelled = false
     var texts: [String] = []
@@ -208,48 +211,23 @@ final class ProcessChain: Sendable {
     }
   }
 
-  /// Starts a program that gets just these pipes. Foundation's `Process` can only pass on three.
   private func start(_ step: Step, index: Int, inputs: [Int32], output: Int32, line: (@Sendable (String) -> Void)?) throws {
     var errors: [Int32] = [0, 0]
     guard pipe(&errors) == 0 else { throw MediaError.other(String(cString: strerror(errno))) }
     defer { close(errors[1]) }
-    var actions: posix_spawn_file_actions_t?
-    var attributes: posix_spawnattr_t?
-    posix_spawn_file_actions_init(&actions)
-    posix_spawnattr_init(&attributes)
-    defer {
-      posix_spawn_file_actions_destroy(&actions)
-      posix_spawnattr_destroy(&attributes)
-    }
-    // Everything else this app has open stays closed to it.
-    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF))
-    var signals = sigset_t()
-    sigfillset(&signals)
-    posix_spawnattr_setsigdefault(&attributes, &signals)
-    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-    // Out of the way first, so none of the numbers below is still in use.
-    let copies = (inputs + [output, errors[1]]).map { fcntl($0, F_DUPFD_CLOEXEC, 32) }
-    defer { for copy in copies { close(copy) } }
-    posix_spawn_file_actions_adddup2(&actions, copies[inputs.count], 1)
-    posix_spawn_file_actions_adddup2(&actions, copies[inputs.count + 1], 2)
-    for number in inputs.indices { posix_spawn_file_actions_adddup2(&actions, copies[number], Int32(3 + number)) }
-    posix_spawn_file_actions_addchdir(&actions, folder.path)
-
-    var arguments: [UnsafeMutablePointer<CChar>?] = ([step.tool.path] + step.arguments).map { strdup($0) } + [nil]
-    var variables: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
-    defer { for text in arguments + variables { free(text) } }
-    var id: pid_t = 0
-    let status = posix_spawn(&id, step.tool.path, &actions, &attributes, &arguments, &variables)
-    guard status == 0 else {
+    let child: ProcessChild
+    do {
+      child = try ProcessChild(step, inputs: inputs, output: output, errors: errors[1], environment: environment, folder: folder)
+    } catch {
       close(errors[0])
-      throw MediaError.other(String(cString: strerror(status)))
+      throw error
     }
     let isTooLate = state.withLock {
-      $0.running.append(id)
+      $0.running[ObjectIdentifier(child)] = child
       return $0.wasCancelled
     }
-    if isTooLate { kill(id, SIGTERM) }
-    let reader = FileHandle(fileDescriptor: errors[0], closeOnDealloc: true), child = id
+    if isTooLate { child.stop() }
+    let reader = FileHandle(fileDescriptor: errors[0], closeOnDealloc: true)
     Thread.detachNewThread { [self] in
       var pending = Data()
       while case let chunk = reader.availableData, !chunk.isEmpty {
@@ -261,10 +239,9 @@ final class ProcessChain: Sendable {
           state.withLock { $0.texts[index] = String(($0.texts[index] + text + "\n").suffix(8_000)) }
         }
       }
-      var status: Int32 = 0
-      while waitpid(child, &status, 0) == -1, errno == EINTR {}
+      let status = child.wait()
       let waiting = state.withLock { state in
-        state.running.removeAll { $0 == child }
+        state.running[ObjectIdentifier(child)] = nil
         if status != 0 { state.failed = true }
         state.left -= 1
         defer { if state.left == 0 { state.waiting = [] } }
@@ -277,7 +254,7 @@ final class ProcessChain: Sendable {
   func cancel() {
     state.withLock { state in
       state.wasCancelled = true
-      for id in state.running { kill(id, SIGTERM) }
+      for child in state.running.values { child.stop() }
     }
   }
 
