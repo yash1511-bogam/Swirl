@@ -1,0 +1,205 @@
+package app.bitrig.swirl.service
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.IconCompat
+import app.bitrig.swirl.MainActivity
+import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.Activity
+import app.bitrig.swirl.engine.MediaItem
+import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.player.PlayRequest
+import app.bitrig.swirl.player.PlayerActivity
+import app.bitrig.swirl.store.Ending
+import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.system.Folders
+import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.system.Languages
+import app.bitrig.swirl.system.Thumbnails
+import app.bitrig.swirl.ui.Actions
+import app.bitrig.swirl.ui.parts.isPlayable
+import java.io.File
+
+/** Kinds of notifications, which the person can change one by one in Android's settings. */
+object Channels {
+  const val PROGRESS = "progress"
+  const val FINISHED = "finished"
+  /** Finished downloads when the sound is turned off: a channel's own sound can't be changed later. */
+  const val FINISHED_QUIET = "finished-quiet"
+  const val FAILED = "failed"
+  const val PLAYBACK = "playback"
+
+  fun make(context: Context) {
+    val words = Languages.wrap(context)
+    val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) = NotificationChannel(id, words.getString(name), importance).apply(change)
+    context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+      channel(PROGRESS, R.string.channel_progress, NotificationManager.IMPORTANCE_LOW) {
+        description = words.getString(R.string.channel_progress_detail)
+        setShowBadge(false)
+      },
+      channel(FINISHED, R.string.channel_finished, NotificationManager.IMPORTANCE_DEFAULT) { setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, sound) },
+      channel(FINISHED_QUIET, R.string.channel_finished_quiet, NotificationManager.IMPORTANCE_LOW),
+      channel(FAILED, R.string.channel_failed, NotificationManager.IMPORTANCE_DEFAULT),
+      channel(PLAYBACK, R.string.channel_playback, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) }))
+  }
+}
+
+/** Says when something finished or stopped, with what can be done about it. */
+class Notifier(private val context: Context, private val swirl: Swirl) {
+  private val manager = NotificationManagerCompat.from(context)
+  private val words get() = Languages.wrap(context)
+
+  suspend fun finished(ending: Ending) {
+    if (!swirl.settings.values.notifyOnCompletion) return
+    val item = ending.media
+    val file = item?.file?.let(::File) ?: if (item == null) file(ending.id) else null
+    val torrent = swirl.transfers.find(ending.id)
+    val isCloud = item?.cloud != null || torrent?.destination != null
+    val builder = NotificationCompat.Builder(context, if (swirl.settings.values.playCompletionSound) Channels.FINISHED else Channels.FINISHED_QUIET)
+      .setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue)).setContentTitle(words.getString(R.string.download_complete)).setContentText(ending.name)
+      .setCategory(NotificationCompat.CATEGORY_STATUS).setAutoCancel(true).setGroup(Channels.FINISHED).setNumber(1)
+      .setContentIntent(open(if (item != null) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER, ending.id))
+    val size = item?.totalBytes ?: torrent?.wantedSize
+    if (size != null && size > 0) builder.setSubText(Format.bytes(size))
+    picture(item, file)?.let { builder.setLargeIcon(it).setStyle(NotificationCompat.BigPictureStyle().bigPicture(it).bigLargeIcon(null as Bitmap?)) }
+
+    val play = when {
+      item != null -> PlayRequest.media(item.id, item.title)
+      torrent != null && !isCloud -> playable(ending.id)
+      else -> null
+    }
+    if (play != null) builder.addAction(0, words.getString(R.string.play), activity(play.write(Intent(context, PlayerActivity::class.java)), "play${ending.id}"))
+    if (isCloud || file == null || play == null) builder.addAction(0, words.getString(R.string.open), open(if (item != null) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER, ending.id))
+    if (!isCloud && file != null && file.isFile) builder.addAction(0, words.getString(R.string.share), activity(Folders.shareIntent(context, listOf(file)), "share${ending.id}"))
+    post(ending.id.hashCode(), builder.build())
+    // One line for all of them, once there are several.
+    post(1, NotificationCompat.Builder(context, Channels.FINISHED_QUIET).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue))
+      .setGroup(Channels.FINISHED).setGroupSummary(true).setAutoCancel(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setContentIntent(open(Intent.ACTION_MAIN, "")).build())
+  }
+
+  fun failed(ending: Ending) {
+    if (!swirl.settings.values.notifyOnErrors) return
+    val action = if (ending.isMedia) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER
+    post(
+      ending.id.hashCode(),
+      NotificationCompat.Builder(context, Channels.FAILED).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue))
+        .setContentTitle(words.getString(R.string.transfer_failed)).setContentText(ending.name).setSubText(null)
+        .setStyle(NotificationCompat.BigTextStyle().bigText("${ending.name}\n${ending.message.orEmpty()}")).setCategory(NotificationCompat.CATEGORY_ERROR).setAutoCancel(true)
+        .setContentIntent(open(action, ending.id))
+        .addAction(0, words.getString(R.string.try_again), CommandReceiver.intent(context, if (ending.isMedia) Command.ResumeMedia else Command.Resume, ending.id, notification = ending.id.hashCode())).build())
+  }
+
+  private suspend fun file(id: String): File? {
+    val details = runCatching { swirl.transfers.details(id) }.getOrNull() ?: return null
+    if (details.snapshot.destination != null) return null
+    return details.contentUrl?.let { File(if (it.startsWith("file:")) Uri.parse(it).path!! else it) }?.takeIf { it.exists() }
+  }
+
+  /** The largest film or song in a torrent. */
+  private suspend fun playable(id: String): PlayRequest? = runCatching { swirl.transfers.details(id) }.getOrNull()
+    ?.files?.filter { it.priority != 0 && isPlayable(it.name) }?.maxByOrNull { it.length }?.let { PlayRequest.torrent(id, it.index, it.name) }
+
+  private suspend fun picture(item: MediaItem?, file: File?): Bitmap? = Thumbnails.load(context, item?.thumbnail, file?.takeIf { it.isFile && isPlayable(it.name) }?.path)
+
+  private fun open(action: String, id: String) = activity(Intent(context, MainActivity::class.java).setAction(action).putExtra(Actions.ID, id), action + id)
+
+  private fun activity(intent: Intent, key: String) = PendingIntent.getActivity(context, key.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+  private fun post(id: Int, notification: Notification) {
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    manager.notify(id, notification)
+  }
+}
+
+/** The notification that's there while something moves: a live update where Android has them. */
+object LiveUpdate {
+  const val ID = 7
+
+  data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null) {
+    val downloading = torrents.filter { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }
+    val running = media.filter { it.isActive }
+    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || running.isNotEmpty()
+
+    /** Everything that's arriving, together. */
+    val progress: Double?
+      get() {
+        val wanted = downloading.sumOf { it.wantedSize } + running.sumOf { it.totalBytes ?: 0 }
+        return if (wanted > 0) (downloading.sumOf { it.completedSize } + running.sumOf { it.receivedBytes }).toDouble() / wanted else null
+      }
+    val eta: Double?
+      get() {
+        val left = downloading.sumOf { it.wantedSize - it.completedSize } + running.sumOf { (it.totalBytes ?: it.receivedBytes) - it.receivedBytes }
+        return if (download >= 1 && left > 0) left / download else null
+      }
+  }
+
+  fun build(context: Context, state: State): Notification {
+    val words = Languages.wrap(context)
+    val resources = words.resources
+    val count = state.downloading.size + state.running.size
+    val progress = state.progress
+    val name = (state.downloading.map { it.name } + state.running.map { it.title }).singleOrNull()
+    val title = when {
+      state.waiting != null -> words.getString(state.waiting)
+      name != null -> name
+      count > 0 -> resources.getQuantityString(R.plurals.downloading_count, count, count)
+      state.upload >= 1 -> resources.getQuantityString(R.plurals.uploading_count, state.torrents.count { it.activity == Activity.seeding }, state.torrents.count { it.activity == Activity.seeding })
+      else -> words.getString(R.string.working)
+    }
+    val speeds = listOfNotNull(
+      words.getString(R.string.at_down, Format.rate(state.download)).takeIf { state.download >= 1 }, words.getString(R.string.at_up, Format.rate(state.upload)).takeIf { state.upload >= 1 },
+      state.eta?.let { words.getString(R.string.time_remaining, Format.eta(it)) }).joinToString("  ")
+    val color = context.getColor(R.color.swirl_blue)
+    val show = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE)
+    val builder = NotificationCompat.Builder(context, Channels.PROGRESS)
+      .setSmallIcon(R.drawable.ic_notification).setColor(color).setContentTitle(title).setContentText(speeds.ifEmpty { null }).setContentIntent(show)
+      .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_PROGRESS).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setSilent(true)
+    val isPaused = state.waiting != null
+    if (!isPaused) builder.addAction(0, words.getString(if (count == 1) R.string.pause else R.string.pause_all), CommandReceiver.intent(context, Command.PauseAll))
+    else builder.addAction(0, words.getString(R.string.open), show)
+    builder.addAction(0, words.getString(R.string.alternative_speeds), CommandReceiver.intent(context, Command.ToggleSlow))
+
+    if (progress != null) {
+      val value = (progress * 1000).toInt()
+      builder.setProgress(1000, value, false)
+      builder.setStyle(
+        NotificationCompat.ProgressStyle().setStyledByProgress(true).setProgress(value).setProgressTrackerIcon(IconCompat.createWithBitmap(tracker(context)))
+          .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(1000).setColor(color))))
+      // What fits beside the camera.
+      builder.setShortCriticalText(Format.percent(progress))
+    } else if (count > 0) {
+      builder.setProgress(0, 0, true).setStyle(NotificationCompat.ProgressStyle().setProgressIndeterminate(true))
+      builder.setShortCriticalText(Format.compactRate(state.download))
+    } else {
+      builder.setShortCriticalText("↑" + Format.compactRate(state.upload))
+    }
+    // Only while something is on its way: seeding for days isn't news.
+    builder.setRequestPromotedOngoing(count > 0 && Swirl.get(context).settings.values.showLiveActivity)
+    return builder.build()
+  }
+
+  private var trackerIcon: Bitmap? = null
+
+  /** The arrow in its own colours, which slides along the bar. */
+  private fun tracker(context: Context): Bitmap = trackerIcon ?: createBitmap(96, 96).also { bitmap ->
+    ContextCompat.getDrawable(context, R.drawable.ic_arrows)!!.apply { setBounds(0, 0, 96, 96) }.draw(Canvas(bitmap))
+    trackerIcon = bitmap
+  }
+}

@@ -1,0 +1,282 @@
+package app.bitrig.swirl.ui.parts
+
+import android.content.res.Resources
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.Activity
+import app.bitrig.swirl.engine.AudioFormat
+import app.bitrig.swirl.engine.CloudField
+import app.bitrig.swirl.engine.CloudProvider
+import app.bitrig.swirl.engine.FilePriority
+import app.bitrig.swirl.engine.MediaInfo
+import app.bitrig.swirl.engine.MediaItem
+import app.bitrig.swirl.engine.MediaKind
+import app.bitrig.swirl.engine.MediaOptions
+import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.VideoFormat
+import app.bitrig.swirl.store.SwipeAction
+import app.bitrig.swirl.store.Tab
+import app.bitrig.swirl.store.problem
+import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.system.Folders
+import app.bitrig.swirl.ui.theme.LocalStatusColors
+
+// Names, icons and colours for the engine's values: one place for all of them, as on the Mac.
+
+val Activity.title: Int
+  @StringRes get() = when (this) {
+    Activity.checking -> R.string.checking
+    Activity.fetchingMetadata -> R.string.fetching_metadata
+    Activity.downloading -> R.string.downloading
+    Activity.seeding -> R.string.seeding
+    Activity.paused -> R.string.paused
+    Activity.stopped -> R.string.stopped
+    Activity.queuedForDownload -> R.string.queued
+    Activity.queuedForSeeding -> R.string.queued_to_seed
+    Activity.error -> R.string.error
+  }
+
+val Activity.icon: Int
+  @DrawableRes get() = when (this) {
+    Activity.checking -> R.drawable.ic_sync
+    Activity.fetchingMetadata -> R.drawable.ic_search
+    Activity.downloading -> R.drawable.ic_arrow_circle_down
+    Activity.seeding -> R.drawable.ic_arrow_circle_up
+    Activity.paused, Activity.stopped -> R.drawable.ic_pause_circle
+    Activity.queuedForDownload, Activity.queuedForSeeding -> R.drawable.ic_schedule
+    Activity.error -> R.drawable.ic_warning
+  }
+
+val Activity.color: Color
+  @Composable get() = when (this) {
+    Activity.downloading, Activity.fetchingMetadata -> LocalStatusColors.current.download
+    Activity.seeding -> LocalStatusColors.current.upload
+    Activity.checking -> LocalStatusColors.current.checking
+    Activity.error -> LocalStatusColors.current.error
+    else -> LocalStatusColors.current.resting
+  }
+
+/** One line with the most useful number for what it's doing. */
+fun Torrent.status(resources: Resources): String = when {
+  activity == Activity.checking -> resources.getString(R.string.checking_percent, Format.percent(checkProgress ?: 0.0))
+  activity == Activity.downloading && notice != null -> resources.getString(R.string.waiting_reason, notice)
+  activity == Activity.downloading && destination != null && progress >= 0.999 -> resources.getString(R.string.finishing_upload)
+  activity == Activity.downloading && isStalled -> resources.getString(R.string.stalled)
+  activity == Activity.stopped && isComplete && destination != null -> resources.getString(R.string.saved_to_cloud)
+  activity == Activity.downloading && eta != null -> resources.getString(R.string.time_remaining, Format.eta(eta))
+  activity == Activity.seeding -> resources.getQuantityString(R.plurals.seeding_to_peers, connectedPeers, connectedPeers)
+  activity == Activity.error && errorMessage != null -> errorMessage
+  else -> resources.getString(activity.title)
+}
+
+val TransferPriority.title: Int
+  @StringRes get() = when (this) {
+    TransferPriority.highest -> R.string.highest
+    TransferPriority.high -> R.string.high
+    TransferPriority.normal -> R.string.medium
+    TransferPriority.low -> R.string.low
+  }
+
+val TransferPriority.icon: Int
+  @DrawableRes get() = when (this) {
+    TransferPriority.highest -> R.drawable.ic_double_up
+    TransferPriority.high -> R.drawable.ic_up
+    TransferPriority.normal -> R.drawable.ic_remove
+    TransferPriority.low -> R.drawable.ic_down
+  }
+
+val FilePriority.title: Int
+  @StringRes get() = when (this) {
+    FilePriority.highest -> R.string.highest
+    FilePriority.high -> R.string.high
+    FilePriority.normal -> R.string.medium
+    FilePriority.low -> R.string.low
+    FilePriority.skip -> R.string.dont_download
+  }
+
+val Tab.title: Int
+  @StringRes get() = when (this) {
+    Tab.transfers -> R.string.transfers
+    Tab.media -> R.string.video_audio
+    Tab.cloud -> R.string.cloud
+    Tab.feeds -> R.string.feeds
+    Tab.settings -> R.string.settings
+  }
+
+val Tab.icon: Int
+  @DrawableRes get() = when (this) {
+    Tab.transfers -> R.drawable.ic_swap
+    Tab.media -> R.drawable.ic_video_library
+    Tab.cloud -> R.drawable.ic_cloud
+    Tab.feeds -> R.drawable.ic_rss
+    Tab.settings -> R.drawable.ic_settings
+  }
+
+val SwipeAction.title: Int
+  @StringRes get() = when (this) {
+    SwipeAction.pauseOrResume -> R.string.pause_or_resume
+    SwipeAction.remove -> R.string.remove
+    SwipeAction.priority -> R.string.highest_priority
+    SwipeAction.select -> R.string.select
+    SwipeAction.share -> R.string.share_magnet
+    SwipeAction.none -> R.string.nothing
+  }
+
+val SwipeAction.icon: Int
+  @DrawableRes get() = when (this) {
+    SwipeAction.pauseOrResume -> R.drawable.ic_pause
+    SwipeAction.remove -> R.drawable.ic_delete
+    SwipeAction.priority -> R.drawable.ic_double_up
+    SwipeAction.select -> R.drawable.ic_check_circle
+    SwipeAction.share -> R.drawable.ic_share
+    SwipeAction.none -> R.drawable.ic_close
+  }
+
+// Video and audio
+
+fun VideoFormat.name(resources: Resources) = title ?: resources.getString(R.string.original)
+fun AudioFormat.name(resources: Resources) = title ?: resources.getString(R.string.original)
+
+/** "MP4 · 1080p" or "MP3 · 320 kbps". */
+fun MediaOptions.summary(resources: Resources): String = when (kind) {
+  MediaKind.video -> listOfNotNull(videoFormat.name(resources), maxHeight?.let { "${it}p" })
+  MediaKind.audio -> listOfNotNull(audioFormat.name(resources), audioBitrate?.takeIf { audioFormat.hasBitrate }?.let { resources.getString(R.string.kbps, it) })
+}.joinToString(" · ")
+
+/** "Someone · 12 items · 10:35". */
+fun MediaInfo.detail(resources: Resources): String = listOfNotNull(
+  author, entries.size.takeIf { it > 0 }?.let { resources.getString(R.string.items_count, it) }, duration?.let(Format::duration)).joinToString(" · ")
+
+fun MediaItem.status(resources: Resources): String {
+  val parts = mutableListOf<String>()
+  when (state) {
+    MediaItem.State.waiting -> parts += resources.getString(R.string.waiting)
+    MediaItem.State.downloading -> {
+      if (receivedBytes <= 0) return resources.getString(R.string.preparing)
+      fraction?.let { parts += Format.percent(it) }
+      parts += totalBytes?.let { resources.getString(R.string.of_amount, Format.bytes(receivedBytes), Format.bytes(it)) } ?: Format.bytes(receivedBytes)
+      if (bytesPerSecond >= 1) parts += Format.rate(bytesPerSecond)
+      eta?.takeIf { it >= 1 }?.let { parts += resources.getString(R.string.time_remaining, Format.eta(it)) }
+      return parts.joinToString(" · ")
+    }
+    MediaItem.State.converting -> parts += resources.getString(R.string.converting)
+    MediaItem.State.paused -> {
+      parts += resources.getString(R.string.paused)
+      fraction?.let { parts += Format.percent(it) }
+    }
+    MediaItem.State.failed -> return problem() ?: resources.getString(R.string.error)
+    MediaItem.State.finished -> {
+      author?.let { parts += it }
+      duration?.let { parts += Format.duration(it) }
+    }
+  }
+  parts += options.summary(resources)
+  if (state == MediaItem.State.finished) totalBytes?.let { parts += Format.bytes(it) }
+  return parts.joinToString(" · ")
+}
+
+// Files
+
+private val films = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "ts", "m2ts", "flv", "wmv", "mpg", "mpeg", "3gp", "ogv")
+private val sounds = setOf("mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "alac", "wma", "aiff", "m4b")
+private val archives = setOf("zip", "rar", "7z", "gz", "xz", "tar", "bz2", "zst", "iso", "dmg", "img", "apk")
+
+fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
+fun isPlayable(name: String) = extension(name).let { it in films || it in sounds }
+fun isAudio(name: String) = extension(name) in sounds
+
+@DrawableRes
+fun fileIcon(name: String): Int {
+  val kind = extension(name)
+  val type = Folders.type(name)
+  return when {
+    kind in films || type.startsWith("video/") -> R.drawable.ic_movie
+    kind in sounds || type.startsWith("audio/") -> R.drawable.ic_music
+    type.startsWith("image/") -> R.drawable.ic_image
+    kind in archives -> R.drawable.ic_archive
+    type.startsWith("text/") || kind == "pdf" -> R.drawable.ic_text_file
+    else -> R.drawable.ic_file
+  }
+}
+
+// Cloud
+
+val CloudProvider.logo: Int
+  @DrawableRes get() = when (this) {
+    CloudProvider.backblaze -> R.drawable.cloud_backblaze
+    CloudProvider.r2 -> R.drawable.cloud_r2
+    CloudProvider.s3 -> R.drawable.cloud_s3
+    CloudProvider.azure -> R.drawable.cloud_azure
+    CloudProvider.gcs -> R.drawable.cloud_gcs
+    CloudProvider.box -> R.drawable.cloud_box
+    CloudProvider.oneDrive -> R.drawable.cloud_one_drive
+    CloudProvider.sftp, CloudProvider.ftp -> R.drawable.ic_storage
+  }
+
+/** What to do at the service to get what's asked for. */
+val CloudProvider.explanation: Int
+  @StringRes get() = when (this) {
+    CloudProvider.backblaze -> R.string.guide_backblaze
+    CloudProvider.r2 -> R.string.guide_r2
+    CloudProvider.s3 -> R.string.guide_s3
+    CloudProvider.azure -> R.string.guide_azure
+    CloudProvider.gcs -> R.string.guide_gcs
+    CloudProvider.sftp -> R.string.guide_sftp
+    CloudProvider.ftp -> R.string.guide_ftp
+    CloudProvider.box -> R.string.guide_box
+    CloudProvider.oneDrive -> R.string.guide_one_drive
+  }
+
+@StringRes
+fun CloudProvider.title(field: CloudField): Int = when (field) {
+  CloudField.keyID -> when (this) {
+    CloudProvider.backblaze -> R.string.field_key_id
+    CloudProvider.gcs -> R.string.field_access_key
+    else -> R.string.field_access_key_id
+  }
+  CloudField.secretKey -> when (this) {
+    CloudProvider.backblaze -> R.string.field_application_key
+    CloudProvider.azure -> R.string.field_access_key
+    CloudProvider.gcs -> R.string.field_secret
+    else -> R.string.field_secret_access_key
+  }
+  CloudField.accountID -> R.string.field_account_id
+  CloudField.accountName -> R.string.field_account_name
+  CloudField.region -> R.string.field_region
+  CloudField.bucket -> if (this == CloudProvider.azure) R.string.field_container else R.string.field_bucket
+  CloudField.host -> R.string.field_host
+  CloudField.port -> R.string.field_port
+  CloudField.security -> R.string.field_security
+  CloudField.username -> R.string.field_username
+  CloudField.password -> R.string.field_password
+  CloudField.privateKey -> R.string.field_private_key
+  CloudField.clientID -> R.string.field_client_id
+  CloudField.clientSecret -> R.string.field_client_secret
+  CloudField.enterpriseID -> R.string.field_enterprise_id
+  CloudField.tenantID -> R.string.field_tenant_id
+  CloudField.userEmail -> R.string.field_user_email
+}
+
+/** An example for an empty field, the same in every language. */
+fun CloudProvider.example(field: CloudField): String = when (field) {
+  CloudField.region -> "us-east-1"
+  CloudField.bucket -> "my-files"
+  CloudField.host -> "$name.example.com"
+  CloudField.port -> if (this == CloudProvider.sftp) "22" else "21"
+  CloudField.userEmail -> "name@example.com"
+  else -> ""
+}
+
+/** "Good evening", or whatever fits the time. */
+@StringRes
+fun greeting(hour: Int): Int = when (hour) {
+  in 5..11 -> R.string.good_morning
+  in 12..17 -> R.string.good_afternoon
+  in 18..22 -> R.string.good_evening
+  else -> R.string.good_night
+}
+

@@ -1,0 +1,135 @@
+package app.bitrig.swirl.ui.parts
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.bitrig.swirl.R
+
+/** Room that lists leave at their end for what floats over them. */
+val LocalFloatingSpace = compositionLocalOf { 0.dp }
+
+/** Text and rows never get wider than this, so they stay easy to read on a tablet. */
+val readableWidth = 720.dp
+
+/** A page with Android's own large title, which shrinks when the content scrolls. */
+@Composable
+fun PageFrame(
+  title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
+  scroll: TopAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
+  content: @Composable (PaddingValues) -> Unit,
+) {
+  Scaffold(
+    Modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = {
+      LargeFlexibleTopAppBar(
+        { Text(title, maxLines = if (back == null) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
+        subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
+        actions = actions, scrollBehavior = scroll,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = canvas, scrolledContainerColor = canvas))
+    },
+    containerColor = canvas, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom), content = content)
+}
+
+/** A page that's a list of groups. */
+@Composable
+fun ListPage(title: String, back: (() -> Unit)?, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
+  PageFrame(title, subtitle, back, actions) { padding ->
+    LazyColumn(
+      Modifier.fillMaxSize(), state, contentPadding = padding.plus(PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + LocalFloatingSpace.current)),
+      verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+  }
+}
+
+fun Modifier.readable() = widthIn(max = readableWidth).fillMaxWidth()
+
+@Composable
+fun PaddingValues.plus(other: PaddingValues): PaddingValues {
+  val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+  return PaddingValues(
+    calculateLeftPadding(direction) + other.calculateLeftPadding(direction), calculateTopPadding() + other.calculateTopPadding(),
+    calculateRightPadding(direction) + other.calculateRightPadding(direction), calculateBottomPadding() + other.calculateBottomPadding())
+}
+
+/** Says that there's nothing here, and what to do about it. */
+@Composable
+fun Empty(title: String, detail: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, picture: (@Composable () -> Unit)? = null, actions: @Composable ColumnScope.() -> Unit = {}) {
+  Column(modifier.padding(horizontal = 32.dp, vertical = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    if (picture != null) picture()
+    else if (icon != null) {
+      Box(
+        Modifier.padding(bottom = 8.dp).size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer),
+        Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(38.dp), MaterialTheme.colorScheme.onSecondaryContainer) }
+    }
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+    if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 380.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally, actions)
+  }
+}
+
+/** A sheet that comes up from the bottom, with a title and scrolling content. */
+@Composable
+fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, spacing: Dp = 16.dp, isWholeAtOnce: Boolean = true, bottom: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+  ModalBottomSheet(
+    dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = isWholeAtOnce), containerColor = canvas,
+    contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
+    val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    if (title != null) {
+      Text(title, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized)
+    }
+    Column(
+      modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = if (bottom == null) end + 20.dp else 12.dp),
+      Arrangement.spacedBy(spacing), content = content)
+    if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = end + 12.dp), Arrangement.spacedBy(8.dp), content = bottom)
+  }
+}

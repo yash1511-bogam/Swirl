@@ -1,0 +1,126 @@
+package app.bitrig.swirl.ui.shell
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.bitrig.swirl.R
+import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.store.Problem
+import app.bitrig.swirl.system.Folders
+import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.RemovalRequest
+import app.bitrig.swirl.ui.SheetContent
+import app.bitrig.swirl.ui.add.AddFeedSheet
+import app.bitrig.swirl.ui.add.AddMagnetSheet
+import app.bitrig.swirl.ui.add.AddTorrentSheet
+import app.bitrig.swirl.ui.add.CreateTorrentSheet
+import app.bitrig.swirl.ui.transfers.ActionsSheet
+import app.bitrig.swirl.ui.transfers.FiltersSheet
+import app.bitrig.swirl.ui.transfers.LabelsSheet
+import app.bitrig.swirl.ui.transfers.OverviewSheet
+import app.bitrig.swirl.ui.transfers.SortSheet
+
+/** Sheets, questions and problems, over whatever is shown. */
+@Composable
+fun Dialogs(app: AppModel) {
+  when (val sheet = app.sheet) {
+    null -> Unit
+    is SheetContent.Magnet -> AddMagnetSheet(app, sheet.text, app::closeSheet)
+    is SheetContent.Torrent -> AddTorrentSheet(app, sheet.torrent, app::closeSheet)
+    SheetContent.Create -> CreateTorrentSheet(app, app::closeSheet)
+    is SheetContent.Feed -> AddFeedSheet(app, sheet.url, app::closeSheet)
+    SheetContent.Overview -> OverviewSheet(app, app::closeSheet)
+    SheetContent.Filters -> FiltersSheet(app, app::closeSheet)
+    SheetContent.Sort -> SortSheet(app, app::closeSheet)
+    is SheetContent.Actions -> ActionsSheet(app, sheet.ids, app::closeSheet)
+    is SheetContent.Labels -> LabelsSheet(app, sheet.ids, app::closeSheet)
+  }
+  app.removal?.let { RemovalDialog(app, it) }
+  FolderAsker(app)
+
+  val haptics = LocalHaptics.current
+  val problems = remember { mutableStateListOf<Problem>() }
+  LaunchedEffect(Unit) {
+    app.swirl.stores.problems.collect {
+      if (it !in problems) problems += it
+      haptics.failure()
+    }
+  }
+  problems.firstOrNull()?.let { problem ->
+    AlertDialog(
+      { problems.remove(problem) }, { TextButton({ problems.remove(problem) }) { Text(stringResource(R.string.ok)) } },
+      title = { Text(problem.ownTitle ?: stringResource(problem.title ?: R.string.something_wrong)) }, text = { Text(problem.message) },
+      icon = { Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error) })
+  }
+}
+
+@Composable
+private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
+  val isInCloud = app.isInCloud(request.ids)
+  val haptics = LocalHaptics.current
+  val close = { app.removal = null }
+  fun remove(deleteData: Boolean) {
+    haptics.land()
+    app.remove(request.ids, deleteData)
+    close()
+  }
+  val name = request.ids.singleOrNull()?.let { app.transfers.find(it)?.name }
+  AlertDialog(
+    close,
+    confirmButton = {
+      // One under the other: together they're too long for one line in most languages.
+      Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+        if (!request.deleteData || isInCloud) TextButton({ remove(isInCloud) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+        if (!isInCloud) TextButton({ remove(true) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
+        TextButton(close) { Text(stringResource(R.string.cancel)) }
+      }
+    },
+    icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
+    title = { Text(if (name != null) stringResource(R.string.remove_one_title, name) else pluralStringResource(R.plurals.remove_many_title, request.ids.size, request.ids.size)) },
+    text = { Text(stringResource(if (isInCloud) R.string.remove_cloud else if (request.deleteData) R.string.remove_delete else R.string.remove_keep)) })
+}
+
+/** Android's own folder picker, for when the person wants to be asked about every download. */
+@Composable
+private fun FolderAsker(app: AppModel) {
+  val pick = rememberFolderPicker(app) { path ->
+    app.folderRequest?.invoke(path)
+    app.folderRequest = null
+  }
+  LaunchedEffect(app.folderRequest) { if (app.folderRequest != null) pick() }
+}
+
+/** Opens Android's folder picker and gives back a path that the engine can write to, or null. Says why when it can't. */
+@Composable
+fun rememberFolderPicker(app: AppModel, picked: (String?) -> Unit): () -> Unit {
+  val context = LocalContext.current
+  val notAllowed = stringResource(R.string.folder_not_allowed)
+  val noPath = stringResource(R.string.folder_no_path)
+  val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
+    if (tree == null) return@rememberLauncherForActivityResult picked(null)
+    val folder = Folders.path(tree)
+    if (folder == null || !Folders.canWrite(folder)) {
+      app.swirl.stores.report(Problem(R.string.downloads_folder, if (folder == null) noPath else notAllowed))
+      return@rememberLauncherForActivityResult picked(null)
+    }
+    runCatching { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+    app.swirl.prefs.update { copy(folders = (listOf(folder.path) + folders).distinct().take(6)) }
+    picked(folder.path)
+  }
+  return { launcher.launch(null) }
+}

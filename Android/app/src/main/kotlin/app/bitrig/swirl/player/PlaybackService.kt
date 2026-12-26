@@ -1,0 +1,60 @@
+package app.bitrig.swirl.player
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import app.bitrig.swirl.R
+import app.bitrig.swirl.service.Channels
+import app.bitrig.swirl.store.Swirl
+
+/** Holds the player, so that sound goes on when the screen is off or another app is open. */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+  private var session: MediaSession? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    // What's being played may come from the engine, piece by piece.
+    Swirl.get(this).hold("player")
+    val player = ExoPlayer.Builder(this)
+      .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+      .setHandleAudioBecomingNoisy(true)
+      .setWakeMode(C.WAKE_MODE_NETWORK)
+      .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+      // A torrent can't always keep up, so it takes what it can get while it can.
+      .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 90_000, 1_500, 4_000).build())
+      .build()
+    session = MediaSession.Builder(this, player).setSessionActivity(open()).build()
+    setMediaNotificationProvider(
+      DefaultMediaNotificationProvider.Builder(this).setChannelId(Channels.PLAYBACK).setChannelName(R.string.channel_playback).build().apply { setSmallIcon(R.drawable.ic_notification) })
+  }
+
+  /** Goes back to the player that's already open. */
+  private fun open() = PendingIntent.getActivity(
+    this, 0, Intent(this, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+  override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+  /** Swiping the app away stops it, unless it's playing. */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (session?.player?.playWhenReady != true) stopSelf()
+  }
+
+  override fun onDestroy() {
+    session?.run {
+      player.release()
+      release()
+    }
+    session = null
+    Swirl.get(this).release("player")
+    super.onDestroy()
+  }
+}

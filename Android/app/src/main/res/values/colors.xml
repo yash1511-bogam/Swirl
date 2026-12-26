@@ -1,0 +1,6 @@
+<resources>
+  <color name="window">#FFF5F7FB</color>
+  <color name="launcher_background">#FFFFFFFF</color>
+  <color name="swirl_blue">#FF1F85DB</color>
+  <bool name="is_light">true</bool>
+</resources>
