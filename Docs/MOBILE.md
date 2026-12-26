@@ -27,6 +27,27 @@ Every control behaves like an object.
 - **It's considerate.** With Reduce Motion things fade instead of moving. Targets are at least 44 pt / 48 dp. Text
   follows the system size, and every control has a name for VoiceOver and TalkBack.
 
+### Haptics
+Settings has a **Haptics** page: on or off, a strength (Subtle, Standard, Strong) that's felt the moment it's chosen, and a
+switch for each kind, which are Controls, Gestures and Results. Every row can be tried by touching it. The phone's own setting always
+wins, and a device that can't vibrate, such as an iPad, doesn't show the page.
+
+| Kind | When | Feels like |
+| --- | --- | --- |
+| Controls | another tab, segment, chip or filter; a slider or time passing a step; a switch | a light tick |
+| Gestures | a swipe or pull that's armed, and no longer; something lifted; a row changing places; something dropped or a sheet landing | click, softer click, lift, tick, thud |
+| Results | added, finished, copied, connected; a mistake or failure; before something that can't be undone | success, failure, warning |
+
+- One touch gives one answer. A system control that already has its own gets none from us.
+- It happens with what's seen, at the same moment, and it's prepared when the finger comes down, so it's never late.
+- Never for scrolling, for values that change by themselves, for opening a screen, or while the app isn't in front. Several things finishing
+  together are felt once.
+
+### Spacing
+One scale everywhere: 4, 8, 12, 16, 20, 24. Content starts right below its title and ends right above the tab bar and capsule, with
+only the safe area between. No empty bands, double insets, rows that are taller than what's in them, or cards of different widths on one screen.
+Empty states are centred in the space that's really free. Checked on a small phone, a large one and a tablet, in light and dark.
+
 ## Look
 Liquid glass on both: a translucent, refracting layer for what floats (tab bar, action capsule, sheets, menus), over
 plain content. Glass never sits on glass, and never behind long text. iOS uses the system's own glass. Android draws it
