@@ -189,7 +189,6 @@ private struct SetupCard<Control: View>: View {
       content
       ScrollView { content }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .card(radius: 34)
     .accessibilityElement(children: .contain)
   }
