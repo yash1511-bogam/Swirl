@@ -1,0 +1,47 @@
+"""Packs Python's own modules and yt-dlp into one zip of compiled code, for phones.
+
+    python3.15 modules.py <Python's library folder> <yt-dlp> <version> <output>
+
+Nothing in it is compressed: Python starts faster that way, and the app's download is compressed as a whole. Has to run
+with the same version of Python (3.15) as the phones', because compiled code only works with its own.
+"""
+import importlib._bootstrap_external as bootstrap
+import pathlib
+import sys
+import zipfile
+
+library, ytdlp, version, output = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+wanted = (library / "importlib/util.py").exists() and library.name
+assert wanted == f"python{sys.version_info[0]}.{sys.version_info[1]}", f"needs {wanted}, not {sys.version}"
+
+# Parts that yt-dlp never touches.
+UNUSED = {
+    "test", "idlelib", "tkinter", "turtledemo", "turtle.py", "ensurepip", "venv", "lib2to3", "pydoc_data", "pydoc.py", "unittest", "doctest.py",
+    "pdb.py", "bdb.py", "sqlite3", "dbm", "curses", "wsgiref", "xmlrpc", "_pyrepl", "profile.py", "cProfile.py", "pstats.py", "profiling",
+    "site-packages", "__pycache__", "lib-dynload", "config-3.15", "antigravity.py", "this.py", "mailbox.py", "imaplib.py", "smtplib.py", "poplib.py",
+    "ftplib.py.old", "_pydecimal.py.old", "__phello__", "__hello__.py",
+}
+
+
+def compiled(source, name):
+    code = compile(source, name, "exec", dont_inherit=True, optimize=1)
+    # Never checked against a source file: there's none.
+    return bootstrap._code_to_hash_pyc(code, b"\0" * 8, False)
+
+
+with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as out:
+    def add(name, data):
+        out.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data)
+
+    for file in sorted(library.rglob("*.py")):
+        name = file.relative_to(library)
+        if name.parts[0] in UNUSED or "test" in name.parts[:-1] or "tests" in name.parts:
+            continue
+        add(f"{name.with_suffix('')}.pyc", compiled(file.read_bytes(), str(name)))
+    with zipfile.ZipFile(ytdlp) as program:
+        for name in sorted(program.namelist()):
+            if name.endswith(".py") and name != "__main__.py":
+                add(name[:-3] + ".pyc", compiled(program.read(name), name))
+            elif not name.endswith((".py", "/")):
+                add(name, program.read(name))
+    add("yt-dlp.version", version)

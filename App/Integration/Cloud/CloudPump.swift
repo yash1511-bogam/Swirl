@@ -23,7 +23,7 @@ enum CloudPump {
     try await withCheckedThrowingContinuation { continuation in
       queue.async {
         var data = Data(count: 262_144)
-        let count = data.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
+        let count = data.withUnsafeMutableBytes { systemRead(descriptor, $0.baseAddress, $0.count) }
         if count < 0 {
           continuation.resume(throwing: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
         } else {
@@ -33,3 +33,6 @@ enum CloudPump {
     }
   }
 }
+
+/// The system's `read`, which the method above hides.
+private func systemRead(_ descriptor: Int32, _ bytes: UnsafeMutableRawPointer?, _ count: Int) -> Int { read(descriptor, bytes!, count) }
