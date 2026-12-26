@@ -6,6 +6,8 @@
 #include <stdlib.h>
 extern FILE *swirl_out, *swirl_err;
 _Noreturn void swirl_exit(int code);
+int swirl_ffmpeg_main(int argc, char **argv);
+void swirl_ffmpeg_stop(void);
 #undef stdout
 #undef stderr
 #undef printf

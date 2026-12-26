@@ -29,7 +29,6 @@ replace(r"^void term_init\(void\)\n\{", "void term_init(void)\n{\n    return;")
 replace(r"^static void term_exit_sigsafe\(void\)\n\{", "static void term_exit_sigsafe(void)\n{\n    return;")
 text += """
 /* As if somebody had pressed Control-C: it finishes the file it's making. */
-void swirl_ffmpeg_stop(void);
 void swirl_ffmpeg_stop(void)
 {
     received_sigterm = SIGTERM;
