@@ -1,0 +1,122 @@
+# Swirl on iPhone, iPad and Android
+
+One engine, three apps. `Packages/TorrentKit` does the torrents, cloud storage and video downloads on every
+platform. Each app has its own interface, made for its own system.
+
+```
+iOS/       Swirl for iPhone and iPad: SwiftUI, reuses App/Model and Shared
+Android/   Swirl for Android: Jetpack Compose on top of
+           Android/Bridge, a Swift library (libSwirlBridge.so) built with the Swift SDK for Android
+Packages/TorrentKit   the shared engine
+```
+
+Work is committed locally after every step that builds. Nothing is pushed.
+
+## Feel
+Every control behaves like an object.
+- **It follows the finger, 1:1.** Rows, sheets, cards, the tab bar's lens and the player move with the touch, from
+  wherever they are. Nothing waits for a gesture to finish before it moves.
+- **It has weight.** Motion is a spring that starts with the finger's velocity. Bigger things are slower and heavier.
+  No fixed-duration easing for anything a person moves. Any motion can be caught and reversed halfway.
+- **It resists, then gives.** Past an edge things stretch with increasing resistance and come back. A swipe action
+  clicks when it's armed and clicks back when it isn't.
+- **It answers the touch.** Pressing sinks (scale 0.97) and lights the glass under the finger. Haptics match what
+  happens: a light tick for a detent, a soft thud for landing, success or failure when something ends.
+- **It's personal.** The welcome uses the time of day and what's going on ("Two downloads finished while you were away").
+  Swipe actions, the first tab and haptics can be chosen in Settings.
+- **It's considerate.** With Reduce Motion things fade instead of moving. Targets are at least 44 pt / 48 dp. Text
+  follows the system size, and every control has a name for VoiceOver and TalkBack.
+
+## Look
+Liquid glass on both: a translucent, refracting layer for what floats (tab bar, action capsule, sheets, menus), over
+plain content. Glass never sits on glass, and never behind long text. iOS uses the system's own glass. Android draws it
+with a shader (blur, edge refraction, highlight that follows the device's tilt) from Android 13, with plain blur on 12
+and a solid tint before that or with reduced transparency.
+Colours: the accent for downloads, green for uploads and seeding, purple for checking, orange for warnings, red for errors.
+The mark is the six layered arrows (`Shared/LayeredArrow.swift`), also as the filling progress icon.
+
+## Navigation
+Tabs: **Transfers · Video & Audio · Cloud · Feeds · Settings**, with a round + button that opens into its choices.
+iPad and large Android screens use a sidebar. A capsule above the tab bar shows total speeds and progress while something
+moves; it opens into the session overview, and into actions while selecting.
+
+## Everything the Mac app has
+| Mac | iPhone and iPad | Android |
+| --- | --- | --- |
+| Transfers table, columns, sort, search | Cards or compact rows; sort menu; pull down to search | the same |
+| Filters, labels, trackers (sidebar) | Filter chips and a filter sheet with counts; iPad sidebar | the same |
+| Context menu, shortcuts, multiple selection | Swipe, long-press menu, two-finger drag to select, action capsule | swipe, long press to select, action capsule |
+| Add torrent file, magnet link; options before adding (files, priorities, folder, paused, sequential, labels) | + menu, Paste, Share extension, Files, `magnet:` and .torrent | + menu, Paste, share target, `magnet:` and .torrent |
+| Resume, pause, stop, force start, resume all, pause all | all | all |
+| Verify data, ask trackers, move files, rename, copy magnet link, share, show in Finder → open in Files | all | all |
+| Remove, remove and delete data, with confirmation | all | all |
+| Priority, limits per transfer, seeding goals, sequential, queue order | all; queue by dragging | the same |
+| Create torrent | file or folder | file or folder |
+| Inspector: General, Files (tree, priority, rename, play), Peers, Trackers (add, remove), Pieces, Activity (speed chart, events) | full screen page with the same six sections | the same |
+| Play while downloading; Open With | player with gestures, Picture in Picture, AirPlay; share/open in | Media3 player with gestures, Picture in Picture; open with |
+| Video & Audio: several links, formats, qualities, playlists, thumbnails, play early, pause, retry | all | all |
+| Cloud: nine services, add/edit/remove, browse, new folder, delete, play, download target | all | all |
+| Feeds: add, filter, auto-download, read state | all | all |
+| Settings: every option (see `App/Model/AppSettings.swift`) except the Mac-only ones below | all | all |
+| Alternative speeds and schedule | all | all |
+| Welcome film and permissions | touch version; plays once | the same |
+| Help, open-source licences, 11 languages | all | all |
+| Dock progress, menu bar | App badge; Live Activity | Live Update chip |
+| Live Activity | Lock Screen, Dynamic Island, StandBy | Live Update (Android 16+): lock screen, status bar chip beside the camera; a rich progress notification before that |
+| Widgets small/medium/large with buttons | + extra large (iPad), Lock Screen accessories | Glance: 2×2, 4×2, 4×4, resizable, themed |
+| Control Center: alternative speeds, pause all | + resume all, add from clipboard | Quick Settings tiles: the same four |
+| Shortcuts | App Intents, Siri, Spotlight, Action button | app shortcuts |
+| Notifications: finished, failed, sound | with actions (Play, Open, Share) and thumbnails | channels, the same actions |
+| Updates | none: updates come with the app | checks GitHub, opens the download |
+| Sleep, quitting | Continues in the background with a `BGContinuedProcessingTask` while iOS allows | foreground service |
+
+Mac only, with no phone equivalent: windows and their grouping, menu bar item, Dock tile, open at login, sidebar and
+inspector toggles, default torrent app (both phones ask by themselves).
+Phone only: use mobile data or only Wi-Fi, pause on low battery, haptics, swipe actions, keep the screen on while playing.
+
+## What phones can't do
+- iOS suspends apps. A download continues in the background while its `BGContinuedProcessingTask` runs, which iOS may
+  end. Then it continues the next time Swirl opens. Seeding only happens while Swirl is open.
+- iOS doesn't start other programs, so SSH, curl, Python and FFmpeg run inside the app (`CloudStorage/Portable`, `MediaKit/Embedded`).
+
+## Android bridge
+`app.swirl.bridge.SwirlNative` (Kotlin) ↔ `Android/Bridge` (Swift). All JSON is UTF-8, camelCase; dates are seconds since
+1970 (Double), sizes and rates are bytes, enums are the Swift raw values, missing values are left out.
+
+```kotlin
+object SwirlNative {
+  external fun start(options: String, listener: Listener)       // {dataDir,cacheDir,downloadDir,caBundle,language,strings:{key:value}}
+  external fun call(method: String, arguments: String): String  // blocks: call off the main thread. {"ok":…} or {"error":{"title":…,"message":…,"code":…}}
+  external fun stop()                                           // saves everything, then returns
+  interface Listener { fun onEvent(name: String, json: String) } // on a background thread
+}
+```
+
+**Events** — `update` {torrents:[Torrent],statistics:SessionStatistics,labels:[{name,count}],trackers:[{host,count}]} (at most once a
+second) · `completed` {id,name} · `failed` {id,name,message} · `metadata` {id,name} · `media` {items:[MediaItem]} ·
+`uploads` {items:[…]} · `feeds` {feeds:[Feed],items:{feedID:[FeedItem]},isRefreshing} · `cloud` {accounts:[CloudAccountInfo]} · `settings` {…all settings}
+
+**Types** — `Torrent` is `TorrentSnapshot` plus `isComplete`, `isStalled`. `Details` is `TorrentDetails` with `snapshot`,
+`files`, `peers` (plus `flags`), `trackers`, `events`, `speedHistory`, and `pieces` {pieceCount,pieceLength,verified,have:"base64 bitfield",
+availability:[Int],downloading:{piece:fraction}}. `CloudAccountInfo` {id,provider,name,added,shown:{field:value}} never has credentials.
+`Save` is {folder:"/path"} or {cloud:{account,path}}.
+
+**Methods**
+- `app.samples` · `app.network` {available,metered} · `settings.get` · `settings.set` {key:value,…}
+- `torrent.inspect` {path}|{base64} → {token,name,totalSize,files:[{index,path,length}],comment,isPrivate,trackers,infoHash}
+- `torrent.add` {token,save,paused,sequential,priority,labels,filePriorities:{index:priority},skipHashCheck} → {id} · `torrent.addMagnet` {uri,…same} → {id}
+- `torrent.resume|pause|stop|forceStart|recheck|reannounce` {ids} · `torrent.remove` {ids,deleteData} · `torrent.resumeAll|pauseAll`
+- `torrent.setLabels` {ids,labels} · `setPriority` {ids,priority} · `setSequential` {ids,on} · `setLimits` {id,download,upload} · `setSeedingGoals` {id,ratio,minutes}
+- `torrent.setFilePriorities` {id,priorities} · `rename` {id,name} · `renameFile` {id,index,name} · `move` {id,folder} · `moveInQueue` {ids,to}
+- `torrent.addTracker|removeTracker` {id,url} · `addPeer` {id,host,port} · `details` {id} → Details · `streamURL` {id,index} → {url} · `create` {path,format,pieceLength,trackers,comment,isPrivate,output} → {path}
+- `feed.add` {url,filter} · `feed.remove|refresh|markAllRead` {id} · `feed.refreshAll` · `feed.setFilter` {id,filter} · `feed.markRead` {feedID,itemID} · `feed.download` {feedID,itemID}
+- `cloud.accounts` · `cloud.connect` {id?,provider,name,values} → CloudAccountInfo · `cloud.remove` {id} · `cloud.list` {id,path} → {items} · `cloud.createFolder|delete` {id,path} · `cloud.playURL` {id,path} → {url,type} · `cloud.trust` {id,hostKey}
+- `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|remove|playURL` {id} · `media.removeFinished`
+
+Until the library is ready the Android app uses `DemoBridge`, which implements the same interface with sample data.
+
+## Progress
+- [ ] Engine: iOS · Android · cloud drivers for phones · video tools for phones
+- [ ] iOS: app · widgets, controls, Live Activity · share extension · languages
+- [ ] Android: app · widgets, tiles, Live Update · share target · languages
+- [ ] Both checked against the table above

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
   name: "TorrentKit",
-  platforms: [.macOS(.v26)],
+  platforms: [.macOS(.v26), .iOS(.v26)],
   products: [
     .library(name: "TorrentKit", targets: ["TorrentCore", "TorrentEngine"]),
     .library(name: "MediaKit", targets: ["MediaKit"]),
