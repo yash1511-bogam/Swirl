@@ -67,6 +67,13 @@ enum Demo {
   }
 
   private static func show(_ app: AppModel) {
+    // The engine reports every second, and so does this.
+    Task {
+      while true {
+        try? await Task.sleep(for: .seconds(1))
+        app.tick()
+      }
+    }
     let navigator = app.navigator, store = app.store
     if let tab = value("-tab").flatMap(AppTab.init) { navigator.open(tab) }
     if let filter = value("-filter").flatMap(TransferFilter.init) { store.sidebarSelection = .filter(filter) }
@@ -92,6 +99,7 @@ enum Demo {
         store.isAddingMagnet = true
       case "create": store.isCreatingTorrent = true
       case "torrent": if let data = sampleTorrent() { try? store.enqueue(data: data, sourceName: "Sample") }
+      case "widgets": navigator.showsWidgetGallery = true
       case "remove": store.requestRemoval([first.id], deleteData: false)
       case "delete": store.requestRemoval([first.id], deleteData: true)
       case "search": store.searchText = "Nothing like it"

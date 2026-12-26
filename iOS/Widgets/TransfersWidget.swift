@@ -1,3 +1,4 @@
+#if WIDGETS || DEBUG  // The app draws them in its developer's gallery.
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -50,7 +51,7 @@ struct SpeedWidget: Widget {
   }
 }
 
-private struct WidgetGround: View {
+struct WidgetGround: View {
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -63,8 +64,11 @@ private struct WidgetGround: View {
 }
 
 struct TransfersWidgetView: View {
-  @Environment(\.widgetFamily) private var family
+  @Environment(\.widgetFamily) private var ownFamily
   let entry: TransfersEntry
+  /// For the developer's gallery, which draws every size inside the app.
+  var shownFamily: WidgetFamily?
+  private var family: WidgetFamily { shownFamily ?? ownFamily }
 
   var body: some View {
     if let state = entry.state {
@@ -72,11 +76,11 @@ struct TransfersWidgetView: View {
       case .systemSmall: SmallView(state: state)
       case .systemMedium: MediumView(state: state)
       case .systemExtraLarge: ExtraLargeView(state: state)
-      case .accessoryRectangular: AccessoryView(state: state)
+      case .accessoryRectangular: AccessoryView(state: state, shownFamily: family)
       default: LargeView(state: state)
       }
     } else if family == .accessoryRectangular {
-      AccessoryView(state: nil)
+      AccessoryView(state: nil, shownFamily: family)
     } else {
       VStack(spacing: 8) {
         LayeredArrow(size: 48).widgetAccentable()
@@ -176,15 +180,17 @@ private struct RoundButton<Action: AppIntent>: View {
 
 private struct Row: View {
   let transfer: SharedTransferState.Transfer
+  /// Beside the speeds there's only room for the name and one number.
+  var isNarrow = false
 
   var body: some View {
     HStack(spacing: 8) {
       Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(transfer.name).font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+            Text(transfer.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
             Spacer(minLength: 2)
-            Text(detail).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            Text(detail).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1).fixedSize()
           }
           Line(value: transfer.progress, isPaused: transfer.isPaused)
         }
@@ -202,7 +208,7 @@ private struct Row: View {
   private var detail: String {
     if transfer.isPaused { return String(localized: "Paused") }
     if transfer.isComplete { return transfer.uploadRate >= 1 ? "↑ \(Format.rate(transfer.uploadRate))" : String(localized: "Done") }
-    if let eta = transfer.eta { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
+    if let eta = transfer.eta, !isNarrow { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
     return Format.percent(transfer.progress)
   }
 }
@@ -240,7 +246,7 @@ private struct SmallView: View {
       }
       Spacer(minLength: 4)
       if let progress = state.overallProgress, state.appIsRunning {
-        Text(Format.percent(progress)).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
+        Text(Format.percent(progress)).font(.title.weight(.bold)).fontDesign(.rounded).monospacedDigit().contentTransition(.numericText())
         Speed(isUpload: false, rate: state.downloadRate, font: .footnote)
         Speed(isUpload: true, rate: state.uploadRate, font: .footnote)
       } else {
@@ -265,13 +271,13 @@ private struct MediumView: View {
         Speed(isUpload: false, rate: state.downloadRate, font: .headline)
         Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
       }
-      .frame(width: 104, alignment: .leading)
-      VStack(alignment: .leading, spacing: 8) {
+      .fixedSize(horizontal: true, vertical: false)
+      VStack(alignment: .leading, spacing: 0) {
         if transfers.isEmpty {
           Text("Nothing downloading").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          ForEach(transfers) { Row(transfer: $0) }
-          Spacer(minLength: 0)
+          // Three rows share the whole height.
+          ForEach(transfers) { Row(transfer: $0, isNarrow: true).frame(maxHeight: .infinity) }
         }
       }
     }
@@ -293,9 +299,17 @@ private struct LargeView: View {
         Spacer(minLength: 0)
         AllButtons(state: state)
       }
-      // As much as fits: finished transfers give way first, then the last of the active ones.
+      HStack {
+        Count(title: "Downloading", value: state.downloadingCount)
+        Count(title: "Seeding", value: state.seedingCount)
+        Count(title: "Queued", value: state.queuedCount)
+        Count(title: "Paused", value: state.pausedCount)
+      }
+      // As much as fits: finished transfers give way first, then the last of the active ones. What fits shares
+      // the height, so nothing stays empty below it.
       ViewThatFits(in: .vertical) {
-        list(transfers.prefix(6), completed: 2)
+        list(transfers.prefix(5), completed: 3)
+        list(transfers.prefix(5), completed: 2)
         list(transfers.prefix(5), completed: 1)
         list(transfers.prefix(5), completed: 0)
         list(transfers.prefix(4), completed: 0)
@@ -306,9 +320,14 @@ private struct LargeView: View {
   }
 
   private func list(_ transfers: ArraySlice<SharedTransferState.Transfer>, completed: Int) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      if transfers.isEmpty { Text("No active transfers").font(.callout).foregroundStyle(.secondary) } else { ForEach(transfers) { Row(transfer: $0) } }
-      if completed > 0, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(completed)) }
+    VStack(alignment: .leading, spacing: 0) {
+      if transfers.isEmpty {
+        Text("No active transfers").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ForEach(transfers) { Row(transfer: $0).frame(minHeight: 36, maxHeight: 52) }
+      }
+      if completed > 0, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(completed)).padding(.top, 8) }
+      Spacer(minLength: 0)
     }
   }
 }
@@ -373,9 +392,11 @@ private struct Count: View {
 
 // MARK: - Lock Screen
 
-private struct AccessoryView: View {
+struct AccessoryView: View {
   let state: SharedTransferState?
-  @Environment(\.widgetFamily) private var family
+  var shownFamily: WidgetFamily?
+  @Environment(\.widgetFamily) private var ownFamily
+  private var family: WidgetFamily { shownFamily ?? ownFamily }
 
   private var isMoving: Bool { (state?.downloadRate ?? 0) >= 1 || (state?.uploadRate ?? 0) >= 1 }
 
@@ -430,3 +451,4 @@ private struct AccessoryView: View {
 }
 
 #Preview(as: .systemMedium) { TransfersWidget() } timeline: { TransfersEntry(date: .now, state: .preview) }
+#endif

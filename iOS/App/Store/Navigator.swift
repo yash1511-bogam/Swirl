@@ -60,6 +60,9 @@ final class Navigator {
   var showsOverview = false
   var showsFilters = false
   var showsHelp = false
+  #if DEBUG
+  var showsWidgetGallery = false
+  #endif
   var isPickingTorrent = false
   var player: StreamRequest?
   /// Something to say briefly, such as that a link was copied.

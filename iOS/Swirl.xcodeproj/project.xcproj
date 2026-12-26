@@ -46,9 +46,19 @@
       "kind": "folder",
       "path": "Widgets",
       "target-membership": [
+        "Swirl",
         "Swirl Widgets",
       ],
       "membership-exceptions": [
+        {
+          "target": "Swirl",
+          "exclusions": [
+            "Controls.swift",
+            "Info.plist",
+            "Localizable.xcstrings",
+            "WidgetBundle.swift",
+          ],
+        },
         {
           "target": "Swirl Widgets",
           "exclusions": [
@@ -215,6 +225,7 @@
         "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.swirl.ios.widgets",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SKIP_INSTALL": "YES",
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) WIDGETS",
       },
     }, {
       "name": "Swirl Share",

@@ -187,6 +187,9 @@ private struct Sheets: ViewModifier {
       .sheet(isPresented: $navigator.showsFilters) { FilterSheet() }
       .sheet(isPresented: $navigator.showsHelp) { NavigationStack { HelpPage(isSheet: true) } }
       .fullScreenCover(item: $navigator.player) { PlayerScreen(request: $0) }
+      #if DEBUG
+      .fullScreenCover(isPresented: $navigator.showsWidgetGallery) { WidgetGallery() }
+      #endif
       .background {
         // Each kind of picker needs a view of its own.
         Color.clear

@@ -1,3 +1,4 @@
+#if WIDGETS || DEBUG  // The app draws them in its developer's gallery.
 import ActivityKit
 import SwiftUI
 import WidgetKit
@@ -26,7 +27,7 @@ struct TransferActivityWidget: Widget {
           }
         }
         DynamicIslandExpandedRegion(.bottom) {
-          ActivityBody(state: state).padding(.horizontal, 4).padding(.top, 4)
+          ActivityBody(state: state, most: 2).padding(.horizontal, 4).padding(.top, 4)
         }
       } compactLeading: {
         ActivityIcon(progress: state.progress)
@@ -99,7 +100,7 @@ private struct PauseButton: View {
   }
 }
 
-private struct LockScreenActivity: View {
+struct LockScreenActivity: View {
   let state: TransferActivityAttributes.ContentState
   let isStale: Bool
   @Environment(\.activityFamily) private var family
@@ -138,11 +139,13 @@ private struct LockScreenActivity: View {
 /// Rows for several transfers, or a wide line and the speeds for one.
 private struct ActivityBody: View {
   let state: TransferActivityAttributes.ContentState
+  /// The Dynamic Island has room for two, the Lock Screen for three.
+  var most = 3
 
   var body: some View {
     if state.count > 1 {
       VStack(spacing: 8) {
-        ForEach(state.items.indices, id: \.self) { row(state.items[$0]) }
+        ForEach(state.items.indices.prefix(most), id: \.self) { row(state.items[$0]) }
       }
     } else {
       VStack(spacing: 8) {
@@ -222,8 +225,7 @@ private enum ActivityWords {
     } else {
       parts.append(String(localized: "Downloading"))
     }
-    let hidden = state.count - state.items.count
-    if hidden > 0 { parts.append(String(localized: "and \(hidden) more")) }
     return parts.joined(separator: " · ")
   }
 }
+#endif
