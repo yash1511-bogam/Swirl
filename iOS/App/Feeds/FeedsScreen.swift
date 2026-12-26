@@ -23,7 +23,6 @@ struct FeedsScreen: View {
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Mark All as Read", systemImage: "checkmark") {
-            Haptics.play(.soft)
             Motion.run { feeds.markAllRead(chosen) }
           }
           .disabled(items.allSatisfy(\.isRead))
@@ -31,6 +30,12 @@ struct FeedsScreen: View {
         ToolbarItem(placement: .topBarTrailing) { Button("Add Feed", systemImage: "plus") { store.isAddingFeed = true } }
       }
     }
+    #if DEBUG
+    .onAppear {
+      if Demo.value("-screen") == "feed" { chosen = feeds.feeds.first?.id }
+      if Demo.value("-screen") == "feed-edit" { editing = feeds.feeds.first }
+    }
+    #endif
     .sheet(isPresented: $store.isAddingFeed) { FeedForm(feed: nil) }
     .sheet(item: $editing) { FeedForm(feed: $0) }
     .alert("Feed Error", isPresented: Binding(get: { feeds.lastError != nil }, set: { if !$0 { feeds.lastError = nil } })) {
@@ -79,20 +84,21 @@ struct FeedsScreen: View {
         if let feed = chosen.flatMap(feeds.feed) { rule(feed) }
         if items.isEmpty {
           if search.isEmpty {
-            ContentUnavailableView("No Items", systemImage: "tray", description: Text("New items appear when the feed updates.")).padding(.top, 50)
+            ContentUnavailableView("No Items", systemImage: "tray", description: Text("New items appear when the feed updates.")).centredInFreeSpace()
           } else {
-            ContentUnavailableView.search(text: search).padding(.top, 50)
+            ContentUnavailableView.search(text: search).centredInFreeSpace()
           }
         }
         ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
       }
       .frame(maxWidth: 760)
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, 88)
+      .padding(.bottom, Metrics.margin)
       .frame(maxWidth: .infinity)
       .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
+    .addButtonStepsAside()
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 
@@ -106,7 +112,7 @@ struct FeedsScreen: View {
         Spacer(minLength: 0)
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
       }
-      .padding(14)
+      .padding(16)
       .card(radius: 18)
     }
     .buttonStyle(.press)
@@ -154,7 +160,7 @@ private struct FeedCard: View {
             .disabled(!canDownload)
         }
       }
-      .padding(14)
+      .padding(16)
       .card(radius: 20)
       .contentShape(.rect)
       .onTapGesture {
@@ -178,7 +184,7 @@ private struct FeedCard: View {
   }
 
   private func download() {
-    Haptics.play(.land)
+    Haptics.play(.success)
     Motion.run { feeds.download(item) }
   }
 }
@@ -246,7 +252,7 @@ private struct FeedForm: View {
       let filter = filter
       Task { await feeds.addFeed(url: url, filter: filter) }
     }
-    Haptics.play(.land)
+    Haptics.play(.success)
     dismiss()
   }
 }

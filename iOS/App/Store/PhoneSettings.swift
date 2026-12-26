@@ -92,12 +92,11 @@ final class PhoneSettings {
   var continuesInBackground: Bool { didSet { defaults.set(continuesInBackground, forKey: "continuesInBackground") } }
   var keepsScreenOn: Bool { didSet { defaults.set(keepsScreenOn, forKey: "keepsScreenOn") } }
   var showsBadge: Bool { didSet { defaults.set(showsBadge, forKey: "showsBadge") } }
-  var haptics: Bool {
-    didSet {
-      defaults.set(haptics, forKey: "haptics")
-      Haptics.shared.isOn = haptics
-    }
-  }
+  // The switch is as old as the app. The rest came later and starts out as it was before.
+  var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics"); applyHaptics() } }
+  var hapticStrength: HapticStrength { didSet { defaults.set(hapticStrength.rawValue, forKey: "hapticStrength"); applyHaptics() } }
+  /// The kinds that are felt.
+  var hapticKinds: Set<HapticKind> { didSet { defaults.set(hapticKinds.map(\.rawValue).sorted(), forKey: "hapticKinds"); applyHaptics() } }
   /// What swiping right and left does when the finger goes all the way.
   var swipeRight: SwipeChoice { didSet { defaults.set(swipeRight.rawValue, forKey: "swipeRight") } }
   var swipeLeft: SwipeChoice { didSet { defaults.set(swipeLeft.rawValue, forKey: "swipeLeft") } }
@@ -118,12 +117,16 @@ final class PhoneSettings {
     keepsScreenOn = bool("keepsScreenOn", true)
     showsBadge = bool("showsBadge", true)
     haptics = bool("haptics", true)
+    hapticStrength = choice("hapticStrength", .standard)
+    hapticKinds = defaults.stringArray(forKey: "hapticKinds").map { Set($0.compactMap(HapticKind.init)) } ?? Set(HapticKind.allCases)
     swipeRight = choice("swipeRight", .pauseResume)
     swipeLeft = choice("swipeLeft", .remove)
     firstTab = choice("firstTab", .transfers)
     greets = bool("greets", true)
     sort = choice("transferSort", .queue)
     sortsDescending = bool("transferSortDescending", false)
-    Haptics.shared.isOn = haptics
+    applyHaptics()
   }
+
+  private func applyHaptics() { Haptics.shared.configure(isOn: haptics, strength: hapticStrength, kinds: hapticKinds) }
 }

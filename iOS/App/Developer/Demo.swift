@@ -1,4 +1,6 @@
 #if DEBUG
+import CloudStorage
+import MediaKit
 import SwiftUI
 import TorrentEngine
 
@@ -29,20 +31,21 @@ enum Demo {
     app.settings.compactRows = has("-compact")
     app.settings.alternativeSpeedsEnabled = has("-slow")
     app.phone.sort = value("-sort").flatMap(TransferSort.init) ?? .queue
-    app.cloud.showSample()
+    if value("-screen") != "cloud-empty" { app.cloud.showSample() }
     if value("-screen") == "empty" {
       app.store.showNothing()
       announce(after: .seconds(2))
       return
     }
-    app.media.showSamples()
+    if value("-screen") != "media-empty" { app.media.showSamples() }
     for step in 0..<90 {
       let wave = 0.72 + 0.22 * sin(Double(step) / 7) + 0.06 * sin(Double(step) / 2.3)
       app.history.add(download: 34_100_000 * wave, upload: 4_070_000 * (0.8 + 0.2 * cos(Double(step) / 9)))
     }
     app.store.showSamples()
-    app.feeds.showSamples()
-    app.pretendFinished(["Fedora Workstation 44 Live", "Debian 13 netinst"])
+    if has("-landscape") { rotate() }
+    if value("-screen") != "feeds-empty" { app.feeds.showSamples() }
+    if !has("-quiet") { app.pretendFinished(["Fedora Workstation 44 Live", "Debian 13 netinst"]) }
     show(app)
   }
 
@@ -70,6 +73,30 @@ enum Demo {
       case "create": store.isCreatingTorrent = true
       case "torrent": if let data = sampleTorrent() { try? store.enqueue(data: data, sourceName: "Sample") }
       case "remove": store.requestRemoval([first.id], deleteData: false)
+      case "delete": store.requestRemoval([first.id], deleteData: true)
+      case "search": store.searchText = "Nothing like it"
+      case "wifi": app.conditions.pretend(.mobileData)
+      case "battery": app.conditions.pretend(.lowBattery)
+      case "toast": navigator.say(String(localized: "Magnet link copied"), symbol: "link")
+      case "rename": store.renameTarget = first
+      case "label": store.labelEditorTarget = [first.id]
+      case "error": store.presentedError = PresentedError(title: String(localized: "Couldn’t Add the Torrent"), message: "The file isn’t a torrent.")
+      case "magnet-invalid":
+        store.magnetDraft = "magnet:?this-is-not-one"
+        store.isAddingMagnet = true
+      case "media-empty", "media-choices", "media-links": navigator.open(.media)
+      case "cloud-empty", "connect", "connection-edit": navigator.open(.cloud)
+      case "feeds-empty", "feed", "feed-edit": navigator.open(.feeds)
+      case "feed-add":
+        navigator.open(.feeds)
+        store.isAddingFeed = true
+      case "browser-empty":
+        navigator.open(.cloud)
+        navigator.cloud = [CloudLocation(account: SampleDrive.account.id, path: ""), CloudLocation(account: SampleDrive.account.id, path: "Music")]
+      case "browser-error":
+        navigator.open(.cloud)
+        navigator.cloud = [CloudLocation(account: UUID(), path: "")]
+      case "player-error": navigator.player = StreamRequest(file: URL(filePath: "/nowhere.mkv"), name: "Sintel (2010) 1080p.mkv")
       case "settings":
         navigator.open(.settings)
         if let page = value("-page").flatMap(SettingsPage.init) { navigator.settings = [page] }
@@ -82,6 +109,28 @@ enum Demo {
       announce(after: .seconds(2))
     }
   }
+
+  private static func rotate() {
+    Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+      }
+    }
+  }
+
+  /// What a link leads to, for looking at the choices.
+  static let link: MediaInfo = {
+    var info = MediaInfo(title: "Big Buck Bunny – 60 fps 4K")
+    info.author = "Blender"
+    info.duration = 635
+    info.qualities = [
+      .init(height: 2160, fps: 60, bytes: 642_000_000), .init(height: 1440, fps: 60, bytes: 398_000_000), .init(height: 1080, fps: 60, bytes: 312_976_000),
+      .init(height: 720, bytes: 118_000_000), .init(height: 480, bytes: 61_000_000),
+    ]
+    info.compatibleHeight = 1080
+    return info
+  }()
 
   private static func sampleTorrent() -> Data? {
     let folder = URL.temporaryDirectory.appending(path: "Blender Studio – Open Movies")

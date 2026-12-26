@@ -70,7 +70,7 @@ struct LocationLabel: View {
     switch location {
     case .folder(let url): Label(FilesApp.name(of: url), systemImage: "folder").labelStyle(TightLabelStyle())
     case .cloud(let place):
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if let provider = cloud.account(place.account)?.provider { CloudIcon(provider: provider, size: 20) } else { Image(systemName: "exclamationmark.icloud") }
         Text(cloud.title(of: place))
       }

@@ -7,7 +7,7 @@ struct Greeting: View {
 
   var body: some View {
     let finished = app.finishedWhileAway
-    HStack(alignment: .center, spacing: 14) {
+    HStack(alignment: .center, spacing: 12) {
       FillingAppIcon(progress: finished.isEmpty ? app.active.progress : 1, size: 46)
       VStack(alignment: .leading, spacing: 2) {
         Text(hello).font(.headline)
@@ -20,7 +20,6 @@ struct Greeting: View {
       Spacer(minLength: 0)
       if !finished.isEmpty {
         Button("Dismiss", systemImage: "xmark") {
-          Haptics.play(.soft)
           Motion.run { app.forgetWhatFinished() }
         }
         .labelStyle(.iconOnly)
@@ -30,7 +29,7 @@ struct Greeting: View {
         .buttonStyle(.pressSmall)
       }
     }
-    .padding(.horizontal, 6)
+    .padding(.horizontal, 4)
     .padding(.vertical, 4)
     .accessibilityElement(children: .contain)
   }
@@ -78,7 +77,7 @@ struct ConditionsNotice: View {
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
     }
-    .padding(14)
+    .padding(16)
     .card(radius: 20)
   }
 }

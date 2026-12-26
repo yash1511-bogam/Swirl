@@ -92,6 +92,7 @@
     { "path": "Assets/Phone.xcassets", "target-membership": [ "Swirl/resources", "Swirl Widgets/resources", "Swirl Share/resources" ] },
     { "path": "Tools/InsideTools.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "kind": "folder", "path": "UITests", "target-membership": [ "Swirl UI Tests" ] },
+    { "kind": "folder", "path": "Tests", "target-membership": [ "Swirl Tests" ] },
     // Shared with the Mac app.
     { "path": "../App/Views/Components/TransferAppearance.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "kind": "folder", "path": "../App/Model", "target-membership": [ "Swirl" ] },
@@ -122,6 +123,7 @@
         { "path": "<PRODUCTS>/Swirl Widgets.appex", "id": "6FE20CDD9224E634B17707D2", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Swirl/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Swirl Share.appex", "id": "1017E718F5F7A2FE70F40C7A", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Swirl/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Swirl UI Tests.xctest", "id": "330AF25C8502BFFDD26E6211", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/Swirl Tests.xctest", "id": "F20B3E24A49E9FEC9EE4F723", "type": "wrapper.cfbundle", "index": false },
       ],
     },
   ],
@@ -267,6 +269,31 @@
         "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.swirl.ios.ui-tests",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "TEST_TARGET_NAME": "Swirl",
+      },
+    }, {
+      // What the app decides without a screen, tested inside the app.
+      "name": "Swirl Tests",
+      "id": "8ACBE807CFAF18E95B4805FE",
+      "product": "Products/Swirl Tests.xctest",
+      "product-type": "unit-testing-bundle",
+      "legacy-provisioning-style": "automatic",
+      "dependencies": [
+        "Swirl",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.swirl.ios.tests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Swirl.app/Swirl",
       },
     },
   ],

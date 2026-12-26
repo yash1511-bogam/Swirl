@@ -17,7 +17,7 @@ struct GeneralPart: View {
   @State private var hours = 24
 
   var body: some View {
-    VStack(spacing: 22) {
+    VStack(spacing: 24) {
       if let message = torrent.errorMessage, torrent.activity == .error {
         NoticeLabel(text: message, symbol: "exclamationmark.triangle.fill", tint: .red)
           .padding(16)
@@ -78,10 +78,10 @@ struct GeneralPart: View {
       if limitsUpload { KilobyteRow(title: "Upload Limit", value: $uploadKB) }
       Toggle("Stop seeding at ratio", isOn: $stopsAtRatio.animation(Motion.considerate(Motion.regular)))
       if stopsAtRatio {
-        Stepper(value: $ratio, in: 0.1...20, step: 0.1) { InfoRow("Ratio", ratio.formatted(.number.precision(.fractionLength(1)))) }
+        Stepper(value: $ratio.felt, in: 0.1...20, step: 0.1) { InfoRow("Ratio", ratio.formatted(.number.precision(.fractionLength(1)))) }
       }
       Toggle("Stop seeding after a time", isOn: $stopsAfterTime.animation(Motion.considerate(Motion.regular)))
-      if stopsAfterTime { Stepper("\(hours) hours", value: $hours, in: 1...720) }
+      if stopsAfterTime { Stepper("\(hours) hours", value: $hours.felt, in: 1...720) }
     }
   }
 
@@ -188,7 +188,8 @@ struct KilobyteRow: View {
           set: { new in
             value = Self.rounded(pow(2, new))
             let tick = Int(new)
-            if tick != lastTick { Haptics.play(.tick) }
+            // The system's slider has its own at either end.
+            if tick != lastTick, new > 3, new < 17 { Haptics.play(.tick) }
             lastTick = tick
           }), in: 3...17
       )
@@ -211,7 +212,7 @@ private struct HashRow: View {
   var body: some View {
     Button {
       UIPasteboard.general.string = value
-      Haptics.play(.tick)
+      Haptics.play(.success)
       navigator.say(String(localized: "Copied"), symbol: "document.on.document")
     } label: {
       HStack {

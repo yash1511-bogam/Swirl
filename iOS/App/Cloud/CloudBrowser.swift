@@ -71,6 +71,8 @@ struct CloudBrowser: View {
           ? "Folders are deleted with everything in them. You can’t undo this."
           : "It’s deleted from \(account?.name ?? "") right away. You can’t undo this.")
     }
+    .onChange(of: deleting.isEmpty) { _, isEmpty in if !isEmpty { Haptics.play(.warning) } }
+    .onChange(of: problem?.id) { _, new in if new != nil { Haptics.play(.failure) } }
     .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
       Button("OK") {}
     } message: {
@@ -84,18 +86,18 @@ struct CloudBrowser: View {
         UploadList(account: location.account)
         if shown.isEmpty {
           if folder.isLoading {
-            ProgressView().padding(.top, 80)
+            ProgressView().centredInFreeSpace()
           } else if search.isEmpty {
-            ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Downloads you save here appear in this folder.")).padding(.top, 60)
+            ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Downloads you save here appear in this folder.")).centredInFreeSpace()
           } else {
-            ContentUnavailableView.search(text: search).padding(.top, 60)
+            ContentUnavailableView.search(text: search).centredInFreeSpace()
           }
         }
         ForEach(shown) { row($0) }
       }
       .frame(maxWidth: 760)
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, 40)
+      .padding(.bottom, Metrics.margin)
       .frame(maxWidth: .infinity)
       .moves(with: shown.map(\.id))
     }
@@ -109,7 +111,7 @@ struct CloudBrowser: View {
       trailing: [SwipeAction(id: "delete", title: String(localized: "Delete"), symbol: "trash", tint: .red) { deleting = [item] }]
     ) {
       Button { tap(item) } label: {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
           if isSelecting {
             Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
               .font(.title3)
@@ -221,7 +223,7 @@ struct CloudBrowser: View {
   }
 
   private func upload(_ urls: [URL]) {
-    Haptics.play(.land)
+    Haptics.play(.success)
     uploads.add(urls, to: location, on: drive)
   }
 
@@ -257,7 +259,6 @@ struct CloudBrowser: View {
       do {
         guard let drive else { throw CloudError.connectionRemoved }
         for item in items { try await drive.delete(item) }
-        Haptics.play(.land)
       } catch {
         problem = PresentedError(title: String(localized: "Couldn’t Delete Everything"), message: error.localizedDescription)
       }
@@ -293,8 +294,8 @@ private struct UploadList: View {
     if !items.isEmpty {
       InfoCard(title: "Uploads") {
         ForEach(items) { item in
-          HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
               Text(item.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
               if let problem = item.problem {
                 Text(problem).font(.caption).foregroundStyle(.red)
@@ -307,7 +308,7 @@ private struct UploadList: View {
           }
         }
       }
-      .padding(.bottom, 10)
+      .padding(.bottom, 12)
     }
   }
 

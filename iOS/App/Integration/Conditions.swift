@@ -65,6 +65,10 @@ final class Conditions {
     return device.batteryState == .unplugged && device.batteryLevel >= 0 && device.batteryLevel <= 0.2
   }
 
+  #if DEBUG
+  func pretend(_ reason: Reason) { self.reason = reason }
+  #endif
+
   func check() {
     guard store.hasLoaded, !store.isShowingSamples else { return }
     let new: Reason? = !phone.usesMobileData && isOnMobileData ? .mobileData : phone.pausesOnLowBattery && isLowOnBattery ? .lowBattery : nil

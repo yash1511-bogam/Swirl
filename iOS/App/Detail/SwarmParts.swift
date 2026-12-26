@@ -17,7 +17,7 @@ struct PeersPart: View {
       }
       .font(.subheadline)
       .frame(minHeight: Metrics.touch)
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 4)
       if peers.isEmpty {
         ContentUnavailableView(
           "No Peers", systemImage: "person.2",
@@ -33,7 +33,7 @@ struct PeersPart: View {
         Text("D/d downloading · U/u uploading · E encrypted · I incoming · H DHT · X PEX · L local")
           .font(.caption)
           .foregroundStyle(.secondary)
-          .padding(.horizontal, 6)
+          .padding(.horizontal, 4)
       }
     }
     .alert("Add Peer", isPresented: $isAdding) {
@@ -46,7 +46,7 @@ struct PeersPart: View {
   }
 
   private func row(_ peer: PeerSnapshot) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 8) {
       HStack {
         if peer.isEncrypted { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Encrypted") }
         Text(peer.client).font(.subheadline.weight(.medium)).lineLimit(1)
@@ -66,16 +66,17 @@ struct PeersPart: View {
     }
     .font(.caption)
     .padding(.horizontal, 16)
-    .padding(.vertical, 11)
+    .padding(.vertical, 12)
     .accessibilityElement(children: .combine)
   }
 
   private func add() {
     let parts = address.trimmingCharacters(in: .whitespaces).split(separator: ":")
-    guard parts.count >= 2, let port = UInt16(parts.last!) else { return }
+    guard parts.count >= 2, let port = UInt16(parts.last!) else { return Haptics.play(.failure) }
     let host = parts.dropLast().joined(separator: ":").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
     let session = store.session, id = torrent.id
     Task { await session.addPeer(id, address: PeerAddress(host: host, port: port)) }
+    Haptics.play(.success)
     address = ""
   }
 }
@@ -94,14 +95,13 @@ struct TrackersPart: View {
         Button("Add Tracker", systemImage: "plus") { isAdding = true }
         Spacer()
         Button("Reannounce", systemImage: "arrow.clockwise") {
-          Haptics.play(.tick)
           store.reannounce([torrent.id])
         }
         .disabled(!torrent.activity.isActive)
       }
       .font(.subheadline)
       .frame(minHeight: Metrics.touch)
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 4)
       if trackers.isEmpty {
         ContentUnavailableView(
           "No Trackers", systemImage: "antenna.radiowaves.left.and.right",
@@ -110,7 +110,7 @@ struct TrackersPart: View {
         LazyVStack(spacing: 0) {
           ForEach(trackers) { tracker in
             row(tracker)
-            if tracker.id != trackers.last?.id { Divider().padding(.leading, 38) }
+            if tracker.id != trackers.last?.id { Divider().padding(.leading, 40) }
           }
         }
         .card(radius: 20)
@@ -127,7 +127,7 @@ struct TrackersPart: View {
   private func row(_ tracker: TrackerStatus) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       Circle().fill(color(tracker.state)).frame(width: 10, height: 10).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: 4) {
         HStack {
           Text(URL(string: tracker.url)?.host ?? tracker.url).font(.subheadline.weight(.medium)).lineLimit(1)
           Spacer()
@@ -144,6 +144,7 @@ struct TrackersPart: View {
     .contextMenu {
       Button("Copy URL", systemImage: "link") {
         UIPasteboard.general.string = tracker.url
+        Haptics.play(.success)
         navigator.say(String(localized: "Copied"), symbol: "document.on.document")
       }
       Button("Remove Tracker", systemImage: "trash", role: .destructive) {
@@ -161,6 +162,7 @@ struct TrackersPart: View {
     }
     let session = store.session, id = torrent.id
     Task { await session.addTracker(id, url: url) }
+    Haptics.play(.success)
     address = ""
   }
 

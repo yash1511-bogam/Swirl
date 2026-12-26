@@ -106,14 +106,14 @@ struct AddTorrentSheet: View {
     NavigationStack {
       Form {
         Section {
-          HStack(spacing: 14) {
+          HStack(spacing: 12) {
             Image(systemName: info.isMultiFile ? "folder.fill" : "document.fill")
               .font(.system(size: 30))
               .foregroundStyle(.tint)
               .frame(width: 56, height: 56)
               .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 16, style: .continuous))
               .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
               Text(info.name).font(.headline).lineLimit(3)
               Text(summary).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -149,20 +149,20 @@ struct AddTorrentSheet: View {
     return Section {
       ForEach(rows(FileNode.tree(from: all), 0), id: \.node.id) { row in
         let node = row.node, isWanted = node.indices.contains { !skipped.contains($0) }
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           Button {
             Haptics.play(.tick)
             withAnimation(Motion.considerate(Motion.light)) {
               if isWanted { skipped.formUnion(node.indices) } else { skipped.subtract(node.indices) }
             }
           } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
               Image(systemName: isWanted ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(isWanted ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 .contentTransition(.symbolEffect(.replace))
               Image(systemName: node.children != nil ? "folder.fill" : node.file?.symbol ?? "document").foregroundStyle(.secondary).frame(width: 24)
-              VStack(alignment: .leading, spacing: 1) {
+              VStack(alignment: .leading, spacing: 2) {
                 Text(node.name).lineLimit(2).truncationMode(.middle)
                 Text(caption(node)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
               }
@@ -231,7 +231,7 @@ struct AddTorrentSheet: View {
     new.filePriorities = priorities.filter { $0.value != .normal }
     for index in skipped { new.filePriorities[index] = .skip }
     store.add(data: pending.data, options: new)
-    Haptics.play(.land)
+    Haptics.play(.success)
     dismiss()
   }
 }
@@ -299,7 +299,7 @@ struct AddMagnetSheet: View {
 
   private func add(_ location: SaveLocation) {
     store.addMagnet(text, options: options.engineOptions(at: location))
-    Haptics.play(.land)
+    Haptics.play(.success)
     dismiss()
   }
 }
@@ -314,7 +314,7 @@ struct BigButton: View {
 
   var body: some View {
     Button(action: action) {
-      VStack(spacing: 1) {
+      VStack(spacing: 2) {
         HStack(spacing: 8) {
           if let symbol { Image(systemName: symbol) }
           Text(title)
@@ -419,7 +419,7 @@ struct CreateTorrentSheet: View {
       .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.item], onCompletion: take)
       .safeAreaInset(edge: .bottom) {
         if let progress {
-          ProgressView("Hashing content…", value: progress).padding(18).card(radius: 22).padding(.horizontal, 20).padding(.bottom, 8)
+          ProgressView("Hashing content…", value: progress).padding(16).card(radius: 22).padding(.horizontal, 20).padding(.bottom, 8)
         } else if let made {
           BigButton(title: "Share Torrent File…", symbol: "square.and.arrow.up") { ShareSheet.present([made]) }
         } else {

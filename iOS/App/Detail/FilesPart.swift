@@ -35,7 +35,7 @@ struct FilesPart: View {
           }
         }
         .font(.subheadline)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         let priorities = Dictionary(uniqueKeysWithValues: files.map { ($0.index, $0.priority) })
         LazyVStack(spacing: 0) {
           let rows = visible(FileNode.tree(from: files), 0)
@@ -65,7 +65,7 @@ struct FilesPart: View {
   private func fileRow(_ row: Row, _ priorities: [Int: FilePriority]) -> some View {
     let node = row.node, states = Set(node.indices.compactMap { priorities[$0] })
     let isWanted = states.contains { $0 != .skip }, isMixed = states.count > 1 && states.contains(.skip)
-    return HStack(spacing: 6) {
+    return HStack(spacing: 8) {
       Button {
         Haptics.play(.tick)
         set(node.indices, isWanted ? .skip : .normal)
@@ -107,7 +107,7 @@ struct FilesPart: View {
     }
     .padding(.leading, 6 + CGFloat(row.depth) * 20)
     .padding(.trailing, 16)
-    .padding(.vertical, 7)
+    .padding(.vertical, 8)
     .background(alignment: .bottomLeading) {
       // Each file fills up along its own bottom edge.
       if isWanted, node.progress < 1, node.progress > 0 {
@@ -158,7 +158,6 @@ struct FilesPart: View {
 
   private func tap(_ node: FileNode) {
     if node.children != nil {
-      Haptics.play(.tick)
       Motion.run { closed.formSymmetricDifference([node.id]) }
     } else if let file = node.file, torrent.destination == nil {
       if file.isPlayable, file.priority != .skip { app.play(file, of: torrent.id) } else if file.progress >= 1 { show(file) }

@@ -14,7 +14,7 @@ struct MediaComposer: View {
   @FocusState private var isTyping: Bool
 
   var body: some View {
-    VStack(spacing: 14) {
+    VStack(spacing: 12) {
       if isWelcoming, lookup.links.isEmpty { introduction }
       linkBar
       if let notice = lookup.notice {
@@ -39,6 +39,9 @@ struct MediaComposer: View {
     .onAppear {
       location = settings.downloadLocation
       lookup.options = media.options
+      #if DEBUG
+      if let screen = Demo.value("-screen"), ["media-choices", "media-links"].contains(screen) { lookup.showSamples(several: screen == "media-links") }
+      #endif
     }
     .onChange(of: store.mediaRequest, initial: true) { old, new in
       guard new > 0, old != new || !store.mediaDraft.isEmpty else { return }
@@ -57,13 +60,13 @@ struct MediaComposer: View {
       Text("Save videos, music and playlists from the web in the format you want.").foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
-    .padding(.vertical, 18)
+    .padding(.vertical, 16)
   }
 
   // MARK: Link
 
   private var linkBar: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       Image(systemName: "link").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
       TextField("Links", text: $lookup.text, prompt: Text("Paste one or more links"), axis: .vertical)
         .lineLimit(1...5)
@@ -96,7 +99,6 @@ struct MediaComposer: View {
         if lookup.links.isEmpty || lookup.isLooking || lookup.info == nil {
           Button {
             isTyping = false
-            Haptics.play(.tick)
             lookup.lookUp(on: media)
           } label: {
             Group { if lookup.isLooking { ProgressView().tint(.white) } else { Image(systemName: "arrow.right").fontWeight(.bold) } }
@@ -110,8 +112,8 @@ struct MediaComposer: View {
         }
       }
     }
-    .padding(.leading, 18)
-    .padding(.trailing, 10)
+    .padding(.leading, 16)
+    .padding(.trailing, 12)
     .padding(.vertical, 8)
     .frame(minHeight: 60)
     .card(radius: 30)
@@ -124,7 +126,7 @@ struct MediaComposer: View {
     } else if lookup.isLooking {
       Text("Looking up the link…").font(.callout).foregroundStyle(.secondary)
     } else if isWelcoming, lookup.notice == nil {
-      VStack(spacing: 6) {
+      VStack(spacing: 8) {
         Text("To download several at once, paste one link per line.")
         Text("Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.")
       }
@@ -137,7 +139,7 @@ struct MediaComposer: View {
   // MARK: Choices
 
   private var card: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 16) {
       if lookup.links.count > 1 {
         summary
         VStack(spacing: 0) {
@@ -147,7 +149,7 @@ struct MediaComposer: View {
           }
         }
       } else if let info = lookup.info {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
           MediaThumbnail(address: info.thumbnail, isAudio: !info.hasVideo, width: 136)
           VStack(alignment: .leading, spacing: 4) {
             Text(info.title).font(.headline).lineLimit(3)
@@ -158,12 +160,12 @@ struct MediaComposer: View {
       }
       if let info = lookup.info { choices(info) }
     }
-    .padding(18)
+    .padding(16)
     .card()
   }
 
   private var summary: some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 4) {
       Text("\(lookup.links.count) links").font(.headline)
       Group {
         if lookup.isLooking {
@@ -190,7 +192,7 @@ struct MediaComposer: View {
         }
       }
       .frame(width: 66, height: 38)
-      VStack(alignment: .leading, spacing: 1) {
+      VStack(alignment: .leading, spacing: 2) {
         Text(entry.info?.title ?? entry.link).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
         Group {
           switch entry.state {
@@ -210,7 +212,7 @@ struct MediaComposer: View {
       .labelStyle(.iconOnly)
       .frame(width: Metrics.touch, height: Metrics.touch)
     }
-    .padding(.vertical, 6)
+    .padding(.vertical, 4)
   }
 
   @ViewBuilder private func choices(_ info: MediaInfo) -> some View {
@@ -221,7 +223,6 @@ struct MediaComposer: View {
         Label("Audio", systemImage: "music.note").tag(MediaKind.audio)
       }
       .pickerStyle(.segmented)
-      .onChange(of: lookup.options.kind) { Haptics.play(.tick) }
     }
     if lookup.options.kind == .video {
       ChoiceRow("Format", choices: VideoFormat.allCases, selection: $lookup.options.videoFormat) { $0.title }
@@ -248,7 +249,7 @@ struct MediaComposer: View {
     Button {
       if settings.asks(for: location) { isAsking = true } else { download(to: location) }
     } label: {
-      VStack(spacing: 1) {
+      VStack(spacing: 2) {
         Label(lookup.ready.count == 1 && info.entries.isEmpty ? "Download File" : "Download All", systemImage: "arrow.down").font(.headline)
         if let size = lookup.estimatedSize(info) { Text("About \(Format.bytes(size))").font(.caption).monospacedDigit().opacity(0.85) }
       }
@@ -263,7 +264,7 @@ struct MediaComposer: View {
 
   private func download(to location: SaveLocation) {
     guard !lookup.isLooking, !lookup.ready.isEmpty else { return }
-    Haptics.play(.land)
+    Haptics.play(.success)
     Motion.run {
       for (link, info) in lookup.ready {
         var options = lookup.options
@@ -290,9 +291,9 @@ private struct ChoiceRow<Value: Hashable>: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 8) {
       Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
-      FlowLayout(spacing: 7) {
+      FlowLayout(spacing: 8) {
         ForEach(choices, id: \.self) { choice in
           let isOn = choice == selection
           Button {
@@ -302,7 +303,7 @@ private struct ChoiceRow<Value: Hashable>: View {
             Text(name(choice))
               .font(.subheadline.weight(isOn ? .semibold : .regular))
               .monospacedDigit()
-              .padding(.horizontal, 14)
+              .padding(.horizontal, 16)
               .frame(minWidth: 52, minHeight: 36)
               .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
               .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.well), in: .capsule)

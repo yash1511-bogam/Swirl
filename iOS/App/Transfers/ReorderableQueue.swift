@@ -25,7 +25,7 @@ struct ReorderableQueue: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
       let shown = shown
       ForEach(Array(shown.enumerated()), id: \.element.id) { index, torrent in
         let isHeld = held == torrent.id
@@ -65,6 +65,7 @@ struct ReorderableQueue: View {
 
   private func move(_ id: TorrentID, by distance: CGFloat) {
     if held != id {
+      Haptics.prepare()
       Haptics.play(.lift)
       drag = 0
       shifted = 0
@@ -83,7 +84,7 @@ struct ReorderableQueue: View {
   }
 
   private func swap(_ a: Int, _ b: Int, shift: CGFloat) {
-    Haptics.play(.tick)
+    Haptics.play(.shift)
     // The held row's place jumps while the row itself stays under the finger, so both change together.
     withAnimation(Motion.considerate(Motion.light)) {
       order.swapAt(a, b)

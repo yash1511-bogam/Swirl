@@ -64,7 +64,7 @@ struct ConnectionForm: View {
           LabeledContent("Name") { TextField("Name", text: $account.name, prompt: Text(provider.title)).multilineTextAlignment(.trailing) }
           ForEach(provider.fields) { row($0) }
         } footer: {
-          note.padding(.top, 6)
+          note.padding(.top, 4)
         }
         .listRowBackground(Color.cardFill)
         .disabled(connecting != nil || cannotDelete)
@@ -83,7 +83,7 @@ struct ConnectionForm: View {
             Spacer()
             Button("Cancel") { connecting?.cancel() }
           }
-          .padding(18)
+          .padding(16)
           .card(radius: 28)
           .padding(.horizontal, 20)
           .padding(.bottom, 8)

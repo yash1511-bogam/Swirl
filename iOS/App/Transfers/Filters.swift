@@ -27,7 +27,6 @@ struct FilterBar: View {
               .id(item)
             }
             Button {
-              Haptics.play(.soft)
               navigator.showsFilters = true
             } label: {
               Image(systemName: "line.3.horizontal.decrease")

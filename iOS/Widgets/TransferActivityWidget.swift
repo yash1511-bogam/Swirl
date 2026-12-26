@@ -20,7 +20,7 @@ struct TransferActivityWidget: Widget {
           PauseButton(isPaused: state.isPaused, size: 46).padding(.trailing, 4).padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.center) {
-          VStack(spacing: 1) {
+          VStack(spacing: 2) {
             Text(state.title).font(.headline).lineLimit(1).truncationMode(.middle)
             Text(ActivityWords.subtitle(state, isStale: context.isStale)).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
           }
@@ -107,15 +107,15 @@ private struct LockScreenActivity: View {
   var body: some View {
     if family == .small {
       // The Watch and CarPlay.
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         FillingAppIcon(progress: state.progress, size: 34)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
           Text(state.title).font(.headline).lineLimit(1)
           Text(ActivityWords.subtitle(state, isStale: isStale)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         Spacer(minLength: 0)
       }
-      .padding(10)
+      .padding(12)
     } else {
       VStack(alignment: .leading, spacing: 12) {
         HStack(spacing: 12) {
@@ -141,13 +141,13 @@ private struct ActivityBody: View {
 
   var body: some View {
     if state.count > 1 {
-      VStack(spacing: 7) {
+      VStack(spacing: 8) {
         ForEach(state.items.indices, id: \.self) { row(state.items[$0]) }
       }
     } else {
       VStack(spacing: 8) {
         LevelLine(value: state.progress ?? 0, isUpload: state.isUploading)
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
           speed("arrow.down", state.downloadRate)
           speed("arrow.up", state.uploadRate)
           Spacer(minLength: 0)
@@ -161,7 +161,7 @@ private struct ActivityBody: View {
   }
 
   private func row(_ item: TransferActivityAttributes.ContentState.Item) -> some View {
-    HStack(spacing: 9) {
+    HStack(spacing: 8) {
       FillingAppIcon(progress: item.progress, size: 20).accessibilityHidden(true)
       Text(item.name).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 4)
@@ -174,7 +174,7 @@ private struct ActivityBody: View {
   }
 
   private func speed(_ symbol: String, _ rate: Double) -> some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 4) {
       Image(systemName: symbol).font(.caption2.weight(.bold))
       Text(Format.rate(rate, idle: Format.zeroRate)).contentTransition(.numericText())
     }

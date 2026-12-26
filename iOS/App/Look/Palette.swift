@@ -29,9 +29,10 @@ enum Metrics {
   /// Between content and the edge of the screen.
   static let margin: CGFloat = 16
   static let cardRadius: CGFloat = 24
-  static let cardSpacing: CGFloat = 10
+  static let cardSpacing: CGFloat = 12
   /// The smallest thing a finger can be expected to hit.
   static let touch: CGFloat = 44
+  /// Swirl only uses distances of 4, 8, 12, 16, 20 and 24. Lines of text that belong together may be 2 apart.
   /// Lines of text and forms never get wider than this.
   static let readable: CGFloat = 640
 }
@@ -60,10 +61,31 @@ struct CardBackground: ViewModifier {
   }
 }
 
+private struct FreeSpace: ViewModifier {
+  @State private var free: CGFloat = 320
+  /// Bars take their places in the first moments. After that it only changes by scrolling, which doesn't count.
+  @State private var hasSettled = false
+
+  func body(content: Content) -> some View {
+    content
+      .frame(maxWidth: .infinity, minHeight: max(free, 220))
+      .onGeometryChange(for: CGFloat.self) { place in
+        (place.bounds(of: .scrollView)?.height ?? 540) - place.frame(in: .scrollView).minY - Metrics.margin
+      } action: { if !hasSettled { free = $0 } }
+      .task {
+        try? await Task.sleep(for: .milliseconds(500))
+        hasSettled = true
+      }
+  }
+}
+
 extension View {
   func card(radius: CGFloat = Metrics.cardRadius, isLifted: Bool = false) -> some View {
     modifier(CardBackground(radius: radius, isLifted: isLifted))
   }
+
+  /// Centres what stands in for an empty list in the space that's really free: from where it starts to the bars.
+  func centredInFreeSpace() -> some View { modifier(FreeSpace()) }
 
   /// A page's own background, reaching under the bars.
   func onCanvas() -> some View { background(Color.canvas.ignoresSafeArea()) }

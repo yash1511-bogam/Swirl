@@ -3,13 +3,14 @@ import TorrentEngine
 
 /// The pages in Settings: the Mac's panes, and two for what only a phone has.
 enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
-  case general, appearance, touch, notifications, widgets
+  case general, appearance, touch, haptics, notifications, widgets
   case downloads, queue, bandwidth, power
   case connection, privacy, advanced
   case help, openSource
 
   var id: String { rawValue }
-  static let app: [SettingsPage] = [.general, .appearance, .touch, .notifications, .widgets]
+  @MainActor static let app: [SettingsPage] =
+    [.general, .appearance, .touch] + (Haptics.isAvailable ? [.haptics] : []) + [.notifications, .widgets]
   static let transfers: [SettingsPage] = [.downloads, .queue, .bandwidth, .power]
   static let network: [SettingsPage] = [.connection, .privacy, .advanced]
   static let about: [SettingsPage] = [.help, .openSource]
@@ -18,7 +19,8 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .general: String(localized: "General")
     case .appearance: String(localized: "Appearance")
-    case .touch: String(localized: "Touch")
+    case .touch: String(localized: "Gestures")
+    case .haptics: String(localized: "Haptics")
     case .notifications: String(localized: "Notifications")
     case .widgets: String(localized: "Widgets")
     case .downloads: String(localized: "Downloads")
@@ -37,7 +39,8 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .general: "gearshape"
     case .appearance: "circle.lefthalf.filled"
-    case .touch: "hand.tap"
+    case .touch: "hand.draw"
+    case .haptics: "iphone.radiowaves.left.and.right"
     case .notifications: "bell"
     case .widgets: "square.grid.2x2"
     case .downloads: "arrow.down.to.line"
@@ -57,11 +60,12 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .general: .gray
     case .appearance: .indigo
     case .touch: .pink
+    case .haptics: .orange
     case .notifications: .red
     case .widgets: .purple
     case .downloads: .blue
     case .queue: .teal
-    case .bandwidth: .orange
+    case .bandwidth: .indigo
     case .power: .green
     case .connection: .cyan
     case .privacy: .blue
@@ -111,7 +115,7 @@ struct SettingsScreen: View {
     Section(title) {
       ForEach(pages) { page in
         NavigationLink(value: page) {
-          HStack(spacing: 14) {
+          HStack(spacing: 12) {
             Image(systemName: page.symbol)
               .symbolVariant(.fill)
               .font(.system(size: 15, weight: .semibold))
@@ -137,6 +141,7 @@ struct SettingsDetail: View {
       case .general: GeneralSettings()
       case .appearance: AppearanceSettings()
       case .touch: TouchSettings()
+      case .haptics: HapticSettings()
       case .notifications: NotificationSettings()
       case .widgets: WidgetSettings()
       case .downloads: DownloadSettings()
@@ -155,7 +160,7 @@ struct SettingsDetail: View {
   }
 }
 
-/// A form on the canvas, whose switches can be felt.
+/// A form on the canvas. The system's switches have their own haptics.
 struct SettingsForm<Content: View>: View {
   @ViewBuilder var content: Content
 
@@ -163,15 +168,6 @@ struct SettingsForm<Content: View>: View {
     Form { content.listRowBackground(Color.cardFill) }
       .canvasForm()
       .scrollDismissesKeyboard(.interactively)
-      .toggleStyle(TappedToggleStyle())
-  }
-}
-
-private struct TappedToggleStyle: ToggleStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    Toggle(isOn: configuration.$isOn) { configuration.label }
-      .toggleStyle(.switch)
-      .onChange(of: configuration.isOn) { Haptics.play(.tick) }
   }
 }
 
@@ -183,14 +179,13 @@ struct NumberRow: View {
   var step = 1
 
   var body: some View {
-    Stepper(value: $value, in: range, step: step) {
+    Stepper(value: $value.felt, in: range, step: step) {
       HStack {
         Text(title)
         Spacer()
         Text(value.formatted()).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
       }
     }
-    .onChange(of: value) { Haptics.play(.tick) }
     .animation(Motion.considerate(Motion.light), value: value)
   }
 }

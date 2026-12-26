@@ -19,6 +19,9 @@ struct PlayerScreen: View {
   @State private var drag: Drag?
   @State private var pull: CGFloat = 0
   @State private var skips: Skips?
+  @State private var willFill: Bool?
+  @State private var isLeaving = false
+  @State private var notch: Int?
 
   private enum Drag: Equatable {
     case seek(from: Double)
@@ -77,7 +80,7 @@ struct PlayerScreen: View {
     if let player = model.player {
       PlayerSurface(player: player, fills: fills, pip: pip).scaleEffect(pinch).ignoresSafeArea()
       if model.isAudio {
-        VStack(spacing: 22) {
+        VStack(spacing: 24) {
           FillingAppIcon(progress: model.duration > 0 ? model.time / model.duration : 0, size: 180).shadow(color: .black.opacity(0.5), radius: 30, y: 16)
           Text(request.name).font(.title3.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 40)
         }
@@ -85,7 +88,7 @@ struct PlayerScreen: View {
       }
     }
     if model.isBuffering, model.trouble == nil, drag == nil {
-      VStack(spacing: 10) {
+      VStack(spacing: 8) {
         ProgressView().controlSize(.large).tint(.white)
         if case .torrent = request.source {
           Text("Buffering… \(Format.bytes(model.buffered)) ready").font(.callout).monospacedDigit().foregroundStyle(.white.opacity(0.8))
@@ -110,10 +113,13 @@ struct PlayerScreen: View {
           .onEnded { finish($0, model) })
       .simultaneousGesture(
         MagnifyGesture()
-          .onChanged { pinch = 1 + Motion.rubber($0.magnification - 1, limit: 0.5) }
+          .onChanged { value in
+            pinch = 1 + Motion.rubber(value.magnification - 1, limit: 0.5)
+            feel(fill: value.magnification > 1)
+          }
           .onEnded { value in
             let fill = value.magnification > 1
-            if fill != fills { Haptics.play(.arm) }
+            willFill = nil
             withAnimation(Motion.considerate(Motion.regular)) {
               fills = fill
               pinch = 1
@@ -123,6 +129,13 @@ struct PlayerScreen: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { toggleControls() }
       .accessibilityAction(.escape) { dismiss() }
+  }
+
+  /// Clicks when letting go would change how the picture fits, and again when it no longer would.
+  private func feel(fill: Bool) {
+    guard fill != willFill ?? fills else { return }
+    Haptics.play(fill == fills ? .disarm : .arm)
+    willFill = fill
   }
 
   private func doubleTap(at point: CGPoint, _ model: PlayerModel) {
@@ -152,7 +165,7 @@ struct PlayerScreen: View {
       } else {
         drag = .leave
       }
-      Haptics.play(.soft)
+      Haptics.prepare()
     }
     switch drag {
     case .seek(let start):
@@ -161,11 +174,28 @@ struct PlayerScreen: View {
       let target = min(max(start + value.translation.width / max(size.width, 1) * span, 0), model.duration)
       if Int(target / 5) != Int((model.scrubbing ?? start) / 5) { Haptics.play(.tick) }
       model.scrubbing = target
-    case .brightness(let start): screen?.brightness = min(max(start - value.translation.height / (size.height * 0.7), 0), 1)
-    case .volume(let start): SystemVolume.value = min(max(start - Float(value.translation.height / (size.height * 0.7)), 0), 1)
-    case .leave: pull = value.translation.height > 0 ? value.translation.height : Motion.rubber(value.translation.height, limit: 60)
+    case .brightness(let start):
+      screen?.brightness = min(max(start - value.translation.height / (size.height * 0.7), 0), 1)
+      step(to: Double(screen?.brightness ?? 0))
+    case .volume(let start):
+      SystemVolume.value = min(max(start - Float(value.translation.height / (size.height * 0.7)), 0), 1)
+      step(to: Double(start) - value.translation.height / (size.height * 0.7))
+    case .leave:
+      pull = value.translation.height > 0 ? value.translation.height : Motion.rubber(value.translation.height, limit: 60)
+      let isFar = pull > size.height * 0.35
+      if isFar != isLeaving {
+        isLeaving = isFar
+        Haptics.play(isFar ? .arm : .disarm)
+      }
     case nil: break
     }
+  }
+
+  /// Brightness and volume have ten notches.
+  private func step(to level: Double) {
+    let new = Int(min(max(level, 0), 1) * 10)
+    if let notch, notch != new { Haptics.play(.tick) }
+    notch = new
   }
 
   private func finish(_ value: DragGesture.Value, _ model: PlayerModel) {
@@ -175,7 +205,6 @@ struct PlayerScreen: View {
       model.scrubbing = nil
     case .leave:
       if Motion.landing(from: pull, velocity: value.velocity.height) > size.height * 0.35 {
-        Haptics.play(.land)
         withAnimation(Motion.release(velocity: value.velocity.height, distance: size.height - pull, bounce: 0)) { pull = size.height }
         Task {
           try? await Task.sleep(for: .milliseconds(220))
@@ -189,6 +218,8 @@ struct PlayerScreen: View {
     default: break
     }
     drag = nil
+    notch = nil
+    isLeaving = false
     hideSoon()
   }
 
@@ -199,7 +230,7 @@ struct PlayerScreen: View {
   private func skipHint(_ skips: Skips) -> some View {
     HStack {
       if skips.forward { Spacer() }
-      VStack(spacing: 6) {
+      VStack(spacing: 8) {
         Image(systemName: skips.forward ? "forward.fill" : "backward.fill").font(.title).symbolEffect(.bounce, value: skips.seconds)
         Text("\(skips.seconds) seconds").font(.subheadline.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
       }
@@ -243,7 +274,7 @@ struct PlayerScreen: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
       VStack {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           glassButton("Close", "chevron.down") { dismiss() }
           Text(request.name).font(.headline).lineLimit(1).truncationMode(.middle).foregroundStyle(.white).frame(maxWidth: .infinity)
           if !model.isAudio, pip.isPossible { glassButton("Picture in Picture", "pip.enter") { pip.toggle() } }
@@ -251,7 +282,7 @@ struct PlayerScreen: View {
           options(model)
         }
         Spacer()
-        HStack(spacing: 34) {
+        HStack(spacing: 32) {
           glassButton("Back 10 Seconds", "gobackward.10", size: 58) { model.skip(-10) }
           glassButton(model.isPlaying ? "Pause" : "Play", model.isPlaying ? "pause.fill" : "play.fill", size: 78) { model.togglePlaying() }
           glassButton("Forward 10 Seconds", "goforward.10", size: 58) { model.skip(10) }
@@ -259,14 +290,13 @@ struct PlayerScreen: View {
         Spacer()
         Scrubber(model: model) { hideSoon() }
       }
-      .padding(.horizontal, 18)
-      .padding(.vertical, 10)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
     }
   }
 
   private func glassButton(_ title: LocalizedStringKey, _ symbol: String, size: CGFloat = 44, action: @escaping () -> Void) -> some View {
     Button {
-      Haptics.play(.soft)
       action()
       hideSoon()
     } label: {
@@ -318,8 +348,8 @@ struct PlayerScreen: View {
         glassButton("Close", "chevron.down") { dismiss() }
         Spacer()
       }
-      .padding(.horizontal, 18)
-      .padding(.top, 10)
+      .padding(.horizontal, 16)
+      .padding(.top, 12)
       ContentUnavailableView {
         Label(trouble == .format ? "Can’t Play This Format" : "Playback Stopped", systemImage: trouble == .format ? "play.rectangle" : "exclamationmark.triangle")
       } description: {
@@ -381,7 +411,8 @@ private struct Scrubber: View {
         DragGesture(minimumDistance: 0)
           .onChanged { drag in
             if last == nil {
-              Haptics.play(.soft)
+              Haptics.prepare()
+              Haptics.play(.lift)
               model.scrubbing = model.time
               withAnimation(Motion.considerate(Motion.light)) { isHeld = true }
             }
@@ -389,7 +420,10 @@ private struct Scrubber: View {
             let fineness = pow(2, -max(abs(drag.translation.height) - 30, 0) / 80)
             let moved = (drag.translation.width - (last ?? 0)) / width * length * fineness
             last = drag.translation.width
-            model.scrubbing = min(max((model.scrubbing ?? model.time) + moved, 0), length)
+            let before = model.scrubbing ?? model.time, after = min(max(before + moved, 0), length)
+            model.scrubbing = after
+            // Every twentieth of the whole, and both ends.
+            if Int(after / length * 20) != Int(before / length * 20) { Haptics.play(.tick) }
           }
           .onEnded { _ in
             if let target = model.scrubbing { model.seek(to: target) }
@@ -407,7 +441,7 @@ private struct Scrubber: View {
       .monospacedDigit()
       .foregroundStyle(.white.opacity(0.85))
     }
-    .padding(.horizontal, 6)
+    .padding(.horizontal, 4)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Position")
     .accessibilityValue(MediaFormat.duration(time))

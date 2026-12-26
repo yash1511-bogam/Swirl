@@ -10,6 +10,7 @@ struct PressStyle: ButtonStyle {
       .scaleEffect(configuration.isPressed && !Motion.isReduced ? scale : 1)
       .opacity(configuration.isPressed ? 0.82 : 1)
       .animation(Motion.press, value: configuration.isPressed)
+      .onChange(of: configuration.isPressed) { _, isPressed in if isPressed { Haptics.prepare() } }
   }
 }
 
@@ -17,6 +18,18 @@ extension ButtonStyle where Self == PressStyle {
   static var press: PressStyle { PressStyle() }
   /// For symbols and other small things, which have to give more to be noticed.
   static var pressSmall: PressStyle { PressStyle(scale: 0.86) }
+}
+
+extension Binding where Value: Equatable & Sendable {
+  /// The same value, which can be felt when a person changes it. Changes from code aren't.
+  @MainActor var felt: Binding<Value> {
+    Binding {
+      wrappedValue
+    } set: { new in
+      if new != wrappedValue { Haptics.play(.tick) }
+      wrappedValue = new
+    }
+  }
 }
 
 /// A round glass button that floats over content.

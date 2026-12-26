@@ -42,6 +42,8 @@ struct TransferPage: View {
   var isInspector = false
 
   @State private var details: TorrentDetails?
+  /// A finger is moving between the parts, rather than code.
+  @State private var isTouched = false
   @State private var section: DetailSection? = .general
   /// Between the first part (0) and the last (5), also halfway through a swipe.
   @State private var position: CGFloat = 0
@@ -140,7 +142,8 @@ struct TransferPage: View {
     .scrollTargetBehavior(.paging)
     .scrollPosition(id: $section)
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x / max($0.containerSize.width, 1) } action: { _, new in position = new }
-    .onChange(of: section) { old, new in if old != nil, new != nil { Haptics.play(.tick) } }
+    .onScrollPhaseChange { _, phase in if phase == .interacting { isTouched = true } else if phase == .idle { isTouched = false } }
+    .onChange(of: section) { if isTouched { Haptics.play(.tick) } }
   }
 }
 
@@ -150,7 +153,7 @@ private struct DetailHeader: View {
 
   var body: some View {
     let value = torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 16) {
       HStack(spacing: 16) {
         ProgressRing(value: value, tint: TransferStatusText.tint(torrent.activity), lineWidth: 8).frame(width: 82, height: 82)
         VStack(alignment: .leading, spacing: 4) {
@@ -167,7 +170,7 @@ private struct DetailHeader: View {
         }
         Spacer(minLength: 0)
       }
-      Grid(horizontalSpacing: 12, verticalSpacing: 14) {
+      Grid(horizontalSpacing: 12, verticalSpacing: 12) {
         GridRow {
           Stat(title: "Download", value: Format.rate(torrent.downloadRate), symbol: "arrow.down", tint: .download)
           Stat(title: "Upload", value: Format.rate(torrent.uploadRate), symbol: "arrow.up", tint: .upload)
@@ -260,7 +263,10 @@ private struct SectionBar: View {
     .gesture(
       DragGesture(minimumDistance: 0).onChanged { drag in
         let index = min(max(Int((drag.location.x - 4) / max(each, 1)), 0), all.count - 1)
-        if section != all[index] { go(to: all[index]) }
+        if section != all[index] {
+          Haptics.play(.tick)
+          go(to: all[index])
+        }
       })
   }
 
@@ -280,7 +286,7 @@ private struct DetailActions: View {
     GlassEffectContainer(spacing: 8) {
       HStack(spacing: 8) {
         Button {
-          Haptics.play(resumes ? .lift : .land)
+          Haptics.play(.tick)
           store.togglePause(ids)
         } label: {
           Label(resumes ? "Resume" : "Pause", systemImage: resumes ? "play.fill" : "pause.fill")
@@ -317,7 +323,7 @@ struct InfoCard<Content: View>: View {
       VStack(spacing: 0) {
         Group(subviews: content) { rows in
           ForEach(rows) { row in
-            row.padding(.horizontal, 16).padding(.vertical, 11).frame(maxWidth: .infinity, minHeight: Metrics.touch)
+            row.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: Metrics.touch)
             if row.id != rows.last?.id { Divider().padding(.leading, 16) }
           }
         }

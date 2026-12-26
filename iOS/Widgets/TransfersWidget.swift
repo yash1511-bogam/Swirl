@@ -78,7 +78,7 @@ struct TransfersWidgetView: View {
     } else if family == .accessoryRectangular {
       AccessoryView(state: nil)
     } else {
-      VStack(spacing: 10) {
+      VStack(spacing: 8) {
         LayeredArrow(size: 48).widgetAccentable()
         Text("Open Swirl to see your transfers.").font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
       }
@@ -178,10 +178,10 @@ private struct Row: View {
   let transfer: SharedTransferState.Transfer
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
         VStack(alignment: .leading, spacing: 4) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(transfer.name).font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 2)
             Text(detail).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
@@ -246,7 +246,7 @@ private struct SmallView: View {
       } else {
         Speed(isUpload: false, rate: state.downloadRate)
         Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
-        Text("\(state.activeCount) active · \(state.completedCount) done").font(.caption).foregroundStyle(.secondary).padding(.top, 3)
+        Text("\(state.activeCount) active · \(state.completedCount) done").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -259,14 +259,14 @@ private struct MediumView: View {
   var body: some View {
     let transfers = state.transfers.filter { !$0.isComplete }.prefix(3)
     HStack(spacing: 16) {
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: 4) {
         Mark(progress: state.overallProgress, size: 40)
         Spacer(minLength: 0)
         Speed(isUpload: false, rate: state.downloadRate, font: .headline)
         Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
       }
       .frame(width: 104, alignment: .leading)
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 8) {
         if transfers.isEmpty {
           Text("Nothing downloading").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -283,10 +283,10 @@ private struct LargeView: View {
 
   var body: some View {
     let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 12) {
         Mark(progress: state.overallProgress, size: 46)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
           Speed(isUpload: false, rate: state.downloadRate, font: .headline)
           Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
         }
@@ -318,8 +318,8 @@ private struct ExtraLargeView: View {
 
   var body: some View {
     let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
-    HStack(alignment: .top, spacing: 26) {
-      VStack(alignment: .leading, spacing: 14) {
+    HStack(alignment: .top, spacing: 24) {
+      VStack(alignment: .leading, spacing: 12) {
         Mark(progress: state.overallProgress, size: 92)
         if let progress = state.overallProgress {
           Text(Format.percent(progress)).font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
@@ -330,7 +330,7 @@ private struct ExtraLargeView: View {
         AllButtons(state: state, size: 44)
       }
       .frame(width: 210, alignment: .leading)
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 12) {
         HStack {
           Count(title: "Downloading", value: state.downloadingCount)
           Count(title: "Seeding", value: state.seedingCount)
@@ -350,7 +350,7 @@ private struct Completed: View {
   let transfers: ArraySlice<SharedTransferState.Transfer>
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 8) {
       Text("Completed").font(.caption.weight(.bold)).foregroundStyle(.secondary)
       ForEach(transfers) { Label($0.name, systemImage: "checkmark.circle.fill").font(.footnote).lineLimit(1).foregroundStyle(.secondary) }
     }
@@ -362,7 +362,7 @@ private struct Count: View {
   let value: Int
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 1) {
+    VStack(alignment: .leading, spacing: 2) {
       Text(value.formatted()).font(.title3.weight(.bold)).monospacedDigit().contentTransition(.numericText())
       Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
     }
@@ -407,8 +407,8 @@ private struct AccessoryView: View {
 
   private var rectangle: some View {
     let first = state?.transfers.first { !$0.isComplete }
-    return VStack(alignment: .leading, spacing: 3) {
-      HStack(spacing: 5) {
+    return VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 4) {
         LayeredArrow(size: 15, isPlain: true).widgetAccentable()
         Text(verbatim: first?.name ?? "Swirl").font(.headline).lineLimit(1).widgetAccentable()
       }

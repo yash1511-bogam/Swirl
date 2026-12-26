@@ -38,9 +38,9 @@ struct HelpPage: View {
   }
 
   private func topic(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-    HStack(alignment: .top, spacing: 14) {
+    HStack(alignment: .top, spacing: 12) {
       Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: 4) {
         Text(title).fontWeight(.medium)
         Text(detail).font(.subheadline).foregroundStyle(.secondary)
       }
@@ -80,7 +80,7 @@ struct OpenSourcePage: View {
           NavigationLink {
             LicensePage(name: project.name, file: project.file, website: project.website)
           } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
               Image(systemName: project.symbol)
                 .font(.title3)
                 .foregroundStyle(.tint)

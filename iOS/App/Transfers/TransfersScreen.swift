@@ -45,6 +45,9 @@ struct TransfersScreen: View {
       }
     }
     .onChange(of: phone.sort) { stopReordering() }
+    #if DEBUG
+    .onAppear { if Demo.value("-screen") == "reorder" { startReordering() } }
+    #endif
     .onChange(of: rows.map(\.id)) { _, ids in frames = frames.filter { ids.contains($0.key) } }
   }
 
@@ -81,7 +84,7 @@ struct TransfersScreen: View {
         }
       }
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, 88)
+      .padding(.bottom, Metrics.margin)
       .moves(with: rows.map(\.id))
       .moves(with: conditions.reason == nil)
       .coordinateSpace(.named("list"))
@@ -89,6 +92,7 @@ struct TransfersScreen: View {
         TwoFingerPan(isEnabled: !isReordering, onBegan: { beginSweep(at: $0, rows) }, onChanged: { sweep(to: $0, rows) }, onEnded: { sweep = nil }))
     }
     .scrollDismissesKeyboard(.immediately)
+    .addButtonStepsAside()
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 
@@ -97,9 +101,9 @@ struct TransfersScreen: View {
       ContentUnavailableView(
         "No \(store.sectionTitle)", systemImage: "tray", description: Text("Transfers appear here when they match this filter.")
       )
-      .padding(.top, 60)
+      .centredInFreeSpace()
     } else {
-      ContentUnavailableView.search(text: store.searchText).padding(.top, 60)
+      ContentUnavailableView.search(text: store.searchText).centredInFreeSpace()
     }
   }
 
@@ -135,10 +139,8 @@ struct TransfersScreen: View {
       Haptics.play(.tick)
       Motion.run(Motion.light) { navigator.selected.formSymmetricDifference([id]) }
     } else if isWide {
-      Haptics.play(.soft)
       Motion.run { store.selection = store.selection == [id] ? [] : [id] }
     } else {
-      Haptics.play(.soft)
       navigator.section = .general
       navigator.transfers = [id]
     }
@@ -172,6 +174,7 @@ struct TransfersScreen: View {
       case .verify: store.recheck(ids)
       case .copyMagnetLink:
         store.copyMagnetLinks(ids)
+        Haptics.play(.success)
         navigator.say(String(localized: "Magnet link copied"), symbol: "link")
       case .showInFiles: store.revealInFinder(ids)
       case .remove: store.requestRemoval(ids, deleteData: false)
@@ -198,6 +201,7 @@ struct TransfersScreen: View {
   private func beginSweep(at point: CGPoint, _ rows: [TorrentSnapshot]) {
     guard let index = index(at: point, rows) else { return }
     let isChosen = navigator.selected.contains(rows[index].id)
+    Haptics.play(.lift)
     navigator.startSelecting()
     sweep = Sweep(from: index, picksUp: !isChosen, before: navigator.selected, last: -1)
     sweep(to: point, rows)
@@ -205,10 +209,11 @@ struct TransfersScreen: View {
 
   private func sweep(to point: CGPoint, _ rows: [TorrentSnapshot]) {
     guard var current = sweep, let index = index(at: point, rows), index != current.last, rows.indices.contains(current.from) else { return }
+    // The first row was felt when it was picked up.
+    if current.last >= 0 { Haptics.play(.shift) }
     current.last = index
     sweep = current
     let passed = Set(rows[min(current.from, index)...max(current.from, index)].map(\.id))
-    Haptics.play(.tick)
     Motion.run(Motion.light) { navigator.selected = current.picksUp ? current.before.union(passed) : current.before.subtracting(passed) }
   }
 
@@ -219,7 +224,6 @@ struct TransfersScreen: View {
     phone.sortsDescending = false
     store.sidebarSelection = .filter(.all)
     store.searchText = ""
-    Haptics.play(.lift)
     Motion.run { isReordering = true }
   }
 
@@ -238,10 +242,7 @@ struct TransfersScreen: View {
       ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { navigator.stopSelecting() } }
     } else if isReordering {
       ToolbarItem(placement: .confirmationAction) {
-        Button("Done", systemImage: "checkmark") {
-          Haptics.play(.land)
-          Motion.run { isReordering = false }
-        }
+        Button("Done", systemImage: "checkmark") { Motion.run { isReordering = false } }
       }
     } else {
       ToolbarItem(placement: .topBarTrailing) {
@@ -324,14 +325,14 @@ struct EmptyTransfers: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 14) {
+      VStack(spacing: 12) {
         LayeredArrow(size: 96)
         Text("No Transfers").font(.title2.weight(.bold))
         Text("Open a torrent file or paste a magnet link to get started.")
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
-          .padding(.bottom, 10)
-        VStack(spacing: 10) {
+          .padding(.bottom, 12)
+        VStack(spacing: 8) {
           choice("Open Torrent File…", "document.badge.plus") { navigator.isPickingTorrent = true }
           choice("Add Magnet Link…", "link.badge.plus") { store.isAddingMagnet = true }
           choice("Download Video or Audio…", "play.rectangle.on.rectangle") { store.downloadMedia() }
@@ -347,13 +348,13 @@ struct EmptyTransfers: View {
 
   private func choice(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack(spacing: 14) {
+      HStack(spacing: 12) {
         Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(.tint).frame(width: 30)
         Text(title).fontWeight(.medium)
         Spacer(minLength: 0)
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
       }
-      .padding(.horizontal, 18)
+      .padding(.horizontal, 16)
       .frame(minHeight: 58)
       .card(radius: 20)
     }

@@ -10,8 +10,8 @@ struct PiecesPart: View {
 
   var body: some View {
     if let pieces, pieces.pieceCount > 0 {
-      VStack(spacing: 14) {
-        VStack(alignment: .leading, spacing: 14) {
+      VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
           Text(touched.map { describe($0, pieces) } ?? "\(pieces.verifiedCount.formatted()) of \(pieces.pieceCount.formatted())")
             .font(.headline)
             .monospacedDigit()
@@ -49,7 +49,7 @@ struct PiecesPart: View {
   }
 
   private func swatch(_ color: Color, _ title: LocalizedStringKey) -> some View {
-    HStack(spacing: 5) {
+    HStack(spacing: 4) {
       RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 12, height: 12)
       Text(title).foregroundStyle(.secondary)
     }
@@ -122,7 +122,7 @@ struct ActivityPart: View {
   @State private var chosen: Date?
 
   var body: some View {
-    VStack(spacing: 18) {
+    VStack(spacing: 16) {
       VStack(alignment: .leading, spacing: 12) {
         let sample = chosen.flatMap { date in details.speedHistory.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
         HStack {
@@ -144,7 +144,7 @@ struct ActivityPart: View {
                 .font(event.kind == .info ? .system(size: 6) : .caption)
                 .foregroundStyle(event.kind == .error ? .red : event.kind == .warning ? .orange : .secondary)
                 .frame(width: 16)
-              VStack(alignment: .leading, spacing: 1) {
+              VStack(alignment: .leading, spacing: 2) {
                 Text(event.message).font(.subheadline)
                 Text(event.date, format: .dateTime.hour().minute().second()).font(.caption).foregroundStyle(.tertiary)
               }

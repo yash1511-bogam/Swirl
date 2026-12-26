@@ -9,6 +9,7 @@ struct AddMenu: View {
   @State private var highlighted: Int?
   @State private var pressed = false
   @State private var openedByHolding = false
+  @State private var hasSlid = false
   @State private var holding: Task<Void, Never>?
   @ScaledMetric(relativeTo: .body) private var row: CGFloat = 52
   private let size: CGFloat = 60
@@ -34,7 +35,7 @@ struct AddMenu: View {
   }
 
   private var isOpen: Bool { app.navigator.isAdding }
-  private var height: CGFloat { row * CGFloat(choices.count) + size + 10 }
+  private var height: CGFloat { row * CGFloat(choices.count) + size + 12 }
 
   var body: some View {
     ZStack(alignment: .bottomTrailing) {
@@ -46,11 +47,21 @@ struct AddMenu: View {
           .transition(.opacity)
           .accessibilityHidden(true)
       }
-      glass.padding(.trailing, Metrics.margin).padding(.bottom, 12)
+      glass
+        .scaleEffect(isAside ? 0.4 : 1)
+        .opacity(isAside ? 0 : 1)
+        .offset(y: isAside && !reduceMotion ? 40 : 0)
+        .allowsHitTesting(!isAside)
+        .padding(.trailing, Metrics.margin)
+        .padding(.bottom, 12)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     .moves(Motion.regular, with: isOpen)
+    .moves(Motion.regular, with: isAside)
+    .onAppear { app.navigator.hidesAddButton = false }
   }
+
+  private var isAside: Bool { app.navigator.hidesAddButton && !isOpen }
 
   private var glass: some View {
     ZStack(alignment: .bottomTrailing) {
@@ -78,7 +89,7 @@ struct AddMenu: View {
   private var list: some View {
     VStack(spacing: 0) {
       ForEach(choices.indices, id: \.self) { index in
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
           Image(systemName: choices[index].symbol)
             .font(.system(size: 18, weight: .medium))
             .foregroundStyle(.tint)
@@ -89,7 +100,7 @@ struct AddMenu: View {
             .minimumScaleFactor(0.75)
           Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 20)
         .frame(height: row)
         .background {
           if highlighted == index {
@@ -99,7 +110,7 @@ struct AddMenu: View {
         .scaleEffect(highlighted == index ? 1.03 : 1)
       }
     }
-    .padding(.top, 10)
+    .padding(.top, 12)
     .frame(width: width, height: height, alignment: .top)
     .moves(Motion.light, with: highlighted)
   }
@@ -112,8 +123,9 @@ struct AddMenu: View {
         if !pressed {
           withAnimation(Motion.press) { pressed = true }
           openedByHolding = false
+          Haptics.prepare()
+          hasSlid = false
           if !isOpen {
-            Haptics.play(.soft)
             // Held rather than tapped: open at once, so the finger can go on to a choice.
             holding = Task {
               try? await Task.sleep(for: .milliseconds(220))
@@ -135,7 +147,8 @@ struct AddMenu: View {
         withAnimation(Motion.press) { pressed = false }
         if isOpen, let index = highlighted {
           highlighted = nil
-          Haptics.play(.land)
+          // A tap was felt when the row lit up.
+          if hasSlid { Haptics.play(.land) }
           toggle(false)
           choices[index].perform()
         } else if isOpen {
@@ -149,24 +162,59 @@ struct AddMenu: View {
 
   private func point(at location: CGPoint) {
     // The shape grows from its bottom corner, so its height tells where the rows are.
-    let index = Int(((location.y - 10) / row).rounded(.down))
+    let index = Int(((location.y - 12) / row).rounded(.down))
     let isInside = location.x > -40 && location.x < width + 40 && location.y > 0
     let new = isInside && choices.indices.contains(index) ? index : nil
     guard new != highlighted else { return }
+    if highlighted != nil || openedByHolding { hasSlid = true }
     highlighted = new
     if new != nil { Haptics.play(.tick) }
   }
 
   private func toggle(_ open: Bool) {
-    if open { Haptics.play(.lift) }
+    // It lifts under a finger that's held. A tap only opens it.
+    if open, openedByHolding { Haptics.play(.lift) }
     Motion.run { app.navigator.isAdding = open }
   }
 
   private func pasteLink() {
     guard UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs else {
-      Haptics.play(.warning)
+      Haptics.play(.failure)
       return app.navigator.say(String(localized: "There’s nothing to paste. Copy a web link first."), symbol: "document.on.clipboard")
     }
     store.paste()
   }
+}
+
+extension View {
+  /// Puts the + button away while the list is scrolled down, and brings it back on the way up.
+  func addButtonStepsAside() -> some View { modifier(StepsAside()) }
+}
+
+private struct StepsAside: ViewModifier {
+  @Environment(Navigator.self) private var navigator
+
+  private struct Place: Equatable {
+    var offset: CGFloat
+    /// How much there is to scroll at all, and how much of it is left.
+    var room: CGFloat
+    var left: CGFloat
+  }
+
+  func body(content: Content) -> some View {
+    content.onScrollGeometryChange(for: Place.self) { scroll in
+      let room = scroll.contentSize.height + scroll.contentInsets.top + scroll.contentInsets.bottom - scroll.containerSize.height
+      let offset = scroll.contentOffset.y + scroll.contentInsets.top
+      return Place(offset: offset.rounded(), room: room.rounded(), left: (room - offset).rounded())
+    } action: { old, new in
+      let moved = new.offset - old.offset
+      if new.room < 40 || new.offset < 8 || (moved < -3 && new.left > 8) {
+        set(false)
+      } else if moved > 3 || new.left <= 8 {
+        set(true)
+      }
+    }
+  }
+
+  private func set(_ hides: Bool) { if navigator.hidesAddButton != hides { navigator.hidesAddButton = hides } }
 }

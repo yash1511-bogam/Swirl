@@ -21,7 +21,6 @@ struct MediaScreen: View {
               GroupTitle("Downloads")
               if media.items.contains(where: { $0.state == .finished }) {
                 Button("Clear Finished") {
-                  Haptics.play(.soft)
                   Motion.run { media.removeFinished() }
                 }
                 .font(.subheadline)
@@ -38,11 +37,12 @@ struct MediaScreen: View {
         }
         .frame(maxWidth: Metrics.readable)
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, 88)
+        .padding(.bottom, Metrics.margin)
         .frame(maxWidth: .infinity)
         .moves(with: items.map(\.id))
       }
       .scrollDismissesKeyboard(.interactively)
+      .addButtonStepsAside()
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
       .onCanvas()
       .overlay { AddMenu() }
@@ -61,7 +61,7 @@ private struct MediaRow: View {
   var body: some View {
     SwipeRow(id: item.id, openRow: $openRow, leading: leading, trailing: trailing) {
       Button(action: tap) {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
           MediaThumbnail(address: item.thumbnail, file: item.fileURL, isAudio: item.options.kind == .audio, width: 116)
             .overlay {
               if canPlay {
@@ -72,7 +72,7 @@ private struct MediaRow: View {
                   .background(.black.opacity(0.45), in: .circle)
               }
             }
-          VStack(alignment: .leading, spacing: 5) {
+          VStack(alignment: .leading, spacing: 4) {
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
             if item.isActive || item.state == .paused {
               ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : item.state == .converting ? .checking : .download, height: 5)
@@ -104,12 +104,11 @@ private struct MediaRow: View {
   }
 
   private func play() {
-    Haptics.play(.soft)
     navigator.player = StreamRequest(media: item)
   }
 
   private func resume() {
-    Haptics.play(.lift)
+    Haptics.play(.tick)
     media.resume(item.id)
   }
 
@@ -148,6 +147,7 @@ private struct MediaRow: View {
     Section {
       Button("Copy Link", systemImage: "link") {
         UIPasteboard.general.string = item.url
+        Haptics.play(.success)
         navigator.say(String(localized: "Copied"), symbol: "link")
       }
       if let url = URL(string: item.url) { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(url) } }

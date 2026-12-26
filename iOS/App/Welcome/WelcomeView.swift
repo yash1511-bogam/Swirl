@@ -122,21 +122,16 @@ struct WelcomeView: View {
   /// Goes to the finished icon, where the writing begins.
   private func skip() {
     guard phase == .playing || phase == .waiting else { return }
-    Haptics.play(.soft)
     clock.time = max(clock.time, FirstLaunchFilm.arrives)
     phase = .playing
   }
 
   private func finishWriting() async {
-    // The icon settles with a thud that can be felt.
-    while clock.time < 8.3, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
-    if !Task.isCancelled { Haptics.play(.land) }
     while clock.time < FirstLaunchFilm.ends, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
     if !Task.isCancelled, phase == .playing { phase = .written }
   }
 
   private func leave() {
-    Haptics.play(.lift)
     phase = .leaving
     Task {
       for _ in 0..<120 where clock.leaving < FilmClock.leavingTime { try? await Task.sleep(for: .milliseconds(16)) }
@@ -196,6 +191,7 @@ private struct GoldArrow: View {
             .onChanged { drag in
               if start == nil {
                 start = presented.value
+                Haptics.prepare()
                 Haptics.play(.lift)
               }
               let moved = (start ?? 0) + drag.translation.height
@@ -232,9 +228,7 @@ private struct GoldArrow: View {
       offset = -size.height * 0.62
       try? await Task.sleep(for: .milliseconds(350))
       withAnimation(.spring(duration: 0.75, bounce: 0.42)) { offset = 0 }
-      try? await Task.sleep(for: .milliseconds(330))
-      Haptics.play(.land)
-      try? await Task.sleep(for: .milliseconds(700))
+      try? await Task.sleep(for: .milliseconds(1_030))
       withAnimation(.smooth(duration: 0.5)) { hasLanded = true }
       nods = true
       // Nobody has to play along.

@@ -30,13 +30,12 @@ private struct SpeedSummary: View {
     let active = app.active, isInline = placement == .inline
     HStack(spacing: 12) {
       Button {
-        Haptics.play(.lift)
         navigator.showsOverview = true
       } label: {
         HStack(spacing: 12) {
           FillingAppIcon(progress: active.progress, size: 30)
-          VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 10) {
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
               SpeedLabel(direction: .down, rate: store.downloadRate)
               if !isInline { SpeedLabel(direction: .up, rate: store.statistics.uploadRate) }
             }
@@ -56,7 +55,7 @@ private struct SpeedSummary: View {
       .accessibilityHint("Opens the session overview")
       let resumes = active.isEmpty && store.canResumeAny
       Button(resumes ? "Resume All" : "Pause All", systemImage: resumes ? "play.fill" : "pause.fill") {
-        Haptics.play(resumes ? .lift : .land)
+        Haptics.play(.tick)
         if resumes { app.resumeAll() } else { app.pauseAll() }
       }
       .labelStyle(.iconOnly)
@@ -65,8 +64,8 @@ private struct SpeedSummary: View {
       .frame(width: Metrics.touch, height: Metrics.touch)
       .buttonStyle(.pressSmall)
     }
-    .padding(.leading, 14)
-    .padding(.trailing, 6)
+    .padding(.leading, 16)
+    .padding(.trailing, 4)
   }
 
   private func caption(_ active: ActiveTransfers) -> String {
@@ -94,6 +93,7 @@ private struct SelectionActions: View {
       button("Force Start", "forward.end.fill") { store.forceStart(ids) }
       button("Copy Magnet Link", "link") {
         store.copyMagnetLinks(ids)
+        Haptics.play(.success)
         navigator.say(String(localized: "Magnet link copied"), symbol: "link")
       }
       button("Share…", "square.and.arrow.up") { app.share(ids) }
@@ -112,10 +112,7 @@ private struct SelectionActions: View {
   }
 
   private func button(_ title: LocalizedStringKey, _ symbol: String, tint: Color = .primary, action: @escaping () -> Void) -> some View {
-    Button(title, systemImage: symbol) {
-      Haptics.play(.tick)
-      action()
-    }
+    Button(title, systemImage: symbol, action: action)
     .labelStyle(.iconOnly)
     .font(.system(size: 18, weight: .semibold))
     .foregroundStyle(tint)
@@ -137,8 +134,8 @@ struct SessionOverview: View {
     let stats = store.statistics, active = app.active
     NavigationStack {
       ScrollView {
-        VStack(spacing: 18) {
-          VStack(spacing: 10) {
+        VStack(spacing: 16) {
+          VStack(spacing: 8) {
             FillingAppIcon(progress: active.progress, size: 104)
               .shadow(color: .black.opacity(0.22), radius: 16, y: 10)
             Text(active.progress.map { Format.percent($0) } ?? "—")
@@ -150,7 +147,7 @@ struct SessionOverview: View {
           }
           .padding(.top, 8)
 
-          VStack(spacing: 14) {
+          VStack(spacing: 12) {
             HStack {
               Stat(title: "Download", value: Format.rate(store.downloadRate, idle: Format.zeroRate), symbol: "arrow.down", tint: .download)
               Stat(title: "Upload", value: Format.rate(stats.uploadRate, idle: Format.zeroRate), symbol: "arrow.up", tint: .upload)
@@ -160,7 +157,7 @@ struct SessionOverview: View {
           .padding(16)
           .card()
 
-          HStack(spacing: 10) {
+          HStack(spacing: 8) {
             bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
             bigButton("Pause All", "pause.fill", isOn: store.canPauseAny) { app.pauseAll() }
           }
@@ -170,17 +167,16 @@ struct SessionOverview: View {
           }
           .padding(16)
           .card(radius: 20)
-          .onChange(of: settings.alternativeSpeedsEnabled) { Haptics.play(.tick) }
 
           if !active.items.isEmpty {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
               ForEach(active.items) { MovingRow(item: $0) }
             }
             .padding(16)
             .card()
           }
 
-          Grid(horizontalSpacing: 14, verticalSpacing: 16) {
+          Grid(horizontalSpacing: 12, verticalSpacing: 16) {
             GridRow {
               Stat(title: "Active", value: store.activeCount.formatted())
               Stat(title: "Completed", value: store.completedCount.formatted())
@@ -202,7 +198,7 @@ struct SessionOverview: View {
         }
         .frame(maxWidth: Metrics.readable)
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, 30)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
       }
       .onCanvas()
@@ -212,7 +208,7 @@ struct SessionOverview: View {
 
   private func bigButton(_ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
     Button {
-      Haptics.play(.land)
+      Haptics.play(.tick)
       action()
     } label: {
       Label(title, systemImage: symbol)

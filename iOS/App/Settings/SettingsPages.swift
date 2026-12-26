@@ -45,13 +45,12 @@ struct AppearanceSettings: View {
       Section {
         Picker("Appearance", selection: $settings.appearance) { ForEach(AppearancePreference.allCases) { Text($0.title).tag($0) } }
           .pickerStyle(.segmented)
-          .onChange(of: settings.appearance) { Haptics.play(.tick) }
       } footer: {
         Text("Swirl uses the system’s Liquid Glass materials, which adapt to your wallpaper and accessibility settings.")
       }
       Section {
         Toggle("Compact transfer list", isOn: $settings.compactRows)
-        TransferCard(torrent: Self.example, isCompact: settings.compactRows).allowsHitTesting(false).padding(.vertical, 6).moves(with: settings.compactRows)
+        TransferCard(torrent: Self.example, isCompact: settings.compactRows).allowsHitTesting(false).padding(.vertical, 4).moves(with: settings.compactRows)
           .accessibilityHidden(true)
       }
       Section {
@@ -69,7 +68,7 @@ struct AppearanceSettings: View {
   }()
 }
 
-/// Gestures and haptics, with a row to try them on.
+/// What gestures do, with a row to try them on.
 struct TouchSettings: View {
   @Environment(PhoneSettings.self) private var phone
   @Environment(Navigator.self) private var navigator
@@ -97,11 +96,6 @@ struct TouchSettings: View {
       } footer: {
         Text("Swipe a little to see the buttons, or all the way across to use the first one.")
       }
-      Section {
-        Toggle("Haptics", isOn: $phone.haptics)
-      } footer: {
-        Text("Small taps you can feel when something clicks into place, lands or finishes.")
-      }
       Section("More Gestures") {
         gesture("hand.tap", "Tap the circle", "Pauses or resumes a transfer without opening it.")
         gesture("hand.point.up.left", "Touch and hold", "Lifts a transfer and shows everything you can do with it.")
@@ -126,7 +120,7 @@ struct TouchSettings: View {
   }
 
   private func gesture(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-    HStack(spacing: 14) {
+    HStack(spacing: 12) {
       Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
@@ -207,7 +201,7 @@ struct WidgetSettings: View {
   }
 
   private func place(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-    HStack(alignment: .top, spacing: 14) {
+    HStack(alignment: .top, spacing: 12) {
       Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
@@ -258,13 +252,13 @@ struct QueueSettings: View {
       Section("Seeding Goals") {
         Toggle("Stop seeding at ratio", isOn: $settings.ratioLimitEnabled.animation())
         if settings.ratioLimitEnabled {
-          Stepper(value: $settings.ratioLimit, in: 0.1...20, step: 0.1) {
+          Stepper(value: $settings.ratioLimit.felt, in: 0.1...20, step: 0.1) {
             LabeledContent("Ratio", value: settings.ratioLimit.formatted(.number.precision(.fractionLength(1...2))))
           }
         }
         Toggle("Stop seeding after a time", isOn: $settings.seedTimeLimitEnabled.animation())
         if settings.seedTimeLimitEnabled {
-          Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes, in: 60...(24 * 60 * 30), step: 60)
+          Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes.felt, in: 60...(24 * 60 * 30), step: 60)
         }
       }
     }
@@ -398,7 +392,6 @@ struct ConnectionSettings: View {
           .multilineTextAlignment(.trailing)
         }
         Button("Random") {
-          Haptics.play(.tick)
           settings.listenPort = Int.random(in: 49152...65000)
         }
         Toggle("Pick a random port at launch", isOn: $settings.randomizePort)

@@ -24,17 +24,16 @@ struct CloudScreen: View {
           if cloud.accounts.isEmpty {
             introduction
           } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
               GroupTitle("Connected")
               ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
             }
           }
-          VStack(spacing: 10) {
+          VStack(spacing: 8) {
             GroupTitle("Add Storage")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
               ForEach(CloudProvider.allCases) { provider in
                 Button {
-                  Haptics.play(.soft)
                   adding = provider
                 } label: {
                   VStack(alignment: .leading, spacing: 12) {
@@ -53,11 +52,11 @@ struct CloudScreen: View {
           Label("Your keys are saved on this device only, protected by post-quantum encryption and its Secure Enclave.", systemImage: "lock.shield")
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
         }
         .frame(maxWidth: 760)
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, 40)
+        .padding(.bottom, Metrics.margin)
         .frame(maxWidth: .infinity)
         .moves(with: cloud.accounts.map(\.id))
       }
@@ -65,6 +64,12 @@ struct CloudScreen: View {
       .navigationTitle(AppTab.cloud.title)
       .navigationDestination(for: CloudLocation.self) { CloudBrowser(location: $0) { editing = $0 } }
     }
+    #if DEBUG
+    .onAppear {
+      if Demo.value("-screen") == "connect" { adding = Demo.value("-provider").flatMap(CloudProvider.init) ?? .backblaze }
+      if Demo.value("-screen") == "connection-edit" { editing = cloud.accounts.first }
+    }
+    #endif
     .sheet(item: $adding) { provider in
       ConnectionForm(provider: provider) { navigator.cloud = [CloudLocation(account: $0.id, path: "")] }
     }
@@ -84,7 +89,7 @@ struct CloudScreen: View {
       Text("Connect your own storage, and torrents, videos and music go there without taking up space on this device.").foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
-    .padding(.vertical, 18)
+    .padding(.vertical, 16)
   }
 }
 
@@ -105,10 +110,9 @@ private struct ConnectionCard: View {
   var body: some View {
     let active = store.unfinished(in: account.id).count + (store.media?.unfinished(in: account.id).count ?? 0)
     Button {
-      Haptics.play(.soft)
       navigator.cloud = [CloudLocation(account: account.id, path: "")]
     } label: {
-      HStack(spacing: 14) {
+      HStack(spacing: 12) {
         CloudIcon(provider: account.provider, size: 46)
         VStack(alignment: .leading, spacing: 2) {
           Text(account.name).font(.headline).lineLimit(1)
@@ -139,7 +143,10 @@ struct ConnectionMenu: View {
     Menu {
       Button("Edit Connection…", systemImage: "pencil") { edit(account) }
       Divider()
-      Button("Remove Connection…", systemImage: "trash", role: .destructive) { isRemoving = true }
+      Button("Remove Connection…", systemImage: "trash", role: .destructive) {
+        Haptics.play(.warning)
+        isRemoving = true
+      }
     } label: {
       Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: Metrics.touch, height: Metrics.touch).contentShape(.rect)
     }
@@ -164,7 +171,6 @@ struct ConnectionMenu: View {
     Task {
       do {
         try await store.removeConnection(account.id)
-        Haptics.play(.land)
         navigator.cloud = []
       } catch {
         problem = error.localizedDescription

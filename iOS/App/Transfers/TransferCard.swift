@@ -19,7 +19,7 @@ struct TransferCard: View {
   private var isMoving: Bool { torrent.downloadRate >= 1 || torrent.uploadRate >= 1 }
 
   var body: some View {
-    HStack(alignment: isCompact ? .center : .top, spacing: 14) {
+    HStack(alignment: isCompact ? .center : .top, spacing: 12) {
       leading
       VStack(alignment: .leading, spacing: isCompact ? 2 : 5) {
         Text(torrent.name)
@@ -28,7 +28,7 @@ struct TransferCard: View {
           .truncationMode(.middle)
           .fixedSize(horizontal: false, vertical: true)
         status
-        if !isCompact { numbers.padding(.top, 3) }
+        if !isCompact { numbers.padding(.top, 4) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -69,7 +69,7 @@ struct TransferCard: View {
     } else {
       // The dial is a button of its own: tapping it pauses or resumes without opening the card.
       Button {
-        Haptics.play(torrent.canResume ? .lift : .land)
+        Haptics.play(.tick)
         store.togglePause([torrent.id])
       } label: {
         ProgressDial(
@@ -96,7 +96,7 @@ struct TransferCard: View {
   // MARK: Words and numbers
 
   private var status: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 8) {
       if isCompact {
         Text(compactStatus).monospacedDigit()
       } else {
@@ -142,7 +142,7 @@ struct TransferCard: View {
       .monospacedDigit()
       .lineLimit(1)
       if !torrent.labels.isEmpty {
-        HStack(spacing: 6) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
+        HStack(spacing: 8) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
       }
     }
   }
@@ -184,14 +184,14 @@ struct TransferPreview: View {
   var body: some View {
     let value = torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress
     VStack(alignment: .leading, spacing: 16) {
-      HStack(spacing: 14) {
+      HStack(spacing: 12) {
         ProgressDial(value: value, tint: TransferStatusText.tint(torrent.activity), symbol: TransferStatusText.symbol(torrent.activity), size: 56)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
           Text(torrent.name).font(.headline).lineLimit(3)
           Text(TransferStatusText.describe(torrent)).font(.subheadline).foregroundStyle(.secondary)
         }
       }
-      Grid(horizontalSpacing: 14, verticalSpacing: 12) {
+      Grid(horizontalSpacing: 12, verticalSpacing: 12) {
         GridRow {
           Stat(title: "Download", value: Format.rate(torrent.downloadRate), symbol: "arrow.down", tint: .download)
           Stat(title: "Upload", value: Format.rate(torrent.uploadRate), symbol: "arrow.up", tint: .upload)

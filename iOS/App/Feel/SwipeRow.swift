@@ -101,6 +101,7 @@ struct SwipeRow<ID: Hashable, Content: View>: View {
   }
 
   private func begin() {
+    Haptics.prepare()
     // Wherever the row is right now, even halfway through a spring.
     start = presented.value
     var still = Transaction()

@@ -36,7 +36,7 @@ private struct ShareView: View {
     NavigationStack {
       ScrollView {
         VStack(spacing: 16) {
-          LayeredArrow(size: 76).scaleEffect(isAdded ? 1.08 : 1).padding(.top, 10)
+          LayeredArrow(size: 76).scaleEffect(isAdded ? 1.08 : 1).padding(.top, 12)
           Text(title).font(.title2.weight(.bold)).multilineTextAlignment(.center).contentTransition(.opacity)
           if let problem {
             Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)

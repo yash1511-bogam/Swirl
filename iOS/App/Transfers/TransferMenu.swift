@@ -61,7 +61,7 @@ struct TransferMenu: View {
 
   private func copyLinks() {
     store.copyMagnetLinks(ids)
-    Haptics.play(.tick)
+    Haptics.play(.success)
     app.navigator.say(String(localized: "Magnet link copied"), symbol: "link")
   }
 

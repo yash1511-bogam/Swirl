@@ -18,7 +18,7 @@ struct RootView: View {
 
   var body: some View {
     @Bindable var navigator = navigator
-    TabView(selection: $navigator.place) {
+    TabView(selection: Binding(get: { navigator.place }, set: choose)) {
       Tab(AppTab.transfers.title, systemImage: AppTab.transfers.symbol, value: Place.tab(.transfers)) { TransfersScreen() }
       if isWide { lists }
       Tab(AppTab.media.title, systemImage: AppTab.media.symbol, value: Place.tab(.media)) { MediaScreen() }
@@ -49,6 +49,12 @@ struct RootView: View {
       navigator.hasSidebar = isWide
       if !isWide, case .list = navigator.place { navigator.place = .tab(.transfers) }
     }
+  }
+
+  /// Only a finger comes through here. Code sets the place directly, and that isn't felt.
+  private func choose(_ place: Place) {
+    if place != navigator.place { Haptics.play(.tick) }
+    navigator.place = place
   }
 
   // MARK: The iPad's sidebar
@@ -144,10 +150,10 @@ private struct ToastView: View {
       if let toast {
         Label(toast.text, systemImage: toast.symbol)
           .font(.subheadline.weight(.semibold))
-          .padding(.horizontal, 18)
+          .padding(.horizontal, 16)
           .frame(minHeight: 44)
           .glassEffect(.regular, in: .capsule)
-          .padding(.top, 6)
+          .padding(.top, 4)
           .padding(.horizontal, 24)
           .id(toast.id)
           .transition(Motion.isReduced ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -235,6 +241,8 @@ private struct Sheets: ViewModifier {
         Text($0.message)
       }
       .onChange(of: store.presentedError?.id) { _, new in if new != nil { Haptics.play(.failure) } }
+      // Before files are deleted for good. Taking something off the list can be undone by adding it again.
+      .onChange(of: store.removalRequest?.id) { if store.removalRequest?.deleteData == true { Haptics.play(.warning) } }
       .onChange(of: store.isImportingTorrentFile) { _, isAsked in
         guard isAsked else { return }
         store.isImportingTorrentFile = false
@@ -243,7 +251,6 @@ private struct Sheets: ViewModifier {
   }
 
   private func remove(_ ids: [TorrentID], deleteData: Bool) {
-    Haptics.play(.land)
     store.remove(ids, deleteData: deleteData)
     navigator.transfers.removeAll { ids.contains($0) }
     if navigator.isSelecting { navigator.stopSelecting() }

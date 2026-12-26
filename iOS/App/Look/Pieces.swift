@@ -72,7 +72,7 @@ struct SpeedLabel: View {
   let rate: Double
 
   var body: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 4) {
       Image(systemName: direction == .down ? "arrow.down" : "arrow.up")
         .font(.caption2.weight(.heavy))
         .foregroundStyle(direction == .down ? Color.download : .upload)
@@ -95,15 +95,15 @@ struct Tag: View {
   var tint: Color = .secondary
 
   var body: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 4) {
       if let symbol { Image(systemName: symbol).imageScale(.small) }
       Text(title)
     }
     .font(.caption2.weight(.semibold))
     .foregroundStyle(tint)
     .lineLimit(1)
-    .padding(.horizontal, 7)
-    .padding(.vertical, 3)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 4)
     .background(tint.opacity(0.13), in: .capsule)
   }
 }
@@ -117,7 +117,7 @@ struct GroupTitle: View {
     Text(title)
       .font(.headline)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 4)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -135,7 +135,7 @@ struct ChoiceChip: View {
       Haptics.play(.tick)
       action()
     } label: {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if let symbol { Image(systemName: symbol).imageScale(.small) }
         Text(title)
         if let count, count > 0 {
@@ -149,7 +149,7 @@ struct ChoiceChip: View {
       .font(.subheadline.weight(isOn ? .semibold : .medium))
       .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
       .lineLimit(1)
-      .padding(.horizontal, 14)
+      .padding(.horizontal, 16)
       .frame(minHeight: 36)
       .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.cardFill), in: .capsule)
       .overlay { if !isOn { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 0.75) } }

@@ -13,12 +13,16 @@ struct SetupView: View {
   private enum Card: Int, CaseIterable, Identifiable {
     case notifications, folder, network, background, haptics
     var id: Int { rawValue }
+
+    /// Without something to vibrate there's nothing to say about it.
+    @MainActor static let shown = allCases.filter { $0 != .haptics || Haptics.isAvailable }
   }
 
   @State private var card: Card? = .notifications
   @State private var status: UNAuthorizationStatus = .notDetermined
   @State private var isPicking = false
-  @State private var feels = 0
+  /// A finger is moving the cards, rather than the button.
+  @State private var isTouched = false
 
   var body: some View {
     @Bindable var phone = phone
@@ -28,18 +32,18 @@ struct SetupView: View {
         if !isShort {
           LayeredArrow(size: 84)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
-            .padding(.top, 22)
-          Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 14)
+            .padding(.top, 24)
+          Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 16)
           Text("Choose what Swirl can do. You can change any of these later in Settings.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 36)
-            .padding(.top, 6)
+            .padding(.top, 4)
         }
         deck
         dots.padding(.bottom, 16)
-        BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 10)
+        BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
         Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
       }
       .frame(maxWidth: .infinity)
@@ -47,6 +51,9 @@ struct SetupView: View {
     .safeAreaPadding(.vertical, 1)
     .onCanvas()
     .task { status = await app.notifier.status }
+    #if DEBUG
+    .onAppear { if let number = Demo.value("-card").flatMap(Int.init) { card = Card(rawValue: number) } }
+    #endif
     .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
       guard case .success(let url) = result else { return }
       FolderAccess.remember(url)
@@ -55,12 +62,12 @@ struct SetupView: View {
     }
   }
 
-  private var isLast: Bool { card == Card.allCases.last }
+  private var isLast: Bool { card == Card.shown.last }
 
   private var deck: some View {
     ScrollView(.horizontal) {
-      HStack(spacing: 14) {
-        ForEach(Card.allCases) { card in
+      HStack(spacing: 12) {
+        ForEach(Card.shown) { card in
           page(card)
             .containerRelativeFrame(.horizontal) { width, _ in min(width - 56, 420) }
             .scrollTransition(axis: .horizontal) { content, phase in
@@ -80,12 +87,13 @@ struct SetupView: View {
     .scrollPosition(id: $card, anchor: .center)
     .scrollIndicators(.hidden)
     .scrollClipDisabled()
-    .onChange(of: card) { Haptics.play(.tick) }
+    .onScrollPhaseChange { _, phase in if phase == .interacting { isTouched = true } else if phase == .idle { isTouched = false } }
+    .onChange(of: card) { if isTouched { Haptics.play(.tick) } }
   }
 
   private var dots: some View {
-    HStack(spacing: 7) {
-      ForEach(Card.allCases) { item in
+    HStack(spacing: 8) {
+      ForEach(Card.shown) { item in
         Capsule()
           .fill(item == card ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
           .frame(width: item == card ? 24 : 8, height: 8)
@@ -109,7 +117,7 @@ struct SetupView: View {
             Task {
               let isAllowed = await app.notifier.requestAuthorization()
               status = await app.notifier.status
-              Haptics.play(isAllowed ? .success : .soft)
+              if isAllowed { Haptics.play(.success) }
             }
           }
         }
@@ -140,27 +148,25 @@ struct SetupView: View {
       ) {
         @Bindable var phone = phone
         @Bindable var settings = settings
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
           Toggle("Continue in the background", isOn: $phone.continuesInBackground)
           Toggle("Live Activities", isOn: $settings.showLiveActivity)
         }
         .font(.subheadline.weight(.medium))
-        .onChange(of: phone.continuesInBackground) { Haptics.play(.tick) }
-        .onChange(of: settings.showLiveActivity) { Haptics.play(.tick) }
       }
     case .haptics:
       SetupCard(symbol: "hand.tap.fill", tint: .pink, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
         @Bindable var phone = phone
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
           HapticTrack(isOn: phone.haptics)
-          Toggle("Haptics", isOn: $phone.haptics).font(.subheadline.weight(.medium)).onChange(of: phone.haptics) { Haptics.play(.land) }
+          Toggle("Haptics", isOn: $phone.haptics).font(.subheadline.weight(.medium))
         }
       }
     }
   }
 
   private func next() {
-    guard let card, let following = Card(rawValue: card.rawValue + 1) else { return finish() }
+    guard let card, let following = Card(rawValue: card.rawValue + 1), Card.shown.contains(following) else { return finish() }
     withAnimation(Motion.considerate(Motion.heavy)) { self.card = following }
   }
 
@@ -202,7 +208,7 @@ private struct SetupCard<Control: View>: View {
       Text(detail).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
       control.padding(.top, 8)
     }
-    .padding(26)
+    .padding(24)
     .frame(maxWidth: .infinity)
   }
 }
@@ -223,7 +229,7 @@ private struct SetupButton: View {
       Text(title)
         .font(.headline)
         .foregroundStyle(.tint)
-        .padding(.horizontal, 30)
+        .padding(.horizontal, 24)
         .frame(minHeight: 48)
         .background(isQuiet ? AnyShapeStyle(Color.well) : AnyShapeStyle(Color.accentColor.opacity(0.14)), in: .capsule)
     }
@@ -240,7 +246,7 @@ private struct GrantedBadge: View {
 }
 
 /// A knob on a track with notches, only there to be felt.
-private struct HapticTrack: View {
+struct HapticTrack: View {
   let isOn: Bool
   @State private var position: CGFloat = 0.5
   @State private var start: CGFloat?
