@@ -1,6 +1,6 @@
 """Packs Python's own modules and yt-dlp into one zip of compiled code, for phones.
 
-    python3.15 modules.py <Python's library folder> <yt-dlp> <version> <output>
+    python3.15 modules.py <Python's library folder> <yt-dlp> <version> <output> [more modules…]
 
 Nothing in it is compressed: Python starts faster that way, and the app's download is compressed as a whole. Has to run
 with the same version of Python (3.15) as the phones', because compiled code only works with its own.
@@ -44,4 +44,7 @@ with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as out:
                 add(name[:-3] + ".pyc", compiled(program.read(name), name))
             elif not name.endswith((".py", "/")):
                 add(name, program.read(name))
+    for file in map(pathlib.Path, sys.argv[5:]):
+        add(f"{file.stem}.pyc", compiled(file.read_bytes(), file.name))
+    # Last, where the app looks for it.
     add("yt-dlp.version", version)

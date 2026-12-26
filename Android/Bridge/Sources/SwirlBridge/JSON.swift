@@ -78,7 +78,7 @@ enum JSON {
       "pieces": d.pieces.map { pieces in
         [
           "pieceCount": pieces.pieceCount, "pieceLength": pieces.pieceLength, "verified": pieces.verifiedCount,
-          "have": pieces.have.data.base64EncodedString(), "availability": pieces.availability.map(Int.init),
+          "have": pieces.have.bytes.base64EncodedString(), "availability": pieces.availability.map(Int.init),
           "downloading": Dictionary(uniqueKeysWithValues: pieces.downloading.map { ("\($0.key)", $0.value) }),
         ] as Object
       },

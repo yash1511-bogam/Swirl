@@ -133,18 +133,36 @@ public actor MediaRunner {
 
   public var isBusy: Bool { !running.isEmpty || !chains.isEmpty }
 
-  private static let environment = [
-    "PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "PYTHONUTF8": "1",
-  ]
+  private var environment: [String: String] {
+    var values = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "PYTHONUTF8": "1"]
+    #if os(Android)
+    values["PATH"] = "/system/bin"
+    values["LD_LIBRARY_PATH"] = tools.bundled.path
+    values["ANDROID_ROOT"] = "/system"
+    values["ANDROID_DATA"] = "/data"
+    // Where the app runs scripts for sites: see javascript.c.
+    values["SWIRL_SCRIPTS"] = Self.scripts
+    values["SSL_CERT_FILE"] = ProcessInfo.processInfo.environment["URLSessionCertificateAuthorityInfoFile"]
+    #endif
+    return values
+  }
+  #if os(Android)
+  /// The name of the socket that runs scripts. Only processes of this app are answered.
+  public static let scripts = "app.bitrig.swirl.scripts"
+  #endif
 
   /// Runs yt-dlp. If it fails in a way that a newer version might fix, and there is one, tries again.
   private func ytdlp(
     _ arguments: [String], folder: URL?, handle: ProcessHandle, line: (@Sendable (String) -> Void)?
   ) async throws -> Command.Result {
-    let all = YTDLP.common(tools: tools.bundled, cache: cache) + arguments
-    var result = try await Command.start(try await tools.ytdlp(), all, environment: Self.environment, folder: folder, handle: handle, line: line)
+    let all = YTDLP.common(tools: tools, cache: cache) + arguments
+    func run() async throws -> Command.Result {
+      let ytdlp = try await tools.ytdlp()
+      return try await Command.start(ytdlp.tool, ytdlp.arguments + all, environment: environment, folder: folder, handle: handle, line: line)
+    }
+    var result = try await run()
     if result.status != 0, !handle.wasCancelled, case .other = YTDLP.error(from: result.errors), await tools.updateAfterFailure() {
-      result = try await Command.start(try await tools.ytdlp(), all, environment: Self.environment, folder: folder, handle: handle, line: line)
+      result = try await run()
     }
     if handle.wasCancelled { throw MediaError.cancelled }
     return result
@@ -242,23 +260,29 @@ public actor MediaRunner {
     }
     let total = selection.parts.compactMap(\.filesize).reduce(0, +)
     if total > 0 { output.read(OutputParser.total + "\(total)") }
-    let common = YTDLP.common(tools: tools.bundled, cache: cache) + YTDLP.progressArguments(job)
-    let tool = try await tools.ytdlp()
+    let common = YTDLP.common(tools: tools, cache: cache) + YTDLP.progressArguments(job)
+    let ytdlp = try await tools.ytdlp()
+    #if os(iOS)
+    // There, FFmpeg does one thing at a time, and that's joining them.
+    let fragments: [String] = []
+    #else
+    // FFmpeg fetches videos that come in many small parts: yt-dlp would save each one for a moment.
+    let fragments = ["--downloader", "m3u8:ffmpeg", "--downloader", "dash:ffmpeg"]
+    #endif
     let sources = pipeline.formats.map { format in
-      // FFmpeg fetches videos that come in many small parts: yt-dlp would save each one for a moment.
       ProcessChain.Step(
-        tool: tool,
-        arguments: common + ["--downloader", "m3u8:ffmpeg", "--downloader", "dash:ffmpeg", "--format", format, "--output", "-", "--load-info-json", details.path])
+        tool: ytdlp.tool,
+        arguments: ytdlp.arguments + common + fragments + ["--format", format, "--output", "-", "--load-info-json", details.path])
     }
     let join = pipeline.conversion.map { conversion in
       ProcessChain.Step(
-        tool: tools.bundled.appending(path: "ffmpeg"),
+        tool: tools.ffmpeg,
         arguments: ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] + pipeline.formats.indices.flatMap { ["-i", "pipe:\(3 + $0)"] }
           + conversion + ["pipe:1"])
     }
     if handle.wasCancelled { throw MediaError.cancelled }
     let chain = try ProcessChain(
-      sources: sources, join: join, environment: Self.environment, folder: FileManager.default.temporaryDirectory, line: { output.read($0) })
+      sources: sources, join: join, environment: environment, folder: FileManager.default.temporaryDirectory, line: { output.read($0) })
     chains[id] = chain
     return (chain.output, pipeline.name, pipeline.size)
   }

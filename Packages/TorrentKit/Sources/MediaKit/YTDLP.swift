@@ -15,10 +15,10 @@ public enum YTDLP {
 
   /// Options every run shares. The person's own yt-dlp settings, plug-ins and tools are ignored so
   /// that results don't depend on the Mac.
-  static func common(tools: URL, cache: URL) -> [String] {
+  static func common(tools: MediaTools, cache: URL) -> [String] {
     [
       "--ignore-config", "--no-plugin-dirs", "--no-update", "--color", "never", "--no-js-runtimes", "--js-runtimes",
-      "quickjs:" + tools.appending(path: "js/qjs").path, "--ffmpeg-location", tools.appending(path: "ffmpeg").path, "--cache-dir", cache.path,
+      "quickjs:" + tools.javaScript.path, "--ffmpeg-location", tools.ffmpeg.path, "--cache-dir", cache.path,
       "--socket-timeout", "20",
     ]
   }
@@ -57,20 +57,19 @@ public enum YTDLP {
     let options = job.options
     let size = options.maxHeight.map { "res:\($0)" } ?? "res"
     let compatible = ["--format-sort", "\(size),vcodec:h264,acodec:aac"]
-    let hevc = "-c:v hevc_videotoolbox -q:v 62 -tag:v hvc1 -c:a aac_at -b:a 256k"
     func convert(to format: String, _ settings: String) -> [String] {
       ["--format-sort", size, "--merge-output-format", "mkv", "--recode-video", format, "--postprocessor-args", "VideoConvertor:" + settings]
     }
     switch options.videoFormat {
     case .mp4:
-      if options.convertsForQuickTime, !job.isCompatible { return convert(to: "mp4", hevc) }
+      if options.convertsForQuickTime, !job.isCompatible { return convert(to: "mp4", Encoders.hevc) }
       return compatible + ["--merge-output-format", "mp4", "--remux-video", "mp4"]
     case .mov:
-      return job.isCompatible ? compatible + ["--merge-output-format", "mov", "--remux-video", "mov"] : convert(to: "mov", hevc)
+      return job.isCompatible ? compatible + ["--merge-output-format", "mov", "--remux-video", "mov"] : convert(to: "mov", Encoders.hevc)
     case .flv:
       return job.isCompatible
         ? compatible + ["--merge-output-format", "flv", "--remux-video", "flv"]
-        : convert(to: "flv", "-c:v h264_videotoolbox -q:v 65 -pix_fmt yuv420p -c:a aac_at -ar 44100 -ac 2 -b:a 192k")
+        : convert(to: "flv", Encoders.flash)
     case .mkv:
       return ["--format-sort", size, "--merge-output-format", "mkv", "--remux-video", "mkv"]
     case .webm:
@@ -293,4 +292,18 @@ struct OutputParser {
         fraction: isKnown ? fraction : nil, receivedBytes: bytes, totalBytes: isKnown ? total : nil, bytesPerSecond: speed,
         eta: isKnown && speed > 1 ? Double(total - bytes) / speed : nil))
   }
+}
+
+/// FFmpeg's settings for the encoders that come with the device, which are much faster than its own.
+enum Encoders {
+  #if os(Android)
+  // These go by bits per second instead of quality.
+  static let hevc = "-c:v hevc_mediacodec -b:v 8M -tag:v hvc1 -c:a aac -b:a 256k"
+  static let flash = "-c:v h264_mediacodec -b:v 8M -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 -b:a 192k"
+  static let aac = "aac"
+  #else
+  static let hevc = "-c:v hevc_videotoolbox -q:v 62 -tag:v hvc1 -c:a aac_at -b:a 256k"
+  static let flash = "-c:v h264_videotoolbox -q:v 65 -pix_fmt yuv420p -c:a aac_at -ar 44100 -ac 2 -b:a 192k"
+  static let aac = "aac_at"
+  #endif
 }

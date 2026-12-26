@@ -21,8 +21,17 @@ public actor MediaTools {
   private static let releases = URL(string: "https://github.com/yt-dlp/yt-dlp/releases/")!
   private static let checkInterval: TimeInterval = 12 * 60 * 60
 
-  /// Holds ffmpeg, js/qjs and yt-dlp.
+  /// Holds the tools. On Android it's the folder for native libraries, so there they're named like some.
   nonisolated let bundled: URL
+  #if os(Android)
+  nonisolated var ffmpeg: URL { bundled.appending(path: "libffmpeg.so") }
+  nonisolated var javaScript: URL { bundled.appending(path: "libqjs.so") }
+  private nonisolated var included: URL { bundled.appending(path: "libytdlp.so") }
+  #else
+  nonisolated var ffmpeg: URL { bundled.appending(path: "ffmpeg") }
+  nonisolated var javaScript: URL { bundled.appending(path: "js/qjs") }
+  private nonisolated var included: URL { bundled.appending(path: "yt-dlp/yt-dlp_macos") }
+  #endif
   private let updates: URL
   private var update: Update
   private var repair: Task<Bool, Never>?
@@ -37,23 +46,49 @@ public actor MediaTools {
       (try? Data(contentsOf: updates.appending(path: "update.json"))).flatMap { try? JSONDecoder().decode(Update.self, from: $0) } ?? Update()
   }
 
-  private var bundledVersion: String {
-    let text = (try? String(contentsOf: bundled.appending(path: "yt-dlp/version"), encoding: .utf8)) ?? ""
-    return text.trimmingCharacters(in: .whitespacesAndNewlines)
-  }
+  #if os(macOS)
+  private var bundledVersion: String { Self.version(try? Data(contentsOf: bundled.appending(path: "yt-dlp/version"))) }
 
-  /// The newest yt-dlp there is on this Mac.
-  func ytdlp() throws -> URL {
+  /// The newest yt-dlp there is on this Mac, and what it needs to be told first.
+  func ytdlp() throws -> (tool: URL, arguments: [String]) {
     if let version = update.version, Self.isNewer(version, than: bundledVersion) {
-      let tool = executable(ofVersion: version)
-      if FileManager.default.isExecutableFile(atPath: tool.path) { return tool }
+      let tool = updates.appending(path: "yt-dlp-\(version)/yt-dlp_macos")
+      if FileManager.default.isExecutableFile(atPath: tool.path) { return (tool, []) }
     }
-    let tool = bundled.appending(path: "yt-dlp/yt-dlp_macos")
-    guard FileManager.default.isExecutableFile(atPath: tool.path) else { throw MediaError.toolsMissing }
-    return tool
+    guard FileManager.default.isExecutableFile(atPath: included.path) else { throw MediaError.toolsMissing }
+    return (included, [])
   }
+  #else
+  /// It's the last file in the archive with yt-dlp's code.
+  private lazy var bundledVersion: String = {
+    #if os(Android)
+    let archive = bundled.appending(path: "libmodules.so")
+    #else
+    let archive = bundled.appending(path: "modules.zip")
+    #endif
+    guard let file = try? FileHandle(forReadingFrom: archive), let size = try? file.seekToEnd() else { return "" }
+    defer { try? file.close() }
+    try? file.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
+    let end = (try? file.readToEnd()) ?? Data(), name = Data("yt-dlp.version".utf8)
+    return Self.version(end.range(of: name).map { end[$0.upperBound...].prefix(10) })
+  }()
 
-  private func executable(ofVersion version: String) -> URL { updates.appending(path: "yt-dlp-\(version)/yt-dlp_macos") }
+  /// Python with the newest yt-dlp there is. A newer one than the app's is only its code, which goes first.
+  func ytdlp() throws -> (tool: URL, arguments: [String]) {
+    #if os(Android)
+    guard FileManager.default.isExecutableFile(atPath: included.path) else { throw MediaError.toolsMissing }
+    #endif
+    if let version = update.version, Self.isNewer(version, than: bundledVersion) {
+      let code = updates.appending(path: "yt-dlp-\(version)/yt-dlp")
+      if FileManager.default.fileExists(atPath: code.path) { return (included, ["--modules", code.path]) }
+    }
+    return (included, [])
+  }
+  #endif
+
+  private static func version(_ data: Data?) -> String {
+    String(decoding: data ?? Data(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 
   /// Versions are dates, such as 2026.12.12.
   static func isNewer(_ version: String, than other: String) -> Bool { version.compare(other, options: .numeric) == .orderedDescending }
@@ -108,7 +143,11 @@ public actor MediaTools {
 
   private func install(_ version: String) async throws {
     let release = Self.releases.appending(path: "download/\(version)/")
+    #if os(macOS)
     let name = "yt-dlp_macos.zip"
+    #else
+    let name = "yt-dlp"
+    #endif
     let (sums, sumsResponse) = try await URLSession.shared.data(from: release.appending(path: "SHA2-256SUMS"))
     let line = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isNewline).first { $0.hasSuffix(" " + name) }
     guard (sumsResponse as? HTTPURLResponse)?.statusCode == 200, let checksum = line?.split(separator: " ").first else {
@@ -123,12 +162,17 @@ public actor MediaTools {
     guard (response as? HTTPURLResponse)?.statusCode == 200, try Self.sha256(of: archive) == checksum.lowercased() else {
       throw URLError(.cannotDecodeContentData)
     }
+    let destination = updates.appending(path: "yt-dlp-\(version)")
+    try? FileManager.default.removeItem(at: destination)
+    #if os(macOS)
     // Unpacked, then copied without the Intel code, which halves its size.
     try await Command.run("/usr/bin/ditto", ["-xk", archive.path, work.appending(path: "all").path])
     try await Command.run("/usr/bin/ditto", ["--arch", "arm64", work.appending(path: "all").path, work.appending(path: "arm").path])
-    let destination = updates.appending(path: "yt-dlp-\(version)")
-    try? FileManager.default.removeItem(at: destination)
     try FileManager.default.moveItem(at: work.appending(path: "arm"), to: destination)
+    #else
+    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+    try FileManager.default.moveItem(at: archive, to: destination.appending(path: name))
+    #endif
   }
 
   static func sha256(of file: URL) throws -> String {

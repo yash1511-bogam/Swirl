@@ -21,6 +21,7 @@ final class Engine {
   private var configurationPush: Task<Void, Never>?
   private var isScheduleActive = false
   private var inspected: [String: Data] = [:]
+  private var lookups: [UUID: Task<MediaInfo, any Error>] = [:]
 
   struct Options: Decodable {
     var dataDir: String
@@ -260,8 +261,13 @@ final class Engine {
     case "cloud.retryUpload": uploads.retry(try a.uuid())
     case "cloud.cancelUpload": uploads.remove(try a.uuid())
 
-    case "media.info": return JSON.encode(try await media.info(for: try a.text("url")))
-    case "media.cancelLookups": media.cancelLookups()
+    case "media.info":
+      let link = try a.text("url"), id = UUID()
+      let task = Task { [media] in try await media.info(for: link) }
+      lookups[id] = task
+      defer { lookups[id] = nil }
+      return JSON.encode(try await task.value)
+    case "media.cancelLookups": for task in lookups.values { task.cancel() }
     case "media.add":
       media.add(
         try a.text("url"), info: try JSON.decode(MediaInfo.self, a.values["info"]), options: try JSON.decode(MediaOptions.self, a.values["options"]),

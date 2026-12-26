@@ -76,14 +76,14 @@ struct MediaPipeline: Equatable {
     let fragments = ["-movflags", "frag_keyframe+empty_moov+default_base_moof"]
     if job.options.kind == .video {
       func has(_ codecs: String...) -> Bool { codecs.contains { video.hasPrefix($0) } }
-      let hevc = "-c:v hevc_videotoolbox -q:v 62 -tag:v hvc1 -c:a aac_at -b:a 256k".split(separator: " ").map(String.init)
+      let hevc = Encoders.hevc.split(separator: " ").map(String.init)
       let copy = ["-c", "copy"]
       switch job.options.videoFormat {
       case .mp4: (ext, arguments) = ("mp4", (job.options.convertsForQuickTime && !job.isCompatible ? hevc : copy) + fragments + ["-f", "mp4"])
       case .mov: (ext, arguments) = ("mov", (job.isCompatible ? copy : hevc) + fragments + ["-f", "mov"])
       case .mkv: (ext, arguments) = ("mkv", copy + ["-f", "matroska"])
       case .flv:
-        let convert = "-c:v h264_videotoolbox -q:v 65 -pix_fmt yuv420p -c:a aac_at -ar 44100 -ac 2 -b:a 192k".split(separator: " ").map(String.init)
+        let convert = Encoders.flash.split(separator: " ").map(String.init)
         (ext, arguments) = ("flv", (job.isCompatible ? copy : convert) + ["-f", "flv"])
       case .webm:
         let fits = has("vp8", "vp9", "vp09", "av01") && (audio.isEmpty || audio.hasPrefix("opus") || audio.hasPrefix("vorbis"))
@@ -106,7 +106,7 @@ struct MediaPipeline: Equatable {
       func encode(_ encoder: String, best: [String]) -> [String] { ["-c:a", encoder] + (rate.map { ["-b:a", "\($0)k"] } ?? best) }
       func keep(_ codecs: String...) -> Bool { rate == nil && codecs.contains { audio.hasPrefix($0) } }
       let isAAC = audio.hasPrefix("mp4a.40") || audio.hasPrefix("aac")
-      let aac = rate == nil && isAAC ? ["-c:a", "copy"] : encode("aac_at", best: ["-b:a", "256k"])
+      let aac = rate == nil && isAAC ? ["-c:a", "copy"] : encode(Encoders.aac, best: ["-b:a", "256k"])
       switch job.options.audioFormat {
       case .mp3: (ext, arguments) = ("mp3", (keep("mp3") ? ["-c:a", "copy"] : encode("libmp3lame", best: ["-q:a", "0"])) + ["-f", "mp3"])
       case .m4a: (ext, arguments) = ("m4a", aac + fragments + ["-f", "mp4"])

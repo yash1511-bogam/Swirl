@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds FFmpeg for phones from the same sources and with the same parts as Scripts/build-ffmpeg.sh.
 #   android     a program, libffmpeg.so, that the app starts: Android only runs programs packed like libraries
-#   ios, sim    a static library with ffmpeg's own command line inside, for a device or the simulator
+#   ios, sim    FFmpeg.framework, with ffmpeg's own command line as a function, for a device or the simulator
 # The result is kept in Vendor/Mobile/<platform>. It takes several minutes for each.
 #
 # Usage: Scripts/mobile-tools/build-ffmpeg.sh android|ios|sim
@@ -10,7 +10,7 @@ set -euo pipefail
 platform=$1
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 out="$root/Vendor/Mobile/$platform"
-stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$0" "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" | shasum -a 256 | cut -c1-16)
+stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$0" "$root"/Scripts/mobile-tools/ffmpeg-inside.* | shasum -a 256 | cut -c1-16)
 [ "$(cat "$out/version" 2>/dev/null || true)" = "$stamp" ] && exit 0
 
 # The versions and checksums are the Mac's.
@@ -141,16 +141,27 @@ python3 "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" "$platform" .
   --enable-filter=crop,pad,transpose,hflip,vflip,rotate,volume,pan,concat,copy,acopy,tonemap,colorspace,yadif \
   --enable-filter=hwdownload,hwupload,select,aselect,overlay,split,asplit >> "$work/ffmpeg.log" 2>&1
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak
-make -sj"$jobs" ffmpeg >> "$work/ffmpeg.log" 2>&1
+if [ $platform = android ]; then make -sj"$jobs" ffmpeg; else
+  # Its parts, but not the program: that has no main anymore.
+  make -sj"$jobs" $(make -pn 2>/dev/null | sed -n 's/^OBJS-ffmpeg = //p' | head -1) lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}/lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}.a || make -kj"$jobs" ffmpeg || true
+fi >> "$work/ffmpeg.log" 2>&1
 
 rm -rf "$out"
 mkdir -p "$out"
 if [ $platform = android ]; then
   "$STRIP" -o "$out/libffmpeg.so" ffmpeg
 else
-  # Everything the program is made of in one library, with only its entry point to call.
-  objects=$(find fftools -name '*.o' ! -path '*ffprobe*' ! -path '*ffplay*')
-  xcrun libtool -static -o "$out/libffmpeg.a" $objects lib*/lib*.a "$prefix"/lib/lib{dav1d,mp3lame,opus,vorbis,vorbisenc,ogg,vpx}.a 2>> "$work/ffmpeg.log"
+  # Everything the program is made of in one library, with only the function that runs it to call.
+  $CC -Os -I. -I"$prefix/include" -Ifftools -c "$root/Scripts/mobile-tools/ffmpeg-inside.c" -o inside.o 2>> "$work/ffmpeg.log"
+  libraries=$(sed -n 's/^EXTRALIBS-[a-z0-9]*=//p' ffbuild/config.mak | tr ' ' '\n' | awk '
+    /^-framework$/ { getline name; print "-framework " name; next } /^-l/ { print }' | sort -u | grep -vE -- '-l(dav1d|mp3lame|opus|vorbis|vorbisenc|ogg|vpx)$' | tr '\n' ' ')
+  mkdir -p "$out/FFmpeg.framework"
+  printf '_swirl_ffmpeg_run\n_swirl_ffmpeg_cancel\n' > exports.txt
+  $CC -dynamiclib -o "$out/FFmpeg.framework/FFmpeg" -install_name @rpath/FFmpeg.framework/FFmpeg -exported_symbols_list exports.txt -Wl,-dead_strip \
+    inside.o $(find fftools -name '*.o' ! -name 'ffprobe*' ! -name 'ffplay*') lib*/lib*.a "$prefix"/lib/lib{dav1d,mp3lame,opus,vorbis,vorbisenc,ogg,vpx}.a \
+    $libraries 2>> "$work/ffmpeg.log"
+  "$STRIP" -x "$out/FFmpeg.framework/FFmpeg"
+  "$root/Scripts/mobile-tools/framework-info.sh" FFmpeg "$platform" > "$out/FFmpeg.framework/Info.plist"
 fi
 echo "$stamp" > "$out/version"
 ls -lh "$out" | awk 'NR > 1 { print $5, $9 }'

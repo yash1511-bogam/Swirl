@@ -1,3 +1,4 @@
+@_exported import Android
 import CloudStorage
 import Foundation
 import Observation
@@ -128,12 +129,13 @@ final class CloudUploads {
 
   private func upload(_ item: Item) async {
     guard let drive = cloud.drive(item.location.account) else { return remove(item.id) }
-    let work = Task.detached { [weak self] in
+    let report: @Sendable (Int64) -> Void = { [weak self] sent in Task { @MainActor in self?.update(item.id) { $0.sent = sent } } }
+    let work = Task.detached {
       let parent = CloudPath.parent(item.location.path)
       let taken: [String]
       do { taken = try await drive.list(parent).map(\.name) } catch CloudError.notFound { taken = [] }
       let path = CloudPath.join(parent, CloudPath.available(CloudPath.name(item.location.path), among: taken))
-      try await drive.upload(item.file, to: path) { sent in Task { @MainActor [weak self] in self?.update(item.id) { $0.sent = sent } } }
+      try await drive.upload(item.file, to: path, progress: report)
     }
     current = (item.id, work)
     do {
