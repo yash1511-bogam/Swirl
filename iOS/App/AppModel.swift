@@ -112,6 +112,12 @@ final class AppModel {
       store.reannounce(store.torrents.filter { $0.activity.isActive }.map(\.id))
     }
     refreshStatus()
+    // The scene says it's in front a moment before the app does, and only an app in front may start a Live
+    // Activity. When nothing else changes, nobody would ask again.
+    Task {
+      try? await Task.sleep(for: .milliseconds(700))
+      refreshStatus()
+    }
   }
 
   func wentToBackground() {
@@ -234,6 +240,7 @@ final class AppModel {
   func forgetWhatFinished() { finishedWhileAway = [] }
 
   #if DEBUG
+  func tick() { refreshStatus() }
   func pretendFinished(_ names: [String]) { finishedWhileAway = names }
   #endif
 

@@ -25,6 +25,8 @@ final class LiveActivityController {
   /// Set when the person hides the activity, until these transfers end.
   private var isSuppressed = false
   private var goodbye: Task<Void, Never>?
+  /// When to ask again after the system said no, which it also does for passing reasons.
+  private var asksAgain = Date.distantPast
 
   init() {
     // One from before the app was stopped carries on rather than flicker.
@@ -53,14 +55,16 @@ final class LiveActivityController {
     if let activity {
       guard state != lastState, Date.now.timeIntervalSince(lastUpdate) >= Self.updateInterval || lastState?.isPaused == true else { return }
       send(state, to: activity)
-    } else if UIApplication.shared.applicationState == .active, isAllowed {
+    } else if UIApplication.shared.applicationState == .active, isAllowed, .now >= asksAgain {
       do {
-        activity = try TransferActivity.request(attributes: TransferActivityAttributes(), content: Self.content(state))
+        let new = try TransferActivity.request(attributes: TransferActivityAttributes(), content: Self.content(state))
+        activity = new
         lastState = state
         lastUpdate = .now
+        Self.logger.notice("Live Activity \(new.id, privacy: .public) started, \(String(describing: new.activityState), privacy: .public)")
       } catch {
-        isSuppressed = true
-        Self.logger.error("Couldn’t start the Live Activity: \(error)")
+        asksAgain = .now + 30
+        Self.logger.error("Couldn’t start the Live Activity: \(error, privacy: .public)")
       }
     }
   }
