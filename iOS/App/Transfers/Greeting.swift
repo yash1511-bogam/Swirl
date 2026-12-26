@@ -3,19 +3,20 @@ import SwiftUI
 /// Says hello, and what happened in the meantime.
 struct Greeting: View {
   @Environment(AppModel.self) private var app
-  @Environment(TorrentStore.self) private var store
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     let finished = app.finishedWhileAway
     HStack(alignment: .center, spacing: 12) {
-      FillingAppIcon(progress: finished.isEmpty ? app.active.progress : 1, size: 46)
+      FillingAppIcon(progress: finished.isEmpty ? app.active.progress : 1, size: 40)
       VStack(alignment: .leading, spacing: 2) {
         Text(hello).font(.headline)
         Text(news(finished))
           .font(.subheadline)
           .foregroundStyle(.secondary)
-          .lineLimit(3)
-          .fixedSize(horizontal: false, vertical: true)
+          .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+          .minimumScaleFactor(0.8)
+          .truncationMode(.middle)
       }
       Spacer(minLength: 0)
       if !finished.isEmpty {
@@ -25,12 +26,12 @@ struct Greeting: View {
         .labelStyle(.iconOnly)
         .font(.footnote.weight(.bold))
         .foregroundStyle(.secondary)
-        .frame(width: Metrics.touch, height: Metrics.touch)
+        .frame(width: 28, height: Metrics.touch)
+        .contentShape(.rect.inset(by: -8))
         .buttonStyle(.pressSmall)
       }
     }
     .padding(.horizontal, 4)
-    .padding(.vertical, 4)
     .accessibilityElement(children: .contain)
   }
 

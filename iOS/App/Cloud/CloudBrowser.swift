@@ -32,11 +32,11 @@ struct CloudBrowser: View {
 
   var body: some View {
     Group {
-      if let text = folder.problem { trouble(text) } else { list }
+      if let text = folder.problem { trouble(text) } else { list.softBottomEdge() }
     }
     .onCanvas()
     .navigationTitle(location.path.isEmpty ? account?.name ?? "" : CloudPath.name(location.path))
-    .navigationBarTitleDisplayMode(location.path.isEmpty ? .large : .inline)
+    .navigationBarTitleDisplayMode(.inline)
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
     .toolbar { toolbar }
     .task {
@@ -59,9 +59,9 @@ struct CloudBrowser: View {
       Button("Create", action: createFolder)
       Button("Cancel", role: .cancel) {}
     }
-    .confirmationDialog(
+    .alert(
       deleting.count == 1 ? "Delete “\(deleting[0].name)”?" : "Delete \(deleting.count) Items?",
-      isPresented: Binding(get: { !deleting.isEmpty && !isDeleting }, set: { if !$0, !isDeleting { deleting = [] } }), titleVisibility: .visible
+      isPresented: Binding(get: { !deleting.isEmpty && !isDeleting }, set: { if !$0, !isDeleting { deleting = [] } })
     ) {
       Button("Delete", role: .destructive) { delete() }
       Button("Cancel", role: .cancel) {}

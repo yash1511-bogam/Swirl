@@ -9,15 +9,13 @@ struct PeersPart: View {
   @State private var address = ""
 
   var body: some View {
-    VStack(spacing: 12) {
+    VStack(spacing: 8) {
       HStack {
         Text("\(peers.count) connected · \(peers.filter(\.isSeed).count) seeds").foregroundStyle(.secondary)
         Spacer()
         Button("Add Peer…") { isAdding = true }.disabled(!torrent.activity.isActive)
       }
-      .font(.subheadline)
-      .frame(minHeight: Metrics.touch)
-      .padding(.horizontal, 4)
+      .partHeader()
       if peers.isEmpty {
         ContentUnavailableView(
           "No Peers", systemImage: "person.2",
@@ -90,7 +88,7 @@ struct TrackersPart: View {
   @State private var address = ""
 
   var body: some View {
-    VStack(spacing: 12) {
+    VStack(spacing: 8) {
       HStack {
         Button("Add Tracker", systemImage: "plus") { isAdding = true }
         Spacer()
@@ -99,9 +97,7 @@ struct TrackersPart: View {
         }
         .disabled(!torrent.activity.isActive)
       }
-      .font(.subheadline)
-      .frame(minHeight: Metrics.touch)
-      .padding(.horizontal, 4)
+      .partHeader()
       if trackers.isEmpty {
         ContentUnavailableView(
           "No Trackers", systemImage: "antenna.radiowaves.left.and.right",

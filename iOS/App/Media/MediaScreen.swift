@@ -5,6 +5,7 @@ import SwiftUI
 struct MediaScreen: View {
   @Environment(MediaStore.self) private var media
   @Environment(Navigator.self) private var navigator
+  @State private var lookup = LinkLookup()
   @State private var search = ""
   @State private var openRow: String?
 
@@ -15,7 +16,7 @@ struct MediaScreen: View {
     NavigationStack {
       ScrollView {
         LazyVStack(spacing: Metrics.cardSpacing) {
-          if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty).padding(.bottom, 12) }
+          if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup) }
           if !media.items.isEmpty {
             HStack {
               GroupTitle("Downloads")
@@ -27,7 +28,8 @@ struct MediaScreen: View {
                 .fixedSize()
               }
             }
-            .frame(minHeight: Metrics.touch)
+            .padding(.trailing, 4)
+            .frame(minHeight: 32)
             if items.isEmpty { ContentUnavailableView.search(text: search) }
             ForEach(items) { item in
               MediaRow(item: item, openRow: $openRow)
@@ -44,9 +46,11 @@ struct MediaScreen: View {
       .scrollDismissesKeyboard(.interactively)
       .addButtonStepsAside()
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+      .softBottomEdge()
       .onCanvas()
-      .overlay { AddMenu() }
-      .navigationTitle(AppTab.media.title)
+      // Out of the way while there are choices to make.
+      .overlay { if lookup.links.isEmpty { AddMenu() } }
+      .tabTitle(AppTab.media.title)
       .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
     }
   }

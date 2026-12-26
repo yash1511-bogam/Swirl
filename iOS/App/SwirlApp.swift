@@ -27,6 +27,7 @@ struct SwirlApp: App {
       .onOpenURL { app.open($0) }
       #if DEBUG
       .modifier(DemoOptions())
+      .defaultScrollAnchor(Demo.has("-end") ? .bottom : nil)
       #endif
     }
     .commands { SwirlCommands(app: app) }

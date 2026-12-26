@@ -25,11 +25,12 @@ struct TransfersScreen: View {
     let rows = store.visibleTorrents.sorted(by: phone.sort, descending: phone.sortsDescending)
     NavigationStack(path: $navigator.transfers) {
       Group {
-        if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers() } else { list(rows) }
+        if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers() } else { list(rows).softBottomEdge() }
       }
       .onCanvas()
-      .overlay { if !navigator.isSelecting, !isReordering { AddMenu() } }
-      .navigationTitle(title)
+      // An empty page has the same choices in the middle already.
+      .overlay { if !navigator.isSelecting, !isReordering, !store.torrents.isEmpty { AddMenu() } }
+      .tabTitle(title)
       .searchable(text: $store.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Transfers")
       .searchPresentationToolbarBehavior(.avoidHidingContent)
       .toolbar { toolbar }
@@ -232,7 +233,7 @@ struct TransfersScreen: View {
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     @Bindable var settings = settings
     if navigator.isSelecting {
-      ToolbarItem(placement: .topBarLeading) {
+      ToolbarItem(placement: .topBarTrailing) {
         let all = Set(store.visibleTorrents.map(\.id))
         Button(navigator.selected == all ? "Select None" : "Select All") {
           Haptics.play(.tick)
@@ -337,9 +338,9 @@ struct EmptyTransfers: View {
           choice("Add Magnet Link…", "link.badge.plus") { store.isAddingMagnet = true }
           choice("Download Video or Audio…", "play.rectangle.on.rectangle") { store.downloadMedia() }
         }
-        .frame(maxWidth: 360)
+        .frame(maxWidth: 480)
       }
-      .padding(24)
+      .padding(.horizontal, Metrics.margin)
       .frame(maxWidth: .infinity)
       .containerRelativeFrame(.vertical) { height, _ in height * 0.86 }
     }

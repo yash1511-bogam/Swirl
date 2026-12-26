@@ -83,6 +83,12 @@ final class AppModel {
       Demo.prepare(self)
       return
     }
+    if Demo.has("-mediaOnly") {
+      // For trying real downloads from the web without the torrent engine, which opens a port.
+      Demo.watchMainThread()
+      media.start()
+      return
+    }
     #endif
     store.start()
     feeds.start()

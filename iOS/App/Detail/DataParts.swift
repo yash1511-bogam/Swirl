@@ -61,7 +61,7 @@ private struct PieceMap: View {
   let pieces: PieceMapSnapshot
   @Binding var touched: Int?
   @State private var width: CGFloat = 320
-  private let most = 900
+  private let most = 600
   private let tile: CGFloat = 12
 
   private var count: Int { min(pieces.pieceCount, most) }

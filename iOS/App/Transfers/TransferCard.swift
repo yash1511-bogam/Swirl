@@ -21,7 +21,7 @@ struct TransferCard: View {
   var body: some View {
     HStack(alignment: isCompact ? .center : .top, spacing: 12) {
       leading
-      VStack(alignment: .leading, spacing: isCompact ? 2 : 5) {
+      VStack(alignment: .leading, spacing: isCompact ? 2 : 4) {
         Text(torrent.name)
           .font(isCompact ? .subheadline.weight(.medium) : .headline)
           .lineLimit(isCompact ? 1 : 2)
@@ -32,7 +32,9 @@ struct TransferCard: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(isCompact ? 11 : 16)
+    .padding(isCompact ? 12 : 16)
+    // Room for the handle.
+    .padding(.trailing, position == nil ? 0 : 40)
     .card(radius: isCompact ? 18 : Metrics.cardRadius, isLifted: isLifted)
     .overlay {
       if isChosen == true || isInspected {

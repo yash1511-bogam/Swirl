@@ -5,10 +5,10 @@ import SwiftUI
 struct MediaComposer: View {
   /// With an introduction, for when there's nothing below it yet.
   let isWelcoming: Bool
+  @Bindable var lookup: LinkLookup
   @Environment(TorrentStore.self) private var store
   @Environment(MediaStore.self) private var media
   @Environment(AppSettings.self) private var settings
-  @State private var lookup = LinkLookup()
   @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
   @State private var isAsking = false
   @FocusState private var isTyping: Bool
@@ -60,7 +60,8 @@ struct MediaComposer: View {
       Text("Save videos, music and playlists from the web in the format you want.").foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
-    .padding(.vertical, 16)
+    .padding(.top, 8)
+    .padding(.bottom, 12)
   }
 
   // MARK: Link
@@ -216,7 +217,6 @@ struct MediaComposer: View {
   }
 
   @ViewBuilder private func choices(_ info: MediaInfo) -> some View {
-    @Bindable var lookup = lookup
     if info.hasVideo {
       Picker("Download As", selection: $lookup.options.kind) {
         Label("Video", systemImage: "film").tag(MediaKind.video)

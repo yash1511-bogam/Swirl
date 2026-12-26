@@ -93,7 +93,12 @@ struct TransferPage: View {
       .offset(y: -offset)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      DetailActions(torrent: torrent).padding(.horizontal, Metrics.margin).padding(.bottom, 8)
+      DetailActions(torrent: torrent)
+        .padding(.horizontal, Metrics.margin)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        .background { BarBackdrop() }
     }
     .navigationTitle(isCollapsed ? torrent.name : "")
     .navigationBarTitleDisplayMode(.inline)
@@ -241,7 +246,7 @@ private struct SectionBar: View {
         }
         .foregroundStyle(Color.primary.opacity(0.62 + 0.38 * near))
         .scaleEffect(1 + 0.06 * near)
-        .frame(width: max(each, 0), height: 46)
+        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(part.title)

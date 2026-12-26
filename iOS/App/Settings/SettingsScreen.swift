@@ -105,8 +105,9 @@ struct SettingsScreen: View {
         section("Network", SettingsPage.network)
         section("About", SettingsPage.about)
       }
+      .softBottomEdge()
       .canvasForm()
-      .navigationTitle(AppTab.settings.title)
+      .tabTitle(AppTab.settings.title)
       .navigationDestination(for: SettingsPage.self) { SettingsDetail(page: $0) }
     }
   }
@@ -166,6 +167,7 @@ struct SettingsForm<Content: View>: View {
 
   var body: some View {
     Form { content.listRowBackground(Color.cardFill) }
+      .softBottomEdge()
       .canvasForm()
       .scrollDismissesKeyboard(.interactively)
   }

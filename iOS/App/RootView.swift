@@ -14,7 +14,8 @@ struct RootView: View {
   @Namespace private var glass
 
   private var isWide: Bool { sizeClass == .regular }
-  private var showsCapsule: Bool { navigator.isSelecting || !app.active.isEmpty }
+  /// A transfer's page has a bar of its own in that place.
+  private var showsCapsule: Bool { navigator.isSelecting || (!app.active.isEmpty && navigator.transfers.isEmpty) }
 
   var body: some View {
     @Bindable var navigator = navigator
@@ -196,9 +197,10 @@ private struct Sheets: ViewModifier {
             if case .success(let url) = result, let target { store.move(target, to: url) }
           }
       }
-      .confirmationDialog(
+      // An alert rather than a confirmation dialog, which would point at whatever happens to be in the middle.
+      .alert(
         removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
-        titleVisibility: .visible, presenting: store.removalRequest
+        presenting: store.removalRequest
       ) { request in
         if store.isInCloud(request.ids) {
           Button("Remove", role: .destructive) { remove(request.ids, deleteData: true) }

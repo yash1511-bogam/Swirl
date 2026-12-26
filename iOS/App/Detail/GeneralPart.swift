@@ -18,12 +18,6 @@ struct GeneralPart: View {
 
   var body: some View {
     VStack(spacing: 24) {
-      if let message = torrent.errorMessage, torrent.activity == .error {
-        NoticeLabel(text: message, symbol: "exclamationmark.triangle.fill", tint: .red)
-          .padding(16)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .card(radius: 20)
-      }
       transfer
       options
       location

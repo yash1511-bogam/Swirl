@@ -37,7 +37,12 @@ private struct SpeedSummary: View {
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
               SpeedLabel(direction: .down, rate: store.downloadRate)
-              if !isInline { SpeedLabel(direction: .up, rate: store.statistics.uploadRate) }
+              if !isInline {
+                SpeedLabel(direction: .up, rate: store.statistics.uploadRate)
+                if settings.alternativeSpeedsEnabled {
+                  Image(systemName: "tortoise.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Alternative speed limits are on")
+                }
+              }
             }
             .font(.subheadline.weight(.semibold))
             if !isInline {
@@ -45,9 +50,6 @@ private struct SpeedSummary: View {
             }
           }
           Spacer(minLength: 0)
-          if settings.alternativeSpeedsEnabled, !isInline {
-            Image(systemName: "tortoise.fill").font(.footnote).foregroundStyle(.secondary).accessibilityLabel("Alternative speed limits are on")
-          }
         }
         .contentShape(.rect)
       }

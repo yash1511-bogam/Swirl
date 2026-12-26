@@ -20,8 +20,8 @@ struct FilesPart: View {
   }
 
   var body: some View {
-    VStack(spacing: 12) {
-      if files.isEmpty {
+    VStack(spacing: 8) {
+      if files.isEmpty || !torrent.hasMetadata {
         ContentUnavailableView(
           torrent.hasMetadata ? "No Files" : "Waiting for Metadata", systemImage: "folder",
           description: Text(torrent.hasMetadata ? "" : "Files appear once peers share the torrent’s details."))
@@ -34,8 +34,7 @@ struct FilesPart: View {
             Button("Skip All", systemImage: "nosign") { set(files.map(\.index), .skip) }
           }
         }
-        .font(.subheadline)
-        .padding(.horizontal, 4)
+        .partHeader()
         let priorities = Dictionary(uniqueKeysWithValues: files.map { ($0.index, $0.priority) })
         LazyVStack(spacing: 0) {
           let rows = visible(FileNode.tree(from: files), 0)

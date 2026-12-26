@@ -25,6 +25,23 @@ enum Demo {
     }
   }
 
+  /// Notes the longest time that touches would have had to wait, in the file after `-stalls`.
+  static func watchMainThread() {
+    guard let path = value("-stalls") else { return }
+    Task {
+      let clock = ContinuousClock()
+      var longest = Duration.zero
+      while true {
+        let start = clock.now
+        try? await Task.sleep(for: .milliseconds(50))
+        let late = clock.now - start - .milliseconds(50)
+        guard late > longest else { continue }
+        longest = late
+        try? "\(Int(late / .milliseconds(1))) ms\n".write(toFile: path, atomically: true, encoding: .utf8)
+      }
+    }
+  }
+
   /// Fills the app with samples instead of starting the engine.
   static func prepare(_ app: AppModel) {
     UserDefaults.standard.set(value("-screen") != "welcome", forKey: "hasCompletedOnboarding")
@@ -55,6 +72,9 @@ enum Demo {
     if let filter = value("-filter").flatMap(TransferFilter.init) { store.sidebarSelection = .filter(filter) }
     let first = store.torrents[Int(value("-index") ?? "0") ?? 0]
     Task {
+      // The empty vault takes the sample away when it's opened, so it's opened first.
+      await app.cloud.load()
+      if value("-screen") != "cloud-empty" { app.cloud.showSample() }
       try? await Task.sleep(for: .milliseconds(500))
       switch value("-screen") {
       case "detail":
@@ -77,7 +97,13 @@ enum Demo {
       case "search": store.searchText = "Nothing like it"
       case "wifi": app.conditions.pretend(.mobileData)
       case "battery": app.conditions.pretend(.lowBattery)
-      case "toast": navigator.say(String(localized: "Magnet link copied"), symbol: "link")
+      case "toast":
+        Task {
+          while true {
+            navigator.say(String(localized: "Magnet link copied"), symbol: "link")
+            try? await Task.sleep(for: .seconds(1.5))
+          }
+        }
       case "rename": store.renameTarget = first
       case "label": store.labelEditorTarget = [first.id]
       case "error": store.presentedError = PresentedError(title: String(localized: "Couldn’t Add the Torrent"), message: "The file isn’t a torrent.")

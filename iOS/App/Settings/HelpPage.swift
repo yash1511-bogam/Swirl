@@ -27,6 +27,7 @@ struct HelpPage: View {
         topic("externaldrive.badge.icloud", "In the cloud", "Connect your own storage under Cloud, and choose it when you add a transfer.")
       }
     }
+    .softBottomEdge()
     .canvasForm()
     .navigationTitle("Swirl Help")
     .navigationBarTitleDisplayMode(.inline)
@@ -101,6 +102,7 @@ struct OpenSourcePage: View {
       }
       .listRowBackground(Color.cardFill)
     }
+    .softBottomEdge()
     .canvasForm()
   }
 }
@@ -121,6 +123,7 @@ private struct LicensePage: View {
       }
       .padding(Metrics.margin)
     }
+    .softBottomEdge()
     .onCanvas()
     .navigationTitle(Text(verbatim: name))
     .navigationBarTitleDisplayMode(.inline)

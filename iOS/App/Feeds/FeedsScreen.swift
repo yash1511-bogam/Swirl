@@ -14,11 +14,11 @@ struct FeedsScreen: View {
     let items = feeds.items(for: chosen).filter { search.isEmpty || $0.title.localizedStandardContains(search) }
     NavigationStack {
       Group {
-        if feeds.feeds.isEmpty { nothing } else { list(items) }
+        if feeds.feeds.isEmpty { nothing } else { list(items).softBottomEdge() }
       }
       .onCanvas()
-      .overlay { AddMenu() }
-      .navigationTitle(AppTab.feeds.title)
+      .overlay { if !feeds.feeds.isEmpty { AddMenu() } }
+      .tabTitle(AppTab.feeds.title)
       .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Feeds")
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
@@ -27,7 +27,6 @@ struct FeedsScreen: View {
           }
           .disabled(items.allSatisfy(\.isRead))
         }
-        ToolbarItem(placement: .topBarTrailing) { Button("Add Feed", systemImage: "plus") { store.isAddingFeed = true } }
       }
     }
     #if DEBUG
@@ -47,13 +46,17 @@ struct FeedsScreen: View {
   }
 
   private var nothing: some View {
-    ContentUnavailableView {
+    ScrollView {
+      ContentUnavailableView {
       Label("No Feeds", systemImage: "dot.radiowaves.up.forward")
     } description: {
       Text("Subscribe to an RSS or Atom feed to see new torrents as they’re published.")
     } actions: {
       Button("Add Feed…") { store.isAddingFeed = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+      }
+      .centredInFreeSpace()
     }
+    .scrollBounceBehavior(.basedOnSize)
   }
 
   private func list(_ items: [FeedItem]) -> some View {

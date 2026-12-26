@@ -251,7 +251,7 @@
       "name": "Swirl UI Tests",
       "id": "E343865DA73CAFCA779223F3",
       "product": "Products/Swirl UI Tests.xctest",
-      "product-type": "ui-testing-bundle",
+      "product-type": "bundle.ui-testing",
       "legacy-provisioning-style": "automatic",
       "dependencies": [
         "Swirl",
@@ -275,7 +275,7 @@
       "name": "Swirl Tests",
       "id": "8ACBE807CFAF18E95B4805FE",
       "product": "Products/Swirl Tests.xctest",
-      "product-type": "unit-testing-bundle",
+      "product-type": "bundle.unit-test",
       "legacy-provisioning-style": "automatic",
       "dependencies": [
         "Swirl",

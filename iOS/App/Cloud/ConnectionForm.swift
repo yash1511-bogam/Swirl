@@ -58,6 +58,7 @@ struct ConnectionForm: View {
             }
           }
           .frame(maxWidth: .infinity)
+          .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
           .listRowBackground(Color.clear)
         }
         Section {
@@ -85,7 +86,7 @@ struct ConnectionForm: View {
           }
           .padding(16)
           .card(radius: 28)
-          .padding(.horizontal, 20)
+          .padding(.horizontal, Metrics.margin)
           .padding(.bottom, 8)
         } else {
           BigButton(title: existing == nil ? "Connect" : "Save", action: connect).disabled(complete.missingField != nil)

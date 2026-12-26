@@ -43,7 +43,7 @@ struct FilterBar: View {
         }
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Metrics.margin)
-        .onChange(of: store.sidebarSelection) { _, new in if let new { withAnimation(Motion.considerate(Motion.regular)) { scroll.scrollTo(new, anchor: .center) } } }
+        .onChange(of: store.sidebarSelection, initial: true) { _, new in if let new { withAnimation(Motion.considerate(Motion.regular)) { scroll.scrollTo(new, anchor: .center) } } }
       }
     }
   }
@@ -122,7 +122,7 @@ struct FilterSheet: View {
       HStack {
         Label { Text(title).foregroundStyle(Color.primary) } icon: { Image(systemName: symbol).foregroundStyle(.tint) }
         Spacer()
-        Text(count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+        Text(count.formatted()).monospacedDigit().foregroundStyle(Color.secondary)
         if store.sidebarSelection == item { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
       }
       .contentShape(.rect)

@@ -61,6 +61,41 @@ struct CardBackground: ViewModifier {
   }
 }
 
+private struct SoftBottomEdge: ViewModifier {
+  private let fade: CGFloat = 24
+
+  func body(content: Content) -> some View {
+    content.overlay {
+      GeometryReader { page in
+        let bars = page.safeAreaInsets.bottom
+        LinearGradient(
+          stops: [
+            .init(color: .canvas.opacity(0), location: 0), .init(color: .canvas.opacity(0.78), location: fade / (bars + fade)),
+            .init(color: .canvas.opacity(0.94), location: 1),
+          ], startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: bars + fade)
+        .offset(y: page.size.height - fade)
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+    }
+  }
+}
+
+/// The same behind a bar that a page or sheet brings itself.
+struct BarBackdrop: View {
+  var body: some View {
+    LinearGradient(
+      stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas.opacity(0.85), location: 0.35), .init(color: .canvas, location: 1)],
+      startPoint: .top, endPoint: .bottom
+    )
+    .padding(.top, -24)
+    .ignoresSafeArea()
+    .allowsHitTesting(false)
+  }
+}
+
 private struct FreeSpace: ViewModifier {
   @State private var free: CGFloat = 320
   /// Bars take their places in the first moments. After that it only changes by scrolling, which doesn't count.
@@ -90,6 +125,15 @@ extension View {
   /// A page's own background, reaching under the bars.
   func onCanvas() -> some View { background(Color.canvas.ignoresSafeArea()) }
 
+  /// Content fades into the canvas under the glass bars at the bottom, so that their words don't mix with its own.
+  func softBottomEdge() -> some View { scrollEdgeEffectStyle(.soft, for: .bottom).modifier(SoftBottomEdge()) }
+
+  /// The large title of a tab, in the same row as its buttons, so that no row above it stays empty.
+  func tabTitle(_ title: String) -> some View { navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge) }
+
   /// Forms and lists that lie on the canvas instead of the system's grey.
-  func canvasForm() -> some View { scrollContentBackground(.hidden).onCanvas() }
+  func canvasForm() -> some View {
+    // The system leaves a wide band above the first group, and wide ones between them.
+    contentMargins(.top, 8, for: .scrollContent).listSectionSpacing(16).scrollContentBackground(.hidden).onCanvas()
+  }
 }

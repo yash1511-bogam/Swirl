@@ -42,14 +42,14 @@ private struct AddOptionsSection: View {
       Toggle("Start transfer immediately", isOn: $options.startsNow)
       Toggle("Download sequentially", isOn: $options.isSequential)
       VStack(alignment: .leading, spacing: 8) {
-        Text("Labels")
+        Text("Labels").padding(.top, 4)
         FlowLayout(spacing: 8) {
           ForEach(names, id: \.self) { name in
-            ChoiceChip(title: name, symbol: "tag", isOn: options.labels.contains(name)) {
+            ChoiceChip(title: name, symbol: "tag", isOn: options.labels.contains(name), isOnCard: true) {
               withAnimation(Motion.considerate(Motion.light)) { options.labels.formSymmetricDifference([name]) }
             }
           }
-          ChoiceChip(title: String(localized: "New Label…"), symbol: "plus", isOn: false) { isNaming = true }
+          ChoiceChip(title: String(localized: "New Label…"), symbol: "plus", isOn: false, isOnCard: true) { isNaming = true }
         }
       }
     }
@@ -116,10 +116,10 @@ struct AddTorrentSheet: View {
             VStack(alignment: .leading, spacing: 4) {
               Text(info.name).font(.headline).lineLimit(3)
               Text(summary).font(.subheadline).foregroundStyle(.secondary)
+              if let comment = pending.metainfo.comment, !comment.isEmpty { Text(comment).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
             }
           }
           .padding(.vertical, 4)
-          if let comment = pending.metainfo.comment, !comment.isEmpty { Text(comment).font(.footnote).foregroundStyle(.secondary) }
         }
         .listRowBackground(Color.cardFill)
         AddOptionsSection(options: $options)
@@ -322,16 +322,18 @@ struct BigButton: View {
         .font(.headline)
         if let detail { Text(detail).font(.caption).opacity(0.85) }
       }
-      .foregroundStyle(.white)
+      .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
       .frame(maxWidth: .infinity, minHeight: 56)
       .contentShape(.capsule)
     }
     .buttonStyle(.plain)
-    .glassEffect(.regular.tint(isEnabled ? .accentColor : .gray).interactive(isEnabled), in: .capsule)
-    .opacity(isEnabled ? 1 : 0.6)
+    .glassEffect(isEnabled ? .regular.tint(.accentColor).interactive() : .regular, in: .capsule)
     .frame(maxWidth: Metrics.readable)
-    .padding(.horizontal, 20)
+    .padding(.horizontal, Metrics.margin)
+    .padding(.top, 8)
     .padding(.bottom, 8)
+    .frame(maxWidth: .infinity)
+    .background { BarBackdrop() }
   }
 }
 
@@ -419,7 +421,7 @@ struct CreateTorrentSheet: View {
       .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.item], onCompletion: take)
       .safeAreaInset(edge: .bottom) {
         if let progress {
-          ProgressView("Hashing content…", value: progress).padding(16).card(radius: 22).padding(.horizontal, 20).padding(.bottom, 8)
+          ProgressView("Hashing content…", value: progress).padding(16).card(radius: 24).padding(.horizontal, Metrics.margin).padding(.bottom, 8)
         } else if let made {
           BigButton(title: "Share Torrent File…", symbol: "square.and.arrow.up") { ShareSheet.present([made]) }
         } else {

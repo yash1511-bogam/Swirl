@@ -25,10 +25,10 @@ struct GeneralSettings: View {
         Button("Review Setup…") {
           Motion.run(Motion.heavy) { isSetUp = false }
         }
-        Button("Change Language…") { openSystemSettings() }
       } footer: {
         Text("Shows the welcome screen again so you can review notifications, folders and other permissions.")
       }
+      Section { Button("Change Language…") { openSystemSettings() } }
     }
   }
 }

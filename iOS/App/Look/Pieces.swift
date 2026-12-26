@@ -122,12 +122,21 @@ struct GroupTitle: View {
   }
 }
 
+extension View {
+  /// The line above a list on a transfer's page. Its buttons can be hit well above and below it.
+  func partHeader() -> some View {
+    font(.subheadline).frame(minHeight: 24).padding(.horizontal, 4).contentShape(.rect.inset(by: -12))
+  }
+}
+
 /// One of a few choices, all of which can be seen at once.
 struct ChoiceChip: View {
   let title: String
   var symbol: String?
   var count: Int?
   let isOn: Bool
+  /// On a card it needs a shade of its own to stand out.
+  var isOnCard = false
   let action: () -> Void
 
   var body: some View {
@@ -151,8 +160,8 @@ struct ChoiceChip: View {
       .lineLimit(1)
       .padding(.horizontal, 16)
       .frame(minHeight: 36)
-      .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.cardFill), in: .capsule)
-      .overlay { if !isOn { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 0.75) } }
+      .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(isOnCard ? Color.well : .cardFill), in: .capsule)
+      .overlay { if !isOn, !isOnCard { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 0.75) } }
       // The chip looks 36 points tall and can be hit at 44.
       .padding(.vertical, 4)
       .contentShape(.rect)

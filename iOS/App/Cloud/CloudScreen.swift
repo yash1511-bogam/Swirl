@@ -31,17 +31,22 @@ struct CloudScreen: View {
           }
           VStack(spacing: 8) {
             GroupTitle("Add Storage")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
               ForEach(CloudProvider.allCases) { provider in
                 Button {
                   adding = provider
                 } label: {
-                  VStack(alignment: .leading, spacing: 12) {
-                    CloudIcon(provider: provider, size: 42)
-                    Text(provider.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                  HStack(spacing: 12) {
+                    CloudIcon(provider: provider, size: 40)
+                    Text(provider.title)
+                      .font(.subheadline.weight(.semibold))
+                      .lineLimit(2)
+                      .minimumScaleFactor(0.85)
+                      .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                   }
-                  .padding(16)
-                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(12)
+                  .frame(maxWidth: .infinity, minHeight: 64)
                   .card(radius: 22)
                 }
                 .buttonStyle(.press)
@@ -60,8 +65,9 @@ struct CloudScreen: View {
         .frame(maxWidth: .infinity)
         .moves(with: cloud.accounts.map(\.id))
       }
+      .softBottomEdge()
       .onCanvas()
-      .navigationTitle(AppTab.cloud.title)
+      .tabTitle(AppTab.cloud.title)
       .navigationDestination(for: CloudLocation.self) { CloudBrowser(location: $0) { editing = $0 } }
     }
     #if DEBUG
@@ -89,7 +95,7 @@ struct CloudScreen: View {
       Text("Connect your own storage, and torrents, videos and music go there without taking up space on this device.").foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
-    .padding(.vertical, 16)
+    .padding(.top, 8)
   }
 }
 
