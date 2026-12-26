@@ -67,13 +67,11 @@ struct AddMenu: View {
     .scaleEffect(pressed && !isOpen && !reduceMotion ? 0.92 : 1)
     .coordinateSpace(.named("add"))
     .gesture(slide)
-    .accessibilityRepresentation {
-      Menu("Add Transfer") {
-        ForEach(choices.indices, id: \.self) { index in
-          Button(choices[index].title, systemImage: choices[index].symbol) { choices[index].perform() }
-        }
-      }
-    }
+    .accessibilityElement(children: isOpen ? .contain : .ignore)
+    .accessibilityLabel("Add Transfer")
+    .accessibilityAddTraits(isOpen ? [] : .isButton)
+    .accessibilityAction { toggle(true) }
+    .accessibilityAction(.escape) { toggle(false) }
   }
 
   private var list: some View {
@@ -98,6 +96,9 @@ struct AddMenu: View {
           }
         }
         .scaleEffect(highlighted == index ? 1.03 : 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { choose(index) }
       }
     }
     .padding(.top, 12)
@@ -139,8 +140,7 @@ struct AddMenu: View {
           highlighted = nil
           // A tap was felt when the row lit up.
           if hasSlid { Haptics.play(.land) }
-          toggle(false)
-          choices[index].perform()
+          choose(index)
         } else if isOpen {
           // Let go on the button itself: it closes, unless this same touch opened it.
           if !openedByHolding { toggle(false) }
@@ -148,6 +148,11 @@ struct AddMenu: View {
           toggle(true)
         }
       }
+  }
+
+  private func choose(_ index: Int) {
+    toggle(false)
+    choices[index].perform()
   }
 
   private func point(at location: CGPoint) {

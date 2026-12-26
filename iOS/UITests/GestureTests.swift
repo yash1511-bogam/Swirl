@@ -27,6 +27,16 @@ final class GestureTests: XCTestCase {
     XCTAssertTrue(element.waitForExistence(timeout: 12), message, file: file, line: line)
   }
 
+  /// Where something is now. An element's own coordinate would move along when it opens.
+  private func middle(of element: XCUIElement) -> XCUICoordinate {
+    let frame = element.frame
+    return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+  }
+
+  private func title(_ text: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", text, text)).firstMatch
+  }
+
   // MARK: Rows
 
   func testSwipeAcrossDoesTheFirstAction() {
@@ -90,7 +100,7 @@ final class GestureTests: XCTestCase {
     expect(card("Ubuntu"), "The sample transfers are shown")
     let plus = app.buttons["Add Transfer"].firstMatch
     expect(plus, "The + button is there")
-    let middle = plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let middle = middle(of: plus)
     // Add Magnet Link is the second of six rows, 52 points each, above the button.
     middle.press(forDuration: 0.7, thenDragTo: middle.withOffset(CGVector(dx: -90, dy: -266)), withVelocity: 350, thenHoldForDuration: 0.4)
     expect(app.navigationBars["Add Magnet Link"], "Letting go on Add Magnet Link opens it")
@@ -100,7 +110,7 @@ final class GestureTests: XCTestCase {
   func testTappingPlusOpensIt() {
     launch()
     expect(card("Ubuntu"), "The sample transfers are shown")
-    let middle = app.buttons["Add Transfer"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let middle = middle(of: app.buttons["Add Transfer"].firstMatch)
     middle.tap()
     sleep(1)
     picture("plus-open")
@@ -150,9 +160,11 @@ final class GestureTests: XCTestCase {
 
   func testChoosingSeveral() {
     launch("-screen", "select")
-    expect(element("3 selected"), "Three are chosen")
+    sleep(4)
+    picture("selecting-three")
+    expect(title("3 selected"), "Three are chosen")
     card("Blender Studio").tap()
-    expect(element("4 selected"), "Tapping chooses another")
+    expect(title("4 selected"), "Tapping chooses another")
     picture("selecting")
     app.buttons["Done"].firstMatch.tap()
     expect(app.buttons["Add Transfer"].firstMatch, "Done ends choosing")

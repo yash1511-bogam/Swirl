@@ -65,7 +65,7 @@ final class SystemTests: XCTestCase {
     sleep(3)
     for size in ["small", "medium", "large"] {
       picture("widget-\(size)")
-      point(0.85, 0.5).press(forDuration: 0.03, thenDragTo: point(0.1, 0.5))
+      point(0.8, 0.62).press(forDuration: 0.02, thenDragTo: point(0.05, 0.62), withVelocity: 1600, thenHoldForDuration: 0)
       sleep(2)
     }
     let place = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
