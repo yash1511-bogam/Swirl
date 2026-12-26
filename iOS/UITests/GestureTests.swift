@@ -58,8 +58,10 @@ final class GestureTests: XCTestCase {
     expect(card("Ubuntu"), "The sample transfers are shown")
     point(0.5, 0.7).press(forDuration: 0.02, thenDragTo: point(0.52, 0.2), withVelocity: 1500, thenHoldForDuration: 0)
     expect(card("Big Buck Bunny"), "The list scrolls")
+    for _ in 0..<4 { app.swipeUp(velocity: .fast) }
     sleep(1)
-    picture("scrolled")
+    picture("scrolled-to-the-end")
+    XCTAssertTrue(card("OpenStreetMap").isHittable, "The last one can be reached")
   }
 
   // MARK: The queue

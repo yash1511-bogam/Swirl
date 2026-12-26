@@ -23,23 +23,24 @@ struct WelcomeView: View {
   }
 
   var body: some View {
-    GeometryReader { geometry in
-      ZStack {
-        if phase == .leaving || phase == .setup {
-          SetupView(arrowFrame: $arrow, onFinish: onFinish)
-        }
-        if phase != .setup {
-          film(geometry)
-          if phase == .waiting {
-            GoldArrow(size: geometry.size) { start() }
-          }
-          controls(geometry.size)
-        }
+    ZStack {
+      if phase == .leaving || phase == .setup {
+        SetupView(arrowFrame: $arrow, onFinish: onFinish)
       }
-      .animation(.smooth(duration: phase == .leaving ? 0.2 : 0.6), value: phase)
+      if phase != .setup {
+        // The film has the whole screen, and the setup keeps clear of the status bar.
+        GeometryReader { geometry in
+          ZStack {
+            film(geometry)
+            if phase == .waiting { GoldArrow(size: geometry.size) { start() } }
+            controls(geometry.size)
+          }
+        }
+        .ignoresSafeArea()
+      }
     }
-    .ignoresSafeArea()
-    .background(phase == .setup ? Color.canvas : ground)
+    .animation(.smooth(duration: phase == .leaving ? 0.2 : 0.6), value: phase)
+    .background { (phase == .setup ? Color.canvas : ground).ignoresSafeArea() }
     .onAppear {
       UserDefaults.standard.set(true, forKey: Self.seenKey)
       if reduceMotion, phase == .waiting { phase = .written }

@@ -36,8 +36,8 @@ struct CloudScreen: View {
                 Button {
                   adding = provider
                 } label: {
-                  HStack(spacing: 12) {
-                    CloudIcon(provider: provider, size: 40)
+                  HStack(spacing: 8) {
+                    CloudIcon(provider: provider, size: 36)
                     Text(provider.title)
                       .font(.subheadline.weight(.semibold))
                       .lineLimit(2)
@@ -46,7 +46,7 @@ struct CloudScreen: View {
                     Spacer(minLength: 0)
                   }
                   .padding(12)
-                  .frame(maxWidth: .infinity, minHeight: 64)
+                  .frame(maxWidth: .infinity, minHeight: 60)
                   .card(radius: 22)
                 }
                 .buttonStyle(.press)

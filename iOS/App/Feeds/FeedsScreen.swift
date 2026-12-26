@@ -19,13 +19,13 @@ struct FeedsScreen: View {
       .onCanvas()
       .overlay { if !feeds.feeds.isEmpty { AddMenu() } }
       .tabTitle(AppTab.feeds.title)
-      .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Feeds")
+      .searchField($search, prompt: "Search Feeds", isShown: !feeds.feeds.isEmpty)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
-          Button("Mark All as Read", systemImage: "checkmark") {
-            Motion.run { feeds.markAllRead(chosen) }
+          if !feeds.feeds.isEmpty {
+            Button("Mark All as Read", systemImage: "checkmark") { Motion.run { feeds.markAllRead(chosen) } }
+              .disabled(items.allSatisfy(\.isRead))
           }
-          .disabled(items.allSatisfy(\.isRead))
         }
       }
     }
@@ -48,11 +48,11 @@ struct FeedsScreen: View {
   private var nothing: some View {
     ScrollView {
       ContentUnavailableView {
-      Label("No Feeds", systemImage: "dot.radiowaves.up.forward")
-    } description: {
-      Text("Subscribe to an RSS or Atom feed to see new torrents as they’re published.")
-    } actions: {
-      Button("Add Feed…") { store.isAddingFeed = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+        Label("No Feeds", systemImage: "dot.radiowaves.up.forward")
+      } description: {
+        Text("Subscribe to an RSS or Atom feed to see new torrents as they’re published.")
+      } actions: {
+        Button("Add Feed…") { store.isAddingFeed = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
       }
       .centredInFreeSpace()
     }
@@ -96,12 +96,11 @@ struct FeedsScreen: View {
       }
       .frame(maxWidth: 760)
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, Metrics.margin)
+      .padding(.bottom, Metrics.addButtonRoom)
       .frame(maxWidth: .infinity)
       .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
-    .addButtonStepsAside()
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 

@@ -57,8 +57,6 @@ final class Navigator {
   var selected: Set<TorrentID> = []
 
   var isAdding = false
-  /// The + button is out of the way while the person reads on, so it never covers the end of a list.
-  var hidesAddButton = false
   var showsOverview = false
   var showsFilters = false
   var showsHelp = false

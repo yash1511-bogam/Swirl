@@ -24,7 +24,9 @@ struct FilesPart: View {
       if files.isEmpty || !torrent.hasMetadata {
         ContentUnavailableView(
           torrent.hasMetadata ? "No Files" : "Waiting for Metadata", systemImage: "folder",
-          description: Text(torrent.hasMetadata ? "" : "Files appear once peers share the torrent’s details."))
+          description: Text(torrent.hasMetadata ? "" : "Files appear once peers share the torrent’s details.")
+        )
+        .centredInFreeSpace()
       } else {
         HStack {
           Text("\(files.count { $0.priority != .skip }) of \(files.count) files").foregroundStyle(.secondary)

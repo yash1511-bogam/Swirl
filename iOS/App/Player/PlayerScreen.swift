@@ -89,7 +89,8 @@ struct PlayerScreen: View {
     }
     if model.isBuffering, model.trouble == nil, drag == nil {
       VStack(spacing: 8) {
-        ProgressView().controlSize(.large).tint(.white)
+        // With the controls showing, the middle one turns instead.
+        ProgressView().controlSize(.large).tint(.white).opacity(showsControls ? 0 : 1).padding(.bottom, showsControls ? 72 : 0)
         if case .torrent = request.source {
           Text("Buffering… \(Format.bytes(model.buffered)) ready").font(.callout).monospacedDigit().foregroundStyle(.white.opacity(0.8))
         }
@@ -284,7 +285,11 @@ struct PlayerScreen: View {
         Spacer()
         HStack(spacing: 32) {
           glassButton("Back 10 Seconds", "gobackward.10", size: 58) { model.skip(-10) }
-          glassButton(model.isPlaying ? "Pause" : "Play", model.isPlaying ? "pause.fill" : "play.fill", size: 78) { model.togglePlaying() }
+          if model.isBuffering {
+            ProgressView().controlSize(.large).tint(.white).frame(width: 78, height: 78).glassEffect(.clear, in: .circle).accessibilityLabel("Buffering…")
+          } else {
+            glassButton(model.isPlaying ? "Pause" : "Play", model.isPlaying ? "pause.fill" : "play.fill", size: 78) { model.togglePlaying() }
+          }
           glassButton("Forward 10 Seconds", "goforward.10", size: 58) { model.skip(10) }
         }
         Spacer()

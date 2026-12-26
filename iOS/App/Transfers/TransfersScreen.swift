@@ -31,7 +31,7 @@ struct TransfersScreen: View {
       // An empty page has the same choices in the middle already.
       .overlay { if !navigator.isSelecting, !isReordering, !store.torrents.isEmpty { AddMenu() } }
       .tabTitle(title)
-      .searchable(text: $store.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Transfers")
+      .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
       .toolbar { toolbar }
       .navigationDestination(for: TorrentID.self) { id in
@@ -85,7 +85,7 @@ struct TransfersScreen: View {
         }
       }
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, Metrics.margin)
+      .padding(.bottom, navigator.isSelecting || isReordering ? Metrics.margin : Metrics.addButtonRoom)
       .moves(with: rows.map(\.id))
       .moves(with: conditions.reason == nil)
       .coordinateSpace(.named("list"))
@@ -93,7 +93,6 @@ struct TransfersScreen: View {
         TwoFingerPan(isEnabled: !isReordering, onBegan: { beginSweep(at: $0, rows) }, onChanged: { sweep(to: $0, rows) }, onEnded: { sweep = nil }))
     }
     .scrollDismissesKeyboard(.immediately)
-    .addButtonStepsAside()
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 

@@ -52,6 +52,9 @@ struct TransferPage: View {
 
   private var torrent: TorrentSnapshot? { store.torrents.first { $0.id == id } }
   private static let barHeight: CGFloat = 62
+  private static var homeIndicator: CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0
+  }
 
   var body: some View {
     Group {
@@ -96,10 +99,12 @@ struct TransferPage: View {
       DetailActions(torrent: torrent)
         .padding(.horizontal, Metrics.margin)
         .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, isInspector ? 8 : max(Self.homeIndicator - 8, 12))
         .frame(maxWidth: .infinity)
         .background { BarBackdrop() }
     }
+    // The hidden tab bar still claims its place. The bar goes to the very bottom instead.
+    .ignoresSafeArea(.container, edges: isInspector ? [] : .bottom)
     .navigationTitle(isCollapsed ? torrent.name : "")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {

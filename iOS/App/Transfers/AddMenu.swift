@@ -12,7 +12,7 @@ struct AddMenu: View {
   @State private var hasSlid = false
   @State private var holding: Task<Void, Never>?
   @ScaledMetric(relativeTo: .body) private var row: CGFloat = 52
-  private let size: CGFloat = 60
+  private let size = Metrics.addButton
   private let width: CGFloat = 288
 
   private struct Choice {
@@ -47,21 +47,11 @@ struct AddMenu: View {
           .transition(.opacity)
           .accessibilityHidden(true)
       }
-      glass
-        .scaleEffect(isAside ? 0.4 : 1)
-        .opacity(isAside ? 0 : 1)
-        .offset(y: isAside && !reduceMotion ? 40 : 0)
-        .allowsHitTesting(!isAside)
-        .padding(.trailing, Metrics.margin)
-        .padding(.bottom, 12)
+      glass.padding(.trailing, Metrics.margin).padding(.bottom, 12)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     .moves(Motion.regular, with: isOpen)
-    .moves(Motion.regular, with: isAside)
-    .onAppear { app.navigator.hidesAddButton = false }
   }
-
-  private var isAside: Bool { app.navigator.hidesAddButton && !isOpen }
 
   private var glass: some View {
     ZStack(alignment: .bottomTrailing) {
@@ -184,37 +174,4 @@ struct AddMenu: View {
     }
     store.paste()
   }
-}
-
-extension View {
-  /// Puts the + button away while the list is scrolled down, and brings it back on the way up.
-  func addButtonStepsAside() -> some View { modifier(StepsAside()) }
-}
-
-private struct StepsAside: ViewModifier {
-  @Environment(Navigator.self) private var navigator
-
-  private struct Place: Equatable {
-    var offset: CGFloat
-    /// How much there is to scroll at all, and how much of it is left.
-    var room: CGFloat
-    var left: CGFloat
-  }
-
-  func body(content: Content) -> some View {
-    content.onScrollGeometryChange(for: Place.self) { scroll in
-      let room = scroll.contentSize.height + scroll.contentInsets.top + scroll.contentInsets.bottom - scroll.containerSize.height
-      let offset = scroll.contentOffset.y + scroll.contentInsets.top
-      return Place(offset: offset.rounded(), room: room.rounded(), left: (room - offset).rounded())
-    } action: { old, new in
-      let moved = new.offset - old.offset
-      if new.room < 40 || new.offset < 8 || (moved < -3 && new.left > 8) {
-        set(false)
-      } else if moved > 3 || new.left <= 8 {
-        set(true)
-      }
-    }
-  }
-
-  private func set(_ hides: Bool) { if navigator.hidesAddButton != hides { navigator.hidesAddButton = hides } }
 }

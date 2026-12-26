@@ -39,19 +39,18 @@ struct MediaScreen: View {
         }
         .frame(maxWidth: Metrics.readable)
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, Metrics.margin)
+        .padding(.bottom, lookup.links.isEmpty ? Metrics.addButtonRoom : Metrics.margin)
         .frame(maxWidth: .infinity)
         .moves(with: items.map(\.id))
       }
       .scrollDismissesKeyboard(.interactively)
-      .addButtonStepsAside()
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
       .softBottomEdge()
       .onCanvas()
       // Out of the way while there are choices to make.
       .overlay { if lookup.links.isEmpty { AddMenu() } }
       .tabTitle(AppTab.media.title)
-      .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
+      .searchField($search, prompt: "Search", isShown: !media.items.isEmpty)
     }
   }
 }

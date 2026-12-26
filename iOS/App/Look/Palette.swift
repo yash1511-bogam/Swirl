@@ -28,6 +28,9 @@ extension Color {
 enum Metrics {
   /// Between content and the edge of the screen.
   static let margin: CGFloat = 16
+  static let addButton: CGFloat = 60
+  /// Where the + button floats, lists end above it, so it never covers the last thing in them.
+  static let addButtonRoom: CGFloat = addButton + 12 + 8
   static let cardRadius: CGFloat = 24
   static let cardSpacing: CGFloat = 12
   /// The smallest thing a finger can be expected to hit.
@@ -124,6 +127,15 @@ extension View {
 
   /// A page's own background, reaching under the bars.
   func onCanvas() -> some View { background(Color.canvas.ignoresSafeArea()) }
+
+  /// A search field that comes down with the list, if there's anything to search.
+  @ViewBuilder func searchField(_ text: Binding<String>, prompt: LocalizedStringKey, isShown: Bool) -> some View {
+    if isShown {
+      searchable(text: text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: prompt)
+    } else {
+      self
+    }
+  }
 
   /// Content fades into the canvas under the glass bars at the bottom, so that their words don't mix with its own.
   func softBottomEdge() -> some View { scrollEdgeEffectStyle(.soft, for: .bottom).modifier(SoftBottomEdge()) }

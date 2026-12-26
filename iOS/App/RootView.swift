@@ -153,8 +153,11 @@ private struct ToastView: View {
           .font(.subheadline.weight(.semibold))
           .padding(.horizontal, 16)
           .frame(minHeight: 44)
-          .glassEffect(.regular, in: .capsule)
-          .padding(.top, 4)
+          // Solid, since it passes over glass buttons.
+          .background(Color.cardFill, in: .capsule)
+          .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.75) }
+          .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+          .padding(.top, 8)
           .padding(.horizontal, 24)
           .id(toast.id)
           .transition(Motion.isReduced ? .opacity : .move(edge: .top).combined(with: .opacity))

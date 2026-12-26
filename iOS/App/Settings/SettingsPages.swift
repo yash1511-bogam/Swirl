@@ -18,7 +18,7 @@ struct GeneralSettings: View {
         Toggle("Ask before removing transfers", isOn: $settings.confirmRemoval)
       }
       Section {
-        Picker("Open Swirl in", selection: $phone.firstTab) { ForEach(AppTab.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+        Picker("Open Swirl in", selection: $phone.firstTab) { ForEach(AppTab.allCases) { Text($0.title).tag($0) } }
         Toggle("Say hello and what’s new", isOn: $phone.greets)
       }
       Section {
@@ -87,12 +87,14 @@ struct TouchSettings: View {
           .padding(16)
           .card(radius: 18)
         }
-        .listRowInsets(.init(top: 8, leading: 0, bottom: 8, trailing: 0))
+        .listRowInsets(.init())
         .listRowBackground(Color.clear)
-        choice("Swipe right", $phone.swipeRight)
-        choice("Swipe left", $phone.swipeLeft)
       } header: {
         Text("Swiping a Transfer")
+      }
+      Section {
+        choice("Swipe right", $phone.swipeRight)
+        choice("Swipe left", $phone.swipeLeft)
       } footer: {
         Text("Swipe a little to see the buttons, or all the way across to use the first one.")
       }
@@ -107,7 +109,7 @@ struct TouchSettings: View {
   }
 
   private func choice(_ title: LocalizedStringKey, _ value: Binding<SwipeChoice>) -> some View {
-    Picker(title, selection: value) { ForEach(SwipeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+    Picker(title, selection: value) { ForEach(SwipeChoice.allCases) { Text($0.title).tag($0) } }
   }
 
   private func trial(_ choice: SwipeChoice, _ tint: Color) -> [SwipeAction] {
@@ -177,13 +179,13 @@ struct WidgetSettings: View {
     SettingsForm {
       Section {
         Toggle("Include recently completed transfers", isOn: $settings.widgetsIncludeCompleted)
-        LabeledContent("Shared data") {
-          if SharedFolder.isAvailable {
-            Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-          } else {
-            Label("Unavailable in this build", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-          }
+        HStack {
+          Text("Shared data").foregroundStyle(Color.primary)
+          Spacer()
+          Text(SharedFolder.isAvailable ? "Connected" : "Unavailable in this build")
+          Image(systemName: SharedFolder.isAvailable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
         }
+        .foregroundStyle(SharedFolder.isAvailable ? AnyShapeStyle(.green) : AnyShapeStyle(.orange))
         Button("Refresh Widgets") {
           app.widgets.reload()
           Haptics.play(.success)

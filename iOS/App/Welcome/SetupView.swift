@@ -32,7 +32,7 @@ struct SetupView: View {
         if !isShort {
           LayeredArrow(size: 84)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
-            .padding(.top, 24)
+            .padding(.top, 8)
           Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 16)
           Text("Choose what Swirl can do. You can change any of these later in Settings.")
             .font(.subheadline)
@@ -48,7 +48,6 @@ struct SetupView: View {
       }
       .frame(maxWidth: .infinity)
     }
-    .safeAreaPadding(.vertical, 1)
     .onCanvas()
     .task { status = await app.notifier.status }
     #if DEBUG
@@ -69,7 +68,7 @@ struct SetupView: View {
       HStack(spacing: 12) {
         ForEach(Card.shown) { card in
           page(card)
-            .containerRelativeFrame(.horizontal) { width, _ in min(width - 56, 420) }
+            .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
             .scrollTransition(axis: .horizontal) { content, phase in
               content
                 .scaleEffect(1 - abs(phase.value) * 0.08)
