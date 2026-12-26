@@ -717,4 +717,27 @@
   <string name="local_network">Réseau local</string>
   <string name="setup_network_detail">Trouvez des pairs et des serveurs sur votre propre réseau pour des transferts plus rapides.</string>
   <string name="buffering">Mise en mémoire tampon…</string>
+  <string name="haptics_phone">Le réglage de retour tactile de votre téléphone est toujours prioritaire.</string>
+  <string name="haptic_strength">Intensité</string>
+  <string name="haptic_subtle">Subtile</string>
+  <string name="haptic_standard">Standard</string>
+  <string name="haptic_strong">Forte</string>
+  <string name="haptic_kinds">Ce que vous ressentez</string>
+  <string name="haptic_controls">Commandes</string>
+  <string name="haptic_controls_detail">Onglets, filtres, curseurs et interrupteurs</string>
+  <string name="haptic_gestures">Gestes</string>
+  <string name="haptic_gestures_detail">Balayer, saisir, faire glisser et déposer</string>
+  <string name="haptic_results">Résultats</string>
+  <string name="haptic_results_detail">Quand quelque chose est ajouté, se termine ou échoue</string>
+  <string name="haptic_try">Essayer</string>
+  <string name="haptic_select">Autre onglet ou filtre</string>
+  <string name="haptic_step">Un cran de curseur</string>
+  <string name="haptic_switch">Un interrupteur</string>
+  <string name="haptic_arm">Prêt à relâcher</string>
+  <string name="haptic_lift">Saisi</string>
+  <string name="haptic_swap">Échange de places</string>
+  <string name="haptic_land">Déposé</string>
+  <string name="haptic_success">Terminé</string>
+  <string name="haptic_warning">Irréversible</string>
+  <string name="haptic_failure">Un problème est survenu</string>
 </resources>

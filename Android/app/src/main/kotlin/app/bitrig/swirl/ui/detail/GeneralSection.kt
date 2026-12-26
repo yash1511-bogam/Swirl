@@ -8,8 +8,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -129,14 +131,16 @@ fun RatioRow(ratio: Double, change: (Double) -> Unit) {
   var shown by remember(ratio) { mutableFloatStateOf(ratio.toFloat()) }
   val name = stringResource(R.string.ratio)
   Row(name, below = {
+    val state = remember { SliderState(ratio.toFloat(), 0, 0.1f..10f) }
+    LaunchedEffect(shown) { state.value = shown }
     Slider(
-      shown,
+      state,
       {
         val next = (it * 10).roundToInt() / 10f
-        if (next != shown) haptics.tick()
+        if (next != shown) haptics.step()
         shown = next
       },
-      Modifier.semantics { contentDescription = name }, valueRange = 0.1f..10f, onValueChangeFinished = { change(shown.toDouble()) })
+      Modifier.semantics { contentDescription = name }, onValueChangeFinished = { change(shown.toDouble()) })
   }) { Text(Format.ratio(shown.toDouble()), style = MaterialTheme.typography.titleMedium) }
 }
 

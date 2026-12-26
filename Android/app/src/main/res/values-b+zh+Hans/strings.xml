@@ -683,4 +683,27 @@
   <string name="local_network">本地网络</string>
   <string name="setup_network_detail">在你自己的网络上查找用户和服务器，加快传输。</string>
   <string name="buffering">正在缓冲…</string>
+  <string name="haptics_phone">手机自身的触摸反馈设置始终优先。</string>
+  <string name="haptic_strength">强度</string>
+  <string name="haptic_subtle">轻微</string>
+  <string name="haptic_standard">标准</string>
+  <string name="haptic_strong">强烈</string>
+  <string name="haptic_kinds">你会感受到</string>
+  <string name="haptic_controls">控件</string>
+  <string name="haptic_controls_detail">标签页、过滤器、滑块和开关</string>
+  <string name="haptic_gestures">手势</string>
+  <string name="haptic_gestures_detail">轻扫、拿起、拖移和放下</string>
+  <string name="haptic_results">结果</string>
+  <string name="haptic_results_detail">当内容已添加、已完成或出错时</string>
+  <string name="haptic_try">试一试</string>
+  <string name="haptic_select">切换标签页或过滤器</string>
+  <string name="haptic_step">滑块的一格</string>
+  <string name="haptic_switch">开关</string>
+  <string name="haptic_arm">可以松手</string>
+  <string name="haptic_lift">拿起</string>
+  <string name="haptic_swap">交换位置</string>
+  <string name="haptic_land">放下</string>
+  <string name="haptic_success">完成</string>
+  <string name="haptic_warning">无法撤销</string>
+  <string name="haptic_failure">出错了</string>
 </resources>

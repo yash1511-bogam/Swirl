@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       val prefs by swirl.prefs.state.collectAsStateWithLifecycle()
       val settings by swirl.settings.state.collectAsStateWithLifecycle()
-      SwirlTheme(prefs, settings.appearance) {
+      SwirlTheme(prefs, settings.appearance, { swirl.prefs.values.haptics }) {
         val isDark = LocalIsDark.current
         LaunchedEffect(isDark) {
           val style = if (isDark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)

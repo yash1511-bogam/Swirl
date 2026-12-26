@@ -65,7 +65,7 @@ class PlayerActivity : ComponentActivity() {
     }
     setContent {
       val prefs by swirl.prefs.state.collectAsStateWithLifecycle()
-      SwirlTheme(prefs, "dark") {
+      SwirlTheme(prefs, "dark", { swirl.prefs.values.haptics }) {
         PlayerScreen(player, request?.name.orEmpty(), problem, address, isSmall, { problem = null; hasRetried = false; load() }, ::shrink, ::finish)
       }
     }

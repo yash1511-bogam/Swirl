@@ -89,10 +89,10 @@ class EngineTest {
     assertTrue(updated.await(10, TimeUnit.SECONDS))
     val id = last!!.torrents.first { it.activity == Activity.downloading }.id
     client.call("torrent.pause", "ids" to listOf(id))
-    assertEquals(Activity.paused, last!!.torrents.first { it.id == id }.activity)
+    assertEquals(Activity.paused, last.torrents.first { it.id == id }.activity)
     assertEquals(id, client.call(Details.serializer(), "torrent.details", "id" to id).snapshot.id)
     client.call("torrent.moveInQueue", "ids" to listOf(id), "to" to 3)
-    assertEquals(3, last!!.torrents.first { it.id == id }.queuePosition)
+    assertEquals(3, last.torrents.first { it.id == id }.queuePosition)
     assertThrows(EngineException::class.java) { runBlocking { client.call("torrent.addMagnet", "uri" to "https://example.org") } }
     engine.stop()
   }

@@ -238,7 +238,11 @@ private fun KindPicker(chosen: MediaKind, choose: (MediaKind) -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     MediaKind.entries.forEach { kind ->
       ToggleButton(
-        chosen == kind, { haptics.click(); choose(kind) }, Modifier.weight(1f),
+        chosen == kind,
+        {
+          if (chosen != kind) haptics.select()
+          choose(kind)
+        }, Modifier.weight(1f),
         shapes = if (kind == MediaKind.video) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
       ) {
         Icon(painterResource(if (kind == MediaKind.video) R.drawable.ic_movie else R.drawable.ic_music), null, Modifier.size(20.dp))
@@ -255,7 +259,12 @@ private fun <T> ChoiceChips(title: String, choices: List<T>, chosen: T, name: (T
   Column {
     Text(title, Modifier.semantics { heading() }, MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      choices.forEach { choice -> FilterChip(choice == chosen, { haptics.click(); choose(choice) }, { Text(name(choice)) }, shape = if (choice == chosen) CircleShape else MaterialTheme.shapes.medium) }
+      choices.forEach { choice -> FilterChip(
+        choice == chosen,
+        {
+          if (choice != chosen) haptics.select()
+          choose(choice)
+        }, { Text(name(choice)) }, shape = if (choice == chosen) CircleShape else MaterialTheme.shapes.medium) }
     }
   }
 }
@@ -300,21 +309,22 @@ fun play(context: Context, item: MediaItem) = PlayerActivity.open(context, PlayR
 @Composable
 private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
   val context = LocalContext.current
-  val haptics = LocalHaptics.current
   val store = app.swirl.media
   val colors = MaterialTheme.colorScheme
   var hasMenu by remember { mutableStateOf(false) }
   val canPlay = item.state == MediaItem.State.finished || item.canStream
-  val resume = { if (item.state == MediaItem.State.failed) store.retry(item.id) else store.resume(item.id) }
+  val resume: () -> Unit = {
+    if (item.state == MediaItem.State.failed) store.retry(item.id) else store.resume(item.id)
+  }
   val main = when {
     item.isActive -> SwipeOption(R.drawable.ic_pause, colors.primary, colors.onPrimary) { store.pause(item.id) }
     item.state == MediaItem.State.finished -> SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary) { play(context, item) }
-    else -> SwipeOption(if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, colors.primary, colors.onPrimary) { resume() }
+    else -> SwipeOption(if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, colors.primary, colors.onPrimary, resume)
   }
   SwipeRow(main, SwipeOption(R.drawable.ic_close, colors.error, colors.onError) { store.remove(item.id) }, MaterialTheme.shapes.extraLarge, modifier) {
     Row(
       Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(card)
-        .combinedClickable(onLongClick = { haptics.lift(); hasMenu = true }) { if (canPlay) play(context, item) else hasMenu = true }.padding(12.dp),
+        .combinedClickable(onLongClick = { hasMenu = true }) { if (canPlay) play(context, item) else hasMenu = true }.padding(12.dp),
       Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
       Box(contentAlignment = Alignment.Center) {
@@ -335,11 +345,11 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
       when {
         item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }
         item.state != MediaItem.State.finished -> ActionIcon(
-          if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, stringResource(if (item.state == MediaItem.State.failed) R.string.try_again else R.string.resume)) { resume() }
+          if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, stringResource(if (item.state == MediaItem.State.failed) R.string.try_again else R.string.resume), act = resume)
       }
       Box {
         IconButton({ hasMenu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = colors.onSurfaceVariant) }
-        MediaMenu(app, item, hasMenu, canPlay, { resume() }) { hasMenu = false }
+        MediaMenu(app, item, hasMenu, canPlay, resume) { hasMenu = false }
       }
     }
   }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.MediaOptions
+import app.bitrig.swirl.feel.HapticSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +31,7 @@ data class PrefValues(
   val reduceTransparency: Boolean = false,
   /** Highlights on glass follow how the phone is held. */
   val followsTilt: Boolean = true,
-  val haptics: Boolean = true,
+  val haptics: HapticSettings = HapticSettings(),
   val swipeRight: SwipeAction = SwipeAction.pauseOrResume,
   val swipeLeft: SwipeAction = SwipeAction.remove,
   val firstTab: Tab = Tab.transfers,

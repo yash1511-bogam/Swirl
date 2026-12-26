@@ -110,7 +110,7 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit) {
   val scope = rememberCoroutineScope()
   val haptics = LocalHaptics.current
   LaunchedEffect(pager.currentPage) {
-    if (pager.currentPage != app.lastSection) haptics.tick()
+    if (pager.currentPage != app.lastSection) haptics.select()
     app.lastSection = pager.currentPage
   }
   val backdrop = rememberBackdrop()
@@ -198,7 +198,7 @@ private fun DetailActions(app: AppModel, torrent: Torrent, backdrop: Backdrop, m
     Row(
       Modifier.fillMaxHeight().sinks(interaction, 0.94f).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         .clickable(interaction, null, role = Role.Button) {
-          haptics.click()
+          haptics.switched(isResting)
           app.transfers.togglePause(ids)
         }
         .padding(horizontal = 22.dp).semantics { contentDescription = label },

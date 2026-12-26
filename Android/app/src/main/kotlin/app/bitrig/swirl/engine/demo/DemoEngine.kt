@@ -16,7 +16,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Stands in for the Swift engine: sample transfers that really move, and every method working in memory. */
-class DemoEngine : SwirlEngine {
+class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
   override val isDemo = true
   private val lock = Any()
   private var scope: CoroutineScope? = null
@@ -40,12 +40,18 @@ class DemoEngine : SwirlEngine {
     send = onEvent
     if (torrents.isEmpty()) {
       folder = json.parseToJsonElement(options).jsonObject["downloadDir"]?.jsonPrimitive?.content ?: "/storage/emulated/0/Download/Swirl"
+      if (isEmpty) return@synchronized run()
       torrents = DemoData.torrents(folder)
       media = DemoData.media(folder)
       feeds = DemoData.feeds()
       accounts = listOf(DemoData.account)
       cloudItems = DemoData.cloudItems()
     }
+    run()
+  }
+
+  private fun run() {
+    scope?.cancel()
     scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).apply {
       launch {
         sendSettings(); sendCloud(); sendFeeds(); sendMedia()
@@ -308,7 +314,7 @@ class DemoEngine : SwirlEngine {
       "feed.markRead" -> item(args) { it.copy(isRead = args["read"]?.jsonPrimitive?.booleanOrNull ?: true) }
       "feed.download" -> {
         val item = feeds.items[args.text("feedID")]!!.first { it.id == args.text("itemID") }
-        runCatching { add(item.title, item.size ?: 1_000_000_000, args) }
+        if (torrents.none { it.name == item.title }) add(item.title, item.size ?: 1_000_000_000, args)
         item(args) { it.copy(isRead = true, isDownloaded = true) }
       }
 

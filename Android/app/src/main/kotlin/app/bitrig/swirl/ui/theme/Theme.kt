@@ -19,7 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.bitrig.swirl.feel.HapticSettings
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.rememberHaptics
@@ -57,7 +59,7 @@ private fun rememberDeviceState(): DeviceState {
  * @param appearance "system", "light" or "dark".
  */
 @Composable
-fun SwirlTheme(prefs: PrefValues, appearance: String, content: @Composable () -> Unit) {
+fun SwirlTheme(prefs: PrefValues, appearance: String, hapticSettings: () -> HapticSettings, content: @Composable () -> Unit) {
   val isDark = when (appearance) {
     "light" -> false
     "dark" -> true
@@ -84,10 +86,13 @@ fun SwirlTheme(prefs: PrefValues, appearance: String, content: @Composable () ->
     Build.VERSION.SDK_INT >= 31 -> GlassQuality.Blurring
     else -> GlassQuality.Solid
   }
+  val haptics = rememberHaptics(hapticSettings)
   CompositionLocalProvider(
     LocalStatusColors provides remember(scheme, isDark) { statusColors(scheme, isDark) },
     LocalIsDark provides isDark,
-    LocalHaptics provides rememberHaptics(prefs.haptics),
+    LocalHaptics provides haptics,
+    // Compose's own, such as when something is held, follow the same settings.
+    LocalHapticFeedback provides haptics,
     LocalReduceMotion provides device.removesAnimations,
     LocalGlassQuality provides quality,
     LocalLight provides rememberLight(prefs.followsTilt && !device.savesPower && !device.removesAnimations && quality != GlassQuality.Solid),

@@ -110,6 +110,7 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
             else if (file != null) openFile(app, torrent, file, context)
           },
           play = node.file?.takeIf { isPlayable(it.name) && torrent.destination == null }?.let { file -> { PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name)) } },
+          finished = node.file?.takeIf { it.progress >= 1 && torrent.destination == null }?.let { file -> { use -> app.findFile(torrent.id, file.path, use) } },
           rename = node.file?.let { file -> { renaming = file } }, reveal = { app.reveal(torrent.id) })
       }
     }
@@ -132,23 +133,22 @@ private fun Modifier.offsetUp(index: Int) = if (index == 0) this else layout { m
 private fun openFile(app: AppModel, torrent: Torrent, file: TorrentFile, context: android.content.Context) {
   if (torrent.destination != null) return app.reveal(torrent.id)
   if (isPlayable(file.name)) return PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name))
-  if (file.progress >= 1) app.withFile(torrent.id, file) { Folders.open(context, it) || Folders.openWith(context, it) }
+  if (file.progress >= 1) app.findFile(torrent.id, file.path) { if (!Folders.open(context, it)) Folders.openWith(context, it) }
 }
 
 @Composable
 private fun FileRow(
-  node: FileNode, depth: Int, priorities: Map<Int, Int>, isOpen: Boolean, torrent: Torrent, set: (FilePriority) -> Unit, open: () -> Unit, play: (() -> Unit)?, rename: (() -> Unit)?, reveal: () -> Unit,
+  node: FileNode, depth: Int, priorities: Map<Int, Int>, isOpen: Boolean, torrent: Torrent, set: (FilePriority) -> Unit, open: () -> Unit, play: (() -> Unit)?,
+  finished: (((File) -> Unit) -> Unit)?, rename: (() -> Unit)?, reveal: () -> Unit,
 ) {
   val haptics = LocalHaptics.current
+  val context = LocalContext.current
   val states = node.indices.mapNotNull { priorities[it] }.toSet()
   val isWanted = states.any { it != 0 }
   var hasMenu by remember { mutableStateOf(false) }
   val turn by animateFloatAsState(if (isOpen) 90f else 0f, Springs.light(), label = "open")
   Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-      if (node.isFolder) haptics.click()
-      open()
-    }.heightIn(min = 60.dp).padding(start = 4.dp + 18.dp * depth, top = 6.dp, bottom = 6.dp),
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 60.dp).padding(start = 4.dp + 18.dp * depth, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     TriStateCheckbox(
@@ -177,13 +177,23 @@ private fun FileRow(
       DropdownMenu(hasMenu, { hasMenu = false }, shape = MaterialTheme.shapes.large) {
         @Composable
         fun item(icon: Int, title: String, isChosen: Boolean = false, act: () -> Unit) = DropdownMenuItem(
-          { Text(title) }, { haptics.click(); hasMenu = false; act() }, leadingIcon = { Icon(painterResource(icon), null) },
+          { Text(title) }, {
+            hasMenu = false
+            act()
+          }, leadingIcon = { Icon(painterResource(icon), null) },
           trailingIcon = { if (isChosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on), tint = MaterialTheme.colorScheme.primary) })
-        if (play != null) item(R.drawable.ic_play, stringResource(R.string.play)) { play() }
+        if (play != null) item(R.drawable.ic_play, stringResource(R.string.play), act = play)
         FilePriority.entries.forEach { priority ->
-          item(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), states.singleOrNull() == priority.raw) { set(priority) }
+          item(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), states.singleOrNull() == priority.raw) {
+            haptics.select()
+            set(priority)
+          }
         }
         HorizontalDivider()
+        if (finished != null) {
+          item(R.drawable.ic_open_in_new, stringResource(R.string.open_with)) { finished { Folders.openWith(context, it) } }
+          item(R.drawable.ic_share, stringResource(R.string.share)) { finished { Folders.share(context, listOf(it)) } }
+        }
         if (rename != null) item(R.drawable.ic_rename, stringResource(R.string.rename_dots)) { rename() }
         item(if (torrent.destination == null) R.drawable.ic_folder else R.drawable.ic_cloud, stringResource(if (torrent.destination == null) R.string.show_in_files else R.string.show_in_cloud)) { reveal() }
       }
@@ -197,6 +207,3 @@ private fun priorityIcon(priority: FilePriority) = when (priority) {
   FilePriority.normal -> R.drawable.ic_remove
   else -> R.drawable.ic_down
 }
-
-/** Finds a file of a transfer on this device and does something with it, if it's there. */
-private fun AppModel.withFile(id: String, file: TorrentFile, use: (File) -> Unit) = findFile(id, file.path, use)

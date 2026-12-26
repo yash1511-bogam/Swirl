@@ -130,6 +130,7 @@ class Notifier(private val context: Context, private val swirl: Swirl) {
 /** The notification that's there while something moves: a live update where Android has them. */
 object LiveUpdate {
   const val ID = 7
+  const val PAUSED = 8
 
   data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null, val isHeld: Boolean = false) {
     val downloading = torrents.filter { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }
@@ -172,7 +173,7 @@ object LiveUpdate {
       .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_PROGRESS).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setSilent(true)
     val isPaused = state.waiting != null
-    if (!isPaused) builder.addAction(0, words.getString(if (count == 1) R.string.pause else R.string.pause_all), CommandReceiver.intent(context, Command.PauseAll))
+    if (!isPaused) builder.addAction(0, words.getString(if (count == 1) R.string.pause else R.string.pause_all), CommandReceiver.intent(context, Command.PauseAll, CommandReceiver.LIVE))
     else builder.addAction(0, words.getString(R.string.open), show)
     builder.addAction(0, words.getString(R.string.alternative_speeds), CommandReceiver.intent(context, Command.ToggleSlow))
 
@@ -193,6 +194,18 @@ object LiveUpdate {
     // Only while something is on its way: seeding for days isn't news.
     builder.setRequestPromotedOngoing(count > 0 && Swirl.get(context).settings.values.showLiveActivity)
     return builder.build()
+  }
+
+  /** Stays after everything was paused from the notification, so it can be resumed from there too. */
+  fun paused(context: Context) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    val words = Languages.wrap(context)
+    val count = Swirl.get(context).transfers.state.value.torrents.count { it.activity == Activity.paused && !it.isComplete }
+    val notification = NotificationCompat.Builder(context, Channels.PROGRESS).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue))
+      .setContentTitle(words.getString(R.string.paused)).setContentText(words.resources.getQuantityString(R.plurals.transfer_count, count, count)).setSilent(true).setAutoCancel(true)
+      .setContentIntent(PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE))
+      .addAction(0, words.getString(R.string.resume_all), CommandReceiver.intent(context, Command.ResumeAll, CommandReceiver.LIVE, PAUSED)).build()
+    context.getSystemService(NotificationManager::class.java).notify(PAUSED, notification)
   }
 
   private var trackerIcon: Bitmap? = null

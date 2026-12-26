@@ -190,7 +190,7 @@ private fun SpeedChart(samples: List<SpeedSample>) {
           val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }?.takeIf { it.pressed } ?: break
           touched = (change.position.x / size.width).coerceIn(0f, 1f)
           val now = (touched!! * 30).toInt()
-          if (now != last) haptics.tick()
+          if (now != last) haptics.step()
           last = now
           change.consume()
         }

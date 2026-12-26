@@ -137,8 +137,9 @@ fun LinkRow(title: String, detail: String? = null, @DrawableRes icon: Int? = nul
 fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes icon: Int? = null, isEnabled: Boolean = true, change: (Boolean) -> Unit) {
   val haptics = LocalHaptics.current
   val set = { on: Boolean ->
-    haptics.switched(on)
+    // In this order, so that turning haptics on is felt and turning them off isn't.
     change(on)
+    haptics.switched(on)
   }
   val interaction = remember { MutableInteractionSource() }
   Row(
@@ -178,7 +179,7 @@ fun <T> ChoiceRow(title: String, choices: List<T>, chosen: T, name: @Composable 
           DropdownMenuItem(
             { Text(name(choice)) },
             {
-              haptics.click()
+              if (choice != chosen) haptics.select()
               choose(choice)
               isOpen = false
             },
@@ -201,9 +202,9 @@ fun StepperRow(
   fun set(new: Int) {
     val next = new.coerceIn(range)
     if (next != value) {
-      haptics.tick()
+      haptics.step()
       change(next)
-    } else haptics.failure()
+    }
   }
   Row(title, isEnabled = isEnabled, detail = detail, modifier = Modifier.semantics { stateDescription = shown }) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,16 +247,10 @@ fun Badge(@DrawableRes icon: Int, color: Color, onColor: Color, modifier: Modifi
   Box(modifier.size(40.dp).clip(CircleShape).background(color), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(22.dp), onColor) }
 }
 
-/** Says what a button does to someone who can't see its icon. */
+/** A button that's only an icon, with words for those who can't see it. */
 @Composable
 fun ActionIcon(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, isEnabled: Boolean = true, color: Color = LocalContentColor.current, act: () -> Unit) {
-  val haptics = LocalHaptics.current
-  IconButton(
-    {
-      haptics.click()
-      act()
-    }, modifier, isEnabled,
-  ) { Icon(painterResource(icon), label, tint = if (isEnabled) color else color.copy(alpha = 0.38f)) }
+  IconButton(act, modifier, isEnabled) { Icon(painterResource(icon), label, tint = if (isEnabled) color else color.copy(alpha = 0.38f)) }
 }
 
 internal fun Modifier.named(text: String) = semantics { contentDescription = text }

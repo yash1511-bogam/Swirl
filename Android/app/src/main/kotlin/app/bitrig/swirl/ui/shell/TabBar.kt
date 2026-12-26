@@ -137,10 +137,11 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
               val nearest = place.roundToInt().coerceIn(tabs.indices)
               if (nearest != over) {
                 over = nearest
-                haptics.click()
+                haptics.select()
               }
             }
             held = false
+            haptics.land(0.6f)
             scope.launch { lift.animateTo(0f, Springs.medium()) }
             val target = if (done) over else now.ordinal
             scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step) }
@@ -172,7 +173,7 @@ private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, modifier: Modifier,
   val name = stringResource(tab.title)
   Column(
     modifier.fillMaxHeight().selectable(isChosen, null, null, role = Role.Tab) {
-      if (!isChosen) haptics.click()
+      if (!isChosen) haptics.select()
       choose()
     }.semantics { contentDescription = name },
     Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,

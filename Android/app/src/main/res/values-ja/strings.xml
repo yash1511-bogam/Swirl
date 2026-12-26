@@ -683,4 +683,27 @@
   <string name="local_network">ローカルネットワーク</string>
   <string name="setup_network_detail">自分のネットワーク上のピアやサーバを見つけて、転送を速くします。</string>
   <string name="buffering">バッファリング中…</string>
+  <string name="haptics_phone">スマートフォン本体のタッチフィードバック設定が常に優先されます。</string>
+  <string name="haptic_strength">強さ</string>
+  <string name="haptic_subtle">控えめ</string>
+  <string name="haptic_standard">標準</string>
+  <string name="haptic_strong">強め</string>
+  <string name="haptic_kinds">感じられるもの</string>
+  <string name="haptic_controls">コントロール</string>
+  <string name="haptic_controls_detail">タブ、フィルタ、スライダー、スイッチ</string>
+  <string name="haptic_gestures">ジェスチャ</string>
+  <string name="haptic_gestures_detail">スワイプ、持ち上げ、ドラッグ、ドロップ</string>
+  <string name="haptic_results">結果</string>
+  <string name="haptic_results_detail">追加、完了、失敗したとき</string>
+  <string name="haptic_try">試す</string>
+  <string name="haptic_select">別のタブやフィルタ</string>
+  <string name="haptic_step">スライダーの1段階</string>
+  <string name="haptic_switch">スイッチ</string>
+  <string name="haptic_arm">離してよい合図</string>
+  <string name="haptic_lift">持ち上げ</string>
+  <string name="haptic_swap">入れ替え</string>
+  <string name="haptic_land">置く</string>
+  <string name="haptic_success">完了</string>
+  <string name="haptic_warning">取り消せない操作</string>
+  <string name="haptic_failure">問題が発生</string>
 </resources>

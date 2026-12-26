@@ -107,11 +107,9 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
       last = now
       time = if (isFlicked) before + step else minOf(before + step, WelcomeFilm.WAITS)
       fun passes(moment: Float) = before < moment && time >= moment
-      if (passes(0.62f)) haptics.land(0.5f)
       WelcomeFilm.pours.forEachIndexed { index, pour -> if (passes(pour + 0.42f)) haptics.land(0.35f + index * 0.1f) }
       if (passes(8.3f)) haptics.land(1f)
       if (time >= WelcomeFilm.ends) {
-        haptics.success()
         time = WelcomeFilm.rest
         phase = Phase.Written
       }
@@ -121,14 +119,13 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   fun flick() {
     if (isFlicked) return
     isFlicked = true
-    haptics.lift()
+    haptics.armed()
     // It's in the finger's way already, so it needn't gather strength first.
     time = maxOf(time, WelcomeFilm.FALLS)
   }
   fun leave() {
     if (phase != Phase.Written) return
     phase = Phase.Leaving
-    haptics.click()
     scope.launch {
       leaving.animateTo(1f, spring(0.92f, if (reduceMotion) 400f else 60f, 0.002f))
       done()
@@ -148,7 +145,7 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   val isWaiting = phase == Phase.Playing && !isFlicked
   Box(
     Modifier.fillMaxSize().onSizeChanged { size = it }.semantics { contentDescription = if (isWaiting) hint else welcome }
-      .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = { haptics.tick() }, onDragStopped = { velocity ->
+      .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = { haptics.lift() }, onDragStopped = { velocity ->
         if (velocity > 500 * density || pulled > size.height * 0.14f) flick() else scope.launch { pull.animateTo(0f, Springs.medium(), velocity) }
         pulled = 0f
       })

@@ -1,0 +1,22 @@
+# Outside the app and in other shapes, sizes and languages.
+lockscreen     | stop; start --es tab transfers; wait 6; input keyevent SLEEP; wait 2; input keyevent WAKEUP; wait 3
+statusbar      | wm dismiss-keyguard; input keyevent HOME; wait 3
+shade          | cmd statusbar expand-notifications; wait 3
+tiles          | cmd statusbar collapse; cmd statusbar add-tile app.bitrig.swirl/.service.SlowTile; cmd statusbar add-tile app.bitrig.swirl/.service.PauseTile; cmd statusbar add-tile app.bitrig.swirl/.service.ResumeTile; cmd statusbar add-tile app.bitrig.swirl/.service.PasteTile; cmd statusbar expand-settings; wait 3
+widget-pin     | cmd statusbar collapse; start --es tab settings --es page settings/widgets; wait 3; input tap 500 760; wait 4
+german         | input keyevent BACK; cmd locale set-app-locales app.bitrig.swirl --locales de; wait 1; stop; start --es tab transfers; wait 6
+german-settings | start --es tab settings; wait 3
+hindi          | cmd locale set-app-locales app.bitrig.swirl --locales hi; stop; start --es tab transfers; wait 6
+japanese-detail | cmd locale set-app-locales app.bitrig.swirl --locales ja; stop; start --es section 0 --es page transfer/0; wait 6
+large-text     | cmd locale set-app-locales app.bitrig.swirl --locales en; settings put system font_scale 2.0; stop; start --es tab transfers; wait 6
+large-text-detail | start --es section 0 --es page transfer/0; wait 4
+large-text-media | start --es tab media; wait 3
+contrast       | settings put system font_scale 1.0; settings put secure contrast_level 1.0; stop; start --es tab transfers; wait 6
+no-blur        | settings put secure contrast_level 0.0; settings put global disable_window_blurs 1; stop; start --es tab transfers; wait 6
+landscape      | settings put global disable_window_blurs 0; settings put system accelerometer_rotation 0; settings put system user_rotation 1; stop; start --es tab transfers; wait 6
+landscape-detail | start --es section 0 --es page transfer/0; wait 3
+tablet         | settings put system user_rotation 0; wm size 2560x1600; wm density 320; wait 2; stop; start --es tab transfers --es section 0 --es page transfer/0; wait 7
+tablet-cloud   | start --es tab cloud; wait 3
+tablet-settings | start --es tab settings --es page settings/appearance; wait 3
+foldable       | wm size 2208x1840; wm density 420; wait 2; stop; start --es tab transfers; wait 6
+reset          | wm size reset; wm density reset; stop; start --es tab transfers; wait 4

@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
-import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.glass.Backdrop
@@ -61,14 +60,10 @@ fun FloatingCapsule(app: AppModel, state: Transfers, media: List<MediaItem>, isS
       Capsule.None -> Box(Modifier)
       Capsule.Overview -> {
         val interaction = remember { MutableInteractionSource() }
-        val haptics = LocalHaptics.current
         // The shadow needs room inside of the animated content, which clips.
         Row(
           Modifier.padding(horizontal = 20.dp, vertical = 10.dp).height(46.dp).sinks(interaction, 0.95f).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow)
-            .clickable(interaction, null, role = Role.Button, onClickLabel = stringResource(R.string.overview_open)) {
-              haptics.click()
-              app.sheet = SheetContent.Overview
-            }
+            .clickable(interaction, null, role = Role.Button, onClickLabel = stringResource(R.string.overview_open)) { app.sheet = SheetContent.Overview }
             .padding(start = 12.dp, end = 18.dp),
           Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {

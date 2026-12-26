@@ -11,6 +11,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaInfo
 import app.bitrig.swirl.engine.MediaKind
 import app.bitrig.swirl.engine.MediaOptions
+import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.PastedLinks
@@ -81,6 +82,7 @@ class ComposerModel : ViewModel() {
     val found = PastedLinks(pasted.orEmpty())
     if (found.links.isEmpty()) {
       reset()
+      app?.felt?.tryEmit(Haptic.Failure)
       note = ComposerNote(if (found.magnets.isNotEmpty()) R.string.thats_a_magnet else if (found.hasOtherText) R.string.no_web_links else R.string.nothing_to_paste, true)
       return
     }
@@ -134,7 +136,7 @@ class ComposerModel : ViewModel() {
     app.place(place) { place ->
       for (entry in chosen) {
         val info = entry.info ?: continue
-        app.swirl.media.add(entry.link, info, if (info.hasVideo) options else options.copy(kind = MediaKind.audio), place)
+        app.swirl.media.add(entry.link, info, if (info.hasVideo) options else options.copy(kind = MediaKind.audio), place) { app.felt.tryEmit(Haptic.Success) }
       }
       app.swirl.prefs.update { copy(mediaOptions = options) }
       // Links that failed stay, so they can be read, fixed or tried again.

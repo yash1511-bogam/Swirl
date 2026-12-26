@@ -34,6 +34,7 @@ enum class Pane(val title: Int, val icon: Int, val tone: Int) {
   general(R.string.general, R.drawable.ic_settings, 0),
   appearance(R.string.appearance, R.drawable.ic_contrast, 1),
   touch(R.string.touch_feel, R.drawable.ic_touch, 2),
+  haptics(R.string.haptics, R.drawable.ic_vibration, 1),
   notifications(R.string.notifications, R.drawable.ic_notifications, 1),
   widgets(R.string.widgets, R.drawable.ic_widgets, 0),
   downloads(R.string.downloads, R.drawable.ic_download, 0),
@@ -49,9 +50,10 @@ enum class Pane(val title: Int, val icon: Int, val tone: Int) {
 
 @Composable
 fun SettingsPage(app: AppModel) {
+  val hasMotor = LocalHaptics.current.isAvailable
   ListPage(stringResource(R.string.settings), null) {
     item("update") { UpdateNotice(app) }
-    item("app") { Panes(app, R.string.app_section, listOf(Pane.general, Pane.appearance, Pane.touch, Pane.notifications, Pane.widgets)) }
+    item("app") { Panes(app, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
     item("transfers") { Panes(app, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
     item("network") { Panes(app, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
     item("about") { Panes(app, R.string.about_section, listOf(Pane.help, Pane.openSource)) }
@@ -61,17 +63,13 @@ fun SettingsPage(app: AppModel) {
 
 @Composable
 private fun Panes(app: AppModel, title: Int, panes: List<Pane>) {
-  val haptics = LocalHaptics.current
   Group(stringResource(title), Modifier.readable()) {
     panes.forEach { pane ->
       row {
         val colors = MaterialTheme.colorScheme
         Row(
           stringResource(pane.title),
-          Modifier.clickable(role = Role.Button) {
-            haptics.click()
-            app.open("settings/${pane.name}")
-          },
+          Modifier.clickable(role = Role.Button) { app.open("settings/${pane.name}") },
           start = { PaneBadge(pane) },
         ) { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp), colors.outline) }
       }
@@ -100,6 +98,7 @@ fun SettingsSection(app: AppModel, name: String, back: () -> Unit) {
     Pane.general -> GeneralSettings(app, back)
     Pane.appearance -> AppearanceSettings(app, back)
     Pane.touch -> TouchSettings(app, back)
+    Pane.haptics -> HapticsPage(app, back)
     Pane.notifications -> NotificationSettings(app, back)
     Pane.widgets -> WidgetSettings(app, back)
     Pane.downloads -> DownloadSettings(app, back)

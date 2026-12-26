@@ -717,4 +717,27 @@
   <string name="local_network">Red local</string>
   <string name="setup_network_detail">Encuentra pares y servidores en tu propia red para transferir más rápido.</string>
   <string name="buffering">Cargando…</string>
+  <string name="haptics_phone">El ajuste de respuesta táctil del teléfono siempre tiene prioridad.</string>
+  <string name="haptic_strength">Intensidad</string>
+  <string name="haptic_subtle">Sutil</string>
+  <string name="haptic_standard">Estándar</string>
+  <string name="haptic_strong">Fuerte</string>
+  <string name="haptic_kinds">Lo que sientes</string>
+  <string name="haptic_controls">Controles</string>
+  <string name="haptic_controls_detail">Pestañas, filtros, reguladores e interruptores</string>
+  <string name="haptic_gestures">Gestos</string>
+  <string name="haptic_gestures_detail">Deslizar, levantar, arrastrar y soltar</string>
+  <string name="haptic_results">Resultados</string>
+  <string name="haptic_results_detail">Cuando algo se añade, termina o sale mal</string>
+  <string name="haptic_try">Probar</string>
+  <string name="haptic_select">Otra pestaña o filtro</string>
+  <string name="haptic_step">Un paso del regulador</string>
+  <string name="haptic_switch">Un interruptor</string>
+  <string name="haptic_arm">Listo para soltar</string>
+  <string name="haptic_lift">Levantado</string>
+  <string name="haptic_swap">Cambiar de sitio</string>
+  <string name="haptic_land">Soltado</string>
+  <string name="haptic_success">Terminado</string>
+  <string name="haptic_warning">No se puede deshacer</string>
+  <string name="haptic_failure">Algo salió mal</string>
 </resources>

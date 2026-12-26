@@ -39,6 +39,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -200,7 +201,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
           onTap = { tap() },
           onDoubleTap = { at ->
             if (isLocked) return@detectTapGestures
-            haptics.click()
+            haptics.select()
             val isBack = at.x < size.width / 2
             if (isBack) player.seekBack() else player.seekForward()
             show(Hint(if (isBack) R.drawable.ic_replay_10 else R.drawable.ic_forward_10, Format.duration(player.currentPosition / 1000.0)))
@@ -256,14 +257,14 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
                 // The whole width is ninety seconds, or all of something shorter.
                 target = (player.currentPosition + (moved.x / size.width * minOf(duration, 90_000)).toLong()).coerceIn(0, duration)
                 val now = (target / 1000).toInt()
-                if (now != step) haptics.tick()
+                if (now != step) haptics.step()
                 step = now
                 show(Hint(if (moved.x < 0) R.drawable.ic_replay_10 else R.drawable.ic_forward_10, Format.duration(target / 1000.0) + " / " + Format.duration(duration / 1000.0), target.toFloat() / duration))
               }
               else -> {
                 level = (level - change.positionChange().y / (size.height * 0.7f)).coerceIn(0f, 1f)
                 val now = (level * 15).roundToInt()
-                if (now != step) haptics.tick()
+                if (now != step) haptics.step()
                 step = now
                 if (kind == 2) activity?.window?.let { window -> window.attributes = window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) } }
                 else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0)
@@ -273,7 +274,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
           }
           if (kind == 1 && duration > 0) player.seekTo(target)
           if (kind == 4 && abs(zoom - 1) > 0.08f) {
-            haptics.click()
+            haptics.land(0.6f)
             fill(zoom > 1)
           }
           if (kind != 0) show(null)
@@ -302,10 +303,7 @@ private fun GlassButton(icon: Int, label: String, size: Dp, modifier: Modifier =
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   Box(
-    modifier.size(size).sinks(interaction, 0.88f).lightsUpWhenTouched(glow).glass(null, filmGlass, glow = glow, hasShadow = false).clickable(interaction, null, role = Role.Button) {
-      haptics.click()
-      act()
-    }.semantics { contentDescription = label },
+    modifier.size(size).sinks(interaction, 0.88f).lightsUpWhenTouched(glow).glass(null, filmGlass, glow = glow, hasShadow = false).clickable(interaction, null, role = Role.Button) { act() }.semantics { contentDescription = label },
     Alignment.Center,
   ) { Icon(painterResource(icon), null, Modifier.size(size * 0.5f), Color.White) }
 }
@@ -347,19 +345,18 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
 private fun Small(icon: Int, label: String, isOn: Boolean = false, act: () -> Unit) {
   val haptics = LocalHaptics.current
   Box(
-    Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) {
-      haptics.click()
-      act()
-    }.semantics { contentDescription = label },
+    Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { act() }.semantics { contentDescription = label },
     Alignment.Center,
   ) { Icon(painterResource(icon), null, Modifier.size(24.dp), if (isOn) MaterialTheme.colorScheme.primary else Color.White) }
 }
 
 @Composable
 private fun MiddleButtons(player: Player, state: Playback, modifier: Modifier, touched: () -> Unit) {
+  val haptics = LocalHaptics.current
   Row(modifier, Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
     GlassButton(R.drawable.ic_replay_10, stringResource(R.string.seconds_back), 60.dp) { player.seekBack(); touched() }
     GlassButton(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (state.isPlaying) R.string.pause else R.string.play), 84.dp, Modifier.graphicsLayer { alpha = if (state.isBuffering) 0f else 1f }) {
+      haptics.switched(!state.isPlaying)
       if (state.isEnded) player.seekTo(0)
       if (state.isPlaying) player.pause() else player.play()
       touched()
@@ -382,16 +379,18 @@ private fun SeekBar(player: Player, state: Playback, modifier: Modifier, touched
   Row(modifier.fillMaxWidth().widthIn(max = 900.dp).height(60.dp).glass(null, filmGlass, hasShadow = false).padding(horizontal = 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
     Text(Format.duration(shown / 1000.0), color = Color.White, style = style)
+    val slider = remember(length) { SliderState(0f, 0, 0f..length) }
+    LaunchedEffect(shown, slider) { slider.value = shown.coerceIn(0f, length) }
     Slider(
-      shown.coerceIn(0f, length),
+      slider,
       {
         dragged = it
         touched()
         val now = (it / length * 40).toInt().toFloat()
-        if (now != step) haptics.tick()
+        if (now != step) haptics.step()
         step = now
       },
-      Modifier.weight(1f).semantics { contentDescription = label }, valueRange = 0f..length,
+      Modifier.weight(1f).semantics { contentDescription = label },
       onValueChangeFinished = {
         dragged?.let {
           goal = it.toLong()

@@ -22,6 +22,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.system.Folders
+import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.RemovalRequest
 import app.bitrig.swirl.ui.SheetContent
@@ -61,6 +62,10 @@ fun Dialogs(app: AppModel) {
       haptics.failure()
     }
   }
+  LaunchedEffect(haptics) { app.felt.collect { haptics.play(it) } }
+  // Several that end together are felt once: HapticRules sees to that.
+  LaunchedEffect(haptics) { app.swirl.completed.collect { haptics.success() } }
+  LaunchedEffect(haptics) { app.swirl.failed.collect { haptics.failure() } }
   problems.firstOrNull()?.let { problem ->
     AlertDialog(
       { problems.remove(problem) }, { TextButton({ problems.remove(problem) }) { Text(stringResource(R.string.ok)) } },
@@ -73,9 +78,10 @@ fun Dialogs(app: AppModel) {
 private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
   val isInCloud = app.isInCloud(request.ids)
   val haptics = LocalHaptics.current
+  // Removing a transfer can be made good again. Its files are gone.
+  LaunchedEffect(request) { if (request.deleteData) haptics.warning() }
   val close = { app.removal = null }
   fun remove(deleteData: Boolean) {
-    haptics.land()
     app.remove(request.ids, deleteData)
     close()
   }
@@ -118,7 +124,7 @@ fun rememberFolderPicker(app: AppModel, picked: (String?) -> Unit): () -> Unit {
       app.swirl.stores.report(Problem(R.string.downloads_folder, if (folder == null) noPath else notAllowed))
       return@rememberLauncherForActivityResult picked(null)
     }
-    runCatching { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+    attempt { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
     app.swirl.prefs.update { copy(folders = (listOf(folder.path) + folders).distinct().take(6)) }
     picked(folder.path)
   }

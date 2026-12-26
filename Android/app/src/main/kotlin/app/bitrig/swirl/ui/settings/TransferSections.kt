@@ -23,10 +23,12 @@ import androidx.compose.material3.TimePickerDisplayMode
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -63,6 +65,7 @@ import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import java.text.DateFormatSymbols
 import java.util.Calendar
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun DownloadSettings(app: AppModel, back: () -> Unit) {
@@ -75,7 +78,7 @@ fun DownloadSettings(app: AppModel, back: () -> Unit) {
           row {
             Row(
               stringResource(title), Modifier.clickable(settings.downloadCloud == null, role = Role.RadioButton) {
-                haptics.click()
+                if (settings.asksWhereToSave != asks) haptics.select()
                 app.settings.set(EngineSettings::asksWhereToSave, asks)
               }, isEnabled = settings.downloadCloud == null,
             ) { if (settings.asksWhereToSave == asks) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on), tint = MaterialTheme.colorScheme.primary) }
@@ -162,6 +165,8 @@ private fun TimeRow(title: String, minutes: Int, change: (Int) -> Unit) {
   Row(title, Modifier.clickable(role = Role.Button) { isOpen = true }) { Text(shown, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
   if (!isOpen) return
   val state = rememberTimePickerState(minutes / 60, minutes % 60)
+  val haptics = LocalHaptics.current
+  LaunchedEffect(state) { snapshotFlow { state.hour to state.minute }.drop(1).collect { haptics.step() } }
   TimePickerDialog(
     { isOpen = false },
     {

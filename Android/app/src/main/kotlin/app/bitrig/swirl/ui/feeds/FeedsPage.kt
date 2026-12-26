@@ -35,6 +35,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,7 +131,11 @@ private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> In
   val haptics = LocalHaptics.current
   @Composable
   fun Chip(id: String?, title: String, count: Int) = FilterChip(
-    chosen == id, { haptics.click(); choose(id) }, { Text(if (count > 0) "$title  ${Format.number(count)}" else title, maxLines = 1) }, shape = MaterialTheme.shapes.large,
+    chosen == id,
+    {
+      if (chosen != id) haptics.select()
+      choose(id)
+    }, { Text(if (count > 0) "$title  ${Format.number(count)}" else title, maxLines = 1) }, shape = MaterialTheme.shapes.large,
     leadingIcon = { Icon(painterResource(if (id == null) R.drawable.ic_inbox else R.drawable.ic_rss), null, Modifier.size(18.dp)) })
   LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Chip(null, stringResource(R.string.all_feeds), all) }
@@ -142,8 +147,9 @@ private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> In
 @Composable
 private fun FeedRule(app: AppModel, feed: Feed, gone: () -> Unit) {
   var filter by remember(feed.id) { mutableStateOf(feed.autoDownloadFilter) }
-  var isLeaving by remember { mutableStateOf(false) }
   val haptics = LocalHaptics.current
+  var isLeaving by remember { mutableStateOf(false) }
+  LaunchedEffect(isLeaving) { if (isLeaving) haptics.warning() }
   fun save() {
     haptics.success()
     app.swirl.feeds.setFilter(feed.id, filter.trim())
@@ -174,13 +180,15 @@ private fun FeedRule(app: AppModel, feed: Feed, gone: () -> Unit) {
 @Composable
 private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
   val context = LocalContext.current
-  val haptics = LocalHaptics.current
   var hasMenu by remember { mutableStateOf(false) }
   val dot by animateColorAsState(if (item.isRead) Color.Transparent else MaterialTheme.colorScheme.primary, label = "unread")
   val unread = stringResource(R.string.unread)
   Row(
     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased).background(card)
-      .combinedClickable(onLongClick = { haptics.lift(); hasMenu = true }) { app.swirl.feeds.mark(item, true); hasMenu = true }
+      .combinedClickable(onLongClick = { hasMenu = true }) {
+        app.swirl.feeds.mark(item, true)
+        hasMenu = true
+      }
       .semantics { if (!item.isRead) stateDescription = unread }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
@@ -190,7 +198,7 @@ private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
       Text(listOfNotNull(feedTitle, item.published?.let(Format::ago), item.size?.let(Format::bytes)).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (item.isDownloaded) Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.in_your_list), Modifier.padding(12.dp), LocalStatusColors.current.upload)
-    else FilledTonalIconButton({ haptics.success(); app.download(item) }, enabled = item.torrentURL != null || item.link != null) {
+    else FilledTonalIconButton({ app.download(item) }, enabled = item.torrentURL != null || item.link != null) {
       Icon(painterResource(R.drawable.ic_download), stringResource(R.string.download_action))
     }
     Box {

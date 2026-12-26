@@ -18,6 +18,7 @@ class CommandReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val command = Command.entries.firstOrNull { it.name == intent.getStringExtra(COMMAND) } ?: return
     intent.getIntExtra(NOTIFICATION, 0).takeIf { it != 0 }?.let { NotificationManagerCompat.from(context).cancel(it) }
+    if (command == Command.PauseAll) pausedFromNotification = intent.getStringExtra(ID) == LIVE
     val result = goAsync()
     val swirl = Swirl.get(context)
     swirl.scope.launch {
@@ -31,6 +32,10 @@ class CommandReceiver : BroadcastReceiver() {
   }
 
   companion object {
+    /** Marks what came from the notification about progress. */
+    const val LIVE = "live"
+    /** Whether that's where everything was paused, which leaves a way to resume it there. */
+    var pausedFromNotification = false
     private const val COMMAND = "command"
     private const val ID = "id"
     private const val NOTIFICATION = "notification"

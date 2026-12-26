@@ -34,7 +34,7 @@ fun Modifier.selectsWithTwoFingers(list: LazyListState, haptics: Haptics, start:
             start()
           }
           if (at != last) {
-            if (last != null) haptics.tick()
+            if (last != null) haptics.swap()
             last = at
             val range = minOf(first, at)..maxOf(first, at)
             // Keys of rows that scrolled away are unknown, but two fingers don't scroll.

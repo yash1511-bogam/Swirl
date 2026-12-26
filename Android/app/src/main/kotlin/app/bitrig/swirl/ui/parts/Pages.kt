@@ -32,14 +32,17 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
+import app.bitrig.swirl.feel.LocalHaptics
+import kotlinx.coroutines.flow.drop
 
 /** Room that lists leave at their end for what floats over them. */
 val LocalFloatingSpace = compositionLocalOf { 0.dp }
@@ -119,9 +124,13 @@ fun Empty(title: String, detail: String, modifier: Modifier = Modifier, @Drawabl
 
 /** A sheet that comes up from the bottom, with a title and scrolling content. */
 @Composable
-fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, spacing: Dp = 16.dp, isWholeAtOnce: Boolean = true, bottom: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, spacing: Dp = 16.dp, bottom: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+  val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+  val haptics = LocalHaptics.current
+  // It has weight, so it's felt when it comes to rest at the top.
+  LaunchedEffect(state) { snapshotFlow { state.currentValue }.drop(1).collect { if (it == SheetValue.Expanded) haptics.land(0.5f) } }
   ModalBottomSheet(
-    dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = isWholeAtOnce), containerColor = canvas,
+    dismiss, sheetState = state, containerColor = canvas,
     contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
     val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     if (title != null) {

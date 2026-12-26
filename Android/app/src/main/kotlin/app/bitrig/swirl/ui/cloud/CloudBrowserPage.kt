@@ -201,7 +201,6 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
 /** The way to a folder, each part of which leads back there. */
 @Composable
 fun PathBar(root: String, path: String, modifier: Modifier = Modifier, open: (String) -> Unit) {
-  val haptics = LocalHaptics.current
   val parts = path.split('/').filter { it.isNotEmpty() }
   val list = rememberLazyListState()
   LaunchedEffect(path) { list.animateScrollToItem(parts.size) }
@@ -213,7 +212,6 @@ fun PathBar(root: String, path: String, modifier: Modifier = Modifier, open: (St
         Text(
           name,
           Modifier.clip(CircleShape).background(if (isLast) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).clickable(role = Role.Button) {
-            haptics.click()
             open(parts.take(index).joinToString("/"))
           }.padding(horizontal = 14.dp, vertical = 12.dp),
           if (isLast) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
@@ -230,12 +228,9 @@ private fun ItemRow(item: CloudItem, isSelected: Boolean, isSelecting: Boolean, 
   Row(
     modifier.fillMaxWidth().background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else card)
       .combinedClickable(
-        onLongClick = {
-          haptics.lift()
-          toggle()
-        }) {
+        onLongClick = toggle) {
         if (isSelecting) {
-          haptics.tick()
+          haptics.select()
           toggle()
         } else open()
       }
@@ -270,11 +265,15 @@ private fun ItemRow(item: CloudItem, isSelected: Boolean, isSelecting: Boolean, 
 }
 
 @Composable
-private fun DeleteDialog(account: CloudAccount, items: List<CloudItem>, dismiss: () -> Unit, delete: () -> Unit) = AlertDialog(
+private fun DeleteDialog(account: CloudAccount, items: List<CloudItem>, dismiss: () -> Unit, delete: () -> Unit) {
+  val haptics = LocalHaptics.current
+  LaunchedEffect(Unit) { haptics.warning() }
+  AlertDialog(
   dismiss, { TextButton(delete) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
   dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } }, icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
   title = { Text(items.singleOrNull()?.let { stringResource(R.string.delete_one_title, it.name) } ?: stringResource(R.string.delete_many_title, items.size)) },
   text = { Text(if (items.any { it.isFolder }) stringResource(R.string.delete_folder_detail) else stringResource(R.string.delete_file_detail, account.name)) })
+}
 
 @Composable
 private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(stringResource(R.string.uploads), Modifier.readable().padding(bottom = 12.dp)) {

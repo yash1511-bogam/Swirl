@@ -1,65 +1,69 @@
 package app.bitrig.swirl.feel
 
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.view.HapticFeedbackConstants as Feedback
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
-/** What touching things feels like. Each one matches something that happens, and none is only decoration. */
-class Haptics(private val view: View?, private val isOn: Boolean) {
-  private val vibrator: Vibrator? by lazy {
-    val context = view?.context ?: return@lazy null
-    if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
-    else context.getSystemService(Vibrator::class.java)
+/** Everything that can be felt goes through here, and `HapticRules` has the last word. */
+class Haptics(private val view: View?, private val player: HapticPlayer?, private val settings: () -> HapticSettings, private val isInFront: () -> Boolean) : HapticFeedback {
+  /** Whether there's a motor at all. */
+  val isAvailable get() = player != null
+
+  fun play(haptic: Haptic, weight: Float = 1f) {
+    val strength = rules.decide(haptic, settings(), isInFront(), SystemClock.uptimeMillis(), weight) ?: return
+    player?.play(haptic, strength, view)
   }
 
-  private fun give(constant: Int) {
-    if (isOn) view?.performHapticFeedback(constant)
+  /** Plays it even if its kind is turned off, for trying it in Settings. */
+  fun tryOut(haptic: Haptic, strength: HapticStrength = settings().strength) {
+    if (settings().isOn && isInFront()) player?.play(haptic, strength.scale, view)
   }
 
-  /** Passing one of many small steps: a slider's stop, a row while selecting. */
-  fun tick() = give(if (Build.VERSION.SDK_INT >= 34) Feedback.SEGMENT_FREQUENT_TICK else Feedback.CLOCK_TICK)
+  fun select() = play(Haptic.Select)
+  fun step() = play(Haptic.Step)
+  fun switched(on: Boolean) = play(if (on) Haptic.SwitchOn else Haptic.SwitchOff)
+  fun armed() = play(Haptic.Arm)
+  fun disarmed() = play(Haptic.Disarm)
+  fun lift() = play(Haptic.Lift)
+  fun swap() = play(Haptic.Swap)
+  fun land(weight: Float = 1f) = play(Haptic.Land, weight)
+  fun success() = play(Haptic.Success)
+  fun warning() = play(Haptic.Warning)
+  fun failure() = play(Haptic.Failure)
 
-  /** Landing on another choice, such as a tab. */
-  fun click() = give(if (Build.VERSION.SDK_INT >= 34) Feedback.SEGMENT_TICK else Feedback.CONTEXT_CLICK)
+  /** What Compose and Material play by themselves, such as when something is held. It follows the same settings. */
+  override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = when (hapticFeedbackType) {
+    HapticFeedbackType.LongPress -> lift()
+    HapticFeedbackType.TextHandleMove, HapticFeedbackType.SegmentTick, HapticFeedbackType.SegmentFrequentTick -> step()
+    HapticFeedbackType.ToggleOn -> switched(true)
+    HapticFeedbackType.ToggleOff -> switched(false)
+    HapticFeedbackType.GestureThresholdActivate -> armed()
+    HapticFeedbackType.Confirm -> success()
+    HapticFeedbackType.Reject -> failure()
+    else -> select()
+  }
 
-  /** Letting go now would do something. */
-  fun armed() = give(if (Build.VERSION.SDK_INT >= 34) Feedback.GESTURE_THRESHOLD_ACTIVATE else Feedback.CONTEXT_CLICK)
-
-  /** Letting go now wouldn't do it any more. */
-  fun disarmed() = give(if (Build.VERSION.SDK_INT >= 34) Feedback.GESTURE_THRESHOLD_DEACTIVATE else Feedback.CLOCK_TICK)
-
-  /** Something comes loose and is in the hand now. */
-  fun lift() = give(if (Build.VERSION.SDK_INT >= 34) Feedback.DRAG_START else Feedback.LONG_PRESS)
-
-  fun switched(on: Boolean) = give(
-    if (Build.VERSION.SDK_INT >= 34) (if (on) Feedback.TOGGLE_ON else Feedback.TOGGLE_OFF) else Feedback.CONTEXT_CLICK)
-
-  fun success() = give(if (Build.VERSION.SDK_INT >= 30) Feedback.CONFIRM else Feedback.VIRTUAL_KEY)
-  fun failure() = give(if (Build.VERSION.SDK_INT >= 30) Feedback.REJECT else Feedback.LONG_PRESS)
-
-  /** Something with weight comes to rest. */
-  fun land(strength: Float = 0.6f) {
-    if (!isOn) return
-    val motor = vibrator
-    if (Build.VERSION.SDK_INT >= 31 && motor?.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD) == true) {
-      motor.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, strength.coerceIn(0.05f, 1f)).compose())
-    } else {
-      give(Feedback.VIRTUAL_KEY)
-    }
+  private companion object {
+    val rules = HapticRules()
   }
 }
 
-val LocalHaptics = staticCompositionLocalOf { Haptics(null, false) }
+val LocalHaptics = staticCompositionLocalOf { Haptics(null, null, { HapticSettings(isOn = false) }, { false }) }
 
+/** @param settings Asked every time, so that turning them on can be felt right away. */
 @Composable
-fun rememberHaptics(isOn: Boolean): Haptics {
+fun rememberHaptics(settings: () -> HapticSettings): Haptics {
   val view = LocalView.current
-  return remember(view, isOn) { Haptics(view, isOn) }
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  val current by rememberUpdatedState(settings)
+  return remember(view, lifecycle) { Haptics(view, HapticPlayer.of(view.context), { current() }, { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) }
 }

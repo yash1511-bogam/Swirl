@@ -158,8 +158,11 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
               TransferCard(
                 torrent, id in app.selection, app.isSelecting, settings.compactRows,
                 CardActions(
-                  open = { if (app.isSelecting) { haptics.tick(); app.toggle(id) } else app.open("transfer/$id") },
-                  hold = { haptics.lift(); app.toggle(id) }, toggle = { app.transfers.togglePause(listOf(id)) }, remove = { app.requestRemoval(setOf(id)) }),
+                  open = { if (app.isSelecting) {
+                    haptics.select()
+                    app.toggle(id)
+                  } else app.open("transfer/$id") },
+                  hold = { app.toggle(id) }, toggle = { app.transfers.togglePause(listOf(id)) }, remove = { app.requestRemoval(setOf(id)) }),
                 Modifier.opensInto("transfer/$id"),
                 if (!canReorder || rows.size < 2) null else {
                   {
@@ -227,7 +230,7 @@ private fun FilterChips(app: AppModel, state: Transfers) {
       FilterChip(
         app.filter == kind,
         {
-          haptics.click()
+          haptics.select()
           app.filter = if (app.filter == kind) Filter.Kind.All else kind
         },
         { Text("${stringResource(kind.title)}  ${Format.number(count)}") }, Modifier.animateItem(), shape = MaterialTheme.shapes.large,

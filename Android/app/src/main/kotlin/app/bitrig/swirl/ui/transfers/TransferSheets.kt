@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.EngineSettings
 import app.bitrig.swirl.store.SortKey
@@ -66,10 +67,9 @@ import app.bitrig.swirl.ui.title
 
 /** One thing to do, in a menu that's a group of rows. */
 private fun GroupScope.act(icon: Int, title: String, isDangerous: Boolean = false, isChecked: Boolean = false, run: () -> Unit) = row {
-  val haptics = LocalHaptics.current
   val color = if (isDangerous) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
   Row(
-    title, Modifier.clickable(role = Role.Button) { haptics.click(); run() }, icon = icon,
+    title, Modifier.clickable(role = Role.Button, onClick = run), icon = icon,
     iconColor = if (isDangerous) color else MaterialTheme.colorScheme.primary,
   ) { if (isChecked) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on), tint = MaterialTheme.colorScheme.primary) }
 }
@@ -126,6 +126,7 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
       if (!isInCloud) act(R.drawable.ic_move, app.getString(R.string.move_files)) { pickFolder() }
     }
     Group {
+      if (app.isSelecting) act(R.drawable.ic_done_all, app.getString(R.string.select_all)) { run { app.selection = app.shown(state.torrents, app.swirl.prefs.values.sort, false).map { it.id }.toSet() } }
       act(R.drawable.ic_link, app.getString(R.string.copy_magnet)) { run { app.copyMagnets(ids) } }
       act(R.drawable.ic_share, app.getString(R.string.share_magnet)) { run { app.shareMagnets(ids) } }
       if (one != null) {
@@ -154,7 +155,11 @@ fun PriorityPicker(chosen: TransferPriority?, modifier: Modifier = Modifier, cho
   Row(modifier.fillMaxWidth(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     all.forEachIndexed { index, priority ->
       ToggleButton(
-        priority == chosen, { haptics.click(); choose(priority) }, Modifier.weight(1f).semantics { role = Role.RadioButton },
+        priority == chosen,
+        {
+          if (priority != chosen) haptics.select()
+          choose(priority)
+        }, Modifier.weight(1f).semantics { role = Role.RadioButton },
         shapes = when (index) {
           0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
           all.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -191,7 +196,7 @@ fun LabelsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
         FilterChip(
           isOn,
           {
-            haptics.switched(!isOn)
+            haptics.select()
             app.transfers.setLabels(ids, if (isOn) null else label.name, if (isOn) label.name else null)
           },
           { Text(label.name) }, leadingIcon = { Icon(painterResource(if (isOn) R.drawable.ic_check else R.drawable.ic_label), null, Modifier.size(18.dp)) })
@@ -217,6 +222,7 @@ fun SortSheet(app: AppModel, close: () -> Unit) {
     Group {
       SortKey.entries.forEach { key ->
         act(sortIcon(key), app.getString(key.title), isChecked = prefs.sort == key) {
+          if (prefs.sort != key) app.felt.tryEmit(Haptic.Select)
           app.swirl.prefs.update { copy(sort = key) }
           close()
         }
@@ -251,7 +257,7 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
     val isChosen = app.filter == filter
     Row(
       title, Modifier.clickable(role = Role.RadioButton) {
-        haptics.click()
+        if (!isChosen) haptics.select()
         app.filter = filter
         close()
       },
@@ -270,7 +276,6 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
       state.labels.forEach { label ->
         row {
           FilterRow(Filter.Label(label.name), R.drawable.ic_label, label.name, label.count) {
-            haptics.click()
             if (app.filter == Filter.Label(label.name)) app.filter = Filter.Kind.All
             app.transfers.setLabels(state.torrents.map { it.id }, removing = label.name)
           }
@@ -289,7 +294,6 @@ fun OverviewSheet(app: AppModel, close: () -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   val settings by app.settings.state.collectAsStateWithLifecycle()
-  val haptics = LocalHaptics.current
   val stats = state.statistics
   Sheet(null, close) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
@@ -301,8 +305,8 @@ fun OverviewSheet(app: AppModel, close: () -> Unit) {
       }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      FilledTonalButton({ haptics.click(); app.transfers.resumeAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_play, stringResource(R.string.resume_all)) }
-      FilledTonalButton({ haptics.click(); app.transfers.pauseAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_pause, stringResource(R.string.pause_all)) }
+      FilledTonalButton({ app.transfers.resumeAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_play, stringResource(R.string.resume_all)) }
+      FilledTonalButton({ app.transfers.pauseAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_pause, stringResource(R.string.pause_all)) }
     }
     Group {
       row {

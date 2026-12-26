@@ -129,14 +129,14 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
 
 /** A few choices next to each other; the chosen one changes its shape. */
 @Composable
-fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, modifier: Modifier = Modifier, icon: ((T) -> Int)? = null, choose: (T) -> Unit) {
+fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, modifier: Modifier = Modifier, icon: ((T) -> Int)? = null, isFelt: Boolean = true, choose: (T) -> Unit) {
   val haptics = LocalHaptics.current
   Row(modifier, Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     choices.forEachIndexed { index, choice ->
       ToggleButton(
         choice == chosen,
         {
-          haptics.click()
+          if (isFelt && choice != chosen) haptics.select()
           choose(choice)
         }, Modifier.weight(1f),
         shapes = when (index) {
@@ -185,7 +185,6 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
 fun TouchSettings(app: AppModel, back: () -> Unit) {
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   ListPage(stringResource(Pane.touch.title), back) {
-    item { Group(modifier = Modifier.readable()) { row { SwitchRow(stringResource(R.string.haptics), prefs.haptics, stringResource(R.string.haptics_detail), R.drawable.ic_vibration) { app.swirl.prefs.update { copy(haptics = it) } } } } }
     item {
       Group(stringResource(R.string.gestures), Modifier.readable(), stringResource(R.string.swipe_note)) {
         row { ChoiceRow(stringResource(R.string.swipe_right), SwipeAction.entries, prefs.swipeRight, { stringResource(it.title) }, icon = prefs.swipeRight.icon) { app.swirl.prefs.update { copy(swipeRight = it) } } }

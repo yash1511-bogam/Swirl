@@ -23,6 +23,7 @@ import app.bitrig.swirl.engine.InspectedTorrent
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.store.SortKey
@@ -119,6 +120,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   var sheet by mutableStateOf<SheetContent?>(null)
   var removal by mutableStateOf<RemovalRequest?>(null)
+  /** What just happened, to be felt. Results come from here, once they're true, rather than from the button. */
+  val felt = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
   /** Short news at the bottom of the screen. */
   val news = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
@@ -226,7 +229,10 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   fun paste() {
     val text = Links.clipboard(context)
-    if (text == null || !openText(text)) news.tryEmit(context.getString(R.string.nothing_to_paste))
+    if (text == null || !openText(text)) {
+      felt.tryEmit(Haptic.Failure)
+      news.tryEmit(context.getString(R.string.nothing_to_paste))
+    }
   }
 
   /** @return Whether there was a link in it. */
@@ -310,9 +316,10 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     }
   }
 
-  fun download(item: FeedItem) = place(null) { swirl.feeds.download(item, it, ::downloadMedia) }
+  fun download(item: FeedItem) = place(null) { swirl.feeds.download(item, it, ::downloadMedia) { felt.tryEmit(Haptic.Success) } }
 
   private fun added(count: Int, name: String?) {
+    felt.tryEmit(Haptic.Success)
     news.tryEmit(if (count == 1 && name != null) context.getString(R.string.added_one, name) else context.resources.getQuantityString(R.plurals.added_many, count, count))
   }
 
@@ -364,6 +371,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   fun copy(text: String) {
     Links.copy(context, text)
+    felt.tryEmit(Haptic.Success)
     // From version 13 Android says so itself.
     if (android.os.Build.VERSION.SDK_INT < 33) news.tryEmit(context.getString(R.string.copied))
   }

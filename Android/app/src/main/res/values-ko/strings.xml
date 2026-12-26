@@ -683,4 +683,27 @@
   <string name="local_network">로컬 네트워크</string>
   <string name="setup_network_detail">더 빠른 전송을 위해 내 네트워크에서 피어와 서버를 찾습니다.</string>
   <string name="buffering">버퍼링 중…</string>
+  <string name="haptics_phone">휴대전화의 터치 피드백 설정이 항상 우선합니다.</string>
+  <string name="haptic_strength">세기</string>
+  <string name="haptic_subtle">약하게</string>
+  <string name="haptic_standard">표준</string>
+  <string name="haptic_strong">강하게</string>
+  <string name="haptic_kinds">느낄 수 있는 것</string>
+  <string name="haptic_controls">컨트롤</string>
+  <string name="haptic_controls_detail">탭, 필터, 슬라이더 및 스위치</string>
+  <string name="haptic_gestures">제스처</string>
+  <string name="haptic_gestures_detail">쓸어넘기기, 들기, 드래그 및 놓기</string>
+  <string name="haptic_results">결과</string>
+  <string name="haptic_results_detail">항목이 추가되거나 완료되거나 문제가 생길 때</string>
+  <string name="haptic_try">체험하기</string>
+  <string name="haptic_select">다른 탭 또는 필터</string>
+  <string name="haptic_step">슬라이더 한 단계</string>
+  <string name="haptic_switch">스위치</string>
+  <string name="haptic_arm">손을 떼도 됨</string>
+  <string name="haptic_lift">들어 올림</string>
+  <string name="haptic_swap">자리 바꿈</string>
+  <string name="haptic_land">내려놓음</string>
+  <string name="haptic_success">완료</string>
+  <string name="haptic_warning">실행 취소 불가</string>
+  <string name="haptic_failure">문제 발생</string>
 </resources>

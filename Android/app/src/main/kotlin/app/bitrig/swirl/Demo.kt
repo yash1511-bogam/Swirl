@@ -1,7 +1,17 @@
 package app.bitrig.swirl
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.util.Log
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import androidx.core.view.children
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.EngineException
 import app.bitrig.swirl.store.Swirl
@@ -21,6 +31,7 @@ object Demo {
   /** Has to come before anything else asks for the engine. */
   fun prepare(intent: Intent) {
     if (intent.getBooleanExtra("demo", false)) Swirl.wantsDemo = true
+    if (intent.getBooleanExtra("empty", false)) Swirl.demoIsEmpty = true
   }
 
   fun show(app: AppModel, intent: Intent) {
@@ -45,7 +56,33 @@ object Demo {
       "none" -> app.sheet = null
     }
     intent.getStringExtra("media")?.let(app::downloadMedia)
+    listOf("tap", "hold", "fill").forEach { action -> intent.getStringExtra(action)?.let { touch(it, action, intent.getStringExtra("with")) } }
     intent.getStringExtra("call")?.let { call(app, it, intent.getStringExtra("args") ?: "{}") }
+  }
+
+  /**
+   * Presses, holds or fills in what has this text or description, in whichever window is on top:
+   * --es tap Remove, --es hold "Debian 13 netinst", --es fill Name --es with Films
+   */
+  @SuppressLint("NewApi", "RestrictedApi")
+  private fun touch(text: String, action: String, value: String?) {
+    val roots = WindowInspector.getGlobalWindowViews().reversed().flatMap { window ->
+      generateSequence(listOf(window)) { views -> views.flatMap { (it as? ViewGroup)?.children?.toList().orEmpty() }.ifEmpty { null } }.flatten().filterIsInstance<RootForTest>()
+    }
+    fun all(node: SemanticsNode): Sequence<SemanticsNode> = sequenceOf(node) + node.children.asSequence().flatMap(::all)
+    fun words(node: SemanticsNode) = listOfNotNull(
+      node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }, node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
+    val nodes = roots.asSequence().flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }.toList()
+    val found = nodes.firstOrNull { text in words(it) } ?: nodes.firstOrNull { node -> words(node).any { text in it } }
+    // What can be pressed is often around the words.
+    val done = generateSequence(found) { it.parent }.any { node ->
+      when (action) {
+        "fill" -> node.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString(value.orEmpty()))
+        "hold" -> node.config.getOrNull(SemanticsActions.OnLongClick)?.action?.invoke()
+        else -> node.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+      } == true
+    }
+    if (!done) Log.w("SwirlCall", "Nothing to $action: $text")
   }
 
   /** Asks the engine for something and writes its answer to the log: --es call torrent.pauseAll */

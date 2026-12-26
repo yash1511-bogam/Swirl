@@ -700,4 +700,27 @@
   <string name="local_network">Lokales Netzwerk</string>
   <string name="setup_network_detail">Finde Peers und Server in deinem eigenen Netzwerk für schnellere Übertragungen.</string>
   <string name="buffering">Puffern …</string>
+  <string name="haptics_phone">Die Einstellung deines Telefons für Berührungsfeedback hat immer Vorrang.</string>
+  <string name="haptic_strength">Stärke</string>
+  <string name="haptic_subtle">Dezent</string>
+  <string name="haptic_standard">Standard</string>
+  <string name="haptic_strong">Kräftig</string>
+  <string name="haptic_kinds">Was du spürst</string>
+  <string name="haptic_controls">Bedienelemente</string>
+  <string name="haptic_controls_detail">Tabs, Filter, Regler und Schalter</string>
+  <string name="haptic_gestures">Gesten</string>
+  <string name="haptic_gestures_detail">Wischen, Aufnehmen, Ziehen und Ablegen</string>
+  <string name="haptic_results">Ergebnisse</string>
+  <string name="haptic_results_detail">Wenn etwas hinzugefügt wird, fertig ist oder schiefgeht</string>
+  <string name="haptic_try">Ausprobieren</string>
+  <string name="haptic_select">Anderer Tab oder Filter</string>
+  <string name="haptic_step">Stufe eines Reglers</string>
+  <string name="haptic_switch">Ein Schalter</string>
+  <string name="haptic_arm">Bereit zum Loslassen</string>
+  <string name="haptic_lift">Aufgenommen</string>
+  <string name="haptic_swap">Plätze tauschen</string>
+  <string name="haptic_land">Abgelegt</string>
+  <string name="haptic_success">Fertig</string>
+  <string name="haptic_warning">Nicht widerrufbar</string>
+  <string name="haptic_failure">Etwas ist schiefgegangen</string>
 </resources>

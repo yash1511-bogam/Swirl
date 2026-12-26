@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.InspectedTorrent
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Format
@@ -87,12 +88,7 @@ private fun AddOptions.cleaned() = copy(labels = labels.map(String::trim).filter
 
 @Composable
 fun MainButton(text: String, icon: Int, isEnabled: Boolean = true, act: () -> Unit) {
-  val haptics = LocalHaptics.current
-  Button(
-    {
-      haptics.success()
-      act()
-    }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight), isEnabled) {
+  Button(act, ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight), isEnabled) {
     Icon(painterResource(icon), null, Modifier.size(24.dp))
     Text(text, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
   }
@@ -213,7 +209,7 @@ fun AddFeedSheet(app: AppModel, draft: String, close: () -> Unit) {
   val isValid = Regex("^https?://[^\\s/]+.*", RegexOption.IGNORE_CASE).matches(address.trim())
   fun add() {
     if (!isValid) return
-    app.swirl.feeds.add(address.trim(), filter.trim())
+    app.swirl.feeds.add(address.trim(), filter.trim()) { app.felt.tryEmit(Haptic.Success) }
     app.show(Tab.feeds)
     close()
   }

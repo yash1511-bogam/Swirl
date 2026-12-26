@@ -71,9 +71,8 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun AddButton(choices: List<PlusChoice>) {
   var isOpen by remember { mutableStateOf(false) }
-  val haptics = LocalHaptics.current
   Box {
-    FloatingActionButton({ haptics.click(); isOpen = true }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_transfer)) }
+    FloatingActionButton({ isOpen = true }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_transfer)) }
     DropdownMenu(isOpen, { isOpen = false }, shape = MaterialTheme.shapes.large) {
       choices.forEach { choice ->
         DropdownMenuItem({ Text(choice.title) }, { isOpen = false; choice.act() }, leadingIcon = { Icon(painterResource(choice.icon), null) })
@@ -96,7 +95,11 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
     Spacer(Modifier.size(6.dp))
     Tab.entries.forEach { tab ->
       NavigationRailItem(
-        app.tab == tab, { haptics.click(); app.show(tab) },
+        app.tab == tab,
+        {
+          if (app.tab != tab) haptics.select()
+          app.show(tab)
+        },
         { BadgedBox({ if (tab == Tab.feeds && feeds.unread > 0) Badge { Text(feeds.unread.toString()) } }) { Icon(painterResource(tab.icon), null) } },
         label = { Text(if (tab == Tab.media) stringResource(R.string.tab_media) else stringResource(tab.title), maxLines = 1, overflow = TextOverflow.Ellipsis) })
     }
@@ -150,7 +153,10 @@ private fun Item(icon: Int, title: String, count: Int, isChosen: Boolean, hasOwn
   val haptics = LocalHaptics.current
   Row(
     Modifier.fillMaxWidth().clip(CircleShape).background(if (isChosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-      .clickable(role = Role.Tab) { haptics.click(); open() }.semantics { selected = isChosen }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+      .clickable(role = Role.Tab) {
+        if (!isChosen) haptics.select()
+        open()
+      }.semantics { selected = isChosen }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
   ) {
     val color = if (isChosen) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant

@@ -120,25 +120,21 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
         }
         val folder = settings.downloadFolderPath.ifEmpty { remember { Folders.usual(context).path } }
         Step(1, isShown, R.drawable.ic_folder, stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder)), false) {
-          FilledTonalButton({
-            haptics.click()
-            pickFolder()
-          }) { Text(stringResource(R.string.choose)) }
+          FilledTonalButton(pickFolder) { Text(stringResource(R.string.choose)) }
         }
         if (Build.VERSION.SDK_INT >= 37) Step(2, isShown, R.drawable.ic_wifi, stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
           Ask { askNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
         }
         Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) { Ask { askForBackground(context) } }
-        Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
-          Switch(prefs.haptics, {
-            app.swirl.prefs.update { copy(haptics = it) }
-            if (it) haptics.success()
+        if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
+          Switch(prefs.haptics.isOn, {
+            app.swirl.prefs.update { copy(haptics = this.haptics.copy(isOn = it)) }
+            haptics.switched(it)
           })
         }
         Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 14.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
       Button({
-        haptics.success()
         // Android before 17 doesn't ask, and it's part of how transfers normally work.
         if (!settings.localNetworkRequested && hasNetwork) app.settings.set("localNetworkRequested" to true)
         app.swirl.prefs.update { copy(hasFinishedSetup = true) }
@@ -148,13 +144,7 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
 }
 
 @Composable
-private fun Ask(ask: () -> Unit) {
-  val haptics = LocalHaptics.current
-  Button({
-    haptics.click()
-    ask()
-  }) { Text(stringResource(R.string.allow)) }
-}
+private fun Ask(ask: () -> Unit) = Button(ask) { Text(stringResource(R.string.allow)) }
 
 /** One permission. The cards come up one after the other, and a granted one turns its badge into a flower. */
 @Composable

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -21,16 +24,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -41,8 +47,6 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.bitrig.swirl.R
@@ -66,6 +70,7 @@ import app.bitrig.swirl.ui.parts.explanation
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.title
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -168,7 +173,6 @@ private fun Field(provider: CloudProvider, field: CloudField, value: String, isK
   val label = stringResource(provider.title(field))
   // The same dots for every length, so they give nothing away.
   val hint = if (isKept) "••••••••••••" else if (provider.isOptional(field) && field != CloudField.port) stringResource(R.string.optional) else provider.example(field)
-  var isShown by remember { mutableStateOf(false) }
   when (field) {
     CloudField.security -> Group {
       row {
@@ -184,23 +188,14 @@ private fun Field(provider: CloudProvider, field: CloudField, value: String, isK
       }
     }
     CloudField.privateKey -> PrivateKeyField(label, value, hint, isEnabled, change)
-    else -> OutlinedTextField(
+    else -> if (field.isSecret) SecretField(label, value, hint, isEnabled, isLast, field == CloudField.password, change, done) else OutlinedTextField(
       value, change,
       // The phone's password manager can fill these in.
-      Modifier.fillMaxWidth().semantics { if (field == CloudField.password) contentType = ContentType.Password else if (field == CloudField.username) contentType = ContentType.Username },
+      Modifier.fillMaxWidth().semantics { if (field == CloudField.username) contentType = ContentType.Username },
       isEnabled, label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true, shape = MaterialTheme.shapes.large,
-      visualTransformation = if (field.isSecret && !isShown) PasswordVisualTransformation() else VisualTransformation.None,
-      trailingIcon = if (!field.isSecret || value.isEmpty()) null else {
-        {
-          IconButton({ isShown = !isShown }) {
-            Icon(painterResource(if (isShown) R.drawable.ic_visibility_off else R.drawable.ic_visibility), stringResource(if (isShown) R.string.hide_password else R.string.show_password))
-          }
-        }
-      },
       keyboardOptions = KeyboardOptions(
         autoCorrectEnabled = false,
         keyboardType = when {
-          field.isSecret -> KeyboardType.Password
           field == CloudField.port -> KeyboardType.Number
           field == CloudField.userEmail -> KeyboardType.Email
           else -> KeyboardType.Ascii
@@ -208,6 +203,28 @@ private fun Field(provider: CloudProvider, field: CloudField, value: String, isK
         imeAction = if (isLast) ImeAction.Done else ImeAction.Next),
       keyboardActions = if (isLast) KeyboardActions(onDone = { done() }) else KeyboardActions.Default)
   }
+}
+
+/** Hidden while it's typed, unless the person wants to see it. */
+@Composable
+private fun SecretField(label: String, value: String, hint: String, isEnabled: Boolean, isLast: Boolean, isPassword: Boolean, change: (String) -> Unit, done: () -> Unit) {
+  val state = rememberTextFieldState(value)
+  var isShown by remember { mutableStateOf(false) }
+  LaunchedEffect(state) { snapshotFlow { state.text.toString() }.drop(1).collect(change) }
+  // Emptied once it's saved.
+  LaunchedEffect(value) { if (value.isEmpty() && state.text.isNotEmpty()) state.clearText() }
+  OutlinedSecureTextField(
+    state, Modifier.fillMaxWidth().semantics { if (isPassword) contentType = ContentType.Password }, isEnabled, label = { Text(label) }, placeholder = { Text(hint) },
+    trailingIcon = if (value.isEmpty()) null else {
+      {
+        IconButton({ isShown = !isShown }) {
+          Icon(painterResource(if (isShown) R.drawable.ic_visibility_off else R.drawable.ic_visibility), stringResource(if (isShown) R.string.hide_password else R.string.show_password))
+        }
+      }
+    },
+    textObfuscationMode = if (isShown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = if (isLast) ImeAction.Done else ImeAction.Next),
+    onKeyboardAction = { perform -> if (isLast) done() else perform() }, shape = MaterialTheme.shapes.large)
 }
 
 @Composable

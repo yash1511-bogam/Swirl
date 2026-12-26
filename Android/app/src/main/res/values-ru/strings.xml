@@ -734,4 +734,27 @@
   <string name="local_network">Локальная сеть</string>
   <string name="setup_network_detail">Находите пиров и серверы в своей сети для более быстрых передач.</string>
   <string name="buffering">Буферизация…</string>
+  <string name="haptics_phone">Настройка тактильного отклика телефона всегда важнее.</string>
+  <string name="haptic_strength">Сила</string>
+  <string name="haptic_subtle">Слабая</string>
+  <string name="haptic_standard">Обычная</string>
+  <string name="haptic_strong">Сильная</string>
+  <string name="haptic_kinds">Что вы чувствуете</string>
+  <string name="haptic_controls">Элементы управления</string>
+  <string name="haptic_controls_detail">Вкладки, фильтры, ползунки и переключатели</string>
+  <string name="haptic_gestures">Жесты</string>
+  <string name="haptic_gestures_detail">Смахивание, поднятие, перетаскивание и отпускание</string>
+  <string name="haptic_results">Результаты</string>
+  <string name="haptic_results_detail">Когда что-то добавлено, завершено или не удалось</string>
+  <string name="haptic_try">Попробовать</string>
+  <string name="haptic_select">Другая вкладка или фильтр</string>
+  <string name="haptic_step">Шаг ползунка</string>
+  <string name="haptic_switch">Переключатель</string>
+  <string name="haptic_arm">Можно отпускать</string>
+  <string name="haptic_lift">Поднято</string>
+  <string name="haptic_swap">Обмен местами</string>
+  <string name="haptic_land">Положено</string>
+  <string name="haptic_success">Готово</string>
+  <string name="haptic_warning">Нельзя отменить</string>
+  <string name="haptic_failure">Что-то пошло не так</string>
 </resources>

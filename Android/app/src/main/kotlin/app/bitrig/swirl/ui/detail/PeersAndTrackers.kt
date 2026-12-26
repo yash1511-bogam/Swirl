@@ -126,7 +126,7 @@ fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
           singleLine = true, shape = MaterialTheme.shapes.large,
           trailingIcon = { if (new.isNotEmpty()) IconButton(::add) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add)) } },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
-        FilledTonalIconButton({ haptics.click(); app.transfers.reannounce(setOf(torrent.id)) }, enabled = torrent.activity.isActive) {
+        FilledTonalIconButton({ app.transfers.reannounce(setOf(torrent.id)) }, enabled = torrent.activity.isActive) {
           Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.ask_trackers))
         }
       }
@@ -143,9 +143,8 @@ fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
 private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
   var hasMenu by remember { mutableStateOf(false) }
   val status = LocalStatusColors.current
-  val haptics = LocalHaptics.current
   Row(
-    Modifier.fillMaxWidth().combinedClickable(onLongClick = { haptics.lift(); hasMenu = true }) { hasMenu = true }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+    Modifier.fillMaxWidth().combinedClickable(onLongClick = { hasMenu = true }) { hasMenu = true }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     Box(Modifier.size(10.dp).clip(CircleShape).background(when (tracker.state) {

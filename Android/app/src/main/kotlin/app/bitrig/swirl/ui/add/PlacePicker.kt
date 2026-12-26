@@ -108,7 +108,10 @@ private fun PlaceSheet(app: AppModel, place: SaveLocation, close: () -> Unit, ch
 @Composable
 private fun Choice(icon: Int, title: String, isChosen: Boolean, choose: () -> Unit) {
   val haptics = LocalHaptics.current
-  Row(title, Modifier.clickable(role = Role.RadioButton) { haptics.click(); choose() }, icon = icon) {
+  Row(title, Modifier.clickable(role = Role.RadioButton) {
+    if (!isChosen) haptics.select()
+    choose()
+  }, icon = icon) {
     if (isChosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on), tint = MaterialTheme.colorScheme.primary)
   }
 }

@@ -701,4 +701,27 @@
   <string name="local_network">Local Network</string>
   <string name="setup_network_detail">Find peers and servers on your own network, for faster transfers.</string>
   <string name="buffering">Buffering…</string>
+  <string name="haptics_phone">Your phone’s own setting for touch feedback always wins.</string>
+  <string name="haptic_strength">Strength</string>
+  <string name="haptic_subtle">Subtle</string>
+  <string name="haptic_standard">Standard</string>
+  <string name="haptic_strong">Strong</string>
+  <string name="haptic_kinds">What You Feel</string>
+  <string name="haptic_controls">Controls</string>
+  <string name="haptic_controls_detail">Tabs, filters, sliders and switches</string>
+  <string name="haptic_gestures">Gestures</string>
+  <string name="haptic_gestures_detail">Swiping, picking up, dragging and dropping</string>
+  <string name="haptic_results">Results</string>
+  <string name="haptic_results_detail">When something is added, finishes or goes wrong</string>
+  <string name="haptic_try">Try It</string>
+  <string name="haptic_select">Another tab or filter</string>
+  <string name="haptic_step">A slider’s step</string>
+  <string name="haptic_switch">A switch</string>
+  <string name="haptic_arm">Ready to let go</string>
+  <string name="haptic_lift">Picked up</string>
+  <string name="haptic_swap">Changing places</string>
+  <string name="haptic_land">Put down</string>
+  <string name="haptic_success">Done</string>
+  <string name="haptic_warning">Can’t be undone</string>
+  <string name="haptic_failure">Something went wrong</string>
 </resources>

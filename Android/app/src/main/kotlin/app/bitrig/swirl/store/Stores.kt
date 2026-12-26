@@ -171,10 +171,11 @@ class MediaStore(private val context: StoreContext) {
 
   suspend fun info(url: String): MediaInfo = context.client.call(MediaInfo.serializer(), "media.info", "url" to url)
 
-  fun add(url: String, info: MediaInfo, options: MediaOptions, place: SaveLocation) = context.perform {
+  fun add(url: String, info: MediaInfo, options: MediaOptions, place: SaveLocation, added: () -> Unit) = context.perform {
     call(
       "media.add", "url" to url, "info" to EngineClient.json.encodeToJsonElement(MediaInfo.serializer(), info),
       "options" to EngineClient.json.encodeToJsonElement(MediaOptions.serializer(), options), "save" to place.toJson())
+    added()
   }
 
   fun cancelLookups() = context.perform { call("media.cancelLookups") }
@@ -242,7 +243,10 @@ class FeedStore(private val context: StoreContext) {
   internal fun apply(state: FeedState) { current.value = state }
 
   private fun simple(method: String, id: String) = context.perform(R.string.feed_error) { call("feed.$method", "id" to id) }
-  fun add(url: String, filter: String) = context.perform(R.string.feed_error) { call("feed.add", "url" to url, "filter" to filter) }
+  fun add(url: String, filter: String, added: () -> Unit) = context.perform(R.string.feed_error) {
+    call("feed.add", "url" to url, "filter" to filter)
+    added()
+  }
   fun remove(id: String) = simple("remove", id)
   fun refresh(id: String) = simple("refresh", id)
   fun refreshAll() = context.perform(R.string.feed_error) { call("feed.refreshAll") }
@@ -252,9 +256,10 @@ class FeedStore(private val context: StoreContext) {
   fun mark(item: FeedItem, read: Boolean) = context.perform { call("feed.markRead", "feedID" to item.feedID, "itemID" to item.id, "read" to read) }
 
   /** @param media Gets the link when it leads to a web page or film instead of a torrent. */
-  fun download(item: FeedItem, place: SaveLocation?, media: (String) -> Unit) = context.perform(R.string.couldnt_download_torrent) {
+  fun download(item: FeedItem, place: SaveLocation?, media: (String) -> Unit, added: () -> Unit) = context.perform(R.string.couldnt_download_torrent) {
     val answer = call("feed.download", "feedID" to item.feedID, "itemID" to item.id, "save" to place?.toJson()) as? JsonObject
-    (answer?.get("media") as? JsonPrimitive)?.contentOrNull?.let(media)
+    val link = (answer?.get("media") as? JsonPrimitive)?.contentOrNull
+    if (link != null) media(link) else added()
   }
 }
 

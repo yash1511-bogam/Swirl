@@ -20,6 +20,7 @@ import app.bitrig.swirl.MainActivity
 import app.bitrig.swirl.R
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.Updates
+import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.ui.Actions
 import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.delay
@@ -106,7 +107,7 @@ object Background {
 class FeedWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
   override suspend fun doWork(): Result {
     Swirl.get(applicationContext).withEngine("feeds") {
-      runCatching { call("feed.refreshAll") }
+      attempt { call("feed.refreshAll") }
       // New downloads start the service, where Android allows it.
       delay(3_000)
     }

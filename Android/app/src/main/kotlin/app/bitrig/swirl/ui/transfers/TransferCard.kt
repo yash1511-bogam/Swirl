@@ -160,7 +160,7 @@ private fun StateButton(torrent: Torrent, color: Color, isSelected: Boolean, isS
   Box(
     Modifier.size(size.dp).sinks(interaction, 0.86f).clip(CircleShape)
       .clickable(interaction, ripple(), role = Role.Button, onClickLabel = label) {
-        haptics.click()
+        if (isSelecting) haptics.select() else haptics.switched(torrent.activity.isResting)
         act()
       }
       .semantics { role = Role.Button; contentDescription = label },

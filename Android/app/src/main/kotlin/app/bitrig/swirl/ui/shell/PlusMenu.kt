@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
-import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.part
 import app.bitrig.swirl.feel.sinks
@@ -58,7 +57,6 @@ class PlusChoice(val icon: Int, val title: String, val act: () -> Unit)
 /** The round button that adds things. */
 @Composable
 fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifier, toggle: () -> Unit) {
-  val haptics = LocalHaptics.current
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   val turn = remember { Animatable(0f) }
@@ -68,10 +66,7 @@ fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifie
   Box(
     modifier.size(62.dp).sinks(interaction, 0.9f).lightsUpWhenTouched(glow)
       .glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.84f), glow = glow)
-      .clickable(interaction, null, role = Role.Button) {
-        haptics.click()
-        toggle()
-      }
+      .clickable(interaction, null, role = Role.Button, onClick = toggle)
       .semantics { contentDescription = label; stateDescription = state },
     Alignment.Center,
   ) { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(30.dp).rotate(turn.value), MaterialTheme.colorScheme.onPrimary) }
@@ -80,7 +75,6 @@ fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifie
 /** Everything that can be added, on a piece of glass that grows out of the button. */
 @Composable
 fun PlusMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, modifier: Modifier = Modifier, close: () -> Unit) {
-  val haptics = LocalHaptics.current
   val shown = remember { Animatable(0f) }
   var isThere by remember { mutableStateOf(false) }
   LaunchedEffect(isOpen) {
@@ -108,7 +102,6 @@ fun PlusMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, mod
           Row(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased)
               .clickable(role = Role.Button) {
-                haptics.click()
                 close()
                 choice.act()
               }

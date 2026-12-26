@@ -9,6 +9,7 @@ import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.system.attempt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -84,7 +85,7 @@ object Widgets {
   suspend fun offerPreviews(context: Context) {
     if (Build.VERSION.SDK_INT < 35) return
     val manager = GlanceAppWidgetManager(context)
-    runCatching {
+    attempt {
       manager.setWidgetPreviews(TransfersWidgetReceiver::class)
       manager.setWidgetPreviews(SlowWidgetReceiver::class)
     }

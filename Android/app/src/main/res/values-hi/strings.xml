@@ -700,4 +700,27 @@
   <string name="local_network">लोकल नेटवर्क</string>
   <string name="setup_network_detail">तेज़ ट्रांसफ़र के लिए अपने नेटवर्क पर पीयर और सर्वर खोजें।</string>
   <string name="buffering">बफ़र हो रहा है…</string>
+  <string name="haptics_phone">स्पर्श फ़ीडबैक के लिए आपके फ़ोन की सेटिंग हमेशा पहले आती है।</string>
+  <string name="haptic_strength">तीव्रता</string>
+  <string name="haptic_subtle">हल्की</string>
+  <string name="haptic_standard">सामान्य</string>
+  <string name="haptic_strong">तेज़</string>
+  <string name="haptic_kinds">आप क्या महसूस करते हैं</string>
+  <string name="haptic_controls">कंट्रोल</string>
+  <string name="haptic_controls_detail">टैब, फ़िल्टर, स्लाइडर और स्विच</string>
+  <string name="haptic_gestures">जेस्चर</string>
+  <string name="haptic_gestures_detail">स्वाइप करना, उठाना, खींचना और छोड़ना</string>
+  <string name="haptic_results">नतीजे</string>
+  <string name="haptic_results_detail">जब कुछ जुड़े, पूरा हो या गड़बड़ हो</string>
+  <string name="haptic_try">आज़माएँ</string>
+  <string name="haptic_select">दूसरा टैब या फ़िल्टर</string>
+  <string name="haptic_step">स्लाइडर का एक क़दम</string>
+  <string name="haptic_switch">स्विच</string>
+  <string name="haptic_arm">छोड़ने के लिए तैयार</string>
+  <string name="haptic_lift">उठाया गया</string>
+  <string name="haptic_swap">जगह बदलना</string>
+  <string name="haptic_land">रखा गया</string>
+  <string name="haptic_success">पूरा हुआ</string>
+  <string name="haptic_warning">पहले जैसा नहीं हो सकता</string>
+  <string name="haptic_failure">कुछ गड़बड़ हुई</string>
 </resources>

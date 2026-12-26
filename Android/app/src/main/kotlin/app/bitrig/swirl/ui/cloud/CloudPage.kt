@@ -41,6 +41,7 @@ import app.bitrig.swirl.engine.CloudAccount
 import app.bitrig.swirl.engine.CloudProvider
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.feel.LocalHaptics
+import androidx.compose.runtime.LaunchedEffect
 import app.bitrig.swirl.feel.opensInto
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.Note
@@ -97,16 +98,12 @@ private fun active(app: AppModel, account: String): Int =
 
 @Composable
 private fun ConnectionCard(app: AppModel, account: CloudAccount) {
-  val haptics = LocalHaptics.current
   // Read so that the number stays current.
   val transfers by app.transfers.state.collectAsStateWithLifecycle()
   val count = remember(transfers) { active(app, account.id) }
   val page = "cloud/${account.id}/"
   Row(
-    Modifier.fillMaxWidth().opensInto(page).clip(RoundedCornerShape(24.dp)).background(card).clickable(role = Role.Button) {
-      haptics.click()
-      app.open(page)
-    }.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+    Modifier.fillMaxWidth().opensInto(page).clip(RoundedCornerShape(24.dp)).background(card).clickable(role = Role.Button) { app.open(page) }.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
   ) {
     ProviderIcon(account.provider, 48.dp)
@@ -144,6 +141,8 @@ fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {
     }
   }
   if (isRemoving) {
+    val haptics = LocalHaptics.current
+    LaunchedEffect(Unit) { haptics.warning() }
     val count = active(app, account.id)
     AlertDialog(
       { isRemoving = false },

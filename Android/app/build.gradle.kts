@@ -46,6 +46,8 @@ android {
     buildConfig = true
   }
   androidResources { generateLocaleConfig = true }
+  // So that writing to the log does nothing in tests.
+  testOptions.unitTests.isReturnDefaultValues = true
   lint {
     warningsAsErrors = true
     abortOnError = true
@@ -68,7 +70,8 @@ android {
 kotlin {
   compilerOptions {
     jvmTarget = JvmTarget.JVM_21
-    allWarningsAsErrors = true
+    // -Pswirl.strict=false while trying things out.
+    allWarningsAsErrors = providers.gradleProperty("swirl.strict").map { it != "false" }.orElse(true)
     optIn.addAll(
       "androidx.compose.material3.ExperimentalMaterial3Api",
       "androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",

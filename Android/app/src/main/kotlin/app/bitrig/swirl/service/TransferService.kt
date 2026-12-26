@@ -1,6 +1,7 @@
 package app.bitrig.swirl.service
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,7 @@ class TransferService : Service() {
   override fun onCreate() {
     super.onCreate()
     swirl.hold("service")
+    getSystemService(NotificationManager::class.java).cancel(LiveUpdate.PAUSED)
     show()
     makeLocks()
     scope.launch {
@@ -93,6 +95,8 @@ class TransferService : Service() {
     locks.forEach { it.drop() }
     scope.cancel()
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    if (CommandReceiver.pausedFromNotification) LiveUpdate.paused(this)
+    CommandReceiver.pausedFromNotification = false
     swirl.release("service")
     super.onDestroy()
   }

@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.EngineException
 import app.bitrig.swirl.engine.InspectedTorrent
+import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Folders
@@ -99,6 +100,7 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
           app.add(torrent, AddOptions(SaveLocation.Folder(content.parent!!)))
         }
         if (output.exists()) Folders.share(context, listOf(output))
+        app.felt.tryEmit(Haptic.Success)
         app.news.tryEmit(context.getString(R.string.torrent_created, output.name))
         close()
       } catch (e: CancellationException) {

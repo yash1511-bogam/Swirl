@@ -90,7 +90,7 @@ class ReorderState(
     // Only once the middle has passed the other's, or two of different heights would keep swapping.
     val passed = if (over.offset > own.offset) middle > over.offset + over.size / 2f else middle < over.offset + over.size / 2f
     if (passed) {
-      haptics.tick()
+      haptics.swap()
       move(key, over.key)
     }
   }
@@ -106,7 +106,7 @@ class ReorderState(
       settling.animateTo(0f, Springs.medium())
       if (falling == key) falling = null
     }
-    haptics.land(0.35f)
+    haptics.land(0.7f)
     drop(key)
   }
 }

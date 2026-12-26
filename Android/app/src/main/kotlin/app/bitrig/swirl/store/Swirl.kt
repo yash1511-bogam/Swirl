@@ -7,6 +7,7 @@ import android.util.Log
 import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.engine.*
 import app.bitrig.swirl.engine.demo.DemoEngine
+import app.bitrig.swirl.system.attempt
 import app.swirl.bridge.ScriptRunner
 import app.swirl.bridge.SwirlNative
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,7 @@ class Swirl private constructor(private val context: Context) {
   val prefs = Prefs(context)
 
   /** The sample engine takes over when there's no real one in the app, or when a test asks for it. */
-  private val client = EngineClient(lazy { if (!wantsDemo && SwirlNative.isAvailable) NativeEngine else DemoEngine() })
+  private val client = EngineClient(lazy { if (!wantsDemo && SwirlNative.isAvailable) NativeEngine else DemoEngine(demoIsEmpty) })
   val stores = StoreContext(client, scope)
   val settings = SettingsStore(stores, prefs)
   val transfers = TransferStore(stores)
@@ -91,7 +92,7 @@ class Swirl private constructor(private val context: Context) {
       client.engine.start(EngineOptions.make(context).toString(), ::receive)
     }
     running.value = true
-    runCatching { settings.apply(client.call("settings.get") as JsonObject) }
+    attempt { settings.apply(client.call("settings.get") as JsonObject) }
   }
 
   /** Downloads that finished since the app was last open. Asking forgets them. */
@@ -145,6 +146,8 @@ class Swirl private constructor(private val context: Context) {
   companion object {
     /** Set before anything else is made, by a test's launch extra. */
     var wantsDemo = false
+    /** Without any sample transfers, for what an empty app looks like. */
+    var demoIsEmpty = false
 
     // Holds the application, which lives as long as the process.
     @SuppressLint("StaticFieldLeak")
