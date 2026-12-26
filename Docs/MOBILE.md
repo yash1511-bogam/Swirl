@@ -86,7 +86,7 @@ Phone only: use mobile data or only Wi-Fi, pause on low battery, haptics, swipe 
 ## What phones can't do
 - iOS suspends apps. A download continues in the background while its `BGContinuedProcessingTask` runs, which iOS may
   end. Then it continues the next time Swirl opens. Seeding only happens while Swirl is open.
-- iOS doesn't start other programs, so SSH, curl, Python and FFmpeg run inside the app (`CloudStorage/Portable`, `MediaKit/Embedded`).
+- iOS doesn't start other programs, so SSH, curl, Python and FFmpeg run inside the app (`CloudStorage/SecureShell`, `CCurl/ftp.c`, `Scripts/mobile-tools`).
 
 ## Android bridge
 `app.swirl.bridge.SwirlNative` (Kotlin) ↔ `Android/Bridge` (Swift). All JSON is UTF-8, camelCase; dates are seconds since
@@ -94,16 +94,18 @@ Phone only: use mobile data or only Wi-Fi, pause on low battery, haptics, swipe 
 
 ```kotlin
 object SwirlNative {
-  external fun start(options: String, listener: Listener)       // {dataDir,cacheDir,downloadDir,caBundle,language,strings:{key:value}}
-  external fun call(method: String, arguments: String): String  // blocks: call off the main thread. {"ok":…} or {"error":{"title":…,"message":…,"code":…}}
-  external fun stop()                                           // saves everything, then returns
+  val isAvailable: Boolean                             // the first use loads the library
+  fun start(options: String, listener: Listener)       // {dataDir,cacheDir,downloadDir,caBundle,language,timeZone,libraryDir,strings:{key:value}}
+  fun call(method: String, arguments: String): String  // blocks: call off the main thread. {"ok":…} or {"error":{"message":…,"code":…}}
+  fun stop()                                           // saves everything, then returns
   interface Listener { fun onEvent(name: String, json: String) } // on a background thread
 }
 ```
 
 **Events** — `update` {torrents:[Torrent],statistics:SessionStatistics,labels:[{name,count}],trackers:[{host,count}]} (at most once a
 second) · `completed` {id,name} · `failed` {id,name,message} · `metadata` {id,name} · `media` {items:[MediaItem]} ·
-`uploads` {items:[…]} · `feeds` {feeds:[Feed],items:{feedID:[FeedItem]},isRefreshing} · `cloud` {accounts:[CloudAccountInfo]} · `settings` {…all settings}
+`mediaCompleted` {…MediaItem} ·
+`mediaFailed` {id,name,message} · `uploads` {items:[…],finished} · `problem` {title,message} · `creating` {path,progress} · `reveal` {path} · `feeds` {feeds:[Feed],items:{feedID:[FeedItem]},isRefreshing} · `cloud` {accounts:[CloudAccountInfo]} · `settings` {…all settings}
 
 **Types** — `Torrent` is `TorrentSnapshot` plus `isComplete`, `isStalled`. `Details` is `TorrentDetails` with `snapshot`,
 `files`, `peers` (plus `flags`), `trackers`, `events`, `speedHistory`, and `pieces` {pieceCount,pieceLength,verified,have:"base64 bitfield",
@@ -119,13 +121,14 @@ availability:[Int],downloading:{piece:fraction}}. `CloudAccountInfo` {id,provide
 - `torrent.setFilePriorities` {id,priorities} · `rename` {id,name} · `renameFile` {id,index,name} · `move` {id,folder} · `moveInQueue` {ids,to}
 - `torrent.addTracker|removeTracker` {id,url} · `addPeer` {id,host,port} · `details` {id} → Details · `streamURL` {id,index} → {url} · `create` {path,format,pieceLength,trackers,comment,isPrivate,output} → {path}
 - `feed.add` {url,filter} · `feed.remove|refresh|markAllRead` {id} · `feed.refreshAll` · `feed.setFilter` {id,filter} · `feed.markRead` {feedID,itemID} · `feed.download` {feedID,itemID}
-- `cloud.accounts` · `cloud.connect` {id?,provider,name,values} → CloudAccountInfo · `cloud.remove` {id} · `cloud.list` {id,path} → {items} · `cloud.createFolder|delete` {id,path} · `cloud.playURL` {id,path} → {url,type} · `cloud.trust` {id,hostKey}
-- `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|remove|playURL` {id} · `media.removeFinished`
+- `cloud.accounts` · `cloud.connect` {id?,provider,name,values} → CloudAccountInfo · `cloud.remove` {id} · `cloud.list` {id,path} → {items} · `cloud.createFolder|delete` {id,path} · `cloud.playURL` {id,path} → {url,type} · `cloud.trust` {id,hostKey} · `cloud.upload` {id,path,files} · `cloud.retryUpload|cancelUpload` {id} · `cloud.stopPlaying` {url}
+- `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|remove|playURL` {id} · `media.removeFinished` · `media.cancelLookups`
 
 Until the library is ready the Android app uses `DemoBridge`, which implements the same interface with sample data.
 
 ## Progress
-- [ ] Engine: iOS · Android · cloud drivers for phones · video tools for phones
+- [x] Engine: iOS · Android · cloud drivers for phones
+- [ ] Video tools for phones, tested with real downloads
 - [ ] iOS: app · widgets, controls, Live Activity · share extension · languages
 - [ ] Android: app · widgets, tiles, Live Update · share target · languages
 - [ ] Both checked against the table above
