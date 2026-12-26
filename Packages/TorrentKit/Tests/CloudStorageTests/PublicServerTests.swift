@@ -34,6 +34,16 @@ struct PublicServerTests {
     await drive.close()
   }
 
+  /// The SSH client that phones use.
+  @Test func looksAroundWithItsOwnShell() async throws {
+    let drive = SFTPDrive(Self.account(.sftp), start: SecureShell.start)
+    let file = try #require(try await drive.list("").first { $0.name == "readme.txt" })
+    #expect(try await drive.read(file, range: 0..<100).count == 100)
+    await drive.close()
+    let wrong = SFTPDrive(Self.account(.sftp, [.password: "wrong"]), start: SecureShell.start)
+    await #expect(throws: CloudError.invalidCredentials) { _ = try await wrong.list("") }
+  }
+
   @Test func rejectsWrongPasswords() async throws {
     for provider in [CloudProvider.sftp, .ftp] {
       let drive = try Self.account(provider, [.password: "wrong"]).makeDrive()

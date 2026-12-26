@@ -43,7 +43,7 @@ struct DriveTests {
         address: .init(login: "https://onedrive.test", graph: "https://onedrive.test"))
     case .sftp:
       return SFTPDrive(CloudAccount(provider: .sftp, name: "")) { _ in
-        try .direct(URL(filePath: "/usr/libexec/sftp-server"), ["-d", root.path])
+        try SSHSession.direct(URL(filePath: "/usr/libexec/sftp-server"), ["-d", root.path])
       }
     }
   }

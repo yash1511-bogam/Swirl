@@ -1,4 +1,8 @@
+#if os(Android)
+import Android
+#else
 import Darwin
+#endif
 import Foundation
 import OSLog
 

@@ -1,5 +1,15 @@
 #include "ccurl.h"
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
+// iOS has no libcurl, so ftp.c does the same there.
+#if !TARGET_OS_IPHONE && !defined(CCURL_OWN)
+#ifdef __ANDROID__
+#include "curl_android.h"
+#else
 #include <curl/curl.h>
+#endif
 
 const size_t ccurl_stop = CURL_READFUNC_ABORT;
 
@@ -42,6 +52,11 @@ int ccurl_perform(
   // Many servers only accept file data over the same TLS session as the commands. macOS's libcurl can
   // continue a session with TLS 1.2, but not with 1.3.
   curl_easy_setopt(handle, CURLOPT_SSLVERSION, (long)(CURL_SSLVERSION_TLSv1_2 | CURL_SSLVERSION_MAX_TLSv1_2));
+#ifdef __ANDROID__
+  // Written by the app from the certificates Android trusts.
+  const char *trusted = getenv("URLSessionCertificateAuthorityInfoFile");
+  if (trusted) curl_easy_setopt(handle, CURLOPT_CAINFO, trusted);
+#endif
   curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 20L);
   curl_easy_setopt(handle, CURLOPT_SERVER_RESPONSE_TIMEOUT, 60L);
@@ -70,4 +85,10 @@ int ccurl_perform(
   curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, reply);
   curl_slist_free_all(commands);
   return code;
+}
+#endif
+
+void ccurl_wipe(char *text) {
+  volatile char *byte = text;
+  while (*byte) *byte++ = 0;
 }

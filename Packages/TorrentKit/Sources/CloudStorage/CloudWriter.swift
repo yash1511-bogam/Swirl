@@ -1,4 +1,9 @@
+#if os(Android)
+import Crypto
+import CryptoExtras
+#else
 import CryptoKit
+#endif
 import Foundation
 
 /// Sends a file to cloud storage while it's still being made, from its first byte to its last. Nothing

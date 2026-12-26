@@ -1,4 +1,9 @@
+#if os(Android)
+import Crypto
+import CryptoExtras
+#else
 import CryptoKit
+#endif
 import Foundation
 
 /// Azure Blob Storage, with a storage account's name and one of its access keys.

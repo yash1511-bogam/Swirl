@@ -34,3 +34,33 @@ let package = Package(
   ],
   swiftLanguageModes: [.v6]
 )
+
+// Lets the tests on a Mac use the FTP client that's meant for iOS.
+if Context.environment["SWIRL_OWN_FTP"] != nil {
+  for target in package.targets where target.name == "CCurl" {
+    target.cSettings = [.define("CCURL_OWN")]
+    target.linkerSettings = [.linkedFramework("Security"), .linkedFramework("CoreFoundation")]
+  }
+}
+
+// Android has none of Apple's frameworks, so small stand-ins take their place. See Android/README.md.
+if Context.environment["SWIRL_ANDROID"] != nil {
+  package.dependencies += [
+    .package(url: "https://github.com/apple/swift-crypto", exact: "5.4.0"),
+    .package(url: "https://github.com/swiftlang/swift-toolchain-sqlite", exact: "1.0.13"),
+  ]
+  let standIns = ["Network", "OSLog", "SQLite3", "UniformTypeIdentifiers", "AndroidSupport"]
+  for target in package.targets where !target.isTest && target.name != "CCurl" {
+    target.dependencies += standIns.map { .target(name: $0) }
+    target.dependencies += ["Crypto", "CryptoExtras"].map { .product(name: $0, package: "swift-crypto") }
+    target.linkerSettings = nil
+  }
+  package.targets += standIns.map { name in
+    .target(
+      name: name, dependencies: name == "SQLite3" ? [.product(name: "SwiftToolchainCSQLite", package: "swift-toolchain-sqlite")] : [],
+      path: "Android/\(name)", linkerSettings: name == "OSLog" ? [.linkedLibrary("log")] : [])
+  }
+  for target in package.targets where target.name == "CCurl" {
+    target.linkerSettings = ["ssl", "crypto", "z"].map { .linkedLibrary($0) }
+  }
+}

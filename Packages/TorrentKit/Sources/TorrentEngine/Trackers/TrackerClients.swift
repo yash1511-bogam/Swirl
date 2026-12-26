@@ -72,7 +72,6 @@ struct HTTPTrackerClient: TrackerClient {
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.httpAdditionalHeaders = ["User-Agent": "Swirl/1.0", "Accept-Encoding": "gzip"]
     configuration.httpMaximumConnectionsPerHost = 4
-    configuration.waitsForConnectivity = false
     return URLSession(configuration: configuration)
   }()
 

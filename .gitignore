@@ -44,3 +44,6 @@ build-*/
 
 # yt-dlp, FFmpeg and QuickJS, prepared by Scripts/fetch-media-tools.sh
 Vendor/
+
+# Only made by the Android build, whose versions are exact in Package.swift
+Packages/TorrentKit/Package.resolved

@@ -1,11 +1,16 @@
+#if os(Android)
+import Crypto
+import CryptoExtras
+#else
 import CryptoKit
+#endif
 import Foundation
 
 /// Keeps something secret in one encrypted file, such as connections with their keys and passwords.
 ///
 /// Encryption is post-quantum: every save agrees on a fresh key with ML-KEM-1024 (FIPS 203, the
-/// strongest level) and encrypts with AES-256-GCM. The private half lives in this Mac's Secure
-/// Enclave, which never lets it out, so the file is useless anywhere else. Nothing about a
+/// strongest level) and encrypts with AES-256-GCM. The private half lives in this device's Secure
+/// Enclave, or is wrapped by Android's Keystore, so the file is useless anywhere else. Nothing about a
 /// connection, not even its name, is written any other way.
 public final class SecretFile<Value: Codable>: Sendable {
   private typealias Envelope = SecretEnvelope
@@ -13,7 +18,7 @@ public final class SecretFile<Value: Codable>: Sendable {
   private let url: URL
   private let keys: any VaultKeys
 
-  public convenience init(url: URL) { self.init(url: url, keys: EnclaveKeys()) }
+  public convenience init(url: URL) { self.init(url: url, keys: DeviceKeys()) }
 
   init(url: URL, keys: any VaultKeys) {
     self.url = url
@@ -85,8 +90,9 @@ protocol VaultKeys: Sendable {
   func open(_ encapsulated: Data, with key: Data) throws -> SymmetricKey
 }
 
+#if !os(Android)
 /// ML-KEM-1024 in the Secure Enclave. There's no fallback: without one, nothing is saved.
-struct EnclaveKeys: VaultKeys {
+struct DeviceKeys: VaultKeys {
   func make() throws -> (key: Data, encapsulated: Data, secret: SymmetricKey) {
     guard SecureEnclave.isAvailable else { throw CloudError.vaultUnavailable }
     let key = try SecureEnclave.MLKEM1024.PrivateKey()
@@ -98,6 +104,33 @@ struct EnclaveKeys: VaultKeys {
     try SecureEnclave.MLKEM1024.PrivateKey(dataRepresentation: key).decapsulate(encapsulated)
   }
 }
+#else
+/// Android's Keystore, which the app provides. It holds an AES-256 key in the phone's secure hardware that never
+/// leaves it, and wraps other keys with it.
+public protocol KeyWrapper: Sendable {
+  func wrap(_ key: Data) throws -> Data
+  func unwrap(_ key: Data) throws -> Data
+}
+
+/// ML-KEM-1024, whose private half is only kept wrapped by the Keystore. There's no fallback: without one, nothing
+/// is saved.
+public struct DeviceKeys: VaultKeys {
+  /// Set once, when the app starts.
+  nonisolated(unsafe) public static var wrapper: (any KeyWrapper)?
+
+  func make() throws -> (key: Data, encapsulated: Data, secret: SymmetricKey) {
+    guard let wrapper = Self.wrapper else { throw CloudError.vaultUnavailable }
+    let key = try MLKEM1024.PrivateKey()
+    let result = try key.publicKey.encapsulate()
+    return (try wrapper.wrap(key.seedRepresentation), result.encapsulated, result.sharedSecret)
+  }
+
+  func open(_ encapsulated: Data, with key: Data) throws -> SymmetricKey {
+    guard let wrapper = Self.wrapper else { throw CloudError.vaultUnavailable }
+    return try MLKEM1024.PrivateKey(seedRepresentation: wrapper.unwrap(key), publicKey: nil).decapsulate(encapsulated)
+  }
+}
+#endif
 
 /// Encrypts something small the same way as a `SecretFile`, for keeping it among other data.
 public enum SecretData {
@@ -107,8 +140,8 @@ public enum SecretData {
     var sealed: Data
   }
 
-  public static func seal(_ data: Data) throws -> Data { try seal(data, keys: EnclaveKeys()) }
-  public static func open(_ data: Data) throws -> Data { try open(data, keys: EnclaveKeys()) }
+  public static func seal(_ data: Data) throws -> Data { try seal(data, keys: DeviceKeys()) }
+  public static func open(_ data: Data) throws -> Data { try open(data, keys: DeviceKeys()) }
 
   static func seal(_ data: Data, keys: any VaultKeys) throws -> Data {
     guard let made = try? keys.make(), let sealed = try AES.GCM.seal(data, using: made.secret, authenticating: made.encapsulated).combined else {

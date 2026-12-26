@@ -1,4 +1,9 @@
+#if os(Android)
+import Crypto
+import CryptoExtras
+#else
 import CryptoKit
+#endif
 import Foundation
 
 /// Amazon S3 and the services that speak its language: Backblaze B2, Cloudflare R2 and Google Cloud

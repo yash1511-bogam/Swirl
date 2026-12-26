@@ -2,8 +2,8 @@
 #define CCURL_H
 #include <stddef.h>
 
-// A small wrapper around macOS's libcurl for FTP: its option function takes any number of arguments,
-// which Swift can't call.
+// A small wrapper around libcurl for FTP: its option function takes any number of arguments, which Swift
+// can't call. iOS doesn't have libcurl, so there it's a client of its own (ftp.c) with curl's error codes.
 
 typedef enum { ccurl_plain = 0, ccurl_explicit_tls = 1, ccurl_implicit_tls = 2 } ccurl_security;
 
@@ -34,5 +34,8 @@ int ccurl_perform(
   ccurl_progress _Nonnull progress, void *_Nullable context, long *_Nonnull reply);
 
 extern const size_t ccurl_stop;
+
+// Clears a text that held a password.
+void ccurl_wipe(char *_Nonnull text);
 
 #endif

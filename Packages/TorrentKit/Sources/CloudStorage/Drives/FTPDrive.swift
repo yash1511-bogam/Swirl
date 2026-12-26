@@ -235,7 +235,7 @@ final class FTPConnection: @unchecked Sendable {
     defer {
       // The password was in one of these.
       for copy in copies {
-        memset_s(copy, strlen(copy), 0, strlen(copy))
+        ccurl_wipe(copy)
         free(copy)
       }
     }

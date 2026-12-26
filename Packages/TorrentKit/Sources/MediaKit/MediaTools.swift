@@ -1,4 +1,9 @@
+#if os(Android)
+import Crypto
+import CryptoExtras
+#else
 import CryptoKit
+#endif
 import Foundation
 
 /// The tools that media downloads use: yt-dlp, FFmpeg and QuickJS, which are part of the app.

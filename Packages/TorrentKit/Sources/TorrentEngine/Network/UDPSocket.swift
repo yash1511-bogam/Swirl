@@ -1,6 +1,13 @@
+#if os(Android)
+import Android
+#else
 import Darwin
+#endif
 import Foundation
 import Synchronization
+
+/// The system's `close`, for places where a method has the same name.
+private func closeFile(_ fd: Int32) { _ = close(fd) }
 
 /// A non-blocking IPv4 UDP socket driven by a dispatch read source.
 ///
@@ -29,7 +36,7 @@ final class UDPSocket: @unchecked Sendable {
     port: UInt16, reuse: Bool = false, queue: DispatchQueue,
     handler: @escaping @Sendable (Data, PeerAddress) -> Void
   ) throws {
-    let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+    let fd = socket(AF_INET, Int32(SOCK_DGRAM), Int32(IPPROTO_UDP))
     guard fd >= 0 else { throw SocketError.system("socket", errno) }
     var yes: Int32 = 1
     if reuse {
@@ -41,16 +48,18 @@ final class UDPSocket: @unchecked Sendable {
     _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
 
     var address = sockaddr_in()
+    #if canImport(Darwin)
     address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    #endif
     address.sin_family = sa_family_t(AF_INET)
     address.sin_port = port.bigEndian
-    address.sin_addr = in_addr(s_addr: INADDR_ANY.bigEndian)
+    address.sin_addr = in_addr(s_addr: 0)
     let bound = withUnsafePointer(to: &address) {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
     }
     guard bound == 0 else {
       let code = errno
-      Darwin.close(fd)
+      closeFile(fd)
       throw SocketError.system("bind", code)
     }
     var actual = sockaddr_in()
@@ -78,22 +87,25 @@ final class UDPSocket: @unchecked Sendable {
         handler(Data(buffer[0..<count]), PeerAddress(host: host, port: UInt16(bigEndian: from.sin_port)))
       }
     }
-    source.setCancelHandler { Darwin.close(fd) }
+    source.setCancelHandler { closeFile(fd) }
     source.resume()
   }
 
   func send(_ data: Data, to destination: PeerAddress) {
     guard !closed.withLock({ $0 }), let bytes = IPv4Bytes(destination.host) else { return }
     var address = sockaddr_in()
+    #if canImport(Darwin)
     address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    #endif
     address.sin_family = sa_family_t(AF_INET)
     address.sin_port = destination.port.bigEndian
     address.sin_addr = in_addr(
       s_addr: (UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3])).bigEndian)
     data.withUnsafeBytes { raw in
+      guard let bytes = raw.baseAddress else { return }
       withUnsafePointer(to: &address) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-          _ = sendto(fd, raw.baseAddress, raw.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+          _ = sendto(fd, bytes, raw.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
         }
       }
     }
@@ -104,14 +116,14 @@ final class UDPSocket: @unchecked Sendable {
     var request = ip_mreq()
     request.imr_multiaddr = in_addr(
       s_addr: (UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3])).bigEndian)
-    request.imr_interface = in_addr(s_addr: INADDR_ANY.bigEndian)
-    guard setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &request, socklen_t(MemoryLayout<ip_mreq>.size)) == 0 else {
+    request.imr_interface = in_addr(s_addr: 0)
+    guard setsockopt(fd, Int32(IPPROTO_IP), IP_ADD_MEMBERSHIP, &request, socklen_t(MemoryLayout<ip_mreq>.size)) == 0 else {
       throw SocketError.system("IP_ADD_MEMBERSHIP", errno)
     }
     var loop: UInt8 = 0
-    setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, socklen_t(MemoryLayout<UInt8>.size))
+    setsockopt(fd, Int32(IPPROTO_IP), IP_MULTICAST_LOOP, &loop, socklen_t(MemoryLayout<UInt8>.size))
     var ttl: UInt8 = 1
-    setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, socklen_t(MemoryLayout<UInt8>.size))
+    setsockopt(fd, Int32(IPPROTO_IP), IP_MULTICAST_TTL, &ttl, socklen_t(MemoryLayout<UInt8>.size))
   }
 
   func close() {

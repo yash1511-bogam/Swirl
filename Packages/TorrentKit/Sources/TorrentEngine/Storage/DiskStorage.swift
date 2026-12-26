@@ -1,4 +1,8 @@
+#if os(Android)
+import Android
+#else
 import Darwin
+#endif
 import Foundation
 
 public enum StorageError: Error, LocalizedError, Sendable {
@@ -69,7 +73,7 @@ actor DiskStorage {
       if slice.isPadding { continue }
       let fd = try descriptor(for: slice.fileIndex, writable: true)
       let written = data[cursor..<(cursor + slice.length)].withUnsafeBytes { raw in
-        pwrite(fd, raw.baseAddress, slice.length, off_t(slice.fileOffset))
+        pwrite(fd, raw.baseAddress!, slice.length, off_t(slice.fileOffset))
       }
       guard written == slice.length else {
         throw StorageError.io(String(cString: strerror(errno)), path: fileURL(slice.fileIndex).path)
@@ -159,7 +163,7 @@ actor DiskStorage {
       let url = fileURL(index)
       try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
       if !FileManager.default.fileExists(atPath: url.path) {
-        FileManager.default.createFile(atPath: url.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: url.path, contents: nil)
       }
     }
   }
@@ -210,19 +214,20 @@ actor DiskStorage {
     let fm = FileManager.default
     let target = contentURL
     guard fm.fileExists(atPath: target.path) else { return }
-    if (try? fm.trashItem(at: target, resultingItemURL: nil)) == nil {
-      try? fm.removeItem(at: target)
-    }
+    #if os(macOS)
+    if (try? fm.trashItem(at: target, resultingItemURL: nil)) != nil { return }
+    #endif
+    try? fm.removeItem(at: target)
   }
 
   func closeAll() {
-    for (_, entry) in descriptors { Darwin.close(entry.fd) }
+    for (_, entry) in descriptors { close(entry.fd) }
     descriptors.removeAll()
     recentlyUsed.removeAll()
   }
 
   private func closeDescriptor(_ index: Int) {
-    if let entry = descriptors.removeValue(forKey: index) { Darwin.close(entry.fd) }
+    if let entry = descriptors.removeValue(forKey: index) { close(entry.fd) }
     recentlyUsed.removeAll { $0 == index }
   }
 
