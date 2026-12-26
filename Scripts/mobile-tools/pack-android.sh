@@ -27,4 +27,6 @@ for file in "$library"/lib-dynload/*.so; do
 done
 "${PYTHON_HOST:-python3}" -I "$here/modules.py" "$library" "$vendor/sources/yt-dlp" "$(cat "$vendor/sources/yt-dlp.version")" "$out/libmodules.so"
 [ ! -e "$vendor/android/libffmpeg.so" ] || cp "$vendor/android/libffmpeg.so" "$out/"
+# Nothing that ships may say whose Mac it was made on.
+if grep -rlaF "$HOME" "$out" --exclude=libSwirlBridge.so; then echo "error: these files contain the path of your home folder" >&2; exit 1; fi
 du -sh "$out" | cut -f1

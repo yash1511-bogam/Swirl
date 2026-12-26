@@ -107,6 +107,15 @@ opus() { unpack opus; static --disable-doc --disable-extra-programs; }
 lame() { unpack lame; static --disable-frontend --disable-decoder; }
 vpx() {
   unpack vpx
+  if [ $platform != android ]; then
+    # It only knows macOS and old names for iOS, and adds flags for them, which this leaves out again.
+    for tool in CC CXX; do
+      printf '#!/bin/bash\nkeep=(); skip=\nfor a in "$@"; do\n  if [ -n "$skip" ]; then skip=; continue; fi\n  case $a in -isysroot|-arch) skip=1 ;; -mmacosx-version-min=*|-miphoneos-version-min=*) ;; *) keep+=("$a") ;; esac\ndone\nexec %s "${keep[@]}"\n' "${!tool}" > "$work/vpx-$tool"
+      chmod +x "$work/vpx-$tool"
+    done
+    local CC="$work/vpx-CC" CXX="$work/vpx-CXX" LD="$work/vpx-CC"
+    export CC CXX LD
+  fi
   ./configure --target=$vpx --prefix="$prefix" --disable-vp8 --disable-vp9-decoder --enable-vp9-highbitdepth --enable-pic \
     --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-runtime-cpu-detect --extra-cflags="$flags"
   make -sj"$jobs" install
@@ -140,6 +149,8 @@ python3 "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" "$platform" .
   --enable-filter=scale,format,aformat,aresample,null,anull,trim,atrim,fps,setpts,asetpts,settb,asettb,setsar,setdar \
   --enable-filter=crop,pad,transpose,hflip,vflip,rotate,volume,pan,concat,copy,acopy,tonemap,colorspace,yadif \
   --enable-filter=hwdownload,hwupload,select,aselect,overlay,split,asplit >> "$work/ffmpeg.log" 2>&1
+# FFmpeg remembers how it was configured, with every path on this Mac.
+sed -i '' -E 's|^(#define FFMPEG_CONFIGURATION) .*|\1 "for Swirl"|' config.h
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak
 if [ $platform = android ]; then make -sj"$jobs" ffmpeg; else
   # Its parts, but not the program: that has no main anymore.

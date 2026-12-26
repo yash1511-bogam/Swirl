@@ -18,11 +18,14 @@ for needed in "$toolchain" "$sdk" "$llvm"; do
 done
 
 "$toolchain/usr/bin/swift" build --package-path "$root/Android/Bridge" --scratch-path "$root/build/android-bridge" \
-  --swift-sdk aarch64-unknown-linux-android29 --static-swift-stdlib -c "$configuration" -j "${JOBS:-4}"
+  --swift-sdk aarch64-unknown-linux-android29 --static-swift-stdlib -c "$configuration" -j "${JOBS:-4}" \
+  -Xswiftc -file-prefix-map -Xswiftc "$HOME=~" -Xcc "-ffile-prefix-map=$HOME=~"
 library=$(find "$root/build/android-bridge" -name libSwirlBridge.so -type f -ipath "*$configuration*" -print0 | xargs -0 ls -t | head -1)
 mkdir -p "$out"
 if [ "$configuration" = release ]; then
   "$llvm/bin/llvm-strip" --strip-unneeded -o "$out/libSwirlBridge.so" "$library"
+  # Nothing that ships may say whose Mac it was made on.
+  if grep -qaF "$HOME" "$out/libSwirlBridge.so"; then echo "error: the library contains the path of your home folder" >&2; exit 1; fi
 else
   cp "$library" "$out/libSwirlBridge.so"
 fi

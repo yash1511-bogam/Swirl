@@ -46,4 +46,6 @@ xcrun --sdk $sdk clang -target $target -isysroot "$sysroot" -Os -Wall -Werror=im
   "$out/Tools/modules.zip" "$here/inside.py"
 # The certificates macOS trusts, which are Mozilla's. iOS doesn't give programs its own.
 cp /etc/ssl/cert.pem "$out/Tools/cacert.pem"
+# Nothing that ships may say whose Mac it was made on.
+if grep -rlaF "$HOME" "$out"; then echo "error: these files contain the path of your home folder" >&2; exit 1; fi
 du -sh "$out/Frameworks" "$out/Tools"
