@@ -52,7 +52,7 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
   val store = app.transfers
   SectionList {
     item {
-      Column(Modifier.readable(), Arrangement.spacedBy(10.dp)) {
+      Column(Modifier.readable(), Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.priority), Modifier.padding(start = 16.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         PriorityPicker(TransferPriority.of(torrent.priority)) { store.setPriority(ids, it) }
       }

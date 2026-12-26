@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
@@ -73,7 +75,7 @@ fun Group(title: String? = null, modifier: Modifier = Modifier, footer: String? 
       }
     }
     if (footer != null) {
-      Text(footer, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      Text(footer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
   }
 }
@@ -94,10 +96,15 @@ fun groupShape(index: Int, count: Int): Shape {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-  Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 8.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(
       text, Modifier.weight(1f).semantics { heading() }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-    trailing()
+    // Buttons can be touched over more than the title's height, without pushing the rows away.
+    Row(Modifier.layout { measurable, constraints ->
+      val row = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+      val height = row.height.coerceAtMost(20.dp.roundToPx())
+      layout(row.width, height) { row.placeRelative(0, (height - row.height) / 2) }
+    }, content = trailing)
   }
 }
 
@@ -109,7 +116,7 @@ fun Row(
   end: (@Composable () -> Unit)? = null,
 ) {
   Row(
-    modifier.fillMaxWidth().heightIn(min = 60.dp).alpha(if (isEnabled) 1f else 0.45f).padding(horizontal = 18.dp, vertical = 10.dp),
+    modifier.fillMaxWidth().heightIn(min = 60.dp).alpha(if (isEnabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 8.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
   ) {
     start?.invoke()
@@ -154,7 +161,7 @@ fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes
 /** A fact, with its value at the end. */
 @Composable
 fun InfoRow(title: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, @DrawableRes icon: Int? = null) {
-  Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 18.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+  Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     Text(title, style = MaterialTheme.typography.bodyLarge)
     Text(value, Modifier.weight(1f), valueColor, textAlign = TextAlign.End, style = LocalTextStyle.current.merge(MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = "tnum"))

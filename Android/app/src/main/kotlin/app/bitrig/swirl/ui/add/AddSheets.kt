@@ -90,7 +90,7 @@ private fun AddOptions.cleaned() = copy(labels = labels.map(String::trim).filter
 fun MainButton(text: String, icon: Int, isEnabled: Boolean = true, act: () -> Unit) {
   Button(act, ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight), isEnabled) {
     Icon(painterResource(icon), null, Modifier.size(24.dp))
-    Text(text, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
+    Text(text, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
   }
 }
 
@@ -187,14 +187,14 @@ private fun FilePicker(torrent: InspectedTorrent, skipped: Set<Int>, change: (Se
       }
       Row(
         Modifier.animateItem().fillMaxWidth().clickable(role = Role.Checkbox) { if (node.isFolder) open = if (node.id in open) open - node.id else open + node.id else toggle() }
-          .heightIn(min = 52.dp).padding(start = 4.dp + 18.dp * depth, end = 16.dp),
+          .heightIn(min = 52.dp).padding(start = 4.dp + 16.dp * depth, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         TriStateCheckbox(state, ::toggle)
         Icon(
           painterResource(if (node.isFolder) (if (node.id in open) R.drawable.ic_folder_open else R.drawable.ic_folder) else fileIcon(node.name)), null, Modifier.size(22.dp),
           if (node.isFolder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(node.name, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        Text(node.name, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         Text(Format.bytes(node.length), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (node.isFolder) Icon(painterResource(if (node.id in open) R.drawable.ic_expand_less else R.drawable.ic_expand_more), null, Modifier.padding(start = 4.dp).size(20.dp), MaterialTheme.colorScheme.outline)
       }

@@ -21,6 +21,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +60,8 @@ import app.bitrig.swirl.ui.parts.LinkRow
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.canvas
+import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.title
@@ -129,7 +133,7 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
 
 /** A few choices next to each other; the chosen one changes its shape. */
 @Composable
-fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, modifier: Modifier = Modifier, icon: ((T) -> Int)? = null, isFelt: Boolean = true, choose: (T) -> Unit) {
+fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, modifier: Modifier = Modifier, icon: ((T) -> Int)? = null, isFelt: Boolean = true, background: Color = card, choose: (T) -> Unit) {
   val haptics = LocalHaptics.current
   Row(modifier, Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     choices.forEachIndexed { index, choice ->
@@ -144,8 +148,9 @@ fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, m
           choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
           else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
         },
+        colors = ToggleButtonDefaults.colors(containerColor = background),
       ) {
-        if (icon != null) Icon(painterResource(icon(choice)), null, Modifier.padding(end = 6.dp))
+        if (icon != null) Icon(painterResource(icon(choice)), null, Modifier.padding(end = 8.dp))
         Text(name(choice), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
@@ -166,8 +171,8 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
       Group(stringResource(R.string.colours), Modifier.readable()) {
         row {
           Segments(
-            Palette.entries, prefs.palette, { stringResource(if (it == Palette.wallpaper) R.string.colours_wallpaper else R.string.colours_swirl) }, Modifier.padding(14.dp),
-            { if (it == Palette.wallpaper) R.drawable.ic_palette else R.drawable.ic_notification }) { app.swirl.prefs.update { copy(palette = it) } }
+            Palette.entries, prefs.palette, { stringResource(if (it == Palette.wallpaper) R.string.colours_wallpaper else R.string.colours_swirl) }, Modifier.padding(12.dp),
+            { if (it == Palette.wallpaper) R.drawable.ic_palette else R.drawable.ic_notification }, background = canvas) { app.swirl.prefs.update { copy(palette = it) } }
         }
       }
     }

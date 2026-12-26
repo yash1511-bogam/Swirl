@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +97,7 @@ import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
 import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.detail
 import app.bitrig.swirl.ui.parts.name
@@ -120,7 +122,7 @@ fun MediaPage(app: AppModel) {
   ) { padding ->
     LazyColumn(
       Modifier.fillMaxSize().imePadding(),
-      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = padding.calculateTopPadding(), bottom = 24.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+      contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
       verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       if (isWelcoming && composer.links.isEmpty()) item("welcome") {
@@ -129,7 +131,7 @@ fun MediaPage(app: AppModel) {
       item("composer") { Composer(app, composer, isWelcoming, Modifier.readable()) }
       if (items.isNotEmpty()) {
         item("title") {
-          SectionTitle(stringResource(R.string.downloads), Modifier.readable().padding(top = 12.dp)) {
+          SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
             if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
           }
         }
@@ -160,7 +162,7 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
       composer.text, composer::type, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text(stringResource(R.string.paste_links)) }, maxLines = 5,
       shape = MaterialTheme.shapes.extraLarge, leadingIcon = { Icon(painterResource(R.drawable.ic_link), null) },
       trailingIcon = {
-        Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (composer.text.isEmpty()) FilledTonalButton({ composer.paste(context) }) { Text(stringResource(R.string.paste)) }
           else {
             IconButton(composer::clear) { Icon(painterResource(R.drawable.ic_cancel), stringResource(R.string.clear)) }
@@ -197,7 +199,7 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?) {
   val options = composer.options
   Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(card).padding(16.dp), Arrangement.spacedBy(16.dp)) {
     if (composer.links.size > 1) LinkList(composer)
-    else if (info != null) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    else if (info != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       Thumbnail(info.thumbnail, null, !info.hasVideo, 128.dp)
       Column(Modifier.weight(1f)) {
         Text(info.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -244,6 +246,7 @@ private fun KindPicker(chosen: MediaKind, choose: (MediaKind) -> Unit) {
           choose(kind)
         }, Modifier.weight(1f),
         shapes = if (kind == MediaKind.video) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+        colors = ToggleButtonDefaults.colors(containerColor = canvas),
       ) {
         Icon(painterResource(if (kind == MediaKind.video) R.drawable.ic_movie else R.drawable.ic_music), null, Modifier.size(20.dp))
         Text(stringResource(if (kind == MediaKind.video) R.string.video else R.string.audio), Modifier.padding(start = 8.dp))
@@ -325,10 +328,10 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
     Row(
       Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(card)
         .combinedClickable(onLongClick = { hasMenu = true }) { if (canPlay) play(context, item) else hasMenu = true }.padding(12.dp),
-      Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+      Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 104.dp)
+        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 96.dp)
         if (canPlay) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) {
           Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(22.dp), Color.White)
         }
@@ -340,7 +343,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
         }
         Text(
           item.status(LocalResources.current), color = if (item.state == MediaItem.State.failed) colors.error else colors.onSurfaceVariant,
-          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.failed) 3 else 2, overflow = TextOverflow.Ellipsis)
+          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished) 2 else 3, overflow = TextOverflow.Ellipsis)
       }
       when {
         item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }

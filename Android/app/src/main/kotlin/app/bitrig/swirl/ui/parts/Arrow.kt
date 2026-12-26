@@ -2,6 +2,7 @@ package app.bitrig.swirl.ui.parts
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -67,6 +68,23 @@ object ArrowArtwork {
           }
         }
       }
+    }
+  }
+}
+
+/** The arrow filling up from its tip, with what's still to come behind it. One that isn't finished never looks full. */
+@Composable
+fun FillingArrow(size: Dp, progress: Double?, modifier: Modifier = Modifier) {
+  val rest = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+  val level = when {
+    progress == null || progress >= 1 -> 1f
+    else -> progress.toFloat().coerceIn(0.1f, 0.94f)
+  }
+  Canvas(modifier.size(size).clearAndSetSemantics {}) {
+    with(ArrowArtwork) {
+      val whole = Rect(Offset.Zero, this@Canvas.size)
+      if (level < 1) arrows(whole, plain = rest)
+      arrows(whole, level)
     }
   }
 }

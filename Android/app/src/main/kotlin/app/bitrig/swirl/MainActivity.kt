@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     if (BuildConfig.DEBUG) Demo.prepare(intent)
     Format.use(this)
     if (savedInstanceState == null) receive(intent)
+    if (BuildConfig.DEBUG) Demo.listen(this, app)
     val swirl = Swirl.get(this)
 
     setContent {

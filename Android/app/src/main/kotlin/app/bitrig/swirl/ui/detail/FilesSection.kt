@@ -148,7 +148,7 @@ private fun FileRow(
   var hasMenu by remember { mutableStateOf(false) }
   val turn by animateFloatAsState(if (isOpen) 90f else 0f, Springs.light(), label = "open")
   Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 60.dp).padding(start = 4.dp + 18.dp * depth, top = 6.dp, bottom = 6.dp),
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 60.dp).padding(start = 4.dp + 16.dp * depth, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     TriStateCheckbox(
@@ -171,7 +171,7 @@ private fun FileRow(
     }
     if (isWanted && node.progress < 1) Ring(node.progress, LocalStatusColors.current.download, 24.dp)
     else if (isWanted) Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.complete), Modifier.size(22.dp), LocalStatusColors.current.upload)
-    if (node.isFolder) Icon(painterResource(R.drawable.ic_chevron_right), stringResource(if (isOpen) R.string.expanded else R.string.collapsed), Modifier.padding(start = 6.dp).rotate(turn), MaterialTheme.colorScheme.outline)
+    if (node.isFolder) Icon(painterResource(R.drawable.ic_chevron_right), stringResource(if (isOpen) R.string.expanded else R.string.collapsed), Modifier.padding(start = 8.dp).rotate(turn), MaterialTheme.colorScheme.outline)
     Box {
       IconButton({ hasMenu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       DropdownMenu(hasMenu, { hasMenu = false }, shape = MaterialTheme.shapes.large) {

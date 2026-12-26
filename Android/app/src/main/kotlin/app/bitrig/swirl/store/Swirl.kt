@@ -3,11 +3,10 @@ package app.bitrig.swirl.store
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
-import android.util.Log
-import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.engine.*
 import app.bitrig.swirl.engine.demo.DemoEngine
 import app.bitrig.swirl.system.attempt
+import app.bitrig.swirl.system.trace
 import app.swirl.bridge.ScriptRunner
 import app.swirl.bridge.SwirlNative
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +60,9 @@ class Swirl private constructor(private val context: Context) {
 
   /** How far a new torrent's content has been read. */
   val creating = MutableStateFlow(0f)
+  private val shown = MutableSharedFlow<String>(extraBufferCapacity = 4)
+  /** Files the engine wants to point out, such as a torrent it has just made. */
+  val reveals: SharedFlow<String> = shown
 
   // Running the engine
 
@@ -118,9 +120,9 @@ class Swirl private constructor(private val context: Context) {
 
   /** Called on the engine's thread. */
   private fun receive(name: String, text: String) {
-    if (BuildConfig.DEBUG) Log.d("SwirlEvent", "$name ${text.take(160)}")
+    trace("SwirlEvent") { "$name ${text.length}" }
     fun <T> read(type: DeserializationStrategy<T>, use: (T) -> Unit) {
-      val value = runCatching { EngineClient.json.decodeFromString(type, text) }.onFailure { Log.e("Swirl", "Couldn't read $name", it) }.getOrNull() ?: return
+      val value = runCatching { EngineClient.json.decodeFromString(type, text) }.onFailure { trace { "Couldn't read $name: ${it::class.simpleName}" } }.getOrNull() ?: return
       scope.launch(Dispatchers.Main) { use(value) }
     }
     when (name) {
@@ -140,6 +142,7 @@ class Swirl private constructor(private val context: Context) {
       "mediaFailed" -> read(Ending.serializer()) { broken.tryEmit(it.copy(isMedia = true)) }
       "problem" -> read(EngineProblem.serializer()) { stores.report(Problem(null, it.message, it.title)) }
       "creating" -> read(Creating.serializer()) { creating.value = it.progress.toFloat() }
+      "reveal" -> read(Creating.serializer()) { shown.tryEmit(it.path) }
     }
   }
 

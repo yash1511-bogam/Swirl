@@ -135,7 +135,7 @@ fun CloudFolderSheet(app: AppModel, account: CloudAccount, start: String, close:
   Sheet(
     stringResource(R.string.choose_a_folder), close,
     bottom = {
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledTonalButton({ isNaming = true }, Modifier.weight(1f)) { Text(stringResource(R.string.new_folder)) }
         Button({ choose(path) }, Modifier.weight(1f), enabled = problem == null) { Text(stringResource(R.string.save_here)) }
       }
@@ -165,7 +165,7 @@ fun CloudFolderSheet(app: AppModel, account: CloudAccount, start: String, close:
 fun Note(text: String, isProblem: Boolean = false, isWarning: Boolean = false, modifier: Modifier = Modifier) {
   val status = LocalStatusColors.current
   val color = if (isProblem) status.error else if (isWarning) status.warning else MaterialTheme.colorScheme.onSurfaceVariant
-  Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp)) {
+  Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
     Icon(painterResource(if (isProblem) R.drawable.ic_error else if (isWarning) R.drawable.ic_warning else R.drawable.ic_info), null, Modifier.size(20.dp), color)
     Text(text, color = color, style = MaterialTheme.typography.bodyMedium)
   }

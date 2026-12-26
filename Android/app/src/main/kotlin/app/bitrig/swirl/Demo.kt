@@ -1,17 +1,26 @@
 package app.bitrig.swirl
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.util.Log
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.content.ContextCompat
 import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewModelScope
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.EngineException
 import app.bitrig.swirl.store.Swirl
@@ -19,6 +28,8 @@ import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.SheetContent
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -56,24 +67,67 @@ object Demo {
       "none" -> app.sheet = null
     }
     intent.getStringExtra("media")?.let(app::downloadMedia)
-    listOf("tap", "hold", "fill").forEach { action -> intent.getStringExtra(action)?.let { touch(it, action, intent.getStringExtra("with")) } }
+    listOf("tap", "hold", "fill").forEach { action -> intent.getStringExtra(action)?.let { touch(app.localized, it, action, intent.getStringExtra("with")) } }
+    intent.getIntExtra("step", 0).let { if (it > 0) announce(app, it) }
     intent.getStringExtra("call")?.let { call(app, it, intent.getStringExtra("args") ?: "{}") }
+  }
+
+  /**
+   * The same steps as a broadcast, which doesn't disturb a finger that's down:
+   *
+   *     adb shell am broadcast -a app.bitrig.swirl.DEMO -p app.bitrig.swirl --es tap Remove --ei step 7
+   */
+  fun listen(activity: ComponentActivity, app: AppModel) {
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) = show(app, intent)
+    }
+    ContextCompat.registerReceiver(activity, receiver, IntentFilter("app.bitrig.swirl.DEMO"), ContextCompat.RECEIVER_EXPORTED)
+    activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) activity.unregisterReceiver(receiver) })
+  }
+
+  /** Every node of every window of the app, the topmost first. */
+  @SuppressLint("NewApi", "RestrictedApi")
+  private fun nodes(): List<SemanticsNode> {
+    val roots = WindowInspector.getGlobalWindowViews().reversed().flatMap { window ->
+      generateSequence(listOf(window)) { views -> views.flatMap { (it as? ViewGroup)?.children?.toList().orEmpty() }.ifEmpty { null } }.flatten().filterIsInstance<RootForTest>()
+    }
+    fun all(node: SemanticsNode): Sequence<SemanticsNode> = sequenceOf(node) + node.children.asSequence().flatMap(::all)
+    return roots.flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }
+  }
+
+  /** Says in the log that a step is done, once nothing has moved for a while. */
+  private fun announce(app: AppModel, step: Int) {
+    app.viewModelScope.launch {
+      var before = emptyList<Any>()
+      var still = 0
+      delay(150)
+      while (still < 4) {
+        val now = nodes().map { it.id to it.boundsInWindow }
+        val isLoaded = app.transfers.state.value.hasLoaded || !app.swirl.prefs.values.hasFinishedSetup
+        still = if (isLoaded && now.isNotEmpty() && now == before) still + 1 else 0
+        before = now
+        delay(70)
+      }
+      Log.i("SwirlReady", "step $step")
+    }
+  }
+
+  private fun translated(context: Context, text: String): String {
+    val english = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) })
+    return R.string::class.java.fields.map { it.getInt(null) }.firstOrNull { english.getString(it) == text }?.let(context::getString) ?: text
   }
 
   /**
    * Presses, holds or fills in what has this text or description, in whichever window is on top:
    * --es tap Remove, --es hold "Debian 13 netinst", --es fill Name --es with Films
    */
-  @SuppressLint("NewApi", "RestrictedApi")
-  private fun touch(text: String, action: String, value: String?) {
-    val roots = WindowInspector.getGlobalWindowViews().reversed().flatMap { window ->
-      generateSequence(listOf(window)) { views -> views.flatMap { (it as? ViewGroup)?.children?.toList().orEmpty() }.ifEmpty { null } }.flatten().filterIsInstance<RootForTest>()
-    }
-    fun all(node: SemanticsNode): Sequence<SemanticsNode> = sequenceOf(node) + node.children.asSequence().flatMap(::all)
+  private fun touch(context: Context, text: String, action: String, value: String?) {
     fun words(node: SemanticsNode) = listOfNotNull(
       node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }, node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
-    val nodes = roots.asSequence().flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }.toList()
-    val found = nodes.firstOrNull { text in words(it) } ?: nodes.firstOrNull { node -> words(node).any { text in it } }
+    val nodes = nodes()
+    // The same steps work in every language: the English words lead to the translated ones.
+    val here = translated(context, text)
+    val found = nodes.firstOrNull { here in words(it) } ?: nodes.firstOrNull { node -> words(node).any { here in it } }
     // What can be pressed is often around the words.
     val done = generateSequence(found) { it.parent }.any { node ->
       when (action) {

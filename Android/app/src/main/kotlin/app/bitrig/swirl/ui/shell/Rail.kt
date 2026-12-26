@@ -88,8 +88,8 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
   Column(
     Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-      .verticalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 6.dp).width(80.dp),
-    Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+      .verticalScroll(rememberScrollState()).padding(vertical = 8.dp, horizontal = 8.dp).width(80.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
   ) {
     AddButton(choices)
     Spacer(Modifier.size(6.dp))
@@ -116,7 +116,7 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>) {
   Column(
     Modifier.width(276.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
   ) {
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
       LayeredArrow(34.dp)
       Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
       AddButton(choices)
@@ -144,7 +144,7 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>) {
         Item(R.drawable.ic_tracker, tracker.host, tracker.count, app.filter == Filter.Tracker(tracker.host)) { app.filter = Filter.Tracker(tracker.host); app.show(Tab.transfers) }
       }
     }
-    StorageRow(app, Modifier.padding(horizontal = 24.dp, vertical = 14.dp))
+    StorageRow(app, Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
   }
 }
 
@@ -157,7 +157,7 @@ private fun Item(icon: Int, title: String, count: Int, isChosen: Boolean, hasOwn
         if (!isChosen) haptics.select()
         open()
       }.semantics { selected = isChosen }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
-    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     val color = if (isChosen) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Icon(painterResource(icon), null, Modifier.size(22.dp), if (hasOwnColors) androidx.compose.ui.graphics.Color.Unspecified else color)

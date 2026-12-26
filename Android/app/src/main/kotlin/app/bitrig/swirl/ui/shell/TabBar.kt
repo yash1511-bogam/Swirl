@@ -73,12 +73,13 @@ import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.title
+import app.bitrig.swirl.ui.theme.LocalIsDark
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** How strongly glass is coloured, so what's on it stays readable. */
 @Composable
-fun glassTint(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f)
+fun glassTint(): Color = if (LocalIsDark.current) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.52f) else MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.46f)
 
 /**
  * The sections, on a floating piece of glass. A lens lies over the chosen one. It can be picked up and slid
@@ -117,7 +118,7 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
     // Beside the lens rather than around it, so the lens can rise past its edge.
     Box(Modifier.matchParentSize().glass(backdrop, glassTint(), glow = glow))
     Box(
-      Modifier.fillMaxSize().padding(horizontal = 5.dp)
+      Modifier.fillMaxSize().padding(horizontal = 4.dp)
         .onSizeChanged { width = it.width }
         .pointerInput(width) {
           val step = width / tabs.size.toFloat()

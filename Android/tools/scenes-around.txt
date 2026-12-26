@@ -3,7 +3,10 @@ lockscreen     | stop; start --es tab transfers; wait 6; input keyevent SLEEP; w
 statusbar      | wm dismiss-keyguard; input keyevent HOME; wait 3
 shade          | cmd statusbar expand-notifications; wait 3
 tiles          | cmd statusbar collapse; cmd statusbar add-tile app.bitrig.swirl/.service.SlowTile; cmd statusbar add-tile app.bitrig.swirl/.service.PauseTile; cmd statusbar add-tile app.bitrig.swirl/.service.ResumeTile; cmd statusbar add-tile app.bitrig.swirl/.service.PasteTile; cmd statusbar expand-settings; wait 3
-widget-pin     | cmd statusbar collapse; start --es tab settings --es page settings/widgets; wait 3; input tap 500 760; wait 4
+widgets        | cmd statusbar collapse; appwidget grantbind --package app.bitrig.swirl --user 0; am start -n app.bitrig.swirl/.WidgetGallery; wait 6
+widgets-large  | am force-stop app.bitrig.swirl; start; wait 5; am start -n app.bitrig.swirl/.WidgetGallery --ei page 1; wait 6
+widgets-dark   | cmd uimode night yes; wait 3
+widget-pin     | cmd uimode night no; stop; cmd statusbar collapse; start --es tab settings --es page settings/widgets; wait 3; tap Add Widget; wait 4
 german         | input keyevent BACK; cmd locale set-app-locales app.bitrig.swirl --locales de; wait 1; stop; start --es tab transfers; wait 6
 german-settings | start --es tab settings; wait 3
 hindi          | cmd locale set-app-locales app.bitrig.swirl --locales hi; stop; start --es tab transfers; wait 6

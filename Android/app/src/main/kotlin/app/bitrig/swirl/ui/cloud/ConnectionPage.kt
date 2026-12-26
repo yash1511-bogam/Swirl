@@ -128,7 +128,7 @@ fun ConnectionPage(app: AppModel, isNew: Boolean, name: String, back: () -> Unit
     Column(
       Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Column(Modifier.readable(), Arrangement.spacedBy(14.dp)) {
+      Column(Modifier.readable(), Arrangement.spacedBy(12.dp)) {
         if (existing == null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
           ProviderIcon(provider, 52.dp)
           Column(Modifier.weight(1f)) {

@@ -1,6 +1,6 @@
 package app.bitrig.swirl.engine
 
-import android.util.Log
+import app.bitrig.swirl.system.trace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
@@ -26,7 +26,7 @@ class EngineClient(engine: Lazy<SwirlEngine>) {
     answer["error"]?.let { error ->
       val problem = error as? JsonObject
       fun text(key: String) = (problem?.get(key) as? JsonPrimitive)?.contentOrNull
-      Log.w("Swirl", "$method: ${text("code")} ${text("message")}")
+      trace { "$method: ${text("code")}" }
       throw EngineException(text("title"), text("message") ?: method, text("code"))
     }
     answer["ok"] ?: JsonNull

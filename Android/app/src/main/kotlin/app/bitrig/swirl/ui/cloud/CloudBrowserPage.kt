@@ -150,7 +150,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   ) { padding ->
     PullToRefreshBox(isLoading && all != null, { attempt++ }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
       LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         item("path") { PathBar(account.name, path, Modifier.readable().padding(bottom = 8.dp), ::open) }
@@ -213,7 +213,7 @@ fun PathBar(root: String, path: String, modifier: Modifier = Modifier, open: (St
           name,
           Modifier.clip(CircleShape).background(if (isLast) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).clickable(role = Role.Button) {
             open(parts.take(index).joinToString("/"))
-          }.padding(horizontal = 14.dp, vertical = 12.dp),
+          }.padding(horizontal = 12.dp, vertical = 12.dp),
           if (isLast) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
           fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
       }
@@ -240,7 +240,7 @@ private fun ItemRow(item: CloudItem, isSelected: Boolean, isSelecting: Boolean, 
     Icon(
       painterResource(if (isSelected) R.drawable.ic_check_circle else if (item.isFolder) R.drawable.ic_folder else fileIcon(item.name)), null, Modifier.size(26.dp),
       if (item.isFolder || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
       Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
       val detail = listOfNotNull(item.size?.let(Format::bytes), item.modified?.let(Format::moment)).joinToString(" · ")
       if (detail.isNotEmpty()) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -280,7 +280,7 @@ private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(stringResour
   items.forEach { item ->
     row {
       Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
           Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
           if (item.problem != null) Text(item.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
           else Bar(if (item.size > 0) item.sent.toDouble() / item.size else 0.0, LocalStatusColors.current.upload, isMoving = true)

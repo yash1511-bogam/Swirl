@@ -65,7 +65,7 @@ fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifie
   val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
   Box(
     modifier.size(62.dp).sinks(interaction, 0.9f).lightsUpWhenTouched(glow)
-      .glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.84f), glow = glow)
+      .glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), glow = glow)
       .clickable(interaction, null, role = Role.Button, onClick = toggle)
       .semantics { contentDescription = label; stateDescription = state },
     Alignment.Center,
@@ -95,9 +95,9 @@ fun PlusMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, mod
         scaleX = 0.2f + 0.8f * k
         scaleY = 0.12f + 0.88f * k
         alpha = part(k, 0.02f, 0.25f)
-      }.width(312.dp).glass(backdrop, MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f), 30.dp, blur = 14.dp),
+      }.width(312.dp).glass(backdrop, MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f), 30.dp, blur = 14.dp),
     ) {
-      Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp), Arrangement.spacedBy(2.dp)) {
+      Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), Arrangement.spacedBy(2.dp)) {
         choices.forEachIndexed { index, choice ->
           Row(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased)

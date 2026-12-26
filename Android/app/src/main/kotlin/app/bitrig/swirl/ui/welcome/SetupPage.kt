@@ -105,11 +105,11 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
 
   Box(Modifier.fillMaxSize().background(canvas), Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 620.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-        LayeredArrow(96.dp, Modifier.padding(top = 28.dp).onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        LayeredArrow(96.dp, Modifier.padding(top = 24.dp).onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
         Text(stringResource(R.string.welcome), Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
         Text(
-          stringResource(R.string.setup_detail), Modifier.padding(bottom = 14.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+          stringResource(R.string.setup_detail), Modifier.padding(bottom = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
           style = MaterialTheme.typography.bodyLarge)
 
         Step(0, isShown, R.drawable.ic_notifications_active, stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) {
@@ -132,7 +132,7 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
             haptics.switched(it)
           })
         }
-        Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 14.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
       Button({
         // Android before 17 doesn't ask, and it's part of how transfers normally work.
@@ -162,7 +162,7 @@ private fun Step(order: Int, isShown: Boolean, icon: Int, title: String, detail:
       alpha = rise.coerceIn(0f, 1f)
       translationY = (1 - rise) * 60.dp.toPx()
     }.clip(MaterialTheme.shapes.extraLarge).background(card).padding(16.dp),
-    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     Box(Modifier.size(48.dp), Alignment.Center) {
       Box(

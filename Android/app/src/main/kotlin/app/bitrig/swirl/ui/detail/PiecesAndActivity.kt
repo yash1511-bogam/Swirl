@@ -67,7 +67,7 @@ fun PiecesSection(torrent: Torrent, pieces: Pieces?) = SectionList {
     return@SectionList
   }
   item {
-    Column(Modifier.readable().clip(RoundedCornerShape(22.dp)).background(card).padding(18.dp), Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.readable().clip(RoundedCornerShape(22.dp)).background(card).padding(16.dp), Arrangement.spacedBy(12.dp)) {
       PieceMap(pieces)
       Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         val color = LocalStatusColors.current.download
@@ -88,7 +88,7 @@ fun PiecesSection(torrent: Torrent, pieces: Pieces?) = SectionList {
 }
 
 @Composable
-private fun Legend(color: Color, title: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun Legend(color: Color, title: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
   Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(color))
   Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
 }
@@ -134,7 +134,7 @@ private fun PieceMap(pieces: Pieces) {
 @Composable
 fun ActivitySection(details: Details) = SectionList {
   item {
-    Column(Modifier.readable().clip(RoundedCornerShape(22.dp)).background(card).padding(18.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.readable().clip(RoundedCornerShape(22.dp)).background(card).padding(16.dp), Arrangement.spacedBy(8.dp)) {
       SpeedChart(details.speedHistory)
     }
   }
@@ -143,7 +143,7 @@ fun ActivitySection(details: Details) = SectionList {
       details.events.forEach { event ->
         row {
           val status = LocalStatusColors.current
-          Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+          Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(
               painterResource(if (event.kind == Event.Kind.info) R.drawable.ic_info else R.drawable.ic_warning), null, Modifier.size(20.dp),
               when (event.kind) {

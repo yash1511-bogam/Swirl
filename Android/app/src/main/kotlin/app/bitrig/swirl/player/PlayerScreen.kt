@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -163,7 +165,7 @@ private fun rememberPlayback(player: Player?): Playback {
   LaunchedEffect(player) {
     while (player != null) {
       state = Playback(
-        player.playWhenReady && player.playbackState != Player.STATE_ENDED, player.playbackState == Player.STATE_BUFFERING, player.playbackState == Player.STATE_ENDED,
+        player.playWhenReady && player.playbackState != Player.STATE_ENDED, player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && player.playerError == null), player.playbackState == Player.STATE_ENDED,
         player.playbackState == Player.STATE_READY && !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO), player.currentPosition, player.bufferedPosition, player.duration.coerceAtLeast(0))
       delay(250)
     }
@@ -290,7 +292,7 @@ private fun brightness(activity: Activity?): Float {
 
 @Composable
 private fun HintCard(hint: Hint, modifier: Modifier) {
-  Column(modifier.glass(null, filmGlass.copy(alpha = 0.75f), 28.dp).padding(horizontal = 26.dp, vertical = 18.dp).widthIn(min = 96.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+  Column(modifier.glass(null, filmGlass.copy(alpha = 0.75f), 28.dp).padding(horizontal = 24.dp, vertical = 16.dp).widthIn(min = 96.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(hint.icon), null, Modifier.size(32.dp), Color.White)
     Text(hint.text, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
     if (hint.level != null) LinearProgressIndicator({ hint.level }, Modifier.widthIn(max = 150.dp), Color.White, Color.White.copy(alpha = 0.25f), drawStopIndicator = {})
@@ -312,9 +314,15 @@ private fun GlassButton(icon: Int, label: String, size: Dp, modifier: Modifier =
 private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Unit, lock: () -> Unit, shrink: () -> Unit, close: () -> Unit, modifier: Modifier) {
   var hasSpeeds by remember { mutableStateOf(false) }
   val activity = LocalActivity.current
-  Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+  BoxWithConstraints(modifier.fillMaxWidth()) {
+  // Beside the buttons where there's room for a name, and otherwise under them.
+  val isWide = maxWidth >= 560.dp
+  if (!isWide) Text(
+    name, Modifier.padding(start = 4.dp, end = 4.dp, top = 56.dp), Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(Color.Black, blurRadius = 12f)), maxLines = 2,
+    overflow = TextOverflow.Ellipsis)
+  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     GlassButton(R.drawable.ic_close, stringResource(R.string.close), 48.dp, act = close)
-    Text(name, Modifier.weight(1f).padding(horizontal = 6.dp), Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(if (isWide) name else "", Modifier.weight(1f).padding(horizontal = 8.dp), Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(Modifier.glass(null, filmGlass, hasShadow = false), verticalAlignment = Alignment.CenterVertically) {
       Small(R.drawable.ic_speed, stringResource(R.string.playback_speed)) { hasSpeeds = true }
       Box {
@@ -339,6 +347,7 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
       Small(R.drawable.ic_pip, stringResource(R.string.picture_in_picture), act = shrink)
     }
   }
+  }
 }
 
 @Composable
@@ -353,7 +362,7 @@ private fun Small(icon: Int, label: String, isOn: Boolean = false, act: () -> Un
 @Composable
 private fun MiddleButtons(player: Player, state: Playback, modifier: Modifier, touched: () -> Unit) {
   val haptics = LocalHaptics.current
-  Row(modifier, Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
+  Row(modifier, Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
     GlassButton(R.drawable.ic_replay_10, stringResource(R.string.seconds_back), 60.dp) { player.seekBack(); touched() }
     GlassButton(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (state.isPlaying) R.string.pause else R.string.play), 84.dp, Modifier.graphicsLayer { alpha = if (state.isBuffering) 0f else 1f }) {
       haptics.switched(!state.isPlaying)
@@ -376,7 +385,7 @@ private fun SeekBar(player: Player, state: Playback, modifier: Modifier, touched
   val length = state.duration.toFloat().coerceAtLeast(1f)
   val shown = dragged ?: if (goal >= 0) goal.toFloat() else state.position.toFloat()
   val label = stringResource(R.string.progress)
-  Row(modifier.fillMaxWidth().widthIn(max = 900.dp).height(60.dp).glass(null, filmGlass, hasShadow = false).padding(horizontal = 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+  Row(modifier.fillMaxWidth().widthIn(max = 900.dp).height(60.dp).glass(null, filmGlass, hasShadow = false).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
     Text(Format.duration(shown / 1000.0), color = Color.White, style = style)
     val slider = remember(length) { SliderState(0f, 0, 0f..length) }

@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.flowWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Problem
@@ -35,6 +37,7 @@ import app.bitrig.swirl.ui.transfers.FiltersSheet
 import app.bitrig.swirl.ui.transfers.LabelsSheet
 import app.bitrig.swirl.ui.transfers.OverviewSheet
 import app.bitrig.swirl.ui.transfers.SortSheet
+import java.io.File
 
 /** Sheets, questions and problems, over whatever is shown. */
 @Composable
@@ -62,6 +65,8 @@ fun Dialogs(app: AppModel) {
       haptics.failure()
     }
   }
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(lifecycle) { app.swirl.reveals.flowWithLifecycle(lifecycle).collect { app.reveal(File(it)) } }
   LaunchedEffect(haptics) { app.felt.collect { haptics.play(it) } }
   // Several that end together are felt once: HapticRules sees to that.
   LaunchedEffect(haptics) { app.swirl.completed.collect { haptics.success() } }

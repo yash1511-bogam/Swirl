@@ -107,8 +107,8 @@ fun FeedsPage(app: AppModel) {
       indicator = { PullToRefreshDefaults.LoadingIndicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter)) },
     ) {
       LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
-        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+        verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds)) { query = null } } }
         item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread) { chosen = it } }
@@ -154,7 +154,7 @@ private fun FeedRule(app: AppModel, feed: Feed, gone: () -> Unit) {
     haptics.success()
     app.swirl.feeds.setFilter(feed.id, filter.trim())
   }
-  Column(Modifier.readable().clip(MaterialTheme.shapes.extraLarge).background(card).padding(14.dp), Arrangement.spacedBy(6.dp)) {
+  Column(Modifier.readable().clip(MaterialTheme.shapes.extraLarge).background(card).padding(12.dp), Arrangement.spacedBy(8.dp)) {
     OutlinedTextField(
       filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.auto_download)) }, placeholder = { Text(stringResource(R.string.optional_keywords)) },
       supportingText = { Text(stringResource(R.string.auto_download_rule)) }, singleLine = true, shape = MaterialTheme.shapes.large, leadingIcon = { Icon(painterResource(R.drawable.ic_bolt), null) },
@@ -189,7 +189,7 @@ private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
         app.swirl.feeds.mark(item, true)
         hasMenu = true
       }
-      .semantics { if (!item.isRead) stateDescription = unread }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+      .semantics { if (!item.isRead) stateDescription = unread }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     Box(Modifier.size(9.dp).clip(CircleShape).background(dot))

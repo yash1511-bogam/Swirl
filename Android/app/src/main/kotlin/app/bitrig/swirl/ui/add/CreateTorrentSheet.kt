@@ -131,7 +131,7 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
     Group(footer = stringResource(R.string.copy_note)) {
       row { Row(stringResource(R.string.content), detail = source?.name ?: stringResource(R.string.nothing_chosen), icon = if (source?.isFolder == true) R.drawable.ic_folder else R.drawable.ic_file) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       FilledTonalButton({ pickFile.launch(arrayOf("*/*")) }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_file, stringResource(R.string.choose_file)) }
       FilledTonalButton({ pickFolder.launch(null) }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_folder, stringResource(R.string.choose_folder)) }
     }

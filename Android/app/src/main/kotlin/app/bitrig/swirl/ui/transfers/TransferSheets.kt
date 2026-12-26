@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,12 +53,13 @@ import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.GroupScope
 import app.bitrig.swirl.ui.parts.InfoRow
-import app.bitrig.swirl.ui.parts.LayeredArrow
+import app.bitrig.swirl.ui.parts.FillingArrow
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.Sheet
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.TextDialog
+import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.parts.title
@@ -95,7 +98,7 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
   }
 
   Sheet(null, close) {
-    Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
       val size = chosen.sumOf { it.wantedSize }
       val done = chosen.sumOf { it.completedSize }
       Ring(if (one != null) one.shownProgress else if (size > 0) done.toDouble() / size else 0.0, MaterialTheme.colorScheme.primary, 52.dp) {
@@ -165,7 +168,7 @@ fun PriorityPicker(chosen: TransferPriority?, modifier: Modifier = Modifier, cho
           all.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
           else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
         },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+        colors = ToggleButtonDefaults.colors(containerColor = card), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
       ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           Icon(painterResource(priority.icon), null, Modifier.size(20.dp))
@@ -297,14 +300,14 @@ fun OverviewSheet(app: AppModel, close: () -> Unit) {
   val stats = state.statistics
   Sheet(null, close) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-      LayeredArrow(92.dp, level = state.overallProgress?.toFloat() ?: 1f)
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      FillingArrow(92.dp, state.overallProgress)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(state.overallProgress?.let { Format.percent(it, true) } ?: stringResource(R.string.all_calm), style = MaterialTheme.typography.headlineMediumEmphasized)
         Speed(R.drawable.ic_arrow_down, stats.downloadRate + media.sumOf { it.bytesPerSecond }, LocalStatusColors.current.download, stringResource(R.string.download_speed))
         Speed(R.drawable.ic_arrow_up, stats.uploadRate, LocalStatusColors.current.upload, stringResource(R.string.upload_speed))
       }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       FilledTonalButton({ app.transfers.resumeAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_play, stringResource(R.string.resume_all)) }
       FilledTonalButton({ app.transfers.pauseAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_pause, stringResource(R.string.pause_all)) }
     }

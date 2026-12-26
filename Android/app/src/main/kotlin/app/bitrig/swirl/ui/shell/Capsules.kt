@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
@@ -37,7 +38,7 @@ import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.ActionIcon
-import app.bitrig.swirl.ui.parts.LayeredArrow
+import app.bitrig.swirl.ui.parts.FillingArrow
 import app.bitrig.swirl.ui.transfers.Speed
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 
@@ -47,11 +48,7 @@ fun FloatingCapsule(app: AppModel, state: Transfers, media: List<MediaItem>, isS
   val glow = rememberTouchGlow()
   val download = state.statistics.downloadRate + media.sumOf { if (it.isRunning) it.bytesPerSecond else 0.0 }
   val upload = state.statistics.uploadRate
-  val content = when {
-    app.isSelecting -> Capsule.Actions
-    download >= 1 || upload >= 1 -> Capsule.Overview
-    else -> Capsule.None
-  }
+  val content = capsule(app, state, media)
   AnimatedContent(
     content, modifier, { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) using SizeTransform(false) { _, _ -> Springs.medium() } }, Alignment.BottomCenter,
     label = "capsule",
@@ -62,31 +59,38 @@ fun FloatingCapsule(app: AppModel, state: Transfers, media: List<MediaItem>, isS
         val interaction = remember { MutableInteractionSource() }
         // The shadow needs room inside of the animated content, which clips.
         Row(
-          Modifier.padding(horizontal = 20.dp, vertical = 10.dp).height(46.dp).sinks(interaction, 0.95f).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow)
+          Modifier.padding(horizontal = 20.dp, vertical = 8.dp).height(46.dp).sinks(interaction, 0.95f).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow)
             .clickable(interaction, null, role = Role.Button, onClickLabel = stringResource(R.string.overview_open)) { app.sheet = SheetContent.Overview }
-            .padding(start = 12.dp, end = 18.dp),
-          Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            .padding(start = 12.dp, end = 16.dp),
+          Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-          LayeredArrow(26.dp, level = state.overallProgress?.toFloat() ?: 1f)
+          FillingArrow(26.dp, state.overallProgress)
           Speed(R.drawable.ic_arrow_down, download, LocalStatusColors.current.download, stringResource(R.string.download_speed))
           Speed(R.drawable.ic_arrow_up, upload, LocalStatusColors.current.upload, stringResource(R.string.upload_speed))
           if (isSlow) Icon(painterResource(R.drawable.ic_turtle_fill), stringResource(R.string.alternative_on), Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
         }
       }
-      Capsule.Actions -> SelectionActions(app, state, Modifier.padding(horizontal = 12.dp, vertical = 10.dp).height(56.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow))
+      Capsule.Actions -> SelectionActions(app, state, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow))
     }
   }
 }
 
-private enum class Capsule { None, Overview, Actions }
+/** What floats above the tab bar, and how much room it takes with the space around it. */
+enum class Capsule(val height: Dp) { None(0.dp), Overview(62.dp), Actions(72.dp) }
+
+fun capsule(app: AppModel, state: Transfers, media: List<MediaItem>) = when {
+  app.isSelecting -> Capsule.Actions
+  state.statistics.downloadRate + media.sumOf { if (it.isRunning) it.bytesPerSecond else 0.0 } >= 1 || state.statistics.uploadRate >= 1 -> Capsule.Overview
+  else -> Capsule.None
+}
 
 @Composable
 private fun SelectionActions(app: AppModel, state: Transfers, modifier: Modifier) {
   val ids = app.selection
   val chosen = state.torrents.filter { it.id in ids }
-  Row(modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     ActionIcon(R.drawable.ic_close, stringResource(R.string.cancel)) { app.endSelecting() }
-    Text(pluralStringResource(R.plurals.selected_count, ids.size, ids.size), Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    Text(pluralStringResource(R.plurals.selected_count, ids.size, ids.size), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
     if (chosen.any { it.activity.isResting }) ActionIcon(R.drawable.ic_play, stringResource(R.string.resume)) { app.transfers.resume(ids) }
     else ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { app.transfers.pause(ids) }
     ActionIcon(R.drawable.ic_link, stringResource(R.string.copy_magnet)) { app.copyMagnets(ids) }

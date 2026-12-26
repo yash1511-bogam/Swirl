@@ -76,7 +76,7 @@ fun SwipeRow(right: SwipeOption?, left: SwipeOption?, shape: Shape, modifier: Mo
           modifier = Modifier
             .align(if (offset.value > 0) Alignment.CenterStart else Alignment.CenterEnd)
             .fillMaxHeight()
-            .padding(horizontal = 30.dp)
+            .padding(horizontal = 32.dp)
             .size(26.dp)
             .graphicsLayer {
               val near = part(abs(offset.value), 0f, threshold)

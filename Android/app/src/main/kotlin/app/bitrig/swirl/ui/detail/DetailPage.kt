@@ -27,11 +27,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,8 +78,10 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Ring
+import app.bitrig.swirl.ui.parts.Skeleton
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.color
+import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.shell.glassTint
 import app.bitrig.swirl.ui.theme.LocalStatusColors
@@ -118,17 +124,13 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit) {
   Box(Modifier.fillMaxSize().background(canvas)) {
     Column(Modifier.fillMaxSize().backdropSource(backdrop, canvas).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
       Header(torrent, back)
-      PrimaryScrollableTabRow(pager.currentPage, containerColor = Color.Transparent, edgePadding = 12.dp, divider = {}, minTabWidth = 64.dp) {
-        Section.entries.forEachIndexed { index, section ->
-          Tab(
-            pager.currentPage == index, { scope.launch { pager.animateScrollToPage(index) } }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            text = { Text(stringResource(section.title), maxLines = 1) }, icon = { Icon(painterResource(section.icon), null, Modifier.size(22.dp)) })
-        }
-      }
+      SectionTabs(pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
       HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 0) { index ->
-        val shown = details
-        if (shown == null) Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-        else when (Section.entries[index]) {
+        val section = Section.entries[index]
+        // The general section knows nearly everything from the list, so it never waits.
+        val shown = details ?: if (section == Section.General) Details(torrent) else null
+        if (shown == null) SectionList { item { Skeleton(Modifier.readable()) } }
+        else when (section) {
           Section.General -> GeneralSection(app, torrent, shown)
           Section.Files -> FilesSection(app, torrent, shown.files)
           Section.Peers -> PeersSection(app, torrent, shown.peers)
@@ -142,20 +144,38 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit) {
   }
 }
 
+/** All six fit beside each other, and only scroll when the text is large. */
+@Composable
+private fun SectionTabs(chosen: Int, choose: (Int) -> Unit) {
+  val tabs = @Composable {
+    Section.entries.forEachIndexed { index, section ->
+      val isChosen = index == chosen
+      Tab(isChosen, { choose(index) }, Modifier.height(60.dp), unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+        Icon(painterResource(section.icon), null, Modifier.size(22.dp))
+        Text(
+          stringResource(section.title), Modifier.padding(horizontal = 4.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+          autoSize = TextAutoSize.StepBased(9.sp, MaterialTheme.typography.labelMedium.fontSize, 0.5.sp))
+      }
+    }
+  }
+  if (LocalDensity.current.fontScale > 1.35f) PrimaryScrollableTabRow(chosen, containerColor = Color.Transparent, edgePadding = 12.dp, divider = {}, minTabWidth = 88.dp, tabs = tabs)
+  else PrimaryTabRow(chosen, Modifier.padding(horizontal = 8.dp), containerColor = Color.Transparent, divider = {}, tabs = tabs)
+}
+
 /** The list every section is, with room at its end for the actions that float over it. */
 @Composable
 fun SectionList(content: LazyListScope.() -> Unit) {
   val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   LazyColumn(
-    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottom + 96.dp),
+    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = bottom + 96.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
 }
 
 @Composable
 private fun Header(torrent: Torrent, back: () -> Unit) {
   val status = LocalStatusColors.current
-  Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(bottom = 6.dp)) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp, top = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+  Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(bottom = 4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
       IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
       Ring(torrent.shownProgress, torrent.activity.color, 68.dp, isMoving = torrent.downloadRate >= 1) {
         Text(Format.percent(torrent.shownProgress), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
@@ -165,7 +185,7 @@ private fun Header(torrent: Torrent, back: () -> Unit) {
         Text(torrent.status(LocalResources.current), color = if (torrent.errorMessage != null) status.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
       Stat(stringResource(R.string.download), Format.rate(torrent.downloadRate), Modifier.weight(1f), R.drawable.ic_arrow_down, status.download)
       Stat(stringResource(R.string.upload), Format.rate(torrent.uploadRate), Modifier.weight(1f), R.drawable.ic_arrow_up, status.upload)
       Stat(stringResource(R.string.ratio), Format.ratio(torrent.ratio), Modifier.weight(0.7f))
@@ -194,14 +214,14 @@ private fun DetailActions(app: AppModel, torrent: Torrent, backdrop: Backdrop, m
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
   val label = stringResource(if (isResting) R.string.resume else R.string.pause)
-  Row(modifier.height(64.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow).padding(6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+  Row(modifier.height(64.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow).padding(8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     Row(
       Modifier.fillMaxHeight().sinks(interaction, 0.94f).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         .clickable(interaction, null, role = Role.Button) {
           haptics.switched(isResting)
           app.transfers.togglePause(ids)
         }
-        .padding(horizontal = 22.dp).semantics { contentDescription = label },
+        .padding(horizontal = 24.dp).semantics { contentDescription = label },
       Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
       Icon(painterResource(if (isResting) R.drawable.ic_play else R.drawable.ic_pause), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onPrimary)

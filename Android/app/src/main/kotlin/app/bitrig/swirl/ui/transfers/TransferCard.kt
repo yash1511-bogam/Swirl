@@ -92,12 +92,12 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
           CustomAccessibilityAction(toggle) { actions.toggle(); true }, CustomAccessibilityAction(select) { actions.hold(); true },
           CustomAccessibilityAction(remove) { actions.remove(); true })
       }
-      .padding(start = 12.dp, end = 16.dp, top = if (isCompact) 8.dp else 14.dp, bottom = if (isCompact) 8.dp else 14.dp),
+      .padding(start = 12.dp, end = 16.dp, top = if (isCompact) 8.dp else 12.dp, bottom = if (isCompact) 8.dp else 12.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     StateButton(torrent, color, isSelected, isSelecting, if (isCompact) 44 else 52, toggle, if (isSelecting) actions.open else actions.toggle)
-    Column(Modifier.weight(1f), Arrangement.spacedBy(if (isCompact) 1.dp else 5.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.weight(1f), Arrangement.spacedBy(if (isCompact) 1.dp else 4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           torrent.name, Modifier.weight(1f), style = if (isCompact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
           maxLines = if (isCompact) 1 else 2, overflow = TextOverflow.MiddleEllipsis.takeIf { isCompact } ?: TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -111,7 +111,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
       if (!isCompact && !torrent.activity.isQueued && torrent.hasMetadata && !(torrent.isComplete && torrent.activity.isResting)) {
         Bar(torrent.shownProgress, color, Modifier.padding(vertical = 2.dp), torrent.downloadRate >= 1)
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
           if (isCompact) "${Format.percent(torrent.shownProgress, true)} · $status" else status, Modifier.weight(1f), if (torrent.errorMessage != null) color else MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = if (torrent.errorMessage != null) 3 else 1, overflow = TextOverflow.Ellipsis)
@@ -146,7 +146,7 @@ fun Speed(icon: Int, rate: Double, color: Color, label: String, modifier: Modifi
 @Composable
 fun LabelTag(name: String) {
   Text(
-    name, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 9.dp, vertical = 2.dp),
+    name, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
     MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }
 
@@ -160,7 +160,8 @@ private fun StateButton(torrent: Torrent, color: Color, isSelected: Boolean, isS
   Box(
     Modifier.size(size.dp).sinks(interaction, 0.86f).clip(CircleShape)
       .clickable(interaction, ripple(), role = Role.Button, onClickLabel = label) {
-        if (isSelecting) haptics.select() else haptics.switched(torrent.activity.isResting)
+        // While selecting, the card itself answers.
+        if (!isSelecting) haptics.switched(torrent.activity.isResting)
         act()
       }
       .semantics { role = Role.Button; contentDescription = label },

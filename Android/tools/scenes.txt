@@ -1,98 +1,101 @@
 # Every screen, sheet, dialog and state of the app with sample transfers. name | steps, see shots.sh
-transfers            | stop; start --es tab transfers; wait 6
-transfers-scrolled   | swipe 50 70 50 25 400; wait 2
-transfers-swiped     | swipe 50 25 50 80 300; wait 1; down 25 40; move 35 40; move 55 40; move 68 40; wait 1
-transfers-pulled     | up; wait 1; down 50 40; move 50 45; move 50 55; move 50 66; wait 1
-search               | up; wait 2
-search-none          | fill Search Transfers = zzz; wait 2
-selecting            | tap Close; input keyevent BACK; hold Big Buck Bunny; hold Debian; wait 2
-actions-several      | tap More; wait 2
-actions              | input keyevent BACK; wait 1; tap Cancel; start --es sheet actions; wait 3
-actions-end          | swipe 50 80 50 20 300; wait 1
-labels               | start --es sheet none; start --es sheet actions; wait 1; tap Labels; wait 2
-rename               | start --es sheet none; start --es sheet actions; wait 1; tap Rename…; wait 2
-remove               | tap Cancel; start --es sheet none; start --es sheet actions; wait 1; tap Remove…; wait 2
-remove-data          | tap Cancel; start --es sheet actions; wait 1; tap Remove and Delete Data…; wait 2
-overview             | tap Cancel; start --es sheet overview; wait 3
-sort                 | start --es sheet sort; wait 2
-filters              | start --es sheet filters; wait 2
-compact              | start --es sheet sort; wait 1; tap Compact Rows; start --es sheet none; wait 2
-queue-drag           | start --es sheet sort; wait 1; tap Compact Rows; start --es sheet none; wait 1; down 92 38; move 92 41; move 92 46; move 92 52; wait 1
-plus                 | up; wait 1; tap Add Transfer; wait 2
-lens                 | input keyevent BACK; wait 1; down 13 94; move 20 94; move 28 94; move 36 94; move 44 94; wait 1
-magnet               | up; wait 1; start --es tab transfers --es sheet magnet; wait 2
-magnet-wrong         | fill Magnet Links = magnet:?xt=wrong; wait 1
-place                | fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; input keyevent BACK; tap Save To; wait 2
-place-cloud          | tap Backblaze B2; wait 3
-new-folder           | tap New Folder; wait 2
+transfers            | stop; start --es tab transfers
+transfers-scrolled   | swipe 50 70 50 25 400
+transfers-end        | swipe 50 80 50 15 150; swipe 50 80 50 15 150; swipe 50 80 50 15 150
+transfers-swiped     | swipe 50 25 50 90 150; swipe 50 25 50 90 150; swipe 50 25 50 90 150; down 25 40; move 35 40; move 55 40; move 68 40
+transfers-pulled     | up; down 50 40; move 50 45; move 50 55; move 50 66
+search               | up
+search-none          | fill Search Transfers = zzz
+selecting            | tap Close; input keyevent BACK; hold Big Buck Bunny; hold Debian
+actions-several      | tap More
+actions              | input keyevent BACK; tap Cancel; start --es sheet actions
+actions-end          | swipe 50 80 50 20 300
+labels               | start --es sheet none; start --es sheet actions; tap Labels
+rename               | start --es sheet none; start --es sheet actions; tap Rename…
+remove               | tap Cancel; start --es sheet none; start --es sheet actions; tap Remove…
+remove-data          | tap Cancel; start --es sheet actions; tap Remove and Delete Data…
+overview             | tap Cancel; start --es sheet overview
+sort                 | start --es sheet sort
+filters              | start --es sheet filters
+compact              | start --es sheet sort; tap Compact Rows; start --es sheet none
+queue-drag           | start --es sheet sort; tap Compact Rows; start --es sheet none; down 92 38; move 92 41; move 92 46; move 92 52
+plus                 | up; tap Add Transfer
+lens                 | input keyevent BACK; down 13 94; move 20 94; move 28 94; move 36 94; move 44 94
+magnet               | up; start --es tab transfers --es sheet magnet
+magnet-wrong         | fill Magnet Links = magnet:?xt=wrong
+place                | fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; input keyevent BACK; tap Save To
+place-cloud          | tap Backblaze B2
+new-folder           | tap New Folder
 snackbar             | tap Cancel; input keyevent BACK; input keyevent BACK; tap Add; wait 1
-problem              | start --es call torrent.addMagnet --es args {\"uri\":\"wrong\"}; start --es sheet magnet; wait 1; fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; tap Add; wait 2
-create               | tap OK; start --es sheet create; wait 2
-create-end           | swipe 50 70 50 20 300; wait 1
-add-feed             | start --es sheet feed; wait 2
-detail-general       | start --es sheet none --es section 0 --es page transfer/0; wait 4
-detail-general-end   | swipe 50 80 50 20 200; swipe 50 80 50 20 200; wait 1
-detail-files         | input keyevent BACK; wait 1; start --es section 1 --es page transfer/0; wait 3; tap Extras; wait 1
-detail-file-menu     | tap More; wait 2
-rename-file          | tap Rename…; wait 2
-detail-peers         | tap Cancel; input keyevent BACK; wait 1; start --es section 2 --es page transfer/0; wait 3
-add-peer             | tap Add Peer…; wait 2
-detail-trackers      | tap Cancel; input keyevent BACK; wait 1; start --es section 3 --es page transfer/0; wait 3
-detail-pieces        | input keyevent BACK; wait 1; start --es section 4 --es page transfer/0; wait 3
-detail-activity      | input keyevent BACK; wait 1; start --es section 5 --es page transfer/0; wait 3
-detail-metadata      | input keyevent BACK; wait 1; start --es section 1 --es page transfer/5; wait 3
-detail-no-peers      | input keyevent BACK; wait 1; start --es section 2 --es page transfer/3; wait 3
-detail-error         | input keyevent BACK; wait 1; start --es section 0 --es page transfer/9; wait 3
-media                | start --es tab media; wait 3
-media-menu           | tap More; wait 2
+problem              | start --es call torrent.addMagnet --es args {\"uri\":\"wrong\"}; start --es sheet magnet; fill Magnet Links = magnet:?xt=urn:btih:44f71fbaab6c1d4293944613b83e93da21e7a92e&dn=Debian; tap Add
+create               | tap OK; start --es sheet create
+create-end           | swipe 50 70 50 20 300
+add-feed             | start --es sheet feed
+detail-general       | start --es sheet none --es section 0 --es page transfer/0
+detail-general-end   | swipe 50 80 50 20 200; swipe 50 80 50 20 200
+detail-files         | input keyevent BACK; start --es section 1 --es page transfer/0; tap Extras
+detail-file-menu     | tap More
+rename-file          | tap Rename…
+detail-peers         | tap Cancel; input keyevent BACK; start --es section 2 --es page transfer/0
+add-peer             | tap Add Peer…
+detail-trackers      | tap Cancel; input keyevent BACK; start --es section 3 --es page transfer/0
+detail-pieces        | input keyevent BACK; start --es section 4 --es page transfer/0
+detail-activity      | input keyevent BACK; start --es section 5 --es page transfer/0
+detail-metadata      | input keyevent BACK; start --es section 1 --es page transfer/5
+detail-no-peers      | input keyevent BACK; start --es section 2 --es page transfer/3
+detail-error         | input keyevent BACK; start --es section 0 --es page transfer/9
+media                | start --es tab media
+media-menu           | tap More
 media-looking        | input keyevent BACK; start --es media https://example.org/watch; wait 1
 media-choices        | wait 3
-media-choices-end    | swipe 50 70 50 25 300; wait 1
+media-choices-end    | swipe 50 70 50 25 300
 media-several        | start --es media 'https://example.org/watch https://example.org/list'; wait 5
 media-problem        | start --es media https://example.org/fail; wait 4
-cloud                | start --es tab cloud; wait 3
-cloud-menu           | tap More; wait 2
-cloud-remove         | tap Remove Connection…; wait 2
-cloud-browser        | tap Cancel; start --es page cloud/00000000-0000-0000-0000-00000000C10D/; wait 4
-cloud-item-menu      | tap More; wait 2
-cloud-selecting      | input keyevent BACK; start --es page cloud/00000000-0000-0000-0000-00000000C10D/; wait 1; hold Sintel.mp4; wait 2
-cloud-delete         | tap Delete; wait 2
-cloud-empty          | tap Cancel; input keyevent BACK; tap Music; wait 3
-connect-sftp         | start --es tab cloud --es page connect/new/sftp; wait 3
-connect-ftp          | start --es tab cloud --es page connect/new/ftp; wait 3
-connect-s3           | start --es tab cloud --es page connect/new/s3; wait 3
+cloud                | start --es tab cloud
+cloud-end            | swipe 50 80 50 15 150; swipe 50 80 50 15 150
+cloud-menu           | swipe 50 25 50 90 150; swipe 50 25 50 90 150; tap More
+cloud-remove         | tap Remove Connection…
+cloud-browser        | tap Cancel; start --es page cloud/00000000-0000-0000-0000-00000000C10D/
+cloud-item-menu      | tap More
+cloud-selecting      | input keyevent BACK; start --es page cloud/00000000-0000-0000-0000-00000000C10D/; hold Sintel.mp4
+cloud-delete         | tap Delete
+cloud-empty          | tap Cancel; input keyevent BACK; tap Music
+connect-sftp         | start --es tab cloud --es page connect/new/sftp
+connect-ftp          | start --es tab cloud --es page connect/new/ftp
+connect-s3           | start --es tab cloud --es page connect/new/s3
 connect-wrong        | fill us-east-1 = eu; fill my-files = films; fill Access Key ID = SAMPLE; fill Secret Access Key = wrong; input keyevent BACK; tap Connect; wait 3
-connect-edit         | start --es tab cloud --es page connect/edit/00000000-0000-0000-0000-00000000C10D; wait 3
-feeds                | start --es tab feeds; wait 3
-feeds-one            | tap Open Movies; wait 2
-feeds-menu           | hold Sprite Fright; wait 2
-feeds-leave          | input keyevent BACK; tap Unsubscribe; wait 2
-settings             | tap Cancel; start --es tab settings; wait 3
-settings-end         | swipe 50 80 50 20 200; wait 1
-settings-general     | start --es tab settings --es page settings/general; wait 3
-settings-language    | tap Language; wait 2
-settings-appearance  | input keyevent BACK; start --es tab settings --es page settings/appearance; wait 3
-settings-touch       | start --es tab settings --es page settings/touch; wait 3
-settings-haptics     | start --es tab settings --es page settings/haptics; wait 3
-settings-haptics-end | swipe 50 80 50 20 200; wait 1
-settings-notifications | start --es tab settings --es page settings/notifications; wait 3
-settings-widgets     | start --es tab settings --es page settings/widgets; wait 3
-settings-downloads   | start --es tab settings --es page settings/downloads; wait 3
-settings-queue       | start --es tab settings --es page settings/queue; wait 2; tap Stop seeding at ratio; tap Stop seeding after a time; wait 1
-settings-bandwidth   | start --es tab settings --es page settings/bandwidth; wait 2; tap Limit download speed; tap Use alternative limits on a schedule; wait 1
-settings-schedule    | swipe 50 80 50 20 200; wait 1
-settings-time        | tap From; wait 2
-settings-number      | tap Cancel; start --es tab settings --es page settings/connection; wait 3; tap 51413; wait 2
-settings-connection  | tap Cancel; wait 1
-settings-battery     | start --es tab settings --es page settings/battery; wait 3
-settings-privacy     | start --es tab settings --es page settings/privacy; wait 3
-settings-advanced    | start --es tab settings --es page settings/advanced; wait 3
-settings-help        | start --es tab settings --es page settings/help; wait 3
-settings-source      | start --es tab settings --es page settings/openSource; wait 3
-settings-license     | tap Unlicense; wait 3
-empty-transfers      | stop; start --ez empty true --es tab transfers; wait 6
-empty-media          | start --es tab media; wait 3
-empty-cloud          | start --es tab cloud; wait 3
-empty-feeds          | start --es tab feeds; wait 3
-setup                | stop; start --ez setup true; wait 5
-setup-end            | swipe 50 80 50 20 300; wait 1
+connect-edit         | start --es tab cloud --es page connect/edit/00000000-0000-0000-0000-00000000C10D
+feeds                | start --es tab feeds
+feeds-end            | swipe 50 80 50 15 150; swipe 50 80 50 15 150
+feeds-one            | swipe 50 25 50 90 150; swipe 50 25 50 90 150; tap Open Movies
+feeds-menu           | hold Sprite Fright
+feeds-leave          | input keyevent BACK; tap Unsubscribe
+settings             | tap Cancel; start --es tab settings
+settings-end         | swipe 50 80 50 20 200
+settings-general     | start --es tab settings --es page settings/general
+settings-language    | tap Language
+settings-appearance  | input keyevent BACK; start --es tab settings --es page settings/appearance
+settings-touch       | start --es tab settings --es page settings/touch
+settings-haptics     | start --es tab settings --es page settings/haptics
+settings-haptics-end | swipe 50 80 50 20 200
+settings-notifications | start --es tab settings --es page settings/notifications
+settings-widgets     | start --es tab settings --es page settings/widgets
+settings-downloads   | start --es tab settings --es page settings/downloads
+settings-queue       | start --es tab settings --es page settings/queue; tap Stop seeding at ratio; tap Stop seeding after a time
+settings-bandwidth   | start --es tab settings --es page settings/bandwidth; tap Limit download speed; tap Use alternative limits on a schedule
+settings-schedule    | swipe 50 80 50 20 200
+settings-time        | tap From
+settings-number      | tap Cancel; start --es tab settings --es page settings/connection; tap 51413
+settings-connection  | tap Cancel
+settings-battery     | start --es tab settings --es page settings/battery
+settings-privacy     | start --es tab settings --es page settings/privacy
+settings-advanced    | start --es tab settings --es page settings/advanced
+settings-help        | start --es tab settings --es page settings/help
+settings-source      | start --es tab settings --es page settings/openSource
+settings-license     | tap Unlicense
+empty-transfers      | stop; start --ez empty true --es tab transfers
+empty-media          | start --es tab media
+empty-cloud          | start --es tab cloud
+empty-feeds          | start --es tab feeds
+setup                | stop; start --ez setup true
+setup-end            | swipe 50 80 50 20 300

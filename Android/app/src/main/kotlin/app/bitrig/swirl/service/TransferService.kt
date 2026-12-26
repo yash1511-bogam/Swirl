@@ -10,10 +10,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.system.trace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +70,7 @@ class TransferService : Service() {
     try {
       ServiceCompat.startForeground(this, LiveUpdate.ID, LiveUpdate.build(this, state), type)
     } catch (e: RuntimeException) {
-      Log.w("Swirl", "Couldn't stay in the foreground", e)
+      trace { "Couldn't stay in the foreground: ${e::class.simpleName}" }
       stopSelf()
     }
   }
@@ -107,7 +107,7 @@ class TransferService : Service() {
         ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
       } catch (e: IllegalStateException) {
         // Not allowed from the background. Transfers go on until Android closes the app, and again when it's opened.
-        Log.w("Swirl", "The service couldn't start", e)
+        trace { "The service couldn't start: ${e::class.simpleName}" }
       }
     }
   }

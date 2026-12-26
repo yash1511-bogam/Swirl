@@ -103,7 +103,7 @@ private fun ConnectionCard(app: AppModel, account: CloudAccount) {
   val count = remember(transfers) { active(app, account.id) }
   val page = "cloud/${account.id}/"
   Row(
-    Modifier.fillMaxWidth().opensInto(page).clip(RoundedCornerShape(24.dp)).background(card).clickable(role = Role.Button) { app.open(page) }.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+    Modifier.fillMaxWidth().opensInto(page).clip(RoundedCornerShape(24.dp)).background(card).clickable(role = Role.Button) { app.open(page) }.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
   ) {
     ProviderIcon(account.provider, 48.dp)

@@ -25,8 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +115,6 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
       ActionIcon(R.drawable.ic_sort, stringResource(R.string.sort_by)) { app.sheet = SheetContent.Sort }
       ActionIcon(R.drawable.ic_filter, stringResource(R.string.filters), color = if (app.filter == Filter.Kind.All) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) { app.sheet = SheetContent.Filters }
     },
-    scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
   ) { padding ->
     Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
       AnimatedVisibility(app.isSearching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -130,7 +127,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
       Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         if (pull.offset > 0 && !app.isSearching) {
           Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 14.dp).graphicsLayer {
+            Modifier.align(Alignment.TopCenter).padding(top = 12.dp).graphicsLayer {
               alpha = pull.progress.coerceIn(0f, 1f)
               translationY = pull.offset * 0.4f - 20f
               scaleX = if (pull.isArmed) 1.06f else 1f
@@ -145,7 +142,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
         LazyColumn(
           Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }
             .selectsWithTwoFingers(list, haptics, { app.selectionBefore = app.selection }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } },
-          list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+          list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
           verticalArrangement = Arrangement.spacedBy(if (settings.compactRows) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           if (state.hasLoaded && shown.isEmpty()) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }

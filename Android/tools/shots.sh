@@ -17,6 +17,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd -P)
 sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 adb=$sdk/platform-tools/adb
 out=${2:-$root/build/screens/android}
+[ -n "$out" ] || out=$root/build/screens/android
 name=${AVD:-Swirl}
 apk=${APK:-$root/Android/app/build/outputs/apk/debug/app-debug.apk}
 app=app.bitrig.swirl
@@ -28,7 +29,7 @@ if ! "$adb" get-state >/dev/null 2>&1; then
     echo no | "$sdk"/cmdline-tools/latest/bin/avdmanager create avd -n "$name" -k "system-images;android-37.2;google_apis;arm64-v8a" -d "${DEVICE:-pixel_9}" >/dev/null
     { echo "hw.ramSize=2048"; echo "hw.keyboard=yes"; } >> "$HOME/.android/avd/$name.avd/config.ini"
   fi
-  "$sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -gpu auto > "$out/emulator.log" 2>&1 &
+  "$sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -gpu "${GPU:-host}" > "$out/emulator.log" 2>&1 &
   emulator=$!
   finish() {
     "$adb" emu kill >/dev/null 2>&1
@@ -39,13 +40,38 @@ if ! "$adb" get-state >/dev/null 2>&1; then
 fi
 until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 "$adb" shell settings put global stay_on_while_plugged_in 3
+# Nearly at once, but not turned off: the app shows less when it's told to do without animations.
+"$adb" shell settings put global animator_duration_scale "${ANIMATIONS:-0.05}"
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard
 [ -n "${KEEP:-}" ] || "$adb" install -r -g "$apk" | tail -1
 "$adb" logcat -c
 
 shot() { "$adb" exec-out screencap -p > "$out/${PREFIX:-}$1.png" </dev/null; }
-open() { "$adb" shell "am start -n $app/.MainActivity --ez demo true $1" >/dev/null </dev/null; }
+step=0
+isThere=no
+# The app says when a step is done and nothing moves any more. A picture that didn't wait for that shows something else.
+settled() {
+  local tries=0
+  until "$adb" logcat -d -s SwirlReady </dev/null | grep -q "step $step\$"; do
+    tries=$((tries + 1))
+    [ $tries -gt 60 ] && { echo "  LATE: $scene"; return; }
+    sleep 0.2
+  done
+  sleep 0.25
+}
+open() {
+  step=$((step + 1))
+  isThere=yes
+  "$adb" shell "am start -n $app/.MainActivity --ez demo true --ei step $step $1" >/dev/null </dev/null
+  settled
+}
+tell() { # [extras]
+  [ $isThere = yes ] || return
+  step=$((step + 1))
+  "$adb" shell "am broadcast --receiver-foreground -a $app.DEMO -p $app --ei step $step ${1:-}" >/dev/null </dev/null
+  settled
+}
 # Percent of the screen as pixels, whichever way it's turned.
 place() {
   local size
@@ -68,17 +94,17 @@ while IFS='|' read -r scene steps; do
     case $part in
       "") ;;
       start*) open "${part#start}" ;;
-      tap*) open "--es tap '${part#tap }'"; sleep 1 ;;
-      hold*) open "--es hold '${part#hold }'"; sleep 1 ;;
+      tap*) tell "--es tap '${part#tap }'" ;;
+      hold*) tell "--es hold '${part#hold }'" ;;
       fill*)
         text=${part#fill }
-        open "--es fill '${text%% = *}' --es with '${text#* = }'"
-        sleep 1 ;;
-      swipe*) "$adb" shell input swipe $(place ${part#swipe }) </dev/null ;;
+        tell "--es fill '${text%% = *}' --es with '${text#* = }'" ;;
+      swipe*) "$adb" shell input swipe $(place ${part#swipe }) </dev/null; tell ;;
       down*) last=$(place ${part#down }); "$adb" shell input motionevent DOWN $last </dev/null ;;
-      move*) last=$(place ${part#move }); "$adb" shell input motionevent MOVE $last </dev/null ;;
-      up) "$adb" shell input motionevent UP $last </dev/null ;;
-      stop) "$adb" shell am force-stop $app </dev/null ;;
+      move*) last=$(place ${part#move }); "$adb" shell input motionevent MOVE $last </dev/null; tell ;;
+      up) "$adb" shell input motionevent UP $last </dev/null; tell ;;
+      "input keyevent BACK") "$adb" shell input keyevent BACK </dev/null; tell ;;
+      stop) "$adb" shell am force-stop $app </dev/null; isThere=no ;;
       wait*) sleep "${part#wait }" ;;
       shot*) shot "${part#shot }" ;;
       *) "$adb" shell "$part" </dev/null ;;
@@ -86,6 +112,11 @@ while IFS='|' read -r scene steps; do
   done
   shot "$scene"
   echo "$scene"
+  "$adb" logcat -d -s SwirlCall </dev/null | grep "Nothing to" | tail -1 > "$out/missed.txt"
+  if [ -s "$out/missed.txt" ] && ! cmp -s "$out/missed.txt" "$out/missed-before.txt"; then
+    echo "  MISSED: $(sed 's/.*Nothing/nothing/' "$out/missed.txt")"
+    cp "$out/missed.txt" "$out/missed-before.txt"
+  fi
 done < "$1"
 "$adb" logcat -d -v brief '*:W' | grep -E "swirl|Swirl|AndroidRuntime|FATAL" > "$out/log.txt"
 grep -A12 "FATAL EXCEPTION" "$out/log.txt" | head -60

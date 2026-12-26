@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +63,7 @@ import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.StepperRow
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import java.text.DateFormatSymbols
@@ -194,7 +197,7 @@ private fun DaysRow(days: Set<Int>, change: (Set<Int>) -> Unit) {
             haptics.switched(it)
             change(if (it) days + day else days - day)
           },
-          Modifier.weight(1f).semantics { contentDescription = names.weekdays[day] }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+          Modifier.weight(1f).semantics { contentDescription = names.weekdays[day] }, colors = ToggleButtonDefaults.colors(containerColor = canvas), contentPadding = PaddingValues(0.dp),
         ) { Text(names.shortWeekdays[day].take(2), maxLines = 1) }
       }
     }

@@ -126,10 +126,10 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(Unit) { app.news.collect { snackbar.showSnackbar(it) } }
 
-  val isMoving = state.statistics.downloadRate >= 1 || state.statistics.uploadRate >= 1 || app.isSelecting
+  val floating = (if (layout == Layout.Phone) 70.dp else 0.dp) + capsule(app, state, media).height
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
-      CompositionLocalProvider(LocalFloatingSpace provides (if (layout == Layout.Phone) 76.dp else 0.dp) + (if (isMoving) 60.dp else 0.dp)) {
+      CompositionLocalProvider(LocalFloatingSpace provides floating) {
         AnimatedContent(
           app.tab,
           transitionSpec = {
@@ -155,7 +155,7 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
     }
     PlusMenu(
       isAdding, choices(app, pick), backdrop,
-      Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 84.dp, top = 20.dp)) { isAdding = false }
+      Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 12.dp, bottom = 84.dp, top = 20.dp)) { isAdding = false }
     Column(
       Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -163,7 +163,7 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
       SnackbarHost(snackbar)
       if (!isAdding) FloatingCapsule(app, state, media, settings.alternativeSpeedsEnabled, backdrop)
       if (layout == Layout.Phone) {
-        Row(Modifier.widthIn(max = 520.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 520.dp).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
           TabBar(app.tab, mapOf(Tab.feeds to feeds.unread, Tab.media to media.count { it.isActive }), backdrop, Modifier.weight(1f)) {
             isAdding = false
             app.tab = it

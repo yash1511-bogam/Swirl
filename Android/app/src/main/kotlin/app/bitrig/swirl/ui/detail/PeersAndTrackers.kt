@@ -79,14 +79,14 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
       Group(modifier = Modifier.readable(), footer = stringResource(R.string.flags_help)) {
         peers.forEach { peer ->
           row {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (peer.isEncrypted) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.encrypted), Modifier.size(15.dp), MaterialTheme.colorScheme.outline)
                 Text(peer.client, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (peer.downloadRate >= 1) Speed(R.drawable.ic_arrow_down, peer.downloadRate, status.download, stringResource(R.string.download_speed))
                 if (peer.uploadRate >= 1) Speed(R.drawable.ic_arrow_up, peer.uploadRate, status.upload, stringResource(R.string.upload_speed))
               }
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(peer.place, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 Text(peer.flags, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
               }
@@ -144,7 +144,7 @@ private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
   var hasMenu by remember { mutableStateOf(false) }
   val status = LocalStatusColors.current
   Row(
-    Modifier.fillMaxWidth().combinedClickable(onLongClick = { hasMenu = true }) { hasMenu = true }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+    Modifier.fillMaxWidth().combinedClickable(onLongClick = { hasMenu = true }) { hasMenu = true }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     Box(Modifier.size(10.dp).clip(CircleShape).background(when (tracker.state) {

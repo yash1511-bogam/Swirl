@@ -29,8 +29,10 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.Handle
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
+import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.readable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -99,7 +101,7 @@ fun OpenSourcePage(back: () -> Unit) {
     }
   }
   shown?.let { project ->
-    ModalBottomSheet({ shown = null }, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    ModalBottomSheet({ shown = null }, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
       val lines by produceState(emptyList<String>(), project) {
         value = withContext(Dispatchers.IO) { context.assets.open("License-${project.file}.txt").bufferedReader().readLines() }
       }

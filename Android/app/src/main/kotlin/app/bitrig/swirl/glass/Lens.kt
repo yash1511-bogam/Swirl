@@ -96,13 +96,15 @@ class Lens {
         // A little more colour, as light picks some up on its way through.
         half grey = dot(seen.rgb, half3(0.2126, 0.7152, 0.0722));
         half3 color = mix(half3(grey), seen.rgb, 1.35);
-        color = mix(color, tint.rgb / max(tint.a, 0.001), tint.a);
+        color = mix(color, tint.rgb, tint.a);
 
         // The rim catches light on the side that faces it, and a little on the far side.
         float facing = dot(n, light);
         float catches = pow(max(facing, 0.0), 2.0) + 0.55 * pow(max(-facing, 0.0), 2.0);
         float hair = exp(-pow((inside - line * 0.7) / (line * 0.9), 2.0));
         float soft = steep * steep * 0.16;
+        // Where it doesn't, the edge is a little darker, so that glass over white still has one.
+        color *= 1.0 - (hair * 0.16 + steep * steep * 0.10) * (1.0 - min(catches, 1.0));
         color += half3((hair * (0.12 + 0.85 * catches) + soft * catches) * shine);
 
         // Light under the finger spreads through the glass.

@@ -73,6 +73,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   val settings = swirl.settings
   // In the app's own language, also before Android 13.
   private val context: Context = Languages.wrap(application)
+  /** Speaks the language chosen for the app. */
+  val localized get() = context
 
   fun getString(id: Int) = context.getString(id)
 
@@ -342,7 +344,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     torrent.cloud?.let { return show(it) }
     viewModelScope.launch {
       val file = content(id) ?: File(torrent.savePath)
-      Folders.show(context, if (file.isDirectory) file else file.parentFile ?: file)
+      reveal(file)
     }
   }
 
@@ -376,10 +378,13 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     if (android.os.Build.VERSION.SDK_INT < 33) news.tryEmit(context.getString(R.string.copied))
   }
 
+  /** Shows the folder a file is in. */
+  fun reveal(path: File) = Folders.show(context, if (path.isDirectory) path else path.parentFile ?: path)
+
   fun reveal(item: MediaItem) {
     val cloud = item.cloud
     if (cloud != null) show(if (item.state == MediaItem.State.finished) cloud.copy(path = cloud.path.substringBeforeLast('/', "")) else cloud)
-    else Folders.show(context, File(item.file ?: item.folder).let { if (it.isDirectory) it else it.parentFile ?: it })
+    else reveal(File(item.file ?: item.folder))
   }
 }
 

@@ -1,6 +1,11 @@
 package app.bitrig.swirl.ui.parts
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
@@ -24,18 +30,19 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.toShape
@@ -46,17 +53,22 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.LocalReduceMotion
 import kotlinx.coroutines.flow.drop
 
 /** Room that lists leave at their end for what floats over them. */
@@ -65,22 +77,26 @@ val LocalFloatingSpace = compositionLocalOf { 0.dp }
 /** Text and rows never get wider than this, so they stay easy to read on a tablet. */
 val readableWidth = 720.dp
 
-/** A page with Android's own large title, which shrinks when the content scrolls. */
+/** A page with its title beside its buttons, so that nothing above the content is empty. */
 @Composable
-fun PageFrame(
-  title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
-  scroll: TopAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
-  content: @Composable (PaddingValues) -> Unit,
-) {
+fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+  val titleStyle = if (back == null) MaterialTheme.typography.headlineLargeEmphasized else MaterialTheme.typography.titleLargeEmphasized
+  val subtitleStyle = MaterialTheme.typography.bodyMedium
+  // As tall as the words are at the person's text size.
+  val height = with(LocalDensity.current) { titleStyle.lineHeight.toDp() + (if (subtitle != null) subtitleStyle.lineHeight.toDp() else 0.dp) + 12.dp }.coerceAtLeast(60.dp)
   Scaffold(
     Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = {
-      LargeFlexibleTopAppBar(
-        { Text(title, maxLines = if (back == null) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
-        subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+      TopAppBar(
+        {
+          Column {
+            Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, titleStyle.fontSize, 1.sp))
+            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        },
         navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
-        actions = actions, scrollBehavior = scroll,
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        actions = actions, expandedHeight = height, scrollBehavior = scroll, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         colors = TopAppBarDefaults.topAppBarColors(containerColor = canvas, scrolledContainerColor = canvas))
     },
     containerColor = canvas, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom), content = content)
@@ -91,8 +107,8 @@ fun PageFrame(
 fun ListPage(title: String, back: (() -> Unit)?, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
   PageFrame(title, subtitle, back, actions) { padding ->
     LazyColumn(
-      Modifier.fillMaxSize(), state, contentPadding = padding.plus(PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + LocalFloatingSpace.current)),
-      verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+      Modifier.fillMaxSize(), state, contentPadding = padding.plus(PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + LocalFloatingSpace.current)),
+      verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
   }
 }
 
@@ -130,7 +146,7 @@ fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, sp
   // It has weight, so it's felt when it comes to rest at the top.
   LaunchedEffect(state) { snapshotFlow { state.currentValue }.drop(1).collect { if (it == SheetValue.Expanded) haptics.land(0.5f) } }
   ModalBottomSheet(
-    dismiss, sheetState = state, containerColor = canvas,
+    dismiss, sheetState = state, containerColor = canvas, dragHandle = { Handle() },
     contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
     val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     if (title != null) {
@@ -140,5 +156,26 @@ fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, sp
       modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = if (bottom == null) end + 20.dp else 12.dp),
       Arrangement.spacedBy(spacing), content = content)
     if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = end + 12.dp), Arrangement.spacedBy(8.dp), content = bottom)
+  }
+}
+
+/** The mark at the top of a sheet. Material's own keeps more room around it than anything on the sheet. */
+@Composable
+fun Handle() = Box(Modifier.padding(top = 12.dp, bottom = 16.dp).size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant))
+
+/** Where rows are about to be. They breathe, unless the phone is told to keep still. */
+@Composable
+fun Skeleton(modifier: Modifier = Modifier, rows: Int = 6) {
+  val color = MaterialTheme.colorScheme.onSurface
+  val glow = if (LocalReduceMotion.current) null else rememberInfiniteTransition("skeleton").animateFloat(0.05f, 0.11f, infiniteRepeatable(tween(900), RepeatMode.Reverse), "skeleton")
+  Group(modifier = modifier.clearAndSetSemantics {}) {
+    repeat(rows) { index ->
+      row {
+        Column(Modifier.padding(16.dp).graphicsLayer { alpha = (glow?.value ?: 0.08f) * 10 }, Arrangement.spacedBy(8.dp)) {
+          Box(Modifier.fillMaxWidth(if (index % 2 == 0) 0.62f else 0.48f).height(14.dp).clip(CircleShape).background(color.copy(alpha = 0.1f)))
+          Box(Modifier.fillMaxWidth(if (index % 3 == 0) 0.34f else 0.42f).height(10.dp).clip(CircleShape).background(color.copy(alpha = 0.07f)))
+        }
+      }
+    }
   }
 }

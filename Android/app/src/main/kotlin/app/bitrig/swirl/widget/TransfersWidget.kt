@@ -58,11 +58,12 @@ class TransfersWidget : GlanceAppWidget() {
   private companion object {
     val small = DpSize(110.dp, 100.dp)
     val wide = DpSize(250.dp, 100.dp)
-    val large = DpSize(250.dp, 250.dp)
+    val large = DpSize(250.dp, 240.dp)
+    val tall = DpSize(250.dp, 300.dp)
   }
 
-  override val sizeMode = SizeMode.Responsive(setOf(small, wide, large))
-  override val previewSizeMode = SizeMode.Responsive(setOf(small, wide, large))
+  override val sizeMode = SizeMode.Responsive(setOf(small, wide, large, tall))
+  override val previewSizeMode = SizeMode.Responsive(setOf(small, wide, large, tall))
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     Format.use(context)
@@ -80,12 +81,12 @@ class TransfersWidget : GlanceAppWidget() {
     val size = LocalSize.current
     val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     // Rounded like the system's own widgets.
-    Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius).clickable(open).padding(14.dp)) {
+    Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius).clickable(open).padding(12.dp)) {
       when {
         state == null -> Nothing()
         size.width < wide.width -> Small(state)
         size.height < large.height -> Wide(state)
-        else -> Large(state)
+        else -> Large(state, if (size.height < tall.height) 2 else 3)
       }
     }
   }
@@ -194,7 +195,7 @@ private fun TransferRow(row: WidgetState.Row) {
 }
 
 @Composable
-private fun Large(state: WidgetState) = Column(GlanceModifier.fillMaxSize()) {
+private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMaxSize()) {
   Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Header(state.isSlow, GlanceModifier.defaultWeight())
     Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 14.sp)
@@ -212,11 +213,11 @@ private fun Large(state: WidgetState) = Column(GlanceModifier.fillMaxSize()) {
   }
   Spacer(GlanceModifier.height(8.dp))
   Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-    val rows = state.transfers.filter { !it.isComplete || it.upload >= 1 }.take(3)
+    val rows = state.transfers.filter { !it.isComplete || it.upload >= 1 }.take(room)
     if (rows.isEmpty()) Words(word(R.string.no_active), size = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)
     rows.forEach { TransferRow(it) }
     // There's only room for what finished when little else is going on.
-    if (rows.size < 2) state.finished.take(2).forEach { name ->
+    if (rows.size < room - 1) state.finished.take(2).forEach { name ->
       Row(GlanceModifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(ImageProvider(R.drawable.ic_check_circle), word(R.string.completed), GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.tertiary))
         Spacer(GlanceModifier.width(6.dp))
