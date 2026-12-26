@@ -35,6 +35,15 @@ and a solid tint before that or with reduced transparency.
 Colours: the accent for downloads, green for uploads and seeding, purple for checking, orange for warnings, red for errors.
 The mark is the six layered arrows (`Shared/LayeredArrow.swift`), also as the filling progress icon.
 
+### Material You on Android
+The Android app belongs on Android. Liquid glass is only for what floats: the tab bar, the action and overview capsules, the
+player's controls. Everything else is Material 3 Expressive:
+- colours come from the wallpaper (dynamic colour, light and dark), with Swirl's own palette as a choice in Settings and before Android 12;
+- Material switches, sliders, segmented buttons, chips, menus, dialogs, date and time pickers, snackbars, shape-morphing buttons,
+  wavy progress indicators, settings lists in grouped rounded containers, Roboto Flex/system font;
+- predictive back, edge to edge, per-app language, themed (monochrome) launcher icon, widgets and tiles in system colours,
+  notifications in the system's own templates. Status colours are harmonised with the theme.
+
 ## Navigation
 Tabs: **Transfers · Video & Audio · Cloud · Feeds · Settings**, with a round + button that opens into its choices.
 iPad and large Android screens use a sidebar. A capsule above the tab bar shows total speeds and progress while something
