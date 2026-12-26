@@ -25,8 +25,13 @@ let package = Package(
     .target(name: "MediaKit"),
     // Cloud storage: a driver for each service, and the encrypted file that holds their keys.
     .target(name: "CloudStorage", dependencies: ["CCurl"]),
-    // macOS's libcurl, for FTP.
-    .target(name: "CCurl", linkerSettings: [.linkedLibrary("curl")]),
+    // FTP, with macOS's libcurl or, on iOS, a client of its own on top of Secure Transport.
+    .target(
+      name: "CCurl",
+      linkerSettings: [
+        .linkedLibrary("curl", .when(platforms: [.macOS])), .linkedFramework("Security", .when(platforms: [.iOS])),
+        .linkedFramework("CoreFoundation", .when(platforms: [.iOS])),
+      ]),
     .testTarget(name: "CloudStorageTests", dependencies: ["CloudStorage"]),
     .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
     .testTarget(name: "TorrentCoreTests", dependencies: ["TorrentCore"]),
