@@ -193,7 +193,7 @@ struct KilobyteRow: View {
           }), in: 3...17
       )
       .accessibilityLabel(title)
-      .accessibilityValue("\(value) KB/s")
+      .accessibilityValue(Text(verbatim: value.formatted() + " " + String(localized: "KB/s")))
     }
   }
 

@@ -100,7 +100,7 @@ struct TransferCard: View {
       if isCompact {
         Text(compactStatus).monospacedDigit()
       } else {
-        Text(TransferStatusText.describe(torrent))
+        Text(status(torrent))
           .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
           .lineLimit(torrent.activity == .error ? 3 : 1)
       }
@@ -147,11 +147,17 @@ struct TransferCard: View {
     }
   }
 
+  /// While it's moving, the line of speeds has no room for the size.
+  private func status(_ torrent: TorrentSnapshot) -> String {
+    let text = TransferStatusText.describe(torrent)
+    return isMoving && torrent.hasMetadata && !torrent.isComplete ? "\(text) · \(Format.bytes(torrent.wantedSize))" : text
+  }
+
   private var amount: String {
     guard torrent.hasMetadata else { return "—" }
     let size = Format.bytes(torrent.wantedSize)
     if torrent.isComplete { return size }
-    return isMoving ? "\(Format.percent(progress, precise: true)) · \(size)" : String(localized: "\(Format.bytes(torrent.completedSize)) of \(size)")
+    return isMoving ? Format.percent(progress, precise: true) : String(localized: "\(Format.bytes(torrent.completedSize)) of \(size)")
   }
 
   private var spoken: String {

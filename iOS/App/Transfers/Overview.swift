@@ -70,7 +70,7 @@ private struct SpeedSummary: View {
   }
 
   private func caption(_ active: ActiveTransfers) -> String {
-    var parts = [active.items.count == 1 ? String(localized: "1 transfer") : String(localized: "\(active.items.count) transfers")]
+    var parts = [String(localized: "\(active.items.count) transfers")]
     if let progress = active.progress { parts.append(Format.percent(progress)) }
     if let eta = active.eta { parts.append(String(localized: "\(Format.eta(eta)) remaining")) }
     return parts.joined(separator: " · ")

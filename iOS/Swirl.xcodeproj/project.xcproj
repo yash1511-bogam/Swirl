@@ -104,6 +104,7 @@
     { "path": "../App/AppIcon.icon", "target-membership": [ "Swirl/resources" ] },
     { "path": "../App/Assets.xcassets", "target-membership": [ "Swirl/resources" ] },
     { "path": "../App/AppShortcuts.xcstrings", "target-membership": [ "Swirl/resources" ] },
+    { "path": "../App/InfoPlist.xcstrings", "target-membership": [ "Swirl/resources" ] },
     { "path": "../Shared/LayeredArrow.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Widgets/compile-sources", "Swirl Share/compile-sources" ] },
     { "path": "../Shared/FillingAppIcon.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Widgets/compile-sources" ] },
     { "path": "../Shared/TransferActivity.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Widgets/compile-sources" ] },
