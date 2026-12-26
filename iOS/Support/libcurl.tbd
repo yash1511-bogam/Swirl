@@ -1,7 +1,0 @@
---- !tapi-tbd
-# The package asks for macOS's libcurl on every platform. iOS has none and doesn't need it, so this name leads
-# to a small system library instead. It can go once Package.swift only asks for libcurl on macOS.
-tbd-version:     4
-targets:         [ arm64-ios, arm64-ios-simulator, x86_64-ios-simulator ]
-install-name:    '/usr/lib/libz.1.dylib'
-...
