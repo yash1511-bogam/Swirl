@@ -1,0 +1,252 @@
+import SwiftUI
+
+/// New torrents as they're published. Swipe right to download, left to mark as read.
+struct FeedsScreen: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(FeedStore.self) private var feeds
+  @State private var chosen: UUID?
+  @State private var search = ""
+  @State private var openRow: String?
+  @State private var editing: Feed?
+
+  var body: some View {
+    @Bindable var store = store
+    let items = feeds.items(for: chosen).filter { search.isEmpty || $0.title.localizedStandardContains(search) }
+    NavigationStack {
+      Group {
+        if feeds.feeds.isEmpty { nothing } else { list(items) }
+      }
+      .onCanvas()
+      .overlay { AddMenu() }
+      .navigationTitle(AppTab.feeds.title)
+      .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Feeds")
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Mark All as Read", systemImage: "checkmark") {
+            Haptics.play(.soft)
+            Motion.run { feeds.markAllRead(chosen) }
+          }
+          .disabled(items.allSatisfy(\.isRead))
+        }
+        ToolbarItem(placement: .topBarTrailing) { Button("Add Feed", systemImage: "plus") { store.isAddingFeed = true } }
+      }
+    }
+    .sheet(isPresented: $store.isAddingFeed) { FeedForm(feed: nil) }
+    .sheet(item: $editing) { FeedForm(feed: $0) }
+    .alert("Feed Error", isPresented: Binding(get: { feeds.lastError != nil }, set: { if !$0 { feeds.lastError = nil } })) {
+      Button("OK") { feeds.lastError = nil }
+    } message: {
+      Text(feeds.lastError ?? "")
+    }
+    .onChange(of: feeds.feeds.map(\.id)) { _, ids in if let chosen, !ids.contains(chosen) { self.chosen = nil } }
+  }
+
+  private var nothing: some View {
+    ContentUnavailableView {
+      Label("No Feeds", systemImage: "dot.radiowaves.up.forward")
+    } description: {
+      Text("Subscribe to an RSS or Atom feed to see new torrents as they’re published.")
+    } actions: {
+      Button("Add Feed…") { store.isAddingFeed = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+    }
+  }
+
+  private func list(_ items: [FeedItem]) -> some View {
+    ScrollView {
+      LazyVStack(spacing: Metrics.cardSpacing) {
+        ScrollView(.horizontal) {
+          HStack(spacing: 8) {
+            ChoiceChip(title: String(localized: "All Feeds"), symbol: "dot.radiowaves.up.forward", count: feeds.unreadCount, isOn: chosen == nil) {
+              Motion.run { chosen = nil }
+            }
+            ForEach(feeds.feeds) { feed in
+              ChoiceChip(
+                title: feed.title, symbol: "dot.radiowaves.left.and.right", count: feeds.unreadCount(for: feed.id), isOn: chosen == feed.id
+              ) {
+                Motion.run { chosen = feed.id }
+              }
+              .contextMenu {
+                Button("Automatic Downloads…", systemImage: "bolt") { editing = feed }
+                Button("Mark All as Read", systemImage: "checkmark") { feeds.markAllRead(feed.id) }
+                Button("Unsubscribe", systemImage: "trash", role: .destructive) { Motion.run { feeds.remove(feed.id) } }
+              }
+            }
+          }
+          .padding(.horizontal, Metrics.margin)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -Metrics.margin)
+        if let feed = chosen.flatMap(feeds.feed) { rule(feed) }
+        if items.isEmpty {
+          if search.isEmpty {
+            ContentUnavailableView("No Items", systemImage: "tray", description: Text("New items appear when the feed updates.")).padding(.top, 50)
+          } else {
+            ContentUnavailableView.search(text: search).padding(.top, 50)
+          }
+        }
+        ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
+      }
+      .frame(maxWidth: 760)
+      .padding(.horizontal, Metrics.margin)
+      .padding(.bottom, 88)
+      .frame(maxWidth: .infinity)
+      .moves(with: items.map(\.id))
+    }
+    .refreshable { await feeds.refreshAll() }
+    .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+  }
+
+  private func rule(_ feed: Feed) -> some View {
+    Button { editing = feed } label: {
+      HStack(spacing: 12) {
+        Image(systemName: "bolt.fill").foregroundStyle(.tint)
+        Text(feed.autoDownloadFilter.isEmpty ? String(localized: "Choose what downloads automatically") : String(localized: "Downloads “\(feed.autoDownloadFilter)” automatically"))
+          .font(.subheadline)
+          .multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+      }
+      .padding(14)
+      .card(radius: 18)
+    }
+    .buttonStyle(.press)
+  }
+}
+
+private struct FeedCard: View {
+  @Environment(FeedStore.self) private var feeds
+  let item: FeedItem
+  let feedTitle: String
+  @Binding var openRow: String?
+
+  private var canDownload: Bool { !item.isDownloaded && (item.torrentURL != nil || item.link != nil) }
+
+  var body: some View {
+    SwipeRow(
+      id: item.id, openRow: $openRow, radius: 20,
+      leading: canDownload ? [SwipeAction(id: "download", title: downloadTitle, symbol: "arrow.down", tint: .download, perform: download)] : [],
+      trailing: [
+        SwipeAction(
+          id: "read", title: item.isRead ? String(localized: "Unread") : String(localized: "Read"), symbol: item.isRead ? "circle" : "checkmark", tint: .indigo
+        ) { Motion.run { feeds.mark(item, read: !item.isRead) } }
+      ]
+    ) {
+      HStack(spacing: 12) {
+        Circle()
+          .fill(item.isRead ? AnyShapeStyle(.clear) : AnyShapeStyle(.tint))
+          .frame(width: 9, height: 9)
+          .accessibilityLabel(item.isRead ? "" : "Unread")
+        VStack(alignment: .leading, spacing: 4) {
+          Text(item.title).font(.subheadline.weight(item.isRead ? .regular : .semibold)).lineLimit(3)
+          Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        if item.isDownloaded {
+          Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green).frame(width: Metrics.touch, height: Metrics.touch).accessibilityLabel("Added")
+        } else {
+          Button(downloadTitle, systemImage: "arrow.down", action: download)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(.tint)
+            .frame(width: Metrics.touch, height: Metrics.touch)
+            .background(Color.accentColor.opacity(0.13), in: .circle)
+            .buttonStyle(.pressSmall)
+            .disabled(!canDownload)
+        }
+      }
+      .padding(14)
+      .card(radius: 20)
+      .contentShape(.rect)
+      .onTapGesture {
+        if openRow != nil { openRow = nil } else { Motion.run(Motion.light) { feeds.mark(item, read: true) } }
+      }
+      .contextMenu {
+        if canDownload { Button(downloadTitle, systemImage: "arrow.down", action: download) }
+        Button(item.isRead ? "Mark as Unread" : "Mark as Read", systemImage: item.isRead ? "circle.fill" : "checkmark") { feeds.mark(item, read: !item.isRead) }
+        if let link = item.link { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(link) } }
+      }
+      .accessibilityElement(children: .contain)
+    }
+  }
+
+  private var downloadTitle: String {
+    String(localized: "Download (button)", defaultValue: "Download", comment: "Downloads a feed item. “Download” on its own is a speed label.")
+  }
+
+  private var caption: String {
+    [feedTitle, item.published?.formatted(.relative(presentation: .named)), item.size.map { Format.bytes($0) }].compactMap(\.self).joined(separator: " · ")
+  }
+
+  private func download() {
+    Haptics.play(.land)
+    Motion.run { feeds.download(item) }
+  }
+}
+
+/// Subscribes to a feed, or changes what it downloads by itself.
+private struct FeedForm: View {
+  @Environment(FeedStore.self) private var feeds
+  @Environment(\.dismiss) private var dismiss
+  let feed: Feed?
+  @State private var address = ""
+  @State private var filter = ""
+  @FocusState private var isTyping: Bool
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if feed == nil {
+          Section {
+            TextField("Feed URL", text: $address, prompt: Text(verbatim: "https://example.org/rss"))
+              .keyboardType(.URL)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+              .focused($isTyping)
+            PasteButton(payloadType: String.self) { address = $0.first ?? "" }.buttonBorderShape(.capsule)
+          }
+          .listRowBackground(Color.cardFill)
+        }
+        Section {
+          TextField("Auto-Download", text: $filter, prompt: Text("Optional keywords")).autocorrectionDisabled()
+        } header: {
+          Text("Auto-Download")
+        } footer: {
+          Text("New items whose titles contain all of these words are downloaded without asking.")
+        }
+        .listRowBackground(Color.cardFill)
+        if let feed {
+          Section {
+            Button("Unsubscribe", role: .destructive) {
+              feeds.remove(feed.id)
+              dismiss()
+            }
+          }
+          .listRowBackground(Color.cardFill)
+        }
+      }
+      .canvasForm()
+      .navigationTitle(feed?.title ?? String(localized: "Add Feed"))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+      .safeAreaInset(edge: .bottom) {
+        BigButton(title: feed == nil ? "Subscribe" : "Save", action: save).disabled(feed == nil && URL(string: address)?.scheme?.hasPrefix("http") != true)
+      }
+    }
+    .presentationDetents([.medium, .large])
+    .onAppear {
+      filter = feed?.autoDownloadFilter ?? ""
+      isTyping = feed == nil
+    }
+  }
+
+  private func save() {
+    if let feed {
+      feeds.updateFilter(feed.id, filter: filter)
+    } else if let url = URL(string: address.trimmingCharacters(in: .whitespaces)) {
+      let filter = filter
+      Task { await feeds.addFeed(url: url, filter: filter) }
+    }
+    Haptics.play(.land)
+    dismiss()
+  }
+}

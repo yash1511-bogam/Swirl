@@ -26,6 +26,10 @@ struct TransferActivityAttributes: ActivityAttributes {
     var downloadRate: Double
     var uploadRate: Double
     var eta: Double?
+    #if os(iOS)
+    /// Paused from the activity, which then offers to carry on instead of disappearing.
+    var isPaused = false
+    #endif
   }
 }
 
@@ -41,3 +45,16 @@ struct PauseAllFromActivityIntent: LiveActivityIntent {
     return .result()
   }
 }
+
+#if os(iOS)
+/// Carries on with everything that was paused.
+struct ResumeAllFromActivityIntent: LiveActivityIntent {
+  static let title: LocalizedStringResource = "Resume All Transfers"
+  static let isDiscoverable = false
+
+  func perform() async throws -> some IntentResult {
+    SharedCommands.send(.resumeAll)
+    return .result()
+  }
+}
+#endif

@@ -1,0 +1,226 @@
+import SwiftUI
+import TorrentEngine
+
+struct GeneralPart: View {
+  @Environment(AppModel.self) private var app
+  @Environment(TorrentStore.self) private var store
+  let torrent: TorrentSnapshot
+  let details: TorrentDetails
+
+  @State private var limitsDownload = false
+  @State private var limitsUpload = false
+  @State private var downloadKB = 1_000
+  @State private var uploadKB = 100
+  @State private var stopsAtRatio = false
+  @State private var ratio = 2.0
+  @State private var stopsAfterTime = false
+  @State private var hours = 24
+
+  var body: some View {
+    VStack(spacing: 22) {
+      if let message = torrent.errorMessage, torrent.activity == .error {
+        NoticeLabel(text: message, symbol: "exclamationmark.triangle.fill", tint: .red)
+          .padding(16)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .card(radius: 20)
+      }
+      transfer
+      options
+      location
+      identity
+    }
+    .onAppear(perform: load)
+    .onChange(of: [limitsDownload, limitsUpload]) { applyLimits() }
+    .onChange(of: [downloadKB, uploadKB]) { applyLimits() }
+    .onChange(of: [stopsAtRatio, stopsAfterTime]) { applyGoals() }
+    .onChange(of: ratio) { applyGoals() }
+    .onChange(of: hours) { applyGoals() }
+  }
+
+  private var transfer: some View {
+    InfoCard(title: "Transfer") {
+      InfoRow("Size", torrent.hasMetadata ? Format.bytes(torrent.wantedSize) : String(localized: "Unknown"))
+      if torrent.totalSize != torrent.wantedSize, torrent.hasMetadata { InfoRow("Total Size", Format.bytes(torrent.totalSize)) }
+      InfoRow("Downloaded", Format.bytes(torrent.downloadedTotal))
+      InfoRow("Uploaded", Format.bytes(torrent.uploadedTotal))
+      InfoRow("Ratio", Format.ratio(torrent.ratio))
+      InfoRow("Availability", torrent.availability.formatted(.number.precision(.fractionLength(2))))
+      if details.wastedBytes > 0 {
+        InfoRow("Wasted", String(localized: "\(Format.bytes(details.wastedBytes)) (\(details.hashFailures) failed pieces)"))
+      }
+    }
+  }
+
+  private var options: some View {
+    InfoCard(title: "Options") {
+      HStack {
+        Text("Priority")
+        Spacer()
+        Picker("Priority", selection: Binding(get: { torrent.priority }, set: { store.setPriority([torrent.id], $0) })) {
+          ForEach(TransferPriority.ordered) { Label($0.title, systemImage: $0.symbol).tag($0) }
+        }
+        .labelsHidden()
+      }
+      HStack {
+        Text("Labels")
+        Spacer()
+        Menu {
+          LabelChoices(ids: [torrent.id])
+        } label: {
+          Text(torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", ")).lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+        }
+      }
+      Toggle("Download Sequentially", isOn: Binding(get: { torrent.isSequential }, set: { store.setSequential([torrent.id], $0) }))
+      Toggle("Limit Download Speed", isOn: $limitsDownload.animation(Motion.considerate(Motion.regular)))
+      if limitsDownload { KilobyteRow(title: "Download Limit", value: $downloadKB) }
+      Toggle("Limit Upload Speed", isOn: $limitsUpload.animation(Motion.considerate(Motion.regular)))
+      if limitsUpload { KilobyteRow(title: "Upload Limit", value: $uploadKB) }
+      Toggle("Stop seeding at ratio", isOn: $stopsAtRatio.animation(Motion.considerate(Motion.regular)))
+      if stopsAtRatio {
+        Stepper(value: $ratio, in: 0.1...20, step: 0.1) { InfoRow("Ratio", ratio.formatted(.number.precision(.fractionLength(1)))) }
+      }
+      Toggle("Stop seeding after a time", isOn: $stopsAfterTime.animation(Motion.considerate(Motion.regular)))
+      if stopsAfterTime { Stepper("\(hours) hours", value: $hours, in: 1...720) }
+    }
+  }
+
+  private var location: some View {
+    InfoCard(title: "Location") {
+      Button { store.revealInFinder([torrent.id]) } label: {
+        HStack {
+          Text("Save To").foregroundStyle(Color.primary)
+          Spacer(minLength: 12)
+          Text(torrent.cloud.map { store.cloud?.title(of: $0) ?? "" } ?? FilesApp.name(of: URL(filePath: torrent.savePath)))
+            .lineLimit(1)
+            .truncationMode(.middle)
+          Image(systemName: "arrow.up.forward").imageScale(.small)
+        }
+      }
+      if torrent.destination == nil {
+        Button("Move Files To…") { store.chooseDestination(for: [torrent.id]) }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+      InfoRow("Added", torrent.addedDate.formatted(date: .abbreviated, time: .shortened))
+      if let completed = torrent.completedDate { InfoRow("Completed", completed.formatted(date: .abbreviated, time: .shortened)) }
+    }
+  }
+
+  private var identity: some View {
+    InfoCard(title: "Identity") {
+      if let v1 = torrent.infoHashV1 { HashRow(title: "Info Hash v1", value: v1) }
+      if let v2 = torrent.infoHashV2 { HashRow(title: "Info Hash v2", value: v2) }
+      if let version = torrent.version {
+        InfoRow("Format", version == .hybrid ? String(localized: "Hybrid (v1 + v2)") : version.rawValue.uppercased())
+      }
+      if let length = details.pieceLength, let pieces = details.pieces {
+        InfoRow("Pieces", "\(pieces.pieceCount.formatted()) × \(Format.bytes(Int64(length)))")
+      }
+      InfoRow("Privacy", torrent.isPrivate ? String(localized: "Private") : String(localized: "Public"))
+      if let comment = details.comment, !comment.isEmpty { InfoRow("Comment", comment) }
+      if let creator = details.createdBy { InfoRow("Created By", creator) }
+      if let date = details.creationDate { InfoRow("Created", date.formatted(date: .abbreviated, time: .omitted)) }
+    }
+  }
+
+  private func load() {
+    limitsDownload = torrent.downloadLimit != nil
+    limitsUpload = torrent.uploadLimit != nil
+    downloadKB = (torrent.downloadLimit ?? 1_024_000) / 1024
+    uploadKB = (torrent.uploadLimit ?? 102_400) / 1024
+    stopsAtRatio = torrent.ratioLimit != nil
+    ratio = torrent.ratioLimit ?? 2
+  }
+
+  private func applyLimits() {
+    let down = limitsDownload ? max(downloadKB, 1) * 1024 : nil, up = limitsUpload ? max(uploadKB, 1) * 1024 : nil
+    guard down != torrent.downloadLimit || up != torrent.uploadLimit else { return }
+    let session = store.session, id = torrent.id
+    Task { await session.setLimits(id, download: down, upload: up) }
+  }
+
+  private func applyGoals() {
+    let session = store.session, id = torrent.id, ratio = stopsAtRatio ? ratio : nil, minutes = stopsAfterTime ? hours * 60 : nil
+    guard ratio != torrent.ratioLimit || stopsAfterTime else { return }
+    Task { await session.setSeedingGoals(id, ratio: ratio, minutes: minutes) }
+  }
+}
+
+/// Labels to turn on and off, and a way to make one.
+struct LabelChoices: View {
+  @Environment(TorrentStore.self) private var store
+  let ids: [TorrentID]
+
+  var body: some View {
+    let chosen = store.torrents.filter { ids.contains($0.id) }
+    ForEach(store.labels, id: \.name) { label in
+      Toggle(
+        label.name,
+        isOn: Binding(
+          get: { chosen.allSatisfy { $0.labels.contains(label.name) } },
+          set: { store.setLabels(ids, adding: $0 ? label.name : nil, removing: $0 ? nil : label.name) }))
+    }
+    Divider()
+    Button("New Label…", systemImage: "plus") { store.labelEditorTarget = ids }
+  }
+}
+
+/// A speed in kilobytes per second: typed, or dragged on a slider that's finer for small numbers.
+struct KilobyteRow: View {
+  let title: LocalizedStringKey
+  @Binding var value: Int
+  @State private var lastTick = 0
+
+  var body: some View {
+    VStack(spacing: 4) {
+      HStack {
+        Text(title)
+        Spacer()
+        TextField(title, value: Binding(get: { value }, set: { value = max($0, 0) }), format: .number)
+          .keyboardType(.numberPad)
+          .multilineTextAlignment(.trailing)
+          .monospacedDigit()
+          .fixedSize()
+        Text("KB/s").foregroundStyle(.secondary)
+      }
+      Slider(
+        value: Binding(
+          get: { log2(Double(min(max(value, 8), 131_072))) },
+          set: { new in
+            value = Self.rounded(pow(2, new))
+            let tick = Int(new)
+            if tick != lastTick { Haptics.play(.tick) }
+            lastTick = tick
+          }), in: 3...17
+      )
+      .accessibilityLabel(title)
+      .accessibilityValue("\(value) KB/s")
+    }
+  }
+
+  private static func rounded(_ value: Double) -> Int {
+    let step: Double = value < 100 ? 5 : value < 1_000 ? 25 : value < 10_000 ? 100 : 1_000
+    return Int((value / step).rounded() * step)
+  }
+}
+
+private struct HashRow: View {
+  @Environment(Navigator.self) private var navigator
+  let title: LocalizedStringKey
+  let value: String
+
+  var body: some View {
+    Button {
+      UIPasteboard.general.string = value
+      Haptics.play(.tick)
+      navigator.say(String(localized: "Copied"), symbol: "document.on.document")
+    } label: {
+      HStack {
+        Text(title).foregroundStyle(Color.primary).fixedSize()
+        Spacer(minLength: 12)
+        Text(value).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+        Image(systemName: "document.on.document").imageScale(.small)
+      }
+    }
+    .accessibilityHint("Copies it")
+  }
+}

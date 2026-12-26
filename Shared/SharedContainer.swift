@@ -2,9 +2,11 @@ import Foundation
 
 /// The folder Swirl and its widget extension share, in the person's own Application Support.
 ///
-/// Each of them runs in a sandbox of its own, and an App Group would need a paid signing certificate. Both
-/// instead have an entitlement for this one folder, which other sandboxed apps can't open.
+/// On iPhone and iPad it's their App Group's. On the Mac each of them runs in a sandbox of its own, and an
+/// App Group would need a paid signing certificate. Both instead have an entitlement for this one folder,
+/// which other sandboxed apps can't open.
 enum SharedFolder {
+  #if os(macOS)
   /// Named after the app, whichever of the two is asking.
   private static let name = (Bundle.main.bundleIdentifier ?? "Swirl").replacing(".widget-extension", with: "")
 
@@ -17,6 +19,10 @@ enum SharedFolder {
       at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     return folder
   }()
+  #else
+  static let group = "group.app.bitrig.swirl"
+  static let url: URL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .cachesDirectory
+  #endif
 
   static var isAvailable: Bool { access(url.path, R_OK | W_OK) == 0 }
 }

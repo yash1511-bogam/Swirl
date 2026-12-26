@@ -1,0 +1,82 @@
+import Foundation
+import Network
+import Observation
+import TorrentEngine
+import UIKit
+
+/// Holds transfers back while the phone is on mobile data or low on battery, if the person wants that, and
+/// lets the same ones carry on afterwards.
+@Observable
+@MainActor
+final class Conditions {
+  enum Reason { case mobileData, lowBattery }
+
+  private(set) var reason: Reason?
+  @ObservationIgnored private let store: TorrentStore
+  @ObservationIgnored private let phone: PhoneSettings
+  @ObservationIgnored private let monitor = NWPathMonitor()
+  @ObservationIgnored private var isOnMobileData = false
+  /// Only what was moving when it was held back. What the person paused stays paused.
+  @ObservationIgnored private var held: [String] {
+    get { UserDefaults.standard.stringArray(forKey: "heldTransfers") ?? [] }
+    set { UserDefaults.standard.set(newValue, forKey: "heldTransfers") }
+  }
+
+  init(store: TorrentStore, phone: PhoneSettings) {
+    self.store = store
+    self.phone = phone
+  }
+
+  func start() {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    monitor.pathUpdateHandler = { [weak self] path in
+      let isMobile = path.status == .satisfied && path.usesInterfaceType(.cellular)
+      Task { @MainActor in
+        self?.isOnMobileData = isMobile
+        self?.check()
+      }
+    }
+    monitor.start(queue: .main)
+    for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.check() }
+      }
+    }
+    observe()
+  }
+
+  private func observe() {
+    withObservationTracking {
+      _ = phone.usesMobileData
+      _ = phone.pausesOnLowBattery
+      _ = store.hasLoaded
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        self?.check()
+        self?.observe()
+      }
+    }
+  }
+
+  private var isLowOnBattery: Bool {
+    let device = UIDevice.current
+    return device.batteryState == .unplugged && device.batteryLevel >= 0 && device.batteryLevel <= 0.2
+  }
+
+  func check() {
+    guard store.hasLoaded, !store.isShowingSamples else { return }
+    let new: Reason? = !phone.usesMobileData && isOnMobileData ? .mobileData : phone.pausesOnLowBattery && isLowOnBattery ? .lowBattery : nil
+    guard new != reason else { return }
+    reason = new
+    if new != nil {
+      let moving = store.torrents.filter { $0.canPause && !($0.activity == .checking) }.map(\.id)
+      held = Array(Set(held).union(moving.map(\.rawValue)))
+      store.pause(moving)
+      store.media?.pauseAll()
+    } else {
+      store.resume(held.map(TorrentID.init(rawValue:)))
+      held = []
+      store.media?.resumeAll()
+    }
+  }
+}

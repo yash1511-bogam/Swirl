@@ -1,0 +1,318 @@
+import MediaKit
+import SwiftUI
+
+/// Paste one or more links, choose a format and quality, and download.
+struct MediaComposer: View {
+  /// With an introduction, for when there's nothing below it yet.
+  let isWelcoming: Bool
+  @Environment(TorrentStore.self) private var store
+  @Environment(MediaStore.self) private var media
+  @Environment(AppSettings.self) private var settings
+  @State private var lookup = LinkLookup()
+  @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
+  @State private var isAsking = false
+  @FocusState private var isTyping: Bool
+
+  var body: some View {
+    VStack(spacing: 14) {
+      if isWelcoming, lookup.links.isEmpty { introduction }
+      linkBar
+      if let notice = lookup.notice {
+        switch notice {
+        case .problem(let text): NoticeLabel(text: text)
+        case .note(let text): NoticeLabel(text: text, symbol: "info.circle", tint: .secondary)
+        }
+      }
+      if lookup.links.count > 1 || lookup.info != nil {
+        card.transition(Motion.isReduced ? .opacity : .scale(scale: 0.94, anchor: .top).combined(with: .opacity))
+      } else {
+        status
+      }
+    }
+    .moves(with: lookup.links)
+    .moves(with: lookup.notice)
+    .fileImporter(isPresented: $isAsking, allowedContentTypes: [.folder]) { result in
+      guard case .success(let url) = result else { return }
+      FolderAccess.remember(url)
+      download(to: .folder(url))
+    }
+    .onAppear {
+      location = settings.downloadLocation
+      lookup.options = media.options
+    }
+    .onChange(of: store.mediaRequest, initial: true) { old, new in
+      guard new > 0, old != new || !store.mediaDraft.isEmpty else { return }
+      if store.mediaDraft.isEmpty { isTyping = true } else {
+        lookup.text = store.mediaDraft
+        store.mediaDraft = ""
+        lookup.lookUp(on: media)
+      }
+    }
+  }
+
+  private var introduction: some View {
+    VStack(spacing: 8) {
+      Image(systemName: "play.rectangle.on.rectangle.fill").font(.system(size: 46)).foregroundStyle(.tint).padding(.bottom, 4).accessibilityHidden(true)
+      Text("Download Video & Audio").font(.title2.weight(.bold))
+      Text("Save videos, music and playlists from the web in the format you want.").foregroundStyle(.secondary)
+    }
+    .multilineTextAlignment(.center)
+    .padding(.vertical, 18)
+  }
+
+  // MARK: Link
+
+  private var linkBar: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "link").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
+      TextField("Links", text: $lookup.text, prompt: Text("Paste one or more links"), axis: .vertical)
+        .lineLimit(1...5)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .keyboardType(.URL)
+        .submitLabel(.go)
+        .focused($isTyping)
+        .onChange(of: lookup.text) {
+          // Return means go on, though the field can hold several lines.
+          if lookup.text.hasSuffix("\n"), isTyping {
+            lookup.text.removeLast()
+            isTyping = false
+            lookup.lookUp(on: media)
+          } else {
+            lookup.textChanged()
+          }
+        }
+      if lookup.text.isEmpty {
+        PasteButton(payloadType: String.self) { lookup.use($0.joined(separator: "\n"), on: media) }
+          .labelStyle(.iconOnly)
+          .buttonBorderShape(.capsule)
+      } else {
+        Button("Clear", systemImage: "xmark.circle.fill") { lookup.clear() }
+          .labelStyle(.iconOnly)
+          .font(.title3)
+          .foregroundStyle(.secondary)
+          .frame(width: 32, height: Metrics.touch)
+          .buttonStyle(.pressSmall)
+        if lookup.links.isEmpty || lookup.isLooking || lookup.info == nil {
+          Button {
+            isTyping = false
+            Haptics.play(.tick)
+            lookup.lookUp(on: media)
+          } label: {
+            Group { if lookup.isLooking { ProgressView().tint(.white) } else { Image(systemName: "arrow.right").fontWeight(.bold) } }
+              .foregroundStyle(.white)
+              .frame(width: 40, height: 40)
+              .background(Color.accentColor.gradient, in: .circle)
+          }
+          .buttonStyle(.pressSmall)
+          .disabled(lookup.isLooking)
+          .accessibilityLabel("Continue")
+        }
+      }
+    }
+    .padding(.leading, 18)
+    .padding(.trailing, 10)
+    .padding(.vertical, 8)
+    .frame(minHeight: 60)
+    .card(radius: 30)
+  }
+
+  /// Below the bar while there's only one link. Several get a row each instead.
+  @ViewBuilder private var status: some View {
+    if let message = lookup.links.first?.message {
+      NoticeLabel(text: message)
+    } else if lookup.isLooking {
+      Text("Looking up the link…").font(.callout).foregroundStyle(.secondary)
+    } else if isWelcoming, lookup.notice == nil {
+      VStack(spacing: 6) {
+        Text("To download several at once, paste one link per line.")
+        Text("Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.")
+      }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+    }
+  }
+
+  // MARK: Choices
+
+  private var card: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      if lookup.links.count > 1 {
+        summary
+        VStack(spacing: 0) {
+          ForEach(lookup.links) { entry in
+            linkRow(entry)
+            if entry.id != lookup.links.last?.id { Divider().padding(.leading, 78) }
+          }
+        }
+      } else if let info = lookup.info {
+        HStack(spacing: 14) {
+          MediaThumbnail(address: info.thumbnail, isAudio: !info.hasVideo, width: 136)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(info.title).font(.headline).lineLimit(3)
+            Text(info.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+          }
+        }
+        .accessibilityElement(children: .combine)
+      }
+      if let info = lookup.info { choices(info) }
+    }
+    .padding(18)
+    .card()
+  }
+
+  private var summary: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text("\(lookup.links.count) links").font(.headline)
+      Group {
+        if lookup.isLooking {
+          Text("\(lookup.links.count { $0.state != .looking }) of \(lookup.links.count) checked")
+        } else if lookup.failures > 0 {
+          Label("\(lookup.failures) links can’t be downloaded", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        } else {
+          Text("All ready to download")
+        }
+      }
+      .font(.subheadline)
+      .foregroundStyle(.secondary)
+      .monospacedDigit()
+    }
+  }
+
+  private func linkRow(_ entry: LinkEntry) -> some View {
+    HStack(spacing: 12) {
+      Group {
+        switch entry.state {
+        case .looking: ProgressView()
+        case .ready(let info): MediaThumbnail(address: info.thumbnail, isAudio: !info.hasVideo, width: 66, radius: 8)
+        case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+      }
+      .frame(width: 66, height: 38)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(entry.info?.title ?? entry.link).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+        Group {
+          switch entry.state {
+          case .looking: Text("Looking up the link…")
+          case .ready(let info): Text(info.detail).lineLimit(1)
+          case .failed(let message): Text(message).foregroundStyle(.orange).lineLimit(3)
+          }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+      Menu("More", systemImage: "ellipsis") {
+        if entry.message != nil { Button("Try Again", systemImage: "arrow.clockwise") { lookup.retry(entry.id, on: media) } }
+        Button("Remove Link", systemImage: "xmark", role: .destructive) { lookup.remove(entry.id) }
+      }
+      .labelStyle(.iconOnly)
+      .frame(width: Metrics.touch, height: Metrics.touch)
+    }
+    .padding(.vertical, 6)
+  }
+
+  @ViewBuilder private func choices(_ info: MediaInfo) -> some View {
+    @Bindable var lookup = lookup
+    if info.hasVideo {
+      Picker("Download As", selection: $lookup.options.kind) {
+        Label("Video", systemImage: "film").tag(MediaKind.video)
+        Label("Audio", systemImage: "music.note").tag(MediaKind.audio)
+      }
+      .pickerStyle(.segmented)
+      .onChange(of: lookup.options.kind) { Haptics.play(.tick) }
+    }
+    if lookup.options.kind == .video {
+      ChoiceRow("Format", choices: VideoFormat.allCases, selection: $lookup.options.videoFormat) { $0.title }
+      ChoiceRow("Quality", choices: [nil] + info.choices.map(\.height), selection: $lookup.options.maxHeight) { height in
+        guard let height else { return String(localized: "Best") }
+        return info.choices.first { $0.height == height }?.title ?? "\(height)p"
+      }
+      if lookup.options.videoFormat == .mp4, info.entries.isEmpty, !info.isCompatible(maxHeight: lookup.options.maxHeight) {
+        Toggle(isOn: $lookup.options.convertsForQuickTime) {
+          Text("Convert for this device")
+          Text("This quality uses a newer format that some apps can’t play. Converting takes longer.")
+        }
+      }
+    } else {
+      ChoiceRow("Format", choices: AudioFormat.allCases, selection: $lookup.options.audioFormat) { $0.title }
+      if lookup.options.audioFormat.hasBitrate {
+        ChoiceRow("Quality", choices: [nil] + MediaOptions.audioBitrates.map(Optional.some), selection: $lookup.options.audioBitrate) { rate in
+          rate.map { String(localized: "\($0) kbps") } ?? String(localized: "Best")
+        }
+      }
+    }
+    Divider()
+    DestinationRow(location: $location)
+    Button {
+      if settings.asks(for: location) { isAsking = true } else { download(to: location) }
+    } label: {
+      VStack(spacing: 1) {
+        Label(lookup.ready.count == 1 && info.entries.isEmpty ? "Download File" : "Download All", systemImage: "arrow.down").font(.headline)
+        if let size = lookup.estimatedSize(info) { Text("About \(Format.bytes(size))").font(.caption).monospacedDigit().opacity(0.85) }
+      }
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity, minHeight: 54)
+      .background(Color.accentColor.gradient, in: .capsule)
+    }
+    .buttonStyle(.press)
+    .disabled(lookup.isLooking)
+    .opacity(lookup.isLooking ? 0.5 : 1)
+  }
+
+  private func download(to location: SaveLocation) {
+    guard !lookup.isLooking, !lookup.ready.isEmpty else { return }
+    Haptics.play(.land)
+    Motion.run {
+      for (link, info) in lookup.ready {
+        var options = lookup.options
+        if !info.hasVideo { options.kind = .audio }
+        media.add(link, info: info, options: options, location: location)
+      }
+      lookup.keepFailures()
+    }
+  }
+}
+
+/// A titled row of chips, one of which is chosen, so every choice is visible at once.
+private struct ChoiceRow<Value: Hashable>: View {
+  let title: LocalizedStringKey
+  let choices: [Value]
+  @Binding var selection: Value
+  let name: (Value) -> String
+
+  init(_ title: LocalizedStringKey, choices: [Value], selection: Binding<Value>, name: @escaping (Value) -> String) {
+    self.title = title
+    self.choices = choices
+    _selection = selection
+    self.name = name
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+      FlowLayout(spacing: 7) {
+        ForEach(choices, id: \.self) { choice in
+          let isOn = choice == selection
+          Button {
+            Haptics.play(.tick)
+            withAnimation(Motion.considerate(Motion.light)) { selection = choice }
+          } label: {
+            Text(name(choice))
+              .font(.subheadline.weight(isOn ? .semibold : .regular))
+              .monospacedDigit()
+              .padding(.horizontal, 14)
+              .frame(minWidth: 52, minHeight: 36)
+              .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+              .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.well), in: .capsule)
+              .padding(.vertical, 4)
+              .contentShape(.rect)
+          }
+          .buttonStyle(PressStyle(scale: 0.93))
+          .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+      }
+    }
+  }
+}

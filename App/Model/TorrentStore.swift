@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import Foundation
 import MediaKit
 import Observation
@@ -138,6 +142,12 @@ final class TorrentStore {
   var mediaDraft = ""
   var removalRequest: RemovalRequest?
   var labelEditorTarget: [TorrentID]?
+  #if !os(macOS)
+  /// The transfers whose files are about to move, while the person picks a folder.
+  var moveTarget: [TorrentID]?
+  /// The transfer that's being given another name.
+  var renameTarget: TorrentSnapshot?
+  #endif
   /// Incremented to move keyboard focus to the search field (⌘F).
   var searchFocusRequest = 0
 
@@ -168,7 +178,7 @@ final class TorrentStore {
   @ObservationIgnored private(set) var isShowingSamples = false
 
   #if DEBUG
-  func showSamples() {
+  func showSamples(_ torrents: [TorrentSnapshot] = TorrentSnapshot.samples) {
     isShowingSamples = true
     var stats = SessionStatistics()
     stats.downloadRate = 24_700_000
@@ -178,7 +188,7 @@ final class TorrentStore {
     stats.isListening = true
     stats.listenPort = 51413
     stats.dhtNodes = 312
-    apply(SessionUpdate(torrents: TorrentSnapshot.samples, statistics: stats), fromSamples: true)
+    apply(SessionUpdate(torrents: torrents, statistics: stats), fromSamples: true)
   }
   #endif
 
@@ -356,6 +366,14 @@ final class TorrentStore {
   func addMagnet(_ text: String, options: AddTorrentOptions? = nil) {
     let links = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     guard !links.isEmpty else { return }
+    #if !os(macOS)
+    // A link from another app shows its options first, like a torrent file.
+    if options == nil, settings.showAddOptions || settings.asksWhereToSave {
+      magnetDraft = links.joined(separator: "\n")
+      isAddingMagnet = true
+      return
+    }
+    #endif
     var options = options ?? AddTorrentOptions()
     if options.saveDirectory == nil, options.destination == nil {
       let name = links.count == 1 ? (try? MagnetLink(links[0]))?.displayName : nil
@@ -377,15 +395,24 @@ final class TorrentStore {
 
   /// Reads a magnet link or torrent URL from the pasteboard.
   func paste() {
+    #if os(macOS)
     let pasteboard = NSPasteboard.general
     if let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL], !urls.isEmpty {
       open(urls)
     } else if let text = pasteboard.string(forType: .string) {
-      if text.lowercased().contains("magnet:?") {
-        addMagnet(text)
-      } else if text.contains("://"), let url = YTDLP.webURL(text) {
-        open([url])
-      }
+      paste(text)
+    }
+    #else
+    if let text = UIPasteboard.general.string { paste(text) }
+    #endif
+  }
+
+  /// Adds the magnet link or address in some text.
+  func paste(_ text: String) {
+    if text.lowercased().contains("magnet:?") {
+      addMagnet(text)
+    } else if text.contains("://"), let url = YTDLP.webURL(text) {
+      open([url])
     }
   }
 
@@ -470,6 +497,7 @@ final class TorrentStore {
 
   /// Asks for a folder, then moves the transfers' files there.
   func chooseDestination(for ids: [TorrentID]) {
+    #if os(macOS)
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
@@ -477,6 +505,9 @@ final class TorrentStore {
     panel.prompt = String(localized: "Move")
     panel.message = String(localized: "Choose a new location for the downloaded files.")
     if panel.runModal() == .OK, let url = panel.url { move(ids, to: url) }
+    #else
+    moveTarget = ids
+    #endif
   }
 
   /// Whether these went to the cloud, so there's nothing of them on this Mac.
@@ -529,14 +560,22 @@ final class TorrentStore {
           urls.append(URL(filePath: torrent.savePath))
         }
       }
+      #if os(macOS)
       NSWorkspace.shared.activateFileViewerSelecting(urls)
+      #else
+      if let url = urls.first { FilesApp.show(url) }
+      #endif
     }
   }
 
   func copyMagnetLinks(_ ids: [TorrentID]) {
     let links = torrents.filter { ids.contains($0.id) }.map(\.magnetURI)
+    #if os(macOS)
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(links.joined(separator: "\n"), forType: .string)
+    #else
+    UIPasteboard.general.string = links.joined(separator: "\n")
+    #endif
   }
 
   func select(_ id: TorrentID) {

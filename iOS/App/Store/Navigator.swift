@@ -1,0 +1,105 @@
+import CloudStorage
+import Observation
+import SwiftUI
+import TorrentEngine
+
+/// The five places on a phone.
+enum AppTab: String, CaseIterable, Identifiable {
+  case transfers, media, cloud, feeds, settings
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .transfers: String(localized: "Transfers")
+    case .media: String(localized: "Video & Audio")
+    case .cloud: String(localized: "Cloud")
+    case .feeds: String(localized: "Feeds")
+    case .settings: String(localized: "Settings")
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .transfers: "arrow.up.arrow.down"
+    case .media: "play.rectangle.on.rectangle"
+    case .cloud: "externaldrive.badge.icloud"
+    case .feeds: "dot.radiowaves.up.forward"
+    case .settings: "gearshape"
+    }
+  }
+}
+
+/// Anywhere the tab bar or the iPad's sidebar can lead. The sidebar has the same entries as on the Mac.
+enum Place: Hashable {
+  case tab(AppTab)
+  case list(SidebarItem)
+}
+
+/// Where the person is, and what's open on top of it.
+@Observable
+@MainActor
+final class Navigator {
+  var place: Place = .tab(.transfers)
+
+  /// Pages opened from the transfers list.
+  var transfers: [TorrentID] = []
+  var cloud: [CloudLocation] = []
+  var settings: [SettingsPage] = []
+  /// Which part of a transfer shows first.
+  var section: DetailSection = .general
+
+  // Choosing several transfers.
+  private(set) var isSelecting = false
+  var selected: Set<TorrentID> = []
+
+  var isAdding = false
+  var showsOverview = false
+  var showsFilters = false
+  var showsHelp = false
+  var isPickingTorrent = false
+  var player: StreamRequest?
+  /// Something to say briefly, such as that a link was copied.
+  private(set) var toast: Toast?
+  @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+  struct Toast: Equatable, Identifiable {
+    let id = UUID()
+    var text: String
+    var symbol: String
+  }
+
+  func open(_ tab: AppTab) { place = .tab(tab) }
+
+  func show(_ id: TorrentID, section: DetailSection = .general) {
+    self.section = section
+    open(.transfers)
+    transfers = [id]
+  }
+
+  func startSelecting(with id: TorrentID? = nil) {
+    if !isSelecting { Haptics.play(.lift) }
+    Motion.run {
+      isSelecting = true
+      if let id { selected.insert(id) }
+    }
+  }
+
+  func stopSelecting() {
+    Motion.run {
+      isSelecting = false
+      selected = []
+    }
+  }
+
+  func say(_ text: String, symbol: String) {
+    toastTask?.cancel()
+    Motion.run { toast = Toast(text: text, symbol: symbol) }
+    UIAccessibility.post(notification: .announcement, argument: text)
+    toastTask = Task {
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled else { return }
+      Motion.run { toast = nil }
+    }
+  }
+}

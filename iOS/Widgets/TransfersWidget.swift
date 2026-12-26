@@ -1,0 +1,432 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+struct TransfersEntry: TimelineEntry {
+  var date: Date
+  var state: SharedTransferState?
+}
+
+/// Reads the summary that the app shares. Widgets never run the torrent engine.
+struct TransfersProvider: TimelineProvider {
+  func placeholder(in context: Context) -> TransfersEntry { TransfersEntry(date: .now, state: .preview) }
+
+  func getSnapshot(in context: Context, completion: @escaping (TransfersEntry) -> Void) {
+    completion(TransfersEntry(date: .now, state: SharedTransferState.read()?.current() ?? (context.isPreview ? .preview : nil)))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
+    let state = SharedTransferState.read()?.current()
+    // The app reloads timelines when transfers change; this is only for when it can't.
+    let isActive = (state?.activeCount ?? 0) > 0 && state?.appIsRunning == true
+    completion(Timeline(entries: [TransfersEntry(date: .now, state: state)], policy: .after(.now + (isActive ? 5 * 60 : 30 * 60))))
+  }
+}
+
+struct TransfersWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "TransfersWidget", provider: TransfersProvider()) { entry in
+      TransfersWidgetView(entry: entry)
+        .containerBackground(for: .widget) { WidgetGround() }
+        .widgetURL(URL(string: "swirl://open"))
+    }
+    .configurationDisplayName("Transfers")
+    .description("Speeds, progress and quick controls for Swirl.")
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular])
+  }
+}
+
+/// For the Lock Screen, where there's only room for one thing.
+struct SpeedWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "SpeedWidget", provider: TransfersProvider()) { entry in
+      AccessoryView(state: entry.state)
+        .containerBackground(.clear, for: .widget)
+        .widgetURL(URL(string: "swirl://overview"))
+    }
+    .configurationDisplayName("Progress")
+    .description("How far everything is, at a glance.")
+    .supportedFamilies([.accessoryCircular, .accessoryInline])
+  }
+}
+
+private struct WidgetGround: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    let isDark = colorScheme == .dark
+    LinearGradient(
+      colors: isDark
+        ? [Color(red: 0.13, green: 0.13, blue: 0.16), Color(red: 0.06, green: 0.06, blue: 0.075)] : [.white, Color(red: 0.93, green: 0.945, blue: 0.97)],
+      startPoint: .top, endPoint: .bottom)
+  }
+}
+
+struct TransfersWidgetView: View {
+  @Environment(\.widgetFamily) private var family
+  let entry: TransfersEntry
+
+  var body: some View {
+    if let state = entry.state {
+      switch family {
+      case .systemSmall: SmallView(state: state)
+      case .systemMedium: MediumView(state: state)
+      case .systemExtraLarge: ExtraLargeView(state: state)
+      case .accessoryRectangular: AccessoryView(state: state)
+      default: LargeView(state: state)
+      }
+    } else if family == .accessoryRectangular {
+      AccessoryView(state: nil)
+    } else {
+      VStack(spacing: 10) {
+        LayeredArrow(size: 48).widgetAccentable()
+        Text("Open Swirl to see your transfers.").font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+}
+
+// MARK: - Pieces
+
+private struct Speed: View {
+  let isUpload: Bool
+  let rate: Double
+  var font: Font = .title3
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: isUpload ? "arrow.up" : "arrow.down")
+        .font(.caption.weight(.heavy))
+        .foregroundStyle(isUpload ? Color.green : .accentColor)
+        .widgetAccentable()
+      Text(Format.rate(rate, idle: Format.zeroRate))
+        .font(font.weight(.bold))
+        .monospacedDigit()
+        .minimumScaleFactor(0.6)
+        .lineLimit(1)
+        .contentTransition(.numericText())
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(isUpload ? "Upload speed" : "Download speed")
+    .accessibilityValue(Format.rate(rate, idle: Format.zeroRate))
+  }
+}
+
+/// The filling icon in full colour, and only its arrow where the system colours widgets itself.
+private struct Mark: View {
+  let progress: Double?
+  let size: CGFloat
+  @Environment(\.widgetRenderingMode) private var mode
+
+  var body: some View {
+    if mode == .fullColor {
+      FillingAppIcon(progress: progress, size: size)
+    } else {
+      ZStack {
+        LayeredArrow(size: size * 0.9).opacity(0.3)
+        LayeredArrow(size: size * 0.9, level: progress.map { max(CGFloat($0), 0.1) } ?? 1).widgetAccentable()
+      }
+      .frame(width: size, height: size)
+    }
+  }
+}
+
+private struct Line: View {
+  let value: Double
+  let isPaused: Bool
+
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Capsule().fill(.quaternary)
+        Capsule()
+          .fill(isPaused ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+          .frame(width: max(geometry.size.width * min(max(value, 0), 1), value > 0 ? 6 : 0))
+          .widgetAccentable()
+      }
+    }
+    .frame(height: 5)
+    .accessibilityHidden(true)
+  }
+}
+
+private struct RoundButton<Action: AppIntent>: View {
+  let title: LocalizedStringKey
+  let symbol: String
+  var size: CGFloat = 32
+  var isOn = false
+  let action: Action
+
+  var body: some View {
+    Button(intent: action) {
+      Image(systemName: symbol)
+        .font(.system(size: size * 0.42, weight: .bold))
+        .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
+        .frame(width: size, height: size)
+        .background(isOn ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.accentColor.opacity(0.16)), in: .circle)
+        .contentTransition(.symbolEffect(.replace))
+    }
+    .buttonStyle(.plain)
+    .widgetAccentable()
+    .accessibilityLabel(title)
+    .accessibilityAddTraits(isOn ? .isSelected : [])
+  }
+}
+
+private struct Row: View {
+  let transfer: SharedTransferState.Transfer
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(transfer.name).font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 2)
+            Text(detail).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+          }
+          Line(value: transfer.progress, isPaused: transfer.isPaused)
+        }
+      }
+      if !transfer.isComplete {
+        if transfer.isPaused {
+          RoundButton(title: "Resume \(transfer.name)", symbol: "play.fill", size: 28, action: ResumeTransferIntent(transferID: transfer.id))
+        } else {
+          RoundButton(title: "Pause \(transfer.name)", symbol: "pause.fill", size: 28, action: PauseTransferIntent(transferID: transfer.id))
+        }
+      }
+    }
+  }
+
+  private var detail: String {
+    if transfer.isPaused { return String(localized: "Paused") }
+    if transfer.isComplete { return transfer.uploadRate >= 1 ? "↑ \(Format.rate(transfer.uploadRate))" : String(localized: "Done") }
+    if let eta = transfer.eta { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
+    return Format.percent(transfer.progress)
+  }
+}
+
+private struct AllButtons: View {
+  let state: SharedTransferState
+  var size: CGFloat = 34
+
+  var body: some View {
+    HStack(spacing: 8) {
+      RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent())
+      RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent())
+      RoundButton(
+        title: "Alternative Speeds", symbol: state.alternativeSpeeds ? "tortoise.fill" : "tortoise", size: size, isOn: state.alternativeSpeeds,
+        action: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds))
+    }
+  }
+}
+
+// MARK: - Sizes
+
+private struct SmallView: View {
+  let state: SharedTransferState
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top) {
+        Mark(progress: state.overallProgress, size: 44)
+        Spacer(minLength: 0)
+        if state.downloadingCount > 0 || state.pausedCount == 0 {
+          RoundButton(title: "Pause All", symbol: "pause.fill", action: PauseAllTransfersIntent())
+        } else {
+          RoundButton(title: "Resume All", symbol: "play.fill", action: ResumeAllTransfersIntent())
+        }
+      }
+      Spacer(minLength: 4)
+      if let progress = state.overallProgress, state.appIsRunning {
+        Text(Format.percent(progress)).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
+        Speed(isUpload: false, rate: state.downloadRate, font: .footnote)
+        Speed(isUpload: true, rate: state.uploadRate, font: .footnote)
+      } else {
+        Speed(isUpload: false, rate: state.downloadRate)
+        Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
+        Text("\(state.activeCount) active · \(state.completedCount) done").font(.caption).foregroundStyle(.secondary).padding(.top, 3)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+  }
+}
+
+private struct MediumView: View {
+  let state: SharedTransferState
+
+  var body: some View {
+    let transfers = state.transfers.filter { !$0.isComplete }.prefix(3)
+    HStack(spacing: 16) {
+      VStack(alignment: .leading, spacing: 3) {
+        Mark(progress: state.overallProgress, size: 40)
+        Spacer(minLength: 0)
+        Speed(isUpload: false, rate: state.downloadRate, font: .headline)
+        Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
+      }
+      .frame(width: 104, alignment: .leading)
+      VStack(alignment: .leading, spacing: 10) {
+        if transfers.isEmpty {
+          Text("Nothing downloading").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          ForEach(transfers) { Row(transfer: $0) }
+          Spacer(minLength: 0)
+        }
+      }
+    }
+  }
+}
+
+private struct LargeView: View {
+  let state: SharedTransferState
+
+  var body: some View {
+    let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 12) {
+        Mark(progress: state.overallProgress, size: 46)
+        VStack(alignment: .leading, spacing: 1) {
+          Speed(isUpload: false, rate: state.downloadRate, font: .headline)
+          Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
+        }
+        Spacer(minLength: 0)
+        AllButtons(state: state)
+      }
+      // As much as fits: finished transfers give way first, then the last of the active ones.
+      ViewThatFits(in: .vertical) {
+        list(transfers.prefix(6), completed: 2)
+        list(transfers.prefix(5), completed: 1)
+        list(transfers.prefix(5), completed: 0)
+        list(transfers.prefix(4), completed: 0)
+        list(transfers.prefix(3), completed: 0)
+      }
+      .frame(maxHeight: .infinity, alignment: .top)
+    }
+  }
+
+  private func list(_ transfers: ArraySlice<SharedTransferState.Transfer>, completed: Int) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      if transfers.isEmpty { Text("No active transfers").font(.callout).foregroundStyle(.secondary) } else { ForEach(transfers) { Row(transfer: $0) } }
+      if completed > 0, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(completed)) }
+    }
+  }
+}
+
+private struct ExtraLargeView: View {
+  let state: SharedTransferState
+
+  var body: some View {
+    let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
+    HStack(alignment: .top, spacing: 26) {
+      VStack(alignment: .leading, spacing: 14) {
+        Mark(progress: state.overallProgress, size: 92)
+        if let progress = state.overallProgress {
+          Text(Format.percent(progress)).font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+        }
+        Speed(isUpload: false, rate: state.downloadRate)
+        Speed(isUpload: true, rate: state.uploadRate)
+        Spacer(minLength: 0)
+        AllButtons(state: state, size: 44)
+      }
+      .frame(width: 210, alignment: .leading)
+      VStack(alignment: .leading, spacing: 14) {
+        HStack {
+          Count(title: "Downloading", value: state.downloadingCount)
+          Count(title: "Seeding", value: state.seedingCount)
+          Count(title: "Queued", value: state.queuedCount)
+          Count(title: "Paused", value: state.pausedCount)
+        }
+        if transfers.isEmpty { Text("No active transfers").foregroundStyle(.secondary) }
+        ForEach(transfers.prefix(6)) { Row(transfer: $0) }
+        if transfers.count < 5, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(3)) }
+        Spacer(minLength: 0)
+      }
+    }
+  }
+}
+
+private struct Completed: View {
+  let transfers: ArraySlice<SharedTransferState.Transfer>
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Completed").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+      ForEach(transfers) { Label($0.name, systemImage: "checkmark.circle.fill").font(.footnote).lineLimit(1).foregroundStyle(.secondary) }
+    }
+  }
+}
+
+private struct Count: View {
+  let title: LocalizedStringKey
+  let value: Int
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text(value.formatted()).font(.title3.weight(.bold)).monospacedDigit().contentTransition(.numericText())
+      Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+// MARK: - Lock Screen
+
+private struct AccessoryView: View {
+  let state: SharedTransferState?
+  @Environment(\.widgetFamily) private var family
+
+  private var isMoving: Bool { (state?.downloadRate ?? 0) >= 1 || (state?.uploadRate ?? 0) >= 1 }
+
+  var body: some View {
+    switch family {
+    case .accessoryInline: inline
+    case .accessoryRectangular: rectangle
+    default:
+      Gauge(value: state?.overallProgress ?? 0) {
+        Text(verbatim: "Swirl")
+      } currentValueLabel: {
+        LayeredArrow(size: 26, isPlain: true)
+      }
+      .gaugeStyle(.accessoryCircularCapacity)
+      .widgetAccentable()
+      .accessibilityLabel("Swirl transfer progress")
+      .accessibilityValue(state?.overallProgress.map { Format.percent($0) } ?? "—")
+    }
+  }
+
+  @ViewBuilder private var inline: some View {
+    if let state, isMoving {
+      let progress = state.overallProgress.map { Format.percent($0) + " · " } ?? ""
+      Label(progress + "↓ " + Format.rate(state.downloadRate, idle: Format.zeroRate), systemImage: "arrow.down.circle.fill")
+    } else {
+      Label("\(state?.completedCount ?? 0) done", systemImage: "checkmark.circle.fill")
+    }
+  }
+
+  private var rectangle: some View {
+    let first = state?.transfers.first { !$0.isComplete }
+    return VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 5) {
+        LayeredArrow(size: 15, isPlain: true).widgetAccentable()
+        Text(verbatim: first?.name ?? "Swirl").font(.headline).lineLimit(1).widgetAccentable()
+      }
+      if let state, let first {
+        ProgressView(value: first.progress).progressViewStyle(.linear).widgetAccentable()
+        HStack(spacing: 8) {
+          Text(verbatim: "↓ " + Format.rate(state.downloadRate, idle: Format.zeroRate))
+          if let eta = first.eta { Text(verbatim: Format.eta(eta)).foregroundStyle(.secondary) }
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .lineLimit(1)
+      } else {
+        Text(state == nil ? "Open Swirl to see your transfers." : "Nothing downloading").font(.caption).foregroundStyle(.secondary)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+#Preview(as: .systemMedium) { TransfersWidget() } timeline: { TransfersEntry(date: .now, state: .preview) }

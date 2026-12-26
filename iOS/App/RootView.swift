@@ -1,0 +1,266 @@
+import CloudStorage
+import SwiftUI
+import TorrentEngine
+
+/// The whole app: tabs on a phone, a sidebar on an iPad, and what opens on top of them.
+struct RootView: View {
+  @Environment(AppModel.self) private var app
+  @Environment(TorrentStore.self) private var store
+  @Environment(FeedStore.self) private var feeds
+  @Environment(MediaStore.self) private var media
+  @Environment(CloudStore.self) private var cloud
+  @Environment(Navigator.self) private var navigator
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Namespace private var glass
+
+  private var isWide: Bool { sizeClass == .regular }
+  private var showsCapsule: Bool { navigator.isSelecting || !app.active.isEmpty }
+
+  var body: some View {
+    @Bindable var navigator = navigator
+    TabView(selection: $navigator.place) {
+      Tab(AppTab.transfers.title, systemImage: AppTab.transfers.symbol, value: Place.tab(.transfers)) { TransfersScreen() }
+      if isWide { lists }
+      Tab(AppTab.media.title, systemImage: AppTab.media.symbol, value: Place.tab(.media)) { MediaScreen() }
+        .badge(media.items.count { $0.isActive })
+      Tab(AppTab.cloud.title, systemImage: AppTab.cloud.symbol, value: Place.tab(.cloud)) { CloudScreen() }
+      Tab(AppTab.feeds.title, systemImage: AppTab.feeds.symbol, value: Place.tab(.feeds)) { FeedsScreen() }
+        .badge(feeds.unreadCount)
+      if isWide { others }
+      Tab(AppTab.settings.title, systemImage: AppTab.settings.symbol, value: Place.tab(.settings)) { SettingsScreen() }
+    }
+    .tabViewStyle(.sidebarAdaptable)
+    .tabBarMinimizeBehavior(.onScrollDown)
+    .modifier(BottomCapsule(isShown: showsCapsule, glass: glass))
+    .tabViewSidebarFooter { StorageBar() }
+    .overlay(alignment: .top) { ToastView(toast: navigator.toast) }
+    .fullScreenCover(isPresented: $navigator.showsOverview) {
+      SessionOverview().navigationTransition(.zoom(sourceID: "overview", in: glass))
+    }
+    .modifier(Sheets())
+    .dropDestination(for: URL.self) { urls, _ in
+      Haptics.play(.land)
+      store.open(urls)
+      return !urls.isEmpty
+    }
+    .onChange(of: navigator.place) { _, new in follow(new) }
+    .onChange(of: store.sidebarSelection) { _, new in follow(new) }
+    .onChange(of: isWide) { _, isWide in
+      if !isWide, case .list = navigator.place { navigator.place = .tab(.transfers) }
+    }
+  }
+
+  // MARK: The iPad's sidebar
+
+  @TabContentBuilder<Place> private var lists: some TabContent<Place> {
+    TabSection("Transfers") {
+      ForEach(TransferFilter.allCases.filter { $0 != .all }) { filter in
+        list(filter.title, filter.systemImage, store.filterCounts[filter] ?? 0, .filter(filter))
+      }
+    }
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  @TabContentBuilder<Place> private var others: some TabContent<Place> {
+    TabSection("Labels") {
+      ForEach(store.labels, id: \.name) { list($0.name, "tag", $0.count, .label($0.name)) }
+    }
+    .hidden(store.labels.isEmpty)
+    .defaultVisibility(.hidden, for: .tabBar)
+    TabSection("Trackers") {
+      ForEach(store.trackers.prefix(12), id: \.host) { list($0.host, "antenna.radiowaves.left.and.right", $0.count, .tracker($0.host)) }
+    }
+    .hidden(store.trackers.isEmpty)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  private func list(_ title: String, _ symbol: String, _ count: Int, _ item: SidebarItem) -> some TabContent<Place> {
+    Tab(title, systemImage: symbol, value: Place.list(item)) { TransfersScreen() }.badge(count)
+  }
+
+  // MARK: Keeping up
+
+  /// What the list shows follows the tab that was chosen.
+  private func follow(_ place: Place) {
+    navigator.isAdding = false
+    if navigator.isSelecting { navigator.stopSelecting() }
+    switch place {
+    case .list(let item): store.sidebarSelection = item
+    case .tab(.transfers): if isWide || store.sidebarSelection?.isTransferList != true { store.sidebarSelection = .filter(.all) }
+    default: break
+    }
+  }
+
+  /// Code shared with the Mac says where to go by choosing something in its sidebar.
+  private func follow(_ item: SidebarItem?) {
+    switch item {
+    case .media: navigator.open(.media)
+    case .feeds, .feed: navigator.open(.feeds)
+    case .cloud:
+      navigator.open(.cloud)
+      navigator.cloud = []
+    case .cloudAccount(let id):
+      navigator.open(.cloud)
+      let path = cloud.shownFolder?.account == id ? cloud.shownFolder?.path ?? "" : ""
+      navigator.cloud = CloudLocation.way(to: path, in: id)
+      cloud.shownFolder = nil
+    default: return
+    }
+    store.sidebarSelection = .filter(.all)
+  }
+}
+
+extension CloudLocation {
+  /// Every folder on the way to one, so that going back leads through them.
+  static func way(to path: String, in account: UUID) -> [CloudLocation] {
+    let parts = path.split(separator: "/").map(String.init)
+    return [CloudLocation(account: account, path: "")] + parts.indices.map { CloudLocation(account: account, path: parts[...$0].joined(separator: "/")) }
+  }
+}
+
+/// The capsule above the tab bar, while there's something to show in it.
+private struct BottomCapsule: ViewModifier {
+  let isShown: Bool
+  let glass: Namespace.ID
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26.1, *) {
+      content.tabViewBottomAccessory(isEnabled: isShown) { capsule }
+    } else {
+      content.tabViewBottomAccessory { capsule }
+    }
+  }
+
+  private var capsule: some View { OverviewCapsule().matchedTransitionSource(id: "overview", in: glass) }
+}
+
+/// A few words that come down from the top and leave again by themselves.
+private struct ToastView: View {
+  let toast: Navigator.Toast?
+
+  var body: some View {
+    ZStack {
+      if let toast {
+        Label(toast.text, systemImage: toast.symbol)
+          .font(.subheadline.weight(.semibold))
+          .padding(.horizontal, 18)
+          .frame(minHeight: 44)
+          .glassEffect(.regular, in: .capsule)
+          .padding(.top, 6)
+          .padding(.horizontal, 24)
+          .id(toast.id)
+          .transition(Motion.isReduced ? .opacity : .move(edge: .top).combined(with: .opacity))
+      }
+    }
+    .allowsHitTesting(false)
+  }
+}
+
+/// Everything that opens over the tabs.
+private struct Sheets: ViewModifier {
+  @Environment(AppModel.self) private var app
+  @Environment(TorrentStore.self) private var store
+  @Environment(Navigator.self) private var navigator
+  @State private var newLabel = ""
+  @State private var newName = ""
+
+  func body(content: Content) -> some View {
+    @Bindable var store = store
+    @Bindable var navigator = navigator
+    content
+      .sheet(item: Binding(get: { store.pendingTorrents.first }, set: { if $0 == nil, !store.pendingTorrents.isEmpty { store.pendingTorrents.removeFirst() } })) {
+        AddTorrentSheet(pending: $0)
+      }
+      .sheet(isPresented: $store.isAddingMagnet) { AddMagnetSheet() }
+      .sheet(isPresented: $store.isCreatingTorrent) { CreateTorrentSheet() }
+      .sheet(isPresented: $navigator.showsFilters) { FilterSheet() }
+      .sheet(isPresented: $navigator.showsHelp) { NavigationStack { HelpPage(isSheet: true) } }
+      .fullScreenCover(item: $navigator.player) { PlayerScreen(request: $0) }
+      .background {
+        // Each kind of picker needs a view of its own.
+        Color.clear
+          .fileImporter(isPresented: $navigator.isPickingTorrent, allowedContentTypes: [.torrent], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { store.open(urls) }
+          }
+        Color.clear
+          .fileImporter(
+            isPresented: Binding(get: { store.moveTarget != nil }, set: { if !$0 { store.moveTarget = nil } }), allowedContentTypes: [.folder]
+          ) { [target = store.moveTarget] result in
+            if case .success(let url) = result, let target { store.move(target, to: url) }
+          }
+      }
+      .confirmationDialog(
+        removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
+        titleVisibility: .visible, presenting: store.removalRequest
+      ) { request in
+        if store.isInCloud(request.ids) {
+          Button("Remove", role: .destructive) { remove(request.ids, deleteData: true) }
+        } else if request.deleteData {
+          Button("Remove and Delete Data", role: .destructive) { remove(request.ids, deleteData: true) }
+        } else {
+          Button("Remove", role: .destructive) { remove(request.ids, deleteData: false) }
+          Button("Remove and Delete Data", role: .destructive) { remove(request.ids, deleteData: true) }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: { request in
+        Text(
+          store.isInCloud(request.ids)
+            ? "Finished files stay in your cloud storage. An unfinished one is removed from it."
+            : request.deleteData
+              ? "The downloaded files are deleted from this device. You can’t undo this."
+              : "Downloaded files stay where they are. You can add the torrent again later.")
+      }
+      .alert("New Label", isPresented: Binding(get: { store.labelEditorTarget != nil }, set: { if !$0 { store.labelEditorTarget = nil } })) {
+        TextField("Label Name", text: $newLabel, prompt: Text("Linux ISOs"))
+        Button("Add") { [target = store.labelEditorTarget] in
+          let name = newLabel.trimmingCharacters(in: .whitespaces)
+          if !name.isEmpty, let target { store.setLabels(target, adding: name) }
+          newLabel = ""
+        }
+        Button("Cancel", role: .cancel) { newLabel = "" }
+      }
+      .alert("Rename", isPresented: Binding(get: { store.renameTarget != nil }, set: { if !$0 { store.renameTarget = nil } })) {
+        TextField("Name", text: $newName)
+        Button("Rename") { [target = store.renameTarget] in if let target { rename(target.id) } }
+        Button("Cancel", role: .cancel) {}
+      }
+      .onChange(of: store.renameTarget?.id) { newName = store.renameTarget?.name ?? "" }
+      .alert(
+        store.presentedError?.title ?? "", isPresented: Binding(get: { store.presentedError != nil }, set: { if !$0 { store.presentedError = nil } }),
+        presenting: store.presentedError
+      ) { _ in
+        Button("OK") {}
+      } message: {
+        Text($0.message)
+      }
+      .onChange(of: store.presentedError?.id) { _, new in if new != nil { Haptics.play(.failure) } }
+      .onChange(of: store.isImportingTorrentFile) { _, isAsked in
+        guard isAsked else { return }
+        store.isImportingTorrentFile = false
+        navigator.isPickingTorrent = true
+      }
+  }
+
+  private func remove(_ ids: [TorrentID], deleteData: Bool) {
+    Haptics.play(.land)
+    store.remove(ids, deleteData: deleteData)
+    navigator.transfers.removeAll { ids.contains($0) }
+    if navigator.isSelecting { navigator.stopSelecting() }
+  }
+
+  private func rename(_ id: TorrentID) {
+    let name = newName.trimmingCharacters(in: .whitespaces), session = store.session
+    guard !name.isEmpty else { return }
+    Task {
+      do { try await session.rename(id, to: name) } catch {
+        store.presentedError = PresentedError(title: String(localized: "Couldn’t Rename the File"), message: error.localizedDescription)
+      }
+    }
+  }
+
+  private var removalTitle: String {
+    guard let request = store.removalRequest else { return "" }
+    if request.names.count == 1 { return String(localized: "Remove “\(request.names[0])”?") }
+    return String(localized: "Remove \(request.names.count) Transfers?")
+  }
+}

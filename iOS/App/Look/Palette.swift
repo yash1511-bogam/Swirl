@@ -1,0 +1,73 @@
+import SwiftUI
+
+/// Semantic colours, the same as on the Mac: the accent for downloads, green for uploads, purple for checking.
+extension Color {
+  static var download: Color { .accentColor }
+  static var upload: Color { Color(uiColor: .systemGreen) }
+  static var checking: Color { Color(uiColor: .systemPurple) }
+
+  /// Lets the Mac's wording and colours of transfer states (`TransferAppearance.swift`) work here unchanged.
+  init(nsColor: UIColor) { self.init(uiColor: nsColor) }
+
+  /// What everything lies on: near-black, or a soft cool grey that white cards stand out from.
+  static let canvas = Color(uiColor: UIColor { traits in
+    let isDark = traits.userInterfaceStyle == .dark
+    if traits.accessibilityContrast == .high { return isDark ? .black : .white }
+    return isDark ? UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1) : UIColor(red: 0.937, green: 0.945, blue: 0.961, alpha: 1)
+  })
+  static let cardFill = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor(red: 0.105, green: 0.108, blue: 0.122, alpha: 1) : .white
+  })
+  /// Things inside a card, one step further from the canvas.
+  static let well = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.075) : UIColor(red: 0.1, green: 0.15, blue: 0.3, alpha: 0.055)
+  })
+}
+
+/// Shared sizes, so that everything lines up.
+enum Metrics {
+  /// Between content and the edge of the screen.
+  static let margin: CGFloat = 16
+  static let cardRadius: CGFloat = 24
+  static let cardSpacing: CGFloat = 10
+  /// The smallest thing a finger can be expected to hit.
+  static let touch: CGFloat = 44
+  /// Lines of text and forms never get wider than this.
+  static let readable: CGFloat = 640
+}
+
+/// A sheet of paper on the canvas. Glass is only for what floats above it.
+struct CardBackground: ViewModifier {
+  var radius: CGFloat = Metrics.cardRadius
+  var isLifted = false
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    content
+      .background {
+        shape.fill(Color.cardFill)
+          .shadow(color: .black.opacity(shade), radius: isLifted ? 22 : 8, y: isLifted ? 14 : 3)
+      }
+      .overlay {
+        shape.strokeBorder(colorScheme == .dark ? .white.opacity(0.07) : .black.opacity(0.045), lineWidth: 0.75).allowsHitTesting(false)
+      }
+  }
+
+  private var shade: Double {
+    if isLifted { return colorScheme == .dark ? 0.55 : 0.18 }
+    return colorScheme == .dark ? 0 : 0.045
+  }
+}
+
+extension View {
+  func card(radius: CGFloat = Metrics.cardRadius, isLifted: Bool = false) -> some View {
+    modifier(CardBackground(radius: radius, isLifted: isLifted))
+  }
+
+  /// A page's own background, reaching under the bars.
+  func onCanvas() -> some View { background(Color.canvas.ignoresSafeArea()) }
+
+  /// Forms and lists that lie on the canvas instead of the system's grey.
+  func canvasForm() -> some View { scrollContentBackground(.hidden).onCanvas() }
+}

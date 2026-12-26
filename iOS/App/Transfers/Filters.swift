@@ -1,0 +1,138 @@
+import SwiftUI
+
+/// The filters that have something in them, one tap away. Everything else is in the sheet at the end.
+struct FilterBar: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(Navigator.self) private var navigator
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  private var shown: [SidebarItem] {
+    var items: [SidebarItem] = TransferFilter.allCases.filter { $0 == .all || (store.filterCounts[$0] ?? 0) > 0 }.map(SidebarItem.filter)
+    if let current = store.sidebarSelection, current.isTransferList, !items.contains(current) { items.insert(current, at: 1) }
+    return items
+  }
+
+  var body: some View {
+    // The iPad's sidebar has them all.
+    if sizeClass != .regular {
+      ScrollViewReader { scroll in
+        ScrollView(.horizontal) {
+          HStack(spacing: 8) {
+            ForEach(shown, id: \.self) { item in
+              ChoiceChip(
+                title: title(item), symbol: symbol(item), count: count(item), isOn: store.sidebarSelection == item
+              ) {
+                Motion.run { store.sidebarSelection = item }
+              }
+              .id(item)
+            }
+            Button {
+              Haptics.play(.soft)
+              navigator.showsFilters = true
+            } label: {
+              Image(systemName: "line.3.horizontal.decrease")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 46, height: 36)
+                .background(Color.cardFill, in: .capsule)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 0.75) }
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.pressSmall)
+            .accessibilityLabel("Filters")
+          }
+          .padding(.horizontal, Metrics.margin)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -Metrics.margin)
+        .onChange(of: store.sidebarSelection) { _, new in if let new { withAnimation(Motion.considerate(Motion.regular)) { scroll.scrollTo(new, anchor: .center) } } }
+      }
+    }
+  }
+
+  private func title(_ item: SidebarItem) -> String {
+    switch item {
+    case .filter(.all): String(localized: "All")
+    case .filter(let filter): filter.title
+    case .label(let name): name
+    case .tracker(let host): host
+    default: ""
+    }
+  }
+
+  private func symbol(_ item: SidebarItem) -> String {
+    switch item {
+    case .filter(let filter): filter.systemImage
+    case .label: "tag"
+    default: "antenna.radiowaves.left.and.right"
+    }
+  }
+
+  private func count(_ item: SidebarItem) -> Int? {
+    switch item {
+    case .filter(let filter): store.filterCounts[filter]
+    case .label(let name): store.labels.first { $0.name == name }?.count
+    case .tracker(let host): store.trackers.first { $0.host == host }?.count
+    default: nil
+    }
+  }
+}
+
+/// Every filter, label and tracker with how many transfers it has, as in the Mac's sidebar.
+struct FilterSheet: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section("Transfers") {
+          ForEach(TransferFilter.allCases) { row($0.title, $0.systemImage, store.filterCounts[$0] ?? 0, .filter($0)) }
+        }
+        if !store.labels.isEmpty {
+          Section("Labels") {
+            ForEach(store.labels, id: \.name) { label in
+              row(label.name, "tag", label.count, .label(label.name))
+                .swipeActions {
+                  Button("Remove", systemImage: "trash", role: .destructive) { removeLabel(label.name) }
+                }
+                .contextMenu {
+                  Button("Remove Label from All Transfers", systemImage: "trash", role: .destructive) { removeLabel(label.name) }
+                }
+            }
+          }
+        }
+        if !store.trackers.isEmpty {
+          Section("Trackers") {
+            ForEach(store.trackers, id: \.host) { row($0.host, "antenna.radiowaves.left.and.right", $0.count, .tracker($0.host)) }
+          }
+        }
+      }
+      .navigationTitle("Filters")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
+  private func row(_ title: String, _ symbol: String, _ count: Int, _ item: SidebarItem) -> some View {
+    Button {
+      Haptics.play(.tick)
+      Motion.run { store.sidebarSelection = item }
+      dismiss()
+    } label: {
+      HStack {
+        Label { Text(title).foregroundStyle(Color.primary) } icon: { Image(systemName: symbol).foregroundStyle(.tint) }
+        Spacer()
+        Text(count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+        if store.sidebarSelection == item { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
+      }
+      .contentShape(.rect)
+    }
+    .accessibilityAddTraits(store.sidebarSelection == item ? .isSelected : [])
+  }
+
+  private func removeLabel(_ name: String) {
+    store.setLabels(store.torrents.filter { $0.labels.contains(name) }.map(\.id), adding: nil, removing: name)
+    if store.sidebarSelection == .label(name) { store.sidebarSelection = .filter(.all) }
+  }
+}

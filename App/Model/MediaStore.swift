@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import CloudStorage
 import Foundation
 import MediaKit
@@ -89,6 +93,10 @@ final class MediaStore {
     items = saved.map { item in
       var item = item
       if item.isRunning { item.state = .waiting }
+      #if !os(macOS)
+      item.folder = AppContainer.current(item.folder)
+      item.file = item.file.map(AppContainer.current)
+      #endif
       return item
     }
     Task {
@@ -212,15 +220,20 @@ final class MediaStore {
       return
     }
     guard let url = item.fileURL else { return }
+    #if os(macOS)
     if FileManager.default.fileExists(atPath: url.path) {
       NSWorkspace.shared.activateFileViewerSelecting([url])
     } else {
       NSWorkspace.shared.open(url.deletingLastPathComponent())
     }
+    #else
+    FilesApp.show(FileManager.default.fileExists(atPath: url.path) ? url : url.deletingLastPathComponent())
+    #endif
   }
 
   func reveal(id: String) { if let item = items.first(where: { $0.id == id }) { reveal(item) } }
 
+  #if os(macOS)
   /// Opens a finished file in its default app, or in another.
   func open(_ item: MediaItem, with app: URL? = nil) {
     if item.cloud != nil { return reveal(item) }
@@ -232,6 +245,7 @@ final class MediaStore {
       NSWorkspace.shared.open(url)
     }
   }
+  #endif
 
   /// Where a download can be played from the site while it's still arriving. Looks the link up again
   /// when the address isn't known, such as after reopening the app.
@@ -417,6 +431,11 @@ final class MediaStore {
   }
 
   // MARK: Saving
+
+  #if !os(macOS)
+  /// iOS may stop the app at any time once it's in the background.
+  func persist() { save() }
+  #endif
 
   private func changed() {
     save()

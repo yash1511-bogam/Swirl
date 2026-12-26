@@ -1,0 +1,149 @@
+import ActivityKit
+import OSLog
+import TorrentEngine
+import UIKit
+
+/// Shows transfers on the Lock Screen, in the Dynamic Island and in StandBy.
+///
+/// iOS only lets an app that's in front start an activity. Pausing from the activity keeps it there, so that
+/// it can also be resumed from it.
+@MainActor
+final class LiveActivityController {
+  private typealias TransferActivity = Activity<TransferActivityAttributes>
+  private typealias State = TransferActivityAttributes.ContentState
+  private static let logger = Logger(subsystem: "Swirl", category: "LiveActivity")
+  private static let updateInterval: TimeInterval = 2
+  /// If the app is stopped, the activity says that it's out of date.
+  nonisolated private static let staleInterval: TimeInterval = 45
+  /// How long a paused activity waits for the person to come back to it.
+  private static let pausedInterval: Duration = .seconds(15 * 60)
+  private static let visibleItems = 3
+
+  private var activity: TransferActivity?
+  private var lastState: State?
+  private var lastUpdate = Date.distantPast
+  /// Set when the person hides the activity, until these transfers end.
+  private var isSuppressed = false
+  private var goodbye: Task<Void, Never>?
+
+  init() {
+    // One from before the app was stopped carries on rather than flicker.
+    activity = TransferActivity.activities.first { $0.activityState == .active || $0.activityState == .stale }
+    let spare = Set(TransferActivity.activities.map(\.id)).subtracting([activity?.id].compactMap(\.self))
+    Task { await Self.end(spare, with: nil, after: .immediate) }
+  }
+
+  var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+  func update(_ active: ActiveTransfers, uploadRate: Double, isEnabled: Bool, wasPaused: Bool) {
+    guard isEnabled else { return end() }
+    if active.isEmpty {
+      if wasPaused { rest() } else { finish() }
+      return
+    }
+    goodbye?.cancel()
+    goodbye = nil
+    if let activity, activity.activityState == .dismissed || activity.activityState == .ended {
+      self.activity = nil
+      isSuppressed = true
+    }
+    guard !isSuppressed else { return }
+
+    let state = Self.state(for: active, uploadRate: uploadRate)
+    if let activity {
+      guard state != lastState, Date.now.timeIntervalSince(lastUpdate) >= Self.updateInterval || lastState?.isPaused == true else { return }
+      send(state, to: activity)
+    } else if UIApplication.shared.applicationState == .active, isAllowed {
+      do {
+        activity = try TransferActivity.request(attributes: TransferActivityAttributes(), content: Self.content(state))
+        lastState = state
+        lastUpdate = .now
+      } catch {
+        isSuppressed = true
+        Self.logger.error("Couldn’t start the Live Activity: \(error)")
+      }
+    }
+  }
+
+  /// Everything was paused: stay, and offer to carry on.
+  private func rest() {
+    guard let activity, var state = lastState, !state.isPaused else { return }
+    state.isPaused = true
+    state.downloadRate = 0
+    state.uploadRate = 0
+    state.eta = nil
+    for index in state.items.indices { state.items[index].rate = 0 }
+    send(state, to: activity)
+    goodbye = Task { [weak self] in
+      try? await Task.sleep(for: Self.pausedInterval)
+      if !Task.isCancelled { self?.end() }
+    }
+  }
+
+  /// Everything arrived. The full arrow stays for a moment, so that it can be seen.
+  private func finish() {
+    isSuppressed = false
+    goodbye?.cancel()
+    guard let activity, var state = lastState else { return end() }
+    if !state.isUploading { state.progress = 1 }
+    state.downloadRate = 0
+    state.eta = nil
+    let id = activity.id, last = state
+    self.activity = nil
+    lastState = nil
+    Task { await Self.end([id], with: last, after: .after(.now + (last.isUploading ? 2 : 20))) }
+  }
+
+  func end() {
+    isSuppressed = false
+    goodbye?.cancel()
+    guard let activity else { return }
+    self.activity = nil
+    lastState = nil
+    let id = activity.id
+    Task { await Self.end([id], with: nil, after: .immediate) }
+  }
+
+  private func send(_ state: State, to activity: TransferActivity) {
+    lastState = state
+    lastUpdate = .now
+    let id = activity.id
+    Task { await Self.update(id, to: state) }
+  }
+
+  // `Activity` isn't Sendable, so asynchronous work looks activities up by their identifier.
+
+  nonisolated private static func update(_ id: String, to state: State) async {
+    for activity in TransferActivity.activities where activity.id == id { await activity.update(content(state)) }
+  }
+
+  nonisolated private static func end(_ ids: Set<String>, with state: State?, after policy: ActivityUIDismissalPolicy) async {
+    for activity in TransferActivity.activities where ids.contains(activity.id) {
+      await activity.end(state.map(content), dismissalPolicy: policy)
+    }
+  }
+
+  nonisolated private static func content(_ state: State) -> ActivityContent<State> {
+    ActivityContent(state: state, staleDate: state.isPaused ? nil : .now + staleInterval, relevanceScore: state.isPaused ? 20 : 80)
+  }
+
+  private static func state(for active: ActiveTransfers, uploadRate: Double) -> State {
+    let count = active.items.count
+    let title =
+      if count == 1 { shortened(active.items[0].name, bytes: 240) }
+      else if active.items.allSatisfy({ $0.direction == .download }) { String(localized: "\(count) downloads") }
+      else { String(localized: "\(count) transfers") }
+    return State(
+      title: title, isUploading: !active.isDownloading, progress: active.progress,
+      items: active.items.prefix(visibleItems).map {
+        .init(name: shortened($0.name, bytes: 160), isUpload: $0.direction == .upload, progress: $0.progress, rate: $0.rate)
+      },
+      count: count, downloadRate: active.downloadRate, uploadRate: uploadRate, eta: active.eta)
+  }
+
+  /// Activity data is limited to 4 KB, so very long names are cut to a number of UTF-8 bytes.
+  private static func shortened(_ name: String, bytes limit: Int) -> String {
+    var used = 0
+    return String(name.prefix { used += String($0).utf8.count; return used <= limit })
+  }
+}

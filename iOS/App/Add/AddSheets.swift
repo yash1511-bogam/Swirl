@@ -1,0 +1,476 @@
+import SwiftUI
+import TorrentEngine
+import UniformTypeIdentifiers
+
+/// The options every new transfer has.
+struct AddOptions {
+  var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
+  var startsNow = true
+  var isSequential = false
+  var priority: TransferPriority = .normal
+  var labels: Set<String> = []
+
+  @MainActor init(_ settings: AppSettings? = nil) {
+    guard let settings else { return }
+    location = settings.downloadLocation
+    startsNow = settings.startAutomatically
+  }
+
+  func engineOptions(at location: SaveLocation) -> AddTorrentOptions {
+    var options = AddTorrentOptions()
+    options.save(to: location)
+    options.startPaused = !startsNow
+    options.sequential = isSequential
+    options.priority = priority
+    options.labels = labels.sorted()
+    return options
+  }
+}
+
+private struct AddOptionsSection: View {
+  @Environment(TorrentStore.self) private var store
+  @Binding var options: AddOptions
+  @State private var isNaming = false
+  @State private var newLabel = ""
+
+  var body: some View {
+    Section {
+      DestinationRow(location: $options.location)
+      Picker("Priority", selection: $options.priority) {
+        ForEach(TransferPriority.ordered) { Label($0.title, systemImage: $0.symbol).tag($0) }
+      }
+      Toggle("Start transfer immediately", isOn: $options.startsNow)
+      Toggle("Download sequentially", isOn: $options.isSequential)
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Labels")
+        FlowLayout(spacing: 8) {
+          ForEach(names, id: \.self) { name in
+            ChoiceChip(title: name, symbol: "tag", isOn: options.labels.contains(name)) {
+              withAnimation(Motion.considerate(Motion.light)) { options.labels.formSymmetricDifference([name]) }
+            }
+          }
+          ChoiceChip(title: String(localized: "New Label…"), symbol: "plus", isOn: false) { isNaming = true }
+        }
+      }
+    }
+    .listRowBackground(Color.cardFill)
+    .alert("New Label", isPresented: $isNaming) {
+      TextField("Label Name", text: $newLabel, prompt: Text("Linux ISOs"))
+      Button("Add") {
+        let name = newLabel.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty { options.labels.insert(name) }
+        newLabel = ""
+      }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+
+  private var names: [String] { Set(store.labels.map(\.name)).union(options.labels).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+}
+
+/// Finishes adding: asks for the folder first if the person wants to be asked every time.
+private struct AsksForFolder: ViewModifier {
+  @Environment(AppSettings.self) private var settings
+  @Binding var isAsking: Bool
+  let picked: (SaveLocation) -> Void
+
+  func body(content: Content) -> some View {
+    content.fileImporter(isPresented: $isAsking, allowedContentTypes: [.folder]) { result in
+      guard case .success(let url) = result else { return }
+      FolderAccess.remember(url)
+      picked(.folder(url))
+    }
+  }
+}
+
+extension AppSettings {
+  /// Whether to ask where this one goes: only if nothing else was picked for it.
+  func asks(for location: SaveLocation) -> Bool { asksWhereToSave && downloadCloud == nil && location == downloadLocation }
+}
+
+struct AddTorrentSheet: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(AppSettings.self) private var settings
+  @Environment(\.dismiss) private var dismiss
+  let pending: PendingTorrent
+  @State private var options = AddOptions()
+  @State private var skipped: Set<Int> = []
+  @State private var priorities: [Int: FilePriority] = [:]
+  @State private var isAsking = false
+  @State private var closed: Set<String> = []
+
+  private var info: TorrentInfo { pending.metainfo.info }
+  private var selectedSize: Int64 { info.contentFiles.filter { !skipped.contains($0.index) }.reduce(0) { $0 + $1.length } }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          HStack(spacing: 14) {
+            Image(systemName: info.isMultiFile ? "folder.fill" : "document.fill")
+              .font(.system(size: 30))
+              .foregroundStyle(.tint)
+              .frame(width: 56, height: 56)
+              .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 16, style: .continuous))
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(info.name).font(.headline).lineLimit(3)
+              Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+          }
+          .padding(.vertical, 4)
+          if let comment = pending.metainfo.comment, !comment.isEmpty { Text(comment).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .listRowBackground(Color.cardFill)
+        AddOptionsSection(options: $options)
+        if info.contentFiles.count > 1 { files }
+      }
+      .canvasForm()
+      .navigationTitle("Add Torrent")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+      }
+      .safeAreaInset(edge: .bottom) {
+        BigButton(title: "Add", detail: String(localized: "\(Format.bytes(selectedSize)) will be downloaded."), symbol: "arrow.down") {
+          if settings.asks(for: options.location) { isAsking = true } else { add(options.location) }
+        }
+        .disabled(selectedSize == 0 && !info.contentFiles.allSatisfy { $0.length == 0 })
+      }
+    }
+    .modifier(AsksForFolder(isAsking: $isAsking, picked: add))
+    .onAppear { options = AddOptions(settings) }
+  }
+
+  private var files: some View {
+    let all = info.contentFiles.map {
+      FileSnapshot(index: $0.index, path: $0.path, length: $0.length, progress: 0, priority: skipped.contains($0.index) ? .skip : priorities[$0.index] ?? .normal)
+    }
+    return Section {
+      ForEach(rows(FileNode.tree(from: all), 0), id: \.node.id) { row in
+        let node = row.node, isWanted = node.indices.contains { !skipped.contains($0) }
+        HStack(spacing: 10) {
+          Button {
+            Haptics.play(.tick)
+            withAnimation(Motion.considerate(Motion.light)) {
+              if isWanted { skipped.formUnion(node.indices) } else { skipped.subtract(node.indices) }
+            }
+          } label: {
+            HStack(spacing: 10) {
+              Image(systemName: isWanted ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(isWanted ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .contentTransition(.symbolEffect(.replace))
+              Image(systemName: node.children != nil ? "folder.fill" : node.file?.symbol ?? "document").foregroundStyle(.secondary).frame(width: 24)
+              VStack(alignment: .leading, spacing: 1) {
+                Text(node.name).lineLimit(2).truncationMode(.middle)
+                Text(caption(node)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+              }
+              Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(isWanted ? .isSelected : [])
+          if node.children != nil {
+            Button("Show Files", systemImage: "chevron.right") { Motion.run { closed.formSymmetricDifference([node.id]) } }
+              .labelStyle(.iconOnly)
+              .font(.footnote.weight(.bold))
+              .foregroundStyle(.tertiary)
+              .rotationEffect(.degrees(closed.contains(node.id) ? 0 : 90))
+              .frame(width: 34, height: Metrics.touch)
+              .buttonStyle(.borderless)
+          }
+        }
+        .padding(.leading, CGFloat(row.depth) * 20)
+        .contextMenu {
+          ForEach(FilePriority.downloadable, id: \.self) { priority in
+            Button(priority.title, systemImage: priority.symbol) {
+              for index in node.indices { priorities[index] = priority }
+              skipped.subtract(node.indices)
+            }
+          }
+          Divider()
+          Button("Don’t Download", systemImage: "nosign") { skipped.formUnion(node.indices) }
+        }
+      }
+    } header: {
+      HStack {
+        Text("Files")
+        Spacer()
+        Button("Select All") { skipped.removeAll() }
+        Text(verbatim: "·")
+        Button("Select None") { skipped = Set(info.contentFiles.map(\.index)) }
+      }
+      .textCase(nil)
+      .font(.subheadline)
+    } footer: {
+      Text("Hold a file to choose its priority.")
+    }
+    .listRowBackground(Color.cardFill)
+  }
+
+  private func rows(_ nodes: [FileNode], _ depth: Int) -> [(node: FileNode, depth: Int)] {
+    nodes.flatMap { [($0, depth)] + (closed.contains($0.id) ? [] : rows($0.children ?? [], depth + 1)) }
+  }
+
+  private func caption(_ node: FileNode) -> String {
+    let set = Set(node.indices.compactMap { priorities[$0] })
+    return ([Format.bytes(node.length)] + (set.count == 1 ? set.filter { $0 != .normal }.map(\.title) : [])).joined(separator: " · ")
+  }
+
+  private var summary: String {
+    var parts = [Format.bytes(info.totalSize), String(localized: "\(info.contentFiles.count) files")]
+    parts.append(info.version == .hybrid ? String(localized: "Hybrid") : info.version.rawValue.uppercased())
+    if info.isPrivate { parts.append(String(localized: "Private")) }
+    return parts.joined(separator: " · ")
+  }
+
+  private func add(_ location: SaveLocation) {
+    var new = options.engineOptions(at: location)
+    new.filePriorities = priorities.filter { $0.value != .normal }
+    for index in skipped { new.filePriorities[index] = .skip }
+    store.add(data: pending.data, options: new)
+    Haptics.play(.land)
+    dismiss()
+  }
+}
+
+struct AddMagnetSheet: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(AppSettings.self) private var settings
+  @Environment(\.dismiss) private var dismiss
+  @State private var text = ""
+  @State private var options = AddOptions()
+  @State private var isAsking = false
+  @FocusState private var isTyping: Bool
+
+  private var links: [String] {
+    text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+  }
+  private var isValid: Bool { !links.isEmpty && links.allSatisfy { (try? MagnetLink($0)) != nil } }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("Magnet Links", text: $text, prompt: Text("magnet:?xt=urn:btih:…"), axis: .vertical)
+            .lineLimit(3...7)
+            .font(.callout.monospaced())
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+            .focused($isTyping)
+          if text.isEmpty {
+            PasteButton(payloadType: String.self) { pasted in text = pasted.joined(separator: "\n") }
+              .buttonBorderShape(.capsule)
+          } else {
+            ForEach(links.compactMap { (try? MagnetLink($0))?.displayName }, id: \.self) { Label($0, systemImage: "link").lineLimit(2) }
+          }
+        } footer: {
+          if !text.isEmpty, !isValid {
+            NoticeLabel(text: String(localized: "One of these isn’t a valid magnet link."))
+          } else {
+            Text("Paste one link per line.")
+          }
+        }
+        .listRowBackground(Color.cardFill)
+        AddOptionsSection(options: $options)
+      }
+      .canvasForm()
+      .navigationTitle("Add Magnet Link")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+      .safeAreaInset(edge: .bottom) {
+        BigButton(title: "Add", symbol: "arrow.down") {
+          if settings.asks(for: options.location) { isAsking = true } else { add(options.location) }
+        }
+        .disabled(!isValid)
+      }
+    }
+    .modifier(AsksForFolder(isAsking: $isAsking, picked: add))
+    .onAppear {
+      options = AddOptions(settings)
+      text = store.magnetDraft
+      store.magnetDraft = ""
+      isTyping = text.isEmpty
+    }
+  }
+
+  private func add(_ location: SaveLocation) {
+    store.addMagnet(text, options: options.engineOptions(at: location))
+    Haptics.play(.land)
+    dismiss()
+  }
+}
+
+/// The one thing a sheet is for, wide and at the bottom where the thumb is.
+struct BigButton: View {
+  let title: LocalizedStringKey
+  var detail: String?
+  var symbol: String?
+  let action: () -> Void
+  @Environment(\.isEnabled) private var isEnabled
+
+  var body: some View {
+    Button(action: action) {
+      VStack(spacing: 1) {
+        HStack(spacing: 8) {
+          if let symbol { Image(systemName: symbol) }
+          Text(title)
+        }
+        .font(.headline)
+        if let detail { Text(detail).font(.caption).opacity(0.85) }
+      }
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity, minHeight: 56)
+      .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.tint(isEnabled ? .accentColor : .gray).interactive(isEnabled), in: .capsule)
+    .opacity(isEnabled ? 1 : 0.6)
+    .frame(maxWidth: Metrics.readable)
+    .padding(.horizontal, 20)
+    .padding(.bottom, 8)
+  }
+}
+
+struct CreateTorrentSheet: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  @State private var source: URL?
+  @State private var format: TorrentCreator.Format = .hybrid
+  @State private var pieceLength = 0
+  @State private var trackers = ""
+  @State private var comment = ""
+  @State private var isPrivate = false
+  @State private var startsSeeding = true
+  @State private var progress: Double?
+  @State private var task: Task<Void, Never>?
+  @State private var isPickingFile = false
+  @State private var isPickingFolder = false
+  @State private var made: URL?
+
+  private let pieceSizes = [0, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          if let source {
+            Label { Text(source.lastPathComponent).lineLimit(2) } icon: { Image(systemName: source.hasDirectoryPath ? "folder.fill" : "document.fill").foregroundStyle(.tint) }
+          }
+          Button(source == nil ? "Choose a File…" : "Choose Another File…", systemImage: "document") { isPickingFile = true }
+          Button(source == nil ? "Choose a Folder…" : "Choose Another Folder…", systemImage: "folder") { isPickingFolder = true }
+            .fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder], onCompletion: take)
+        } header: {
+          Text("Content")
+        }
+        .listRowBackground(Color.cardFill)
+
+        Section {
+          Picker("Format", selection: $format) {
+            Text("Hybrid (v1 + v2)").tag(TorrentCreator.Format.hybrid)
+            Text("BitTorrent v1").tag(TorrentCreator.Format.v1)
+            Text("BitTorrent v2").tag(TorrentCreator.Format.v2)
+          }
+          Picker("Piece Size", selection: $pieceLength) {
+            ForEach(pieceSizes, id: \.self) { Text($0 == 0 ? String(localized: "Automatic") : Format.bytes(Int64($0 * 1024))).tag($0) }
+          }
+        } footer: {
+          Text("Hybrid torrents work with every client and add BitTorrent v2’s stronger per-file verification.")
+        }
+        .listRowBackground(Color.cardFill)
+
+        Section {
+          TextField("Trackers", text: $trackers, prompt: Text("udp://tracker.example.org:1337/announce"), axis: .vertical)
+            .lineLimit(3...6)
+            .font(.callout.monospaced())
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+        } header: {
+          Text("Trackers")
+        } footer: {
+          Text("One URL per line. Leave a blank line between tiers.")
+        }
+        .listRowBackground(Color.cardFill)
+
+        Section {
+          TextField("Comment", text: $comment)
+          Toggle("Private torrent", isOn: $isPrivate)
+          Toggle("Start seeding after creating", isOn: $startsSeeding)
+        } footer: {
+          Text("Private torrents only use trackers, not DHT, peer exchange or local discovery.")
+        }
+        .listRowBackground(Color.cardFill)
+      }
+      .canvasForm()
+      .navigationTitle("Create Torrent")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel", systemImage: "xmark") {
+            task?.cancel()
+            dismiss()
+          }
+        }
+      }
+      .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.item], onCompletion: take)
+      .safeAreaInset(edge: .bottom) {
+        if let progress {
+          ProgressView("Hashing content…", value: progress).padding(18).card(radius: 22).padding(.horizontal, 20).padding(.bottom, 8)
+        } else if let made {
+          BigButton(title: "Share Torrent File…", symbol: "square.and.arrow.up") { ShareSheet.present([made]) }
+        } else {
+          BigButton(title: "Create…", symbol: "wand.and.sparkles", action: create).disabled(source == nil)
+        }
+      }
+      .interactiveDismissDisabled(progress != nil)
+    }
+  }
+
+  private func take(_ result: Result<URL, any Error>) {
+    guard case .success(let url) = result else { return }
+    FolderAccess.remember(url)
+    source = url
+    made = nil
+  }
+
+  private func create() {
+    guard let source else { return }
+    var options = TorrentCreator.Options()
+    options.format = format
+    options.pieceLength = pieceLength == 0 ? nil : pieceLength * 1024
+    options.comment = comment.isEmpty ? nil : comment
+    options.isPrivate = isPrivate
+    options.trackerTiers = trackers.components(separatedBy: "\n\n").map {
+      $0.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }.filter { !$0.isEmpty }
+    let seeds = startsSeeding, final = options
+    progress = 0
+    task = Task {
+      let reporter = ProgressRelay { progress = $0 }
+      do {
+        let data = try await Task.detached(priority: .userInitiated) {
+          try TorrentCreator().create(from: source, options: final) { reporter.send($0) }
+        }.value
+        let file = MediaFileSaver.available(source.lastPathComponent + ".torrent", in: .documentsDirectory)
+        try data.write(to: file, options: .atomic)
+        if seeds {
+          var add = AddTorrentOptions()
+          add.saveDirectory = source.deletingLastPathComponent()
+          store.add(data: data, options: add)
+        }
+        Haptics.play(.success)
+        Motion.run {
+          progress = nil
+          made = file
+        }
+      } catch {
+        progress = nil
+        store.presentedError = PresentedError(title: String(localized: "Couldn’t Create the Torrent"), message: error.localizedDescription)
+      }
+    }
+  }
+}

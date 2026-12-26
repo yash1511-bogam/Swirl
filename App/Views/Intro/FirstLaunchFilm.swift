@@ -40,7 +40,9 @@ struct FirstLaunchFilm {
       // The last colour stays until the tunnel fills the screen.
       context.fill(screen, with: .color(flat(ArrowArtwork.layers[5]).color))
     }
+    #if os(macOS)
     herald(context, time)
+    #endif  // Touch screens begin with an arrow that can be taken hold of instead.
     dive(context, time)
     shine(context, time)
     write(context, time)
@@ -220,7 +222,12 @@ struct FirstLaunchFilm {
   /// The pen writes the welcome.
   private func write(_ context: GraphicsContext, _ time: TimeInterval) {
     guard time > Handwriting.begins else { return }
+    #if os(macOS)
     let bounds = Handwriting.bounds, wide = min(width * 0.62, height * 1.04), scale = wide / bounds.width
+    #else
+    // Held upright there's less room beside the words.
+    let bounds = Handwriting.bounds, wide = min(width * (height > width ? 0.82 : 0.62), height * 1.04), scale = wide / bounds.width
+    #endif
     var pen = context
     pen.translateBy(x: width / 2 - wide / 2, y: height * 0.735)
     pen.scaleBy(x: scale, y: scale)

@@ -1,0 +1,205 @@
+import SwiftUI
+import TorrentEngine
+
+/// A transfer as a card, or as a single line in the compact list.
+struct TransferCard: View {
+  @Environment(TorrentStore.self) private var store
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let torrent: TorrentSnapshot
+  var isCompact = false
+  /// Nil unless transfers are being chosen.
+  var isChosen: Bool?
+  var isInspected = false
+  var isLifted = false
+  /// The place in the queue, while its order is being changed.
+  var position: Int?
+
+  private var tint: Color { TransferStatusText.tint(torrent.activity) }
+  private var progress: Double { torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress }
+  private var isMoving: Bool { torrent.downloadRate >= 1 || torrent.uploadRate >= 1 }
+
+  var body: some View {
+    HStack(alignment: isCompact ? .center : .top, spacing: 14) {
+      leading
+      VStack(alignment: .leading, spacing: isCompact ? 2 : 5) {
+        Text(torrent.name)
+          .font(isCompact ? .subheadline.weight(.medium) : .headline)
+          .lineLimit(isCompact ? 1 : 2)
+          .truncationMode(.middle)
+          .fixedSize(horizontal: false, vertical: true)
+        status
+        if !isCompact { numbers.padding(.top, 3) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(isCompact ? 11 : 16)
+    .card(radius: isCompact ? 18 : Metrics.cardRadius, isLifted: isLifted)
+    .overlay {
+      if isChosen == true || isInspected {
+        RoundedRectangle(cornerRadius: isCompact ? 18 : Metrics.cardRadius, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+      }
+    }
+    .contentShape(.rect(cornerRadius: Metrics.cardRadius))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(torrent.name)
+    .accessibilityValue(spoken)
+    .accessibilityAddTraits(isChosen == true ? [.isButton, .isSelected] : .isButton)
+  }
+
+  // MARK: Left
+
+  @ViewBuilder private var leading: some View {
+    let size: CGFloat = isCompact ? 38 : 50
+    if let isChosen {
+      Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+        .font(.system(size: size * 0.56, weight: .medium))
+        .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: size, height: size)
+        .transition(.pop)
+    } else if let position {
+      Text(position.formatted())
+        .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+        .contentTransition(.numericText())
+        .frame(width: size, height: size)
+        .background(Color.well, in: .circle)
+        .transition(.pop)
+    } else {
+      // The dial is a button of its own: tapping it pauses or resumes without opening the card.
+      Button {
+        Haptics.play(torrent.canResume ? .lift : .land)
+        store.togglePause([torrent.id])
+      } label: {
+        ProgressDial(
+          value: progress, tint: tint, symbol: dialSymbol, size: size,
+          isIndeterminate: torrent.activity == .fetchingMetadata)
+      }
+      .buttonStyle(.pressSmall)
+      .transition(.pop)
+    }
+  }
+
+  /// What the transfer is doing, or what tapping would do where that says more.
+  private var dialSymbol: String {
+    switch torrent.activity {
+    case .downloading, .fetchingMetadata: "pause.fill"
+    case .seeding: "arrow.up"
+    case .paused, .stopped: torrent.isComplete ? "checkmark" : "play.fill"
+    case .queuedForDownload, .queuedForSeeding: "clock.fill"
+    case .checking: "arrow.trianglehead.2.clockwise.rotate.90"
+    case .error: "exclamationmark"
+    }
+  }
+
+  // MARK: Words and numbers
+
+  private var status: some View {
+    HStack(spacing: 6) {
+      if isCompact {
+        Text(compactStatus).monospacedDigit()
+      } else {
+        Text(TransferStatusText.describe(torrent))
+          .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+          .lineLimit(torrent.activity == .error ? 3 : 1)
+      }
+      if torrent.priority > .normal {
+        Image(systemName: torrent.priority.symbol).imageScale(.small).foregroundStyle(.tint)
+      }
+      if torrent.isForceStarted { Image(systemName: "forward.end.fill").imageScale(.small).foregroundStyle(.tint) }
+      if torrent.destination != nil { Image(systemName: "externaldrive.badge.icloud").imageScale(.small) }
+      if torrent.isPrivate { Image(systemName: "lock.fill").imageScale(.small) }
+    }
+    .font(isCompact ? .caption : .subheadline)
+    .foregroundStyle(.secondary)
+    .lineLimit(1)
+  }
+
+  private var compactStatus: String {
+    var parts = [Format.percent(progress)]
+    if torrent.downloadRate >= 1 { parts.append("↓ " + Format.rate(torrent.downloadRate)) }
+    if torrent.uploadRate >= 1 { parts.append("↑ " + Format.rate(torrent.uploadRate)) }
+    if !isMoving { parts.append(TransferStatusText.title(torrent.activity)) }
+    return parts.joined(separator: "  ")
+  }
+
+  private var numbers: some View {
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+    return VStack(alignment: .leading, spacing: 8) {
+      ProgressBar(value: progress, tint: tint, height: 6)
+        .animation(Motion.isReduced ? nil : .smooth(duration: 0.7), value: progress)
+      layout {
+        if torrent.downloadRate >= 1 { SpeedLabel(direction: .down, rate: torrent.downloadRate) }
+        if torrent.uploadRate >= 1 { SpeedLabel(direction: .up, rate: torrent.uploadRate) }
+        if !isMoving, torrent.isComplete, torrent.ratio > 0 {
+          Label(Format.ratio(torrent.ratio), systemImage: "arrow.up.arrow.down").labelStyle(TightLabelStyle())
+        }
+        if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+        Text(amount).foregroundStyle(.secondary).contentTransition(.numericText())
+      }
+      .font(.footnote.weight(.medium))
+      .monospacedDigit()
+      .lineLimit(1)
+      if !torrent.labels.isEmpty {
+        HStack(spacing: 6) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
+      }
+    }
+  }
+
+  private var amount: String {
+    guard torrent.hasMetadata else { return "—" }
+    let size = Format.bytes(torrent.wantedSize)
+    if torrent.isComplete { return size }
+    return isMoving ? "\(Format.percent(progress, precise: true)) · \(size)" : String(localized: "\(Format.bytes(torrent.completedSize)) of \(size)")
+  }
+
+  private var spoken: String {
+    var parts = [TransferStatusText.describe(torrent), Format.percent(progress)]
+    if torrent.downloadRate >= 1 { parts.append(String(localized: "Download") + " " + Format.rate(torrent.downloadRate)) }
+    if torrent.uploadRate >= 1 { parts.append(String(localized: "Upload") + " " + Format.rate(torrent.uploadRate)) }
+    return parts.joined(separator: ", ")
+  }
+}
+
+struct TightLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 4) {
+      configuration.icon.imageScale(.small)
+      configuration.title
+    }
+  }
+}
+
+/// What a card becomes while it's held: the same thing, lifted off the page, with more to read.
+struct TransferPreview: View {
+  let torrent: TorrentSnapshot
+
+  var body: some View {
+    let value = torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 14) {
+        ProgressDial(value: value, tint: TransferStatusText.tint(torrent.activity), symbol: TransferStatusText.symbol(torrent.activity), size: 56)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(torrent.name).font(.headline).lineLimit(3)
+          Text(TransferStatusText.describe(torrent)).font(.subheadline).foregroundStyle(.secondary)
+        }
+      }
+      Grid(horizontalSpacing: 14, verticalSpacing: 12) {
+        GridRow {
+          Stat(title: "Download", value: Format.rate(torrent.downloadRate), symbol: "arrow.down", tint: .download)
+          Stat(title: "Upload", value: Format.rate(torrent.uploadRate), symbol: "arrow.up", tint: .upload)
+          Stat(title: "Size", value: torrent.hasMetadata ? Format.bytes(torrent.wantedSize) : "—")
+        }
+        GridRow {
+          Stat(title: "Seeds", value: torrent.connectedSeeds.formatted())
+          Stat(title: "Peers", value: torrent.connectedPeers.formatted())
+          Stat(title: "Ratio", value: Format.ratio(torrent.ratio))
+        }
+      }
+    }
+    .padding(20)
+    .frame(width: 340)
+    .background(Color.cardFill)
+  }
+}

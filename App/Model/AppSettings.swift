@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import Foundation
 import Observation
 import TorrentEngine
@@ -13,6 +17,7 @@ enum AppearancePreference: String, CaseIterable, Identifiable {
     case .dark: String(localized: "Dark")
     }
   }
+  #if os(macOS)
   var appearance: NSAppearance? {
     switch self {
     case .system: nil
@@ -20,6 +25,15 @@ enum AppearancePreference: String, CaseIterable, Identifiable {
     case .dark: NSAppearance(named: .darkAqua)
     }
   }
+  #else
+  var style: UIUserInterfaceStyle {
+    switch self {
+    case .system: .unspecified
+    case .light: .light
+    case .dark: .dark
+    }
+  }
+  #endif
 }
 
 /// User preferences, persisted in UserDefaults and pushed to the engine when they change.
@@ -125,7 +139,12 @@ final class AppSettings {
     startAutomatically = bool("startAutomatically", true)
     asksWhereToSave = bool("asksWhereToSave", false)
     downloadCloud = defaults.data(forKey: "downloadCloud").flatMap { try? JSONDecoder().decode(CloudLocation?.self, from: $0) }
-    downloadFolderPath = defaults.string(forKey: "downloadFolderPath") ?? FolderAccess.defaultDownloadsFolder.path
+    let folder = defaults.string(forKey: "downloadFolderPath") ?? FolderAccess.defaultDownloadsFolder.path
+    #if os(macOS)
+    downloadFolderPath = folder
+    #else
+    downloadFolderPath = AppContainer.current(folder)
+    #endif
     listenPort = int("listenPort", 51413)
     randomizePort = bool("randomizePort", false)
     maxConnections = int("maxConnections", 400)
@@ -178,7 +197,13 @@ final class AppSettings {
   private func engineChanged() { onEngineSettingsChange?() }
 
   func applyAppearance() {
+    #if os(macOS)
     NSApp?.appearance = appearance.appearance
+    #else
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      for window in scene.windows { window.overrideUserInterfaceStyle = appearance.style }
+    }
+    #endif
   }
 
   var downloadFolder: URL { URL(filePath: downloadFolderPath, directoryHint: .isDirectory) }
@@ -203,12 +228,17 @@ final class AppSettings {
   ///   - name: What's being downloaded, or nil for several things at once.
   func locationForDownload(picked: SaveLocation? = nil, named name: String?) -> SaveLocation? {
     if let picked, picked != downloadLocation { return picked }
+    #if os(macOS)
     // Cloud folders are chosen beforehand: there's nothing on this Mac to pick from.
     guard asksWhereToSave, downloadCloud == nil else { return downloadLocation }
     return FolderAccess.choose(
       startingAt: downloadFolder,
       message: name.map { String(localized: "Choose where to save “\($0)”.") } ?? String(localized: "Choose where to save these downloads.")
     ).map(SaveLocation.folder)
+    #else
+    // Phones can't stop to ask here. Whatever adds the download has asked already.
+    return downloadLocation
+    #endif
   }
 
   /// The engine's configuration derived from these preferences.
@@ -240,25 +270,47 @@ final class AppSettings {
   }
 }
 
+#if !os(Android)
 /// Keeps access to folders the user chose, across launches, inside the App Sandbox.
 enum FolderAccess {
   private static let key = "folderBookmarks"
 
   static var defaultDownloadsFolder: URL {
+    #if os(macOS)
     FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
+    #else
+    // What the Files app shows as Swirl's folder.
+    URL.documentsDirectory
+    #endif
   }
+
+  #if os(macOS)
+  private static let creation: URL.BookmarkCreationOptions = .withSecurityScope
+  private static let resolution: URL.BookmarkResolutionOptions = .withSecurityScope
+  #else
+  // Folders from the document picker always come with their access.
+  private static let creation: URL.BookmarkCreationOptions = []
+  private static let resolution: URL.BookmarkResolutionOptions = []
+  #endif
 
   /// Saves a security-scoped bookmark for a folder chosen in an open panel.
   @MainActor
   static func remember(_ url: URL) {
-    guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+    #if !os(macOS)
+    // It has to be open before its bookmark can be made.
+    _ = url.startAccessingSecurityScopedResource()
+    #endif
+    guard let bookmark = try? url.bookmarkData(options: creation, includingResourceValuesForKeys: nil, relativeTo: nil)
     else { return }
     var all = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
     all[url.path] = bookmark
     UserDefaults.standard.set(all, forKey: key)
+    #if os(macOS)
     _ = url.startAccessingSecurityScopedResource()
+    #endif
   }
 
+  #if os(macOS)
   /// Asks for a folder and remembers access to it.
   @MainActor
   static func choose(startingAt folder: URL, message: String? = nil) -> URL? {
@@ -273,15 +325,17 @@ enum FolderAccess {
     remember(url)
     return url
   }
+  #endif
 
   /// Re-opens access to every remembered folder. Call once at launch.
   static func restoreAccess() {
     let all = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
     for (_, bookmark) in all {
       var stale = false
-      if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) {
+      if let url = try? URL(resolvingBookmarkData: bookmark, options: resolution, relativeTo: nil, bookmarkDataIsStale: &stale) {
         _ = url.startAccessingSecurityScopedResource()
       }
     }
   }
 }
+#endif

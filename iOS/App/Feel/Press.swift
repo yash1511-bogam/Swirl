@@ -1,0 +1,38 @@
+import SwiftUI
+
+/// Sinks a little under the finger and comes back with a spring.
+struct PressStyle: ButtonStyle {
+  var scale: CGFloat = 0.97
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .contentShape(.rect)
+      .scaleEffect(configuration.isPressed && !Motion.isReduced ? scale : 1)
+      .opacity(configuration.isPressed ? 0.82 : 1)
+      .animation(Motion.press, value: configuration.isPressed)
+  }
+}
+
+extension ButtonStyle where Self == PressStyle {
+  static var press: PressStyle { PressStyle() }
+  /// For symbols and other small things, which have to give more to be noticed.
+  static var pressSmall: PressStyle { PressStyle(scale: 0.86) }
+}
+
+/// A round glass button that floats over content.
+struct FloatingButton: View {
+  let title: LocalizedStringKey
+  let symbol: String
+  var size: CGFloat = 44
+  let action: () -> Void
+
+  var body: some View {
+    Button(title, systemImage: symbol, action: action)
+      .labelStyle(.iconOnly)
+      .font(.system(size: size * 0.4, weight: .semibold))
+      .frame(width: size, height: size)
+      .contentShape(.circle)
+      .buttonStyle(.plain)
+      .glassEffect(.regular.interactive(), in: .circle)
+  }
+}

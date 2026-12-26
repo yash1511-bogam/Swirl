@@ -166,6 +166,31 @@ final class FeedStore {
     save()
   }
 
+  #if DEBUG && !os(macOS)
+  /// Sample data for interface review. Nothing is saved.
+  func showSamples() {
+    let linux = Feed(url: URL(string: "https://example.org/linux.xml")!, title: "Linux Releases", autoDownloadFilter: "ubuntu lts")
+    let films = Feed(url: URL(string: "https://example.org/films.xml")!, title: "Open Movies")
+    func item(_ feed: Feed, _ title: String, hours: Double, size: Int64, isRead: Bool = false, isDownloaded: Bool = false) -> FeedItem {
+      FeedItem(
+        id: title, feedID: feed.id, title: title, link: URL(string: "https://example.org"), torrentURL: "https://example.org/a.torrent",
+        published: .now.addingTimeInterval(-hours * 3_600), size: size, isRead: isRead, isDownloaded: isDownloaded)
+    }
+    feeds = [linux, films]
+    items = [
+      linux.id: [
+        item(linux, "Ubuntu 26.04.1 LTS Desktop (arm64)", hours: 2, size: 6_420_000_000, isDownloaded: true),
+        item(linux, "Fedora Workstation 44 Live", hours: 20, size: 2_340_000_000),
+        item(linux, "Debian 13.3 netinst", hours: 70, size: 784_000_000, isRead: true),
+      ],
+      films.id: [
+        item(films, "Sprite Fright (2021) 2160p", hours: 5, size: 3_120_000_000),
+        item(films, "Spring (2019) 1080p", hours: 96, size: 890_000_000, isRead: true),
+      ],
+    ]
+  }
+  #endif
+
   private func save() {
     guard let data = try? JSONEncoder().encode(Archive(feeds: feeds, items: items)) else { return }
     try? FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)

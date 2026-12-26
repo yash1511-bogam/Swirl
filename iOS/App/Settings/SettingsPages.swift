@@ -1,0 +1,472 @@
+import SwiftUI
+import TorrentEngine
+import UserNotifications
+import WidgetKit
+
+struct GeneralSettings: View {
+  @Environment(AppSettings.self) private var settings
+  @Environment(PhoneSettings.self) private var phone
+  @Environment(Navigator.self) private var navigator
+  @AppStorage("hasCompletedOnboarding") private var isSetUp = true
+
+  var body: some View {
+    @Bindable var settings = settings
+    @Bindable var phone = phone
+    SettingsForm {
+      Section {
+        Toggle("Show options when adding transfers", isOn: $settings.showAddOptions)
+        Toggle("Ask before removing transfers", isOn: $settings.confirmRemoval)
+      }
+      Section {
+        Picker("Open Swirl in", selection: $phone.firstTab) { ForEach(AppTab.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+        Toggle("Say hello and what’s new", isOn: $phone.greets)
+      }
+      Section {
+        Button("Review Setup…") {
+          Motion.run(Motion.heavy) { isSetUp = false }
+        }
+        Button("Change Language…") { openSystemSettings() }
+      } footer: {
+        Text("Shows the welcome screen again so you can review notifications, folders and other permissions.")
+      }
+    }
+  }
+}
+
+@MainActor
+func openSystemSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+
+struct AppearanceSettings: View {
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section {
+        Picker("Appearance", selection: $settings.appearance) { ForEach(AppearancePreference.allCases) { Text($0.title).tag($0) } }
+          .pickerStyle(.segmented)
+          .onChange(of: settings.appearance) { Haptics.play(.tick) }
+      } footer: {
+        Text("Swirl uses the system’s Liquid Glass materials, which adapt to your wallpaper and accessibility settings.")
+      }
+      Section {
+        Toggle("Compact transfer list", isOn: $settings.compactRows)
+        TransferCard(torrent: Self.example, isCompact: settings.compactRows).allowsHitTesting(false).padding(.vertical, 6).moves(with: settings.compactRows)
+          .accessibilityHidden(true)
+      }
+      Section {
+        Toggle("Show a Live Activity while transferring", isOn: $settings.showLiveActivity)
+      } footer: {
+        Text("Progress on the Lock Screen, in the Dynamic Island and in StandBy.")
+      }
+    }
+  }
+
+  private static let example: TorrentSnapshot = {
+    var torrent = TorrentSnapshot.samples[0]
+    torrent.priority = .normal
+    return torrent
+  }()
+}
+
+/// Gestures and haptics, with a row to try them on.
+struct TouchSettings: View {
+  @Environment(PhoneSettings.self) private var phone
+  @Environment(Navigator.self) private var navigator
+  @State private var openRow: Int?
+
+  var body: some View {
+    @Bindable var phone = phone
+    SettingsForm {
+      Section {
+        SwipeRow(id: 0, openRow: $openRow, radius: 18, leading: trial(phone.swipeRight, .upload), trailing: trial(phone.swipeLeft, .red)) {
+          HStack(spacing: 12) {
+            Image(systemName: "arrow.left.and.right").font(.title3).foregroundStyle(.tint)
+            Text("Try it here: swipe either way").font(.subheadline.weight(.medium))
+            Spacer(minLength: 0)
+          }
+          .padding(16)
+          .card(radius: 18)
+        }
+        .listRowInsets(.init(top: 8, leading: 0, bottom: 8, trailing: 0))
+        .listRowBackground(Color.clear)
+        choice("Swipe right", $phone.swipeRight)
+        choice("Swipe left", $phone.swipeLeft)
+      } header: {
+        Text("Swiping a Transfer")
+      } footer: {
+        Text("Swipe a little to see the buttons, or all the way across to use the first one.")
+      }
+      Section {
+        Toggle("Haptics", isOn: $phone.haptics)
+      } footer: {
+        Text("Small taps you can feel when something clicks into place, lands or finishes.")
+      }
+      Section("More Gestures") {
+        gesture("hand.tap", "Tap the circle", "Pauses or resumes a transfer without opening it.")
+        gesture("hand.point.up.left", "Touch and hold", "Lifts a transfer and shows everything you can do with it.")
+        gesture("hand.draw", "Two fingers down the list", "Selects every transfer you pass.")
+        gesture("plus.circle", "Hold + and slide", "Goes straight to a choice when you let go.")
+        gesture("arrow.down", "Pull a page down", "Puts it back where it came from.")
+      }
+    }
+  }
+
+  private func choice(_ title: LocalizedStringKey, _ value: Binding<SwipeChoice>) -> some View {
+    Picker(title, selection: value) { ForEach(SwipeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+  }
+
+  private func trial(_ choice: SwipeChoice, _ tint: Color) -> [SwipeAction] {
+    guard choice != .nothing else { return [] }
+    return [
+      SwipeAction(id: choice.rawValue, title: choice.title, symbol: choice.symbol.replacingOccurrences(of: ".fill", with: ""), tint: tint) {
+        navigator.say(choice.title, symbol: choice.symbol)
+      }
+    ]
+  }
+
+  private func gesture(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+    HStack(spacing: 14) {
+      Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+        Text(detail).font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+struct NotificationSettings: View {
+  @Environment(AppModel.self) private var app
+  @Environment(AppSettings.self) private var settings
+  @Environment(PhoneSettings.self) private var phone
+  @Environment(\.scenePhase) private var phase
+  @State private var status: UNAuthorizationStatus = .notDetermined
+
+  var body: some View {
+    @Bindable var settings = settings
+    @Bindable var phone = phone
+    SettingsForm {
+      Section {
+        Toggle("Notify when a download completes", isOn: $settings.notifyOnCompletion)
+        Toggle("Play a sound", isOn: $settings.playCompletionSound).disabled(!settings.notifyOnCompletion)
+        Toggle("Notify when a transfer stops with an error", isOn: $settings.notifyOnErrors)
+        Toggle("Count finished downloads on the app icon", isOn: $phone.showsBadge)
+      }
+      Section {
+        switch status {
+        case .denied:
+          Text("Notifications are off for Swirl")
+          Button("Open Settings") { openSystemSettings() }
+        case .notDetermined, .provisional:
+          Button("Allow Notifications") {
+            Task {
+              _ = await app.notifier.requestAuthorization()
+              status = await app.notifier.status
+            }
+          }
+        default: Label("Notifications are allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        }
+      }
+    }
+    .task(id: phase) { status = await app.notifier.status }
+  }
+}
+
+struct WidgetSettings: View {
+  @Environment(AppModel.self) private var app
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section {
+        Toggle("Include recently completed transfers", isOn: $settings.widgetsIncludeCompleted)
+        LabeledContent("Shared data") {
+          if SharedFolder.isAvailable {
+            Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+          } else {
+            Label("Unavailable in this build", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+          }
+        }
+        Button("Refresh Widgets") {
+          app.widgets.reload()
+          Haptics.play(.success)
+        }
+      } footer: {
+        Text("Widgets refresh when transfers change and about once a minute while downloading.")
+      }
+      Section("Where to Find Them") {
+        place("apps.iphone", "Home Screen", "Touch and hold the background, tap Edit, then Add Widget, and search for Swirl.")
+        place("lock.iphone", "Lock Screen", "Touch and hold the Lock Screen, tap Customize, then add a widget.")
+        place("switch.2", "Control Center", "Open Control Center, tap +, then Add a Control, and search for Swirl.")
+        place("button.horizontal.top.press", "Action button", "In the Settings app, open Action Button, choose Controls or Shortcut, and pick one from Swirl.")
+      }
+    }
+  }
+
+  private func place(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+    HStack(alignment: .top, spacing: 14) {
+      Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+        Text(detail).font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+struct DownloadSettings: View {
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section {
+        DestinationRow(title: "Downloads folder", location: $settings.downloadLocation, isForSettings: true)
+        Toggle("Ask where to save each download", isOn: $settings.asksWhereToSave).disabled(settings.downloadCloud != nil)
+        Button("Show in Files", systemImage: "folder") { FilesApp.show(settings.downloadFolder) }.disabled(settings.downloadCloud != nil)
+      } footer: {
+        Text(
+          settings.asksWhereToSave
+            ? "You choose a folder each time. Automatic RSS downloads and Shortcuts always save here."
+            : "New transfers save here unless you choose another folder when adding them.")
+      }
+      Section { Toggle("Start transfers automatically", isOn: $settings.startAutomatically) }
+      Section { StorageBar().listRowInsets(.init()).listRowBackground(Color.clear) }
+    }
+  }
+}
+
+struct QueueSettings: View {
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section {
+        NumberRow(title: "Active downloads", value: $settings.maxActiveDownloads, range: 1...50)
+        NumberRow(title: "Active seeds", value: $settings.maxActiveSeeds, range: 1...100)
+        NumberRow(title: "Active transfers", value: $settings.maxActiveTorrents, range: 1...150)
+      } header: {
+        Text("Queue")
+      } footer: {
+        Text("Transfers beyond these limits wait in the queue. Force Start bypasses the queue.")
+      }
+      Section("Seeding Goals") {
+        Toggle("Stop seeding at ratio", isOn: $settings.ratioLimitEnabled.animation())
+        if settings.ratioLimitEnabled {
+          Stepper(value: $settings.ratioLimit, in: 0.1...20, step: 0.1) {
+            LabeledContent("Ratio", value: settings.ratioLimit.formatted(.number.precision(.fractionLength(1...2))))
+          }
+        }
+        Toggle("Stop seeding after a time", isOn: $settings.seedTimeLimitEnabled.animation())
+        if settings.seedTimeLimitEnabled {
+          Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes, in: 60...(24 * 60 * 30), step: 60)
+        }
+      }
+    }
+  }
+}
+
+struct BandwidthSettings: View {
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section("Global Limits") {
+        Toggle("Limit download speed", isOn: $settings.downloadLimitEnabled.animation())
+        if settings.downloadLimitEnabled { KilobyteRow(title: "Download", value: $settings.downloadLimit) }
+        Toggle("Limit upload speed", isOn: $settings.uploadLimitEnabled.animation())
+        if settings.uploadLimitEnabled { KilobyteRow(title: "Upload", value: $settings.uploadLimit) }
+      }
+      Section {
+        Toggle("Use alternative speed limits", isOn: $settings.alternativeSpeedsEnabled)
+        KilobyteRow(title: "Download", value: $settings.alternativeDownloadLimit)
+        KilobyteRow(title: "Upload", value: $settings.alternativeUploadLimit)
+      } header: {
+        Label("Alternative Speed Limits", systemImage: "tortoise")
+      } footer: {
+        Text(
+          settings.alternativeSpeedsFromSchedule
+            ? "On now because of the schedule below." : "Turn these on with the tortoise above your transfers, in Control Center or on a widget.")
+      }
+      Section("Schedule") {
+        Toggle("Use alternative limits on a schedule", isOn: $settings.scheduleEnabled.animation())
+        if settings.scheduleEnabled {
+          DatePicker("From", selection: minutes(\.scheduleStart), displayedComponents: .hourAndMinute)
+          DatePicker("To", selection: minutes(\.scheduleEnd), displayedComponents: .hourAndMinute)
+          DayPicker(days: $settings.scheduleDays)
+        }
+      }
+    }
+  }
+
+  private func minutes(_ keyPath: ReferenceWritableKeyPath<AppSettings, Int>) -> Binding<Date> {
+    Binding {
+      Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(settings[keyPath: keyPath] * 60))
+    } set: { date in
+      let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+      settings[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+  }
+}
+
+/// A week of round buttons. A finger can run over them to switch several.
+private struct DayPicker: View {
+  @Binding var days: Set<Int>
+  @State private var width: CGFloat = 300
+  @State private var sets: Bool?
+
+  /// Starting with the day a week starts with here.
+  private var order: [Int] { (0..<7).map { (Calendar.current.firstWeekday - 1 + $0) % 7 + 1 } }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(order, id: \.self) { day in
+        let isOn = days.contains(day)
+        Text(Calendar.current.veryShortStandaloneWeekdaySymbols[day - 1])
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+          .frame(width: 38, height: 38)
+          .background(isOn ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.well), in: .circle)
+          .frame(maxWidth: .infinity, minHeight: Metrics.touch)
+          .contentShape(.rect)
+          .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
+          .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+          .accessibilityAction { days.formSymmetricDifference([day]) }
+      }
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .contentShape(.rect)
+    .gesture(
+      DragGesture(minimumDistance: 0)
+        .onChanged { drag in
+          let day = order[min(max(Int(drag.location.x / max(width / 7, 1)), 0), 6)]
+          let turnsOn = sets ?? !days.contains(day)
+          sets = turnsOn
+          guard days.contains(day) != turnsOn else { return }
+          Haptics.play(.tick)
+          withAnimation(Motion.considerate(Motion.light)) { if turnsOn { days.insert(day) } else { days.remove(day) } }
+        }
+        .onEnded { _ in sets = nil })
+  }
+}
+
+struct PowerSettings: View {
+  @Environment(PhoneSettings.self) private var phone
+
+  var body: some View {
+    @Bindable var phone = phone
+    SettingsForm {
+      Section {
+        Toggle("Continue in the background", isOn: $phone.continuesInBackground)
+      } footer: {
+        Text("Downloads carry on when you leave Swirl, for as long as iOS allows. If it stops them, they continue the next time you open the app. Seeding only happens while Swirl is open.")
+      }
+      Section {
+        Toggle("Use mobile data", isOn: $phone.usesMobileData)
+      } footer: {
+        Text("When this is off, transfers wait for Wi-Fi.")
+      }
+      Section {
+        Toggle("Pause when the battery is low", isOn: $phone.pausesOnLowBattery)
+      } footer: {
+        Text("Below 20 percent, until you charge.")
+      }
+      Section { Toggle("Keep the screen on while playing", isOn: $phone.keepsScreenOn) }
+    }
+  }
+}
+
+struct ConnectionSettings: View {
+  @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section("Listening Port") {
+        LabeledContent("Port") {
+          TextField(
+            "Port", value: Binding(get: { settings.listenPort }, set: { settings.listenPort = min(max($0, 1024), 65535) }), format: .number.grouping(.never)
+          )
+          .keyboardType(.numberPad)
+          .multilineTextAlignment(.trailing)
+        }
+        Button("Random") {
+          Haptics.play(.tick)
+          settings.listenPort = Int.random(in: 49152...65000)
+        }
+        Toggle("Pick a random port at launch", isOn: $settings.randomizePort)
+        Label(
+          store.statistics.isListening ? "Accepting connections on \(store.statistics.listenPort.formatted(.number.grouping(.never)))" : "Not listening",
+          systemImage: store.statistics.isListening ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+        )
+        .foregroundStyle(store.statistics.isListening ? .green : .orange)
+      }
+      Section("Connections") {
+        NumberRow(title: "Maximum connections", value: $settings.maxConnections, range: 20...2000, step: 20)
+        NumberRow(title: "Per transfer", value: $settings.maxConnectionsPerTorrent, range: 5...500, step: 5)
+        NumberRow(title: "Upload slots per transfer", value: $settings.uploadSlots, range: 1...50)
+      }
+      Section {
+        Picker("Encryption", selection: $settings.encryption) { ForEach([EncryptionMode.prefer, .require, .disabled], id: \.self) { Text($0.title).tag($0) } }
+      } footer: {
+        Text("Encrypted connections obscure BitTorrent traffic from network middleboxes. Requiring encryption may reduce available peers.")
+      }
+    }
+  }
+}
+
+struct PrivacySettings: View {
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section {
+        Toggle("Distributed Hash Table (DHT)", isOn: $settings.dhtEnabled)
+        Toggle("Peer Exchange (PEX)", isOn: $settings.pexEnabled)
+        Toggle(
+          "Local Peer Discovery",
+          isOn: Binding {
+            settings.lpdEnabled && settings.localNetworkRequested
+          } set: { isOn in
+            settings.lpdEnabled = isOn
+            if isOn { settings.localNetworkRequested = true }
+          })
+      } header: {
+        Text("Peer Discovery")
+      } footer: {
+        Text("These find peers without trackers. They’re always off for private torrents.")
+      }
+      Section {
+        LabeledContent("Peer encryption", value: settings.encryption.title)
+      } footer: {
+        Text("Your IP address is visible to peers in the swarm and to trackers. Swirl doesn’t collect analytics or send data anywhere else.")
+      }
+    }
+  }
+}
+
+struct AdvancedSettings: View {
+  @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
+
+  var body: some View {
+    @Bindable var settings = settings
+    SettingsForm {
+      Section { Toggle("Announce to every tracker tier", isOn: $settings.announceToAllTiers) }
+      Section("Statistics") {
+        LabeledContent("Downloaded (all time)", value: Format.bytes(store.statistics.allTimeDownloaded))
+        LabeledContent("Uploaded (all time)", value: Format.bytes(store.statistics.allTimeUploaded))
+        LabeledContent("DHT nodes", value: store.statistics.dhtNodes.formatted())
+        LabeledContent("Connected peers", value: store.statistics.connectedPeers.formatted())
+      }
+    }
+  }
+}

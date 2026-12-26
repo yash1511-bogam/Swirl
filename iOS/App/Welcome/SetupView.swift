@@ -1,0 +1,296 @@
+import SwiftUI
+import UserNotifications
+
+/// What Swirl can do and what it needs for it, one card at a time. The cards are a stack of things that follow
+/// the finger, and each can be decided right on it.
+struct SetupView: View {
+  @Environment(AppModel.self) private var app
+  @Environment(AppSettings.self) private var settings
+  @Environment(PhoneSettings.self) private var phone
+  @Binding var arrowFrame: CGRect
+  let onFinish: () -> Void
+
+  private enum Card: Int, CaseIterable, Identifiable {
+    case notifications, folder, network, background, haptics
+    var id: Int { rawValue }
+  }
+
+  @State private var card: Card? = .notifications
+  @State private var status: UNAuthorizationStatus = .notDetermined
+  @State private var isPicking = false
+  @State private var feels = 0
+
+  var body: some View {
+    @Bindable var phone = phone
+    GeometryReader { geometry in
+      let isShort = geometry.size.height < 560
+      VStack(spacing: 0) {
+        if !isShort {
+          LayeredArrow(size: 84)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
+            .padding(.top, 22)
+          Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 14)
+          Text("Choose what Swirl can do. You can change any of these later in Settings.")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 36)
+            .padding(.top, 6)
+        }
+        deck
+        dots.padding(.bottom, 16)
+        BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 10)
+        Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+      }
+      .frame(maxWidth: .infinity)
+    }
+    .safeAreaPadding(.vertical, 1)
+    .onCanvas()
+    .task { status = await app.notifier.status }
+    .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+      guard case .success(let url) = result else { return }
+      FolderAccess.remember(url)
+      settings.downloadLocation = .folder(url)
+      Haptics.play(.success)
+    }
+  }
+
+  private var isLast: Bool { card == Card.allCases.last }
+
+  private var deck: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 14) {
+        ForEach(Card.allCases) { card in
+          page(card)
+            .containerRelativeFrame(.horizontal) { width, _ in min(width - 56, 420) }
+            .scrollTransition(axis: .horizontal) { content, phase in
+              content
+                .scaleEffect(1 - abs(phase.value) * 0.08)
+                .rotationEffect(.degrees(phase.value * 4), anchor: .bottom)
+                .opacity(1 - abs(phase.value) * 0.35)
+            }
+            .id(card)
+        }
+      }
+      .scrollTargetLayout()
+      .padding(.vertical, 24)
+    }
+    .contentMargins(.horizontal, 28, for: .scrollContent)
+    .scrollTargetBehavior(.viewAligned)
+    .scrollPosition(id: $card, anchor: .center)
+    .scrollIndicators(.hidden)
+    .scrollClipDisabled()
+    .onChange(of: card) { Haptics.play(.tick) }
+  }
+
+  private var dots: some View {
+    HStack(spacing: 7) {
+      ForEach(Card.allCases) { item in
+        Capsule()
+          .fill(item == card ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+          .frame(width: item == card ? 24 : 8, height: 8)
+      }
+    }
+    .moves(Motion.light, with: card)
+    .accessibilityHidden(true)
+  }
+
+  // MARK: Cards
+
+  @ViewBuilder private func page(_ card: Card) -> some View {
+    switch card {
+    case .notifications:
+      SetupCard(symbol: "bell.badge.fill", tint: .red, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
+        switch status {
+        case .authorized, .provisional, .ephemeral: GrantedBadge()
+        case .denied: SetupButton("Open Settings") { openSystemSettings() }
+        default:
+          SetupButton("Allow") {
+            Task {
+              let isAllowed = await app.notifier.requestAuthorization()
+              status = await app.notifier.status
+              Haptics.play(isAllowed ? .success : .soft)
+            }
+          }
+        }
+      }
+    case .folder:
+      SetupCard(
+        symbol: "folder.fill", tint: .blue, title: "Download Location",
+        detail: "Downloads are in the Files app, under Swirl. You can choose another folder, such as one in iCloud Drive or on a drive you connect."
+      ) {
+        VStack(spacing: 12) {
+          LocationLabel(location: settings.downloadLocation).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+          SetupButton("Choose…", isQuiet: true) { isPicking = true }
+        }
+      }
+    case .network:
+      SetupCard(symbol: "network", tint: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. iOS will ask for permission.") {
+        if settings.localNetworkRequested { GrantedBadge(title: "Requested") } else {
+          SetupButton("Allow") {
+            Haptics.play(.success)
+            Motion.run { settings.localNetworkRequested = true }
+          }
+        }
+      }
+    case .background:
+      SetupCard(
+        symbol: "lock.iphone", tint: .indigo, title: "While You’re Away",
+        detail: "Downloads can carry on after you leave the app, and show how far they are on your Lock Screen and in the Dynamic Island."
+      ) {
+        @Bindable var phone = phone
+        @Bindable var settings = settings
+        VStack(spacing: 14) {
+          Toggle("Continue in the background", isOn: $phone.continuesInBackground)
+          Toggle("Live Activities", isOn: $settings.showLiveActivity)
+        }
+        .font(.subheadline.weight(.medium))
+        .onChange(of: phone.continuesInBackground) { Haptics.play(.tick) }
+        .onChange(of: settings.showLiveActivity) { Haptics.play(.tick) }
+      }
+    case .haptics:
+      SetupCard(symbol: "hand.tap.fill", tint: .pink, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
+        @Bindable var phone = phone
+        VStack(spacing: 14) {
+          HapticTrack(isOn: phone.haptics)
+          Toggle("Haptics", isOn: $phone.haptics).font(.subheadline.weight(.medium)).onChange(of: phone.haptics) { Haptics.play(.land) }
+        }
+      }
+    }
+  }
+
+  private func next() {
+    guard let card, let following = Card(rawValue: card.rawValue + 1) else { return finish() }
+    withAnimation(Motion.considerate(Motion.heavy)) { self.card = following }
+  }
+
+  private func finish() {
+    // Peers on the local network are part of normal operation. iOS asks the first time Swirl reaches them.
+    settings.localNetworkRequested = true
+    Haptics.play(.success)
+    Motion.run(Motion.heavy, onFinish)
+  }
+}
+
+private struct SetupCard<Control: View>: View {
+  let symbol: String
+  let tint: Color
+  let title: LocalizedStringKey
+  let detail: LocalizedStringKey
+  @ViewBuilder let control: Control
+
+  var body: some View {
+    ViewThatFits(in: .vertical) {
+      content
+      ScrollView { content }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .card(radius: 34)
+    .accessibilityElement(children: .contain)
+  }
+
+  private var content: some View {
+    VStack(spacing: 16) {
+      Image(systemName: symbol)
+        .font(.system(size: 36, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 80, height: 80)
+        .background(tint.gradient, in: .rect(cornerRadius: 24, style: .continuous))
+        .shadow(color: tint.opacity(0.35), radius: 16, y: 8)
+        .accessibilityHidden(true)
+      Text(title).font(.title2.weight(.bold))
+      Text(detail).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+      control.padding(.top, 8)
+    }
+    .padding(26)
+    .frame(maxWidth: .infinity)
+  }
+}
+
+private struct SetupButton: View {
+  let title: LocalizedStringKey
+  var isQuiet = false
+  let action: () -> Void
+
+  init(_ title: LocalizedStringKey, isQuiet: Bool = false, action: @escaping () -> Void) {
+    self.title = title
+    self.isQuiet = isQuiet
+    self.action = action
+  }
+
+  var body: some View {
+    Button(action: action) {
+      Text(title)
+        .font(.headline)
+        .foregroundStyle(.tint)
+        .padding(.horizontal, 30)
+        .frame(minHeight: 48)
+        .background(isQuiet ? AnyShapeStyle(Color.well) : AnyShapeStyle(Color.accentColor.opacity(0.14)), in: .capsule)
+    }
+    .buttonStyle(.press)
+  }
+}
+
+private struct GrantedBadge: View {
+  var title: LocalizedStringKey = "Allowed"
+
+  var body: some View {
+    Label(title, systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green).frame(minHeight: 48).transition(.pop)
+  }
+}
+
+/// A knob on a track with notches, only there to be felt.
+private struct HapticTrack: View {
+  let isOn: Bool
+  @State private var position: CGFloat = 0.5
+  @State private var start: CGFloat?
+  @State private var notch = 4
+  private let notches = 9
+
+  var body: some View {
+    GeometryReader { geometry in
+      let room = geometry.size.width - 48
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.well)
+        HStack(spacing: 0) {
+          ForEach(0..<notches, id: \.self) { index in
+            Circle().fill(.primary.opacity(index == notch ? 0 : 0.18)).frame(width: 5, height: 5).frame(maxWidth: .infinity)
+          }
+        }
+        .padding(.horizontal, 24 - room / CGFloat(notches - 1) / 2)
+        Circle()
+          .fill(.white)
+          .overlay { LayeredArrow(size: 28) }
+          .shadow(color: .black.opacity(0.18), radius: start == nil ? 5 : 10, y: start == nil ? 2 : 6)
+          .frame(width: 48, height: 48)
+          .scaleEffect(start == nil ? 1 : 1.1)
+          .offset(x: position * room)
+          .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+              .onChanged { drag in
+                if start == nil {
+                  Haptics.play(.lift)
+                  withAnimation(Motion.considerate(Motion.light)) { start = position }
+                }
+                position = Motion.bounded((start ?? 0.5) + drag.translation.width / max(room, 1), in: 0...1, limit: 0.12)
+                let new = min(max(Int((position * CGFloat(notches - 1)).rounded()), 0), notches - 1)
+                if new != notch {
+                  notch = new
+                  Haptics.play(.tick)
+                }
+              }
+              .onEnded { drag in
+                let rest = CGFloat(notch) / CGFloat(notches - 1)
+                withAnimation(Motion.release(velocity: drag.velocity.width, distance: (rest - position) * room, bounce: 0.35)) {
+                  position = rest
+                  start = nil
+                }
+                Haptics.play(.land)
+              })
+      }
+    }
+    .frame(height: 48)
+    .opacity(isOn ? 1 : 0.5)
+    .accessibilityHidden(true)
+  }
+}

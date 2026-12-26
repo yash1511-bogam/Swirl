@@ -1,0 +1,60 @@
+import SwiftUI
+import UIKit
+
+@main
+struct SwirlApp: App {
+  @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  @Environment(\.scenePhase) private var phase
+  @AppStorage("hasCompletedOnboarding") private var isSetUp = false
+  private let app = AppModel.shared
+
+  var body: some Scene {
+    WindowGroup {
+      ZStack {
+        RootView()
+        if !isSetUp { WelcomeView { isSetUp = true }.transition(.opacity).zIndex(1) }
+      }
+      .environment(app)
+      .environment(app.store)
+      .environment(app.settings)
+      .environment(app.phone)
+      .environment(app.feeds)
+      .environment(app.media)
+      .environment(app.cloud)
+      .environment(app.uploads)
+      .environment(app.navigator)
+      .environment(app.conditions)
+      .onOpenURL { app.open($0) }
+      #if DEBUG
+      .modifier(DemoOptions())
+      #endif
+    }
+    .onChange(of: phase) { _, new in
+      switch new {
+      case .active: app.becameActive()
+      case .background: app.wentToBackground()
+      default: break
+      }
+    }
+  }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+  func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    AppModel.shared.background.register()
+    AppModel.shared.start()
+    return true
+  }
+
+  func applicationWillTerminate(_ application: UIApplication) {
+    let app = AppModel.shared
+    app.widgets.appWillPause()
+    // There are only a few seconds, but saving takes less than one.
+    let session = app.store.session, isSaved = DispatchSemaphore(value: 0)
+    Task.detached {
+      await session.shutdown()
+      isSaved.signal()
+    }
+    _ = isSaved.wait(timeout: .now() + 3)
+  }
+}
