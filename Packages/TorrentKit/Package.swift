@@ -54,6 +54,8 @@ if Context.environment["SWIRL_ANDROID"] != nil {
     .package(url: "https://github.com/apple/swift-crypto", exact: "5.4.0"),
     .package(url: "https://github.com/swiftlang/swift-toolchain-sqlite", exact: "1.0.13"),
   ]
+  // These start programs that only a Mac has.
+  package.targets.removeAll { $0.name == "CloudStorageTests" }
   let standIns = ["Network", "OSLog", "SQLite3", "UniformTypeIdentifiers", "AndroidSupport"]
   for target in package.targets where !target.isTest && target.name != "CCurl" {
     target.dependencies += standIns.map { .target(name: $0) }

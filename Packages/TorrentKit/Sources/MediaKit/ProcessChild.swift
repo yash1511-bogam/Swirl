@@ -46,35 +46,42 @@ final class ProcessChild: Sendable {
   /// Foundation's `Process` can only pass on three pipes.
   init(_ step: ProcessChain.Step, inputs: [Int32], output: Int32, errors: Int32, environment: [String: String], folder: URL) throws {
     #if os(Android)
-    // These are pointers there, which the calls below set.
-    var actions = posix_spawn_file_actions_t(bitPattern: 1)!
-    posix_spawn_file_actions_init(&actions)
-    var made: posix_spawnattr_t?
-    posix_spawnattr_init(&made)
-    guard var attributes = made else { throw MediaError.other(String(cString: strerror(ENOMEM))) }
+    let actions = SpawnSetting(), attributes = SpawnSetting()
+    posix_spawn_file_actions_init(actions.pointer())
+    posix_spawnattr_init(attributes.pointer())
+    defer {
+      posix_spawn_file_actions_destroy(actions.pointer())
+      posix_spawnattr_destroy(attributes.pointer())
+    }
     #else
     var actions: posix_spawn_file_actions_t?
     var attributes: posix_spawnattr_t?
     posix_spawn_file_actions_init(&actions)
     posix_spawnattr_init(&attributes)
-    #endif
     defer {
       posix_spawn_file_actions_destroy(&actions)
       posix_spawnattr_destroy(&attributes)
     }
+    #endif
     // Everything else this app has open stays closed to it.
-    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF))
+    let flags = Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF)
     var signals = sigset_t()
     sigfillset(&signals)
-    posix_spawnattr_setsigdefault(&attributes, &signals)
-    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
     // Out of the way first, so none of the numbers below is still in use.
     let copies = (inputs + [output, errors]).map { fcntl($0, F_DUPFD_CLOEXEC, 32) }
     defer { for copy in copies { close(copy) } }
-    posix_spawn_file_actions_adddup2(&actions, copies[inputs.count], 1)
-    posix_spawn_file_actions_adddup2(&actions, copies[inputs.count + 1], 2)
-    for number in inputs.indices { posix_spawn_file_actions_adddup2(&actions, copies[number], Int32(3 + number)) }
-    #if os(macOS)
+    // What each copy becomes: the output, the errors, and then the inputs.
+    let numbers = inputs.indices.map { Int32(3 + $0) } + [1, 2]
+    #if os(Android)
+    posix_spawnattr_setflags(attributes.pointer(), flags)
+    posix_spawnattr_setsigdefault(attributes.pointer(), &signals)
+    posix_spawn_file_actions_addopen(actions.pointer(), 0, "/dev/null", O_RDONLY, 0)
+    for (copy, number) in zip(copies, numbers) { posix_spawn_file_actions_adddup2(actions.pointer(), copy, number) }
+    #else
+    posix_spawnattr_setflags(&attributes, flags)
+    posix_spawnattr_setsigdefault(&attributes, &signals)
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+    for (copy, number) in zip(copies, numbers) { posix_spawn_file_actions_adddup2(&actions, copy, number) }
     posix_spawn_file_actions_addchdir(&actions, folder.path)
     #endif
 
@@ -83,8 +90,7 @@ final class ProcessChild: Sendable {
     defer { for text in arguments + variables { free(text) } }
     var id: pid_t = 0
     #if os(Android)
-    var finalActions = Optional(actions), finalAttributes = Optional(attributes)
-    let status = posix_spawn(&id, step.tool.path, &finalActions, &finalAttributes, &arguments, &variables)
+    let status = posix_spawn(&id, step.tool.path, actions.constant(), attributes.constant(), &arguments, &variables)
     #else
     let status = posix_spawn(&id, step.tool.path, &actions, &attributes, &arguments, &variables)
     #endif
@@ -101,3 +107,15 @@ final class ProcessChild: Sendable {
   }
   #endif
 }
+
+#if os(Android)
+/// One of the two settings `posix_spawn` takes. They're pointers there, and its headers don't agree on whether they can
+/// be empty, so this fits either way.
+private final class SpawnSetting {
+  private let storage = UnsafeMutableRawPointer.allocate(byteCount: MemoryLayout<OpaquePointer?>.size, alignment: MemoryLayout<OpaquePointer?>.alignment)
+  init() { storage.initializeMemory(as: OpaquePointer?.self, repeating: nil, count: 1) }
+  deinit { storage.deallocate() }
+  func pointer<T>() -> UnsafeMutablePointer<T> { storage.assumingMemoryBound(to: T.self) }
+  func constant<T>() -> UnsafePointer<T> { UnsafePointer(pointer()) }
+}
+#endif
