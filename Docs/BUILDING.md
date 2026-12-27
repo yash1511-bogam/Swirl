@@ -42,8 +42,12 @@ Scripts/verify-arm64.sh path/to/Swirl.app
 ```
 Every Mach-O binary in the bundle (app, extension, frameworks) must be `arm64` only.
 
+## iPhone, iPad and Android
+See `iOS/README.md`, `Android/README.md` and `MOBILE.md`. `Scripts/mobile-tools/prepare.sh ios|sim|android` prepares Python, yt-dlp and
+FFmpeg for them, and `Scripts/setup-android-build.sh` installs what Android needs besides a JDK and its SDK.
+
 ## Automatic builds
-GitHub Actions tests, builds and publishes every push to `main`. See RELEASE.md.
+GitHub Actions tests, builds and publishes all three apps for every push to `main`. See RELEASE.md.
 
 ## Debug-only tools
 Debug builds include a **Developer** menu (Preview Dock Progress) and Darwin-notification hooks for

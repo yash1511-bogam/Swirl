@@ -36,7 +36,7 @@ done
 iconutil --convert icns --output "$work/disk.icns" "$work/disk.iconset"
 
 mkdir "$volume"
-retry hdiutil attach "$work/draft.dmg" -mountpoint "$volume" -nobrowse -noautoopen -quiet
+retry diskutil image attach --nobrowse --mountPoint "$volume" "$work/draft.dmg" > /dev/null
 "$work/tools/bin/python3" "$root/Scripts/dmg/layout.py" "$volume"
 cp "$work/disk.icns" "$volume/.VolumeIcon.icns"
 # Finder's flag for "has its own icon".

@@ -10,7 +10,7 @@ Android/   Swirl for Android: Jetpack Compose on top of
 Packages/TorrentKit   the shared engine
 ```
 
-Work is committed locally after every step that builds. Nothing is pushed.
+Every push to `main` builds and publishes all three apps with the same version: see `RELEASE.md`.
 
 ## Feel
 Every control behaves like an object.
@@ -147,9 +147,10 @@ availability:[Int],downloading:{piece:fraction}}. `CloudAccountInfo` {id,provide
 
 Until the library is ready the Android app uses `DemoBridge`, which implements the same interface with sample data.
 
-## Progress
-- [x] Engine: iOS · Android · cloud drivers for phones
-- [ ] Video tools for phones, tested with real downloads
-- [ ] iOS: app · widgets, controls, Live Activity · share extension · languages
-- [ ] Android: app · widgets, tiles, Live Update · share target · languages
-- [ ] Both checked against the table above
+## What's checked, and how
+- **Engine:** its tests on a Mac and on an Android emulator; torrents, FTP and SFTP against real servers.
+- **Video & Audio:** whole downloads, pausing, resuming, playing and converting in both apps.
+- **Every screen:** by eye, on a small and a large phone, on tablets upright and on their side, in light and dark, in German and at the
+  largest text size. `Android/tools/shots.sh` and the launch arguments of the iPhone app make the pictures again.
+- **What needs a real phone:** how haptics feel, how long iOS lets downloads go on in the background, and converting with the phone's own
+  video hardware. Simulators and emulators have none of these.

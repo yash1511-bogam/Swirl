@@ -76,10 +76,21 @@ by the GPL and FFmpeg by the LGPL, so releases must keep their licences (Setting
 the links to their source code. Before a release, check for a newer yt-dlp.
 
 ### Automatic builds
-Every push to `main` runs `.github/workflows/build.yml` on an Apple silicon Mac: it runs the tests,
-builds with `Scripts/package-ci.sh` and adds a disk image to Releases. Each run raises the version by one:
-run 17 is 0.17, run 18 is 0.18. To change the first part, edit `version` in `Scripts/package-ci.sh`, and the
-way `ReleaseChecker` reads tags. These builds are for Apple silicon only and aren't notarized, so macOS asks people to
+Every push to `main` runs `.github/workflows/build.yml`. It builds the three apps beside each other, each on an Apple
+silicon Mac, and publishes them together as one release when all of them have succeeded:
+
+| App | Tests | Script | File |
+| --- | --- | --- | --- |
+| Mac | the engine's, in `Packages/TorrentKit` | `Scripts/package-ci.sh` | `Swirl-0.N-arm64.dmg`, `appcast.xml` |
+| iPhone and iPad | `Scripts/test-ios-ci.sh` | `Scripts/package-ios-ci.sh` | `Swirl-0.N-ios.ipa` |
+| Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh` | `Swirl-0.N-android.apk` |
+
+**One version for all three.** N is the number of the run: run 18 is 0.18, on every system. The scripts get it as their
+argument, check that it's in the finished app, and the release stops if the three differ. A build that isn't a release is
+0.0 everywhere. To change the first part, edit `version` in the three scripts, `versionName` in
+`Android/app/build.gradle.kts`, and the way `ReleaseChecker` and `Updates.kt` read tags.
+
+The Mac's builds are for Apple silicon only and aren't notarized, so macOS asks people to
 allow them in System Settings › Privacy & Security. That's only needed the first time: updates that the app
 installs itself open right away.
 
@@ -90,7 +101,22 @@ belongs to another key.
 Compiled code, packages and the media tools are cached between runs, so a push only compiles what
 changed. To start over, delete the caches under Actions › Caches.
 
-To try it on your Mac: `Scripts/package-ci.sh 1`.
+To try it on your Mac: `Scripts/package-ci.sh 1`, `Scripts/package-ios-ci.sh 1` and `Scripts/package-android-ci.sh 1`.
+
+### Android's signing key
+Android only installs an update that's signed with the same key as the version before. `Scripts/setup-android-key.sh` makes that
+key once, keeps it in your login keychain as “Swirl for Android”, and saves it as the repository's encrypted secrets
+`ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`. The fingerprint of its certificate is in `Android/release-certificate.sha256`, and
+a release signed with any other key fails.
+
+**Back it up.** Without it, everyone has to remove Swirl and install it again. In Keychain Access, search for “Swirl Android” and
+keep both items somewhere safe, not in the project. On another Mac, add them to the login keychain with the same names
+and account, and run the script again.
+
+### iPhone and iPad without a developer account
+The `.ipa` is signed ad hoc: no iPhone accepts that, but AltStore, Sideloadly and similar tools find the entitlements in it when
+they sign it again with a person's own Apple Account. With an Apple Developer Program membership, set `DEVELOPMENT_TEAM` in
+`iOS/Swirl.xcodeproj`, archive in Xcode and distribute with TestFlight or the App Store.
 
 ## 5. Mac App Store
 The App Store installs updates itself and doesn't accept apps with their own updater, or programs that

@@ -25,7 +25,9 @@ JDK 21 and the Android SDK are needed. `Bridge/build.sh` builds the engine; with
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
 
-Release builds are shrunk, write nothing to the log, and are signed with the debug key until there's a real one.
+Release builds are shrunk and write nothing to the log. `../Scripts/package-android-ci.sh <number>` makes them the way GitHub does. They're
+signed with the real key where it's given, and with this computer's debug key otherwise: see “Android's signing key” in
+`../Docs/RELEASE.md`.
 
 ## Texts, icons and artwork
 - Texts are in `tools/strings`. Run `python3 tools/strings.py` after changing them. Translations that the Mac app already has

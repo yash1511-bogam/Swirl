@@ -1,15 +1,20 @@
-# Tests Swirl, builds it for Apple silicon and publishes it under Releases, for every push to
-# main. Intel Macs aren't supported: the project only builds arm64, and the packaging script fails if
-# any Intel code is left.
+# Tests Swirl, builds it for the Mac, for iPhone and iPad, and for Android, and publishes all three together
+# under Releases, for every push to main. The three are built beside each other and get the same version
+# number: the number of the run. Nothing is published unless all of them succeed.
 #
-# Four caches keep it fast. They're saved as soon as they're ready, so a run that fails later still
-# speeds up the next one:
-#   ffmpeg    FFmpeg, until Scripts/build-ffmpeg.sh changes. Building it takes several minutes
+# Intel Macs aren't supported: the project only builds arm64, and the packaging script fails if any Intel
+# code is left.
+#
+# Caches keep it fast. They're saved as soon as they're ready, so a run that fails later still speeds up the
+# next one:
+#   ffmpeg    FFmpeg, until Scripts/build-ffmpeg.sh changes. Building it takes several minutes. Phones have
+#             their own, ffmpeg-ios and ffmpeg-android
 #   tools     yt-dlp and QuickJS, with FFmpeg, until the scripts that prepare them change
 #   packages  Sparkle, until its version changes. It remembers the folder it's in, which is named after
 #             the repository, so a renamed repository starts a new one
 #   compiled  Xcode's compilation cache. It goes by what's in each file, so a new push only compiles
-#             the parts that changed
+#             the parts that changed. iPhones have their own, compiled-ios
+#   gradle    What Gradle downloads for Android, until a version changes
 name: Build
 
 on:
@@ -23,11 +28,11 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: Build for Apple silicon
+  mac:
+    name: Mac
     # An Apple silicon Mac. The project format and the macOS 27.3 SDK need a recent Xcode 27.
     runs-on: xcode-27
     timeout-minutes: 45
@@ -132,21 +137,195 @@ jobs:
           path: build/cache
           key: ${{ steps.compiled.outputs.cache-primary-key }}
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 3
+
+  ios:
+    name: iPhone and iPad
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the newest Xcode
+        id: xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)
+          sudo xcode-select --switch "$xcode"
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            Vendor/Mobile/ios
+            Vendor/Mobile/libs-ios
+          key: ffmpeg-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*') }}
+
+      - name: Prepare Python, yt-dlp and FFmpeg
+        run: Scripts/mobile-tools/prepare.sh ios
+
+      - name: Save FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            Vendor/Mobile/ios
+            Vendor/Mobile/libs-ios
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: Restore compiled code
+        id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: build/cache
+          key: compiled-ios-${{ steps.xcode.outputs.build }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compiled-ios-${{ steps.xcode.outputs.build }}-
+
+      - name: Test
+        run: Scripts/test-ios-ci.sh
+
+      - name: Build and package
+        run: Scripts/package-ios-ci.sh "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release"
+
+      - name: Save compiled code
+        if: always() && steps.compiled.outputs.cache-primary-key != ''
+        uses: actions/cache/save@v6
+        with:
+          path: build/cache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    name: Android
+    # The same Mac as for the others, so that it builds just like it does on a developer's.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      # The machine's own setting is an older one.
+      ANDROID_NDK_HOME: /Users/runner/Library/Android/ndk/android-ndk-r30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the Swift SDK for Android and the NDK
+        run: Scripts/setup-android-build.sh
+
+      - name: Restore FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            Vendor/Mobile/android
+            Vendor/Mobile/libs-android
+          key: ffmpeg-android-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*') }}
+
+      - name: Prepare Python, yt-dlp and FFmpeg
+        run: Scripts/mobile-tools/prepare.sh android
+
+      - name: Save FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            Vendor/Mobile/android
+            Vendor/Mobile/libs-android
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: Restore Gradle's downloads
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('Android/gradle/libs.versions.toml', 'Android/gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Test, build and package
+        env:
+          # Sign the app. Scripts/setup-android-key.sh saves them.
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: Scripts/package-android-ci.sh "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release"
+
+      - name: Save Gradle's downloads
+        if: steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Release
+    needs: [mac, ios, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: apps
+
+      - name: Check that all three have the same version
+        run: |
+          version="0.$GITHUB_RUN_NUMBER"
+          for app in mac ios android; do test "$(cat "apps/$app/version")" = "$version"; done
+          mkdir release
+          mv apps/*/Swirl-"$version"-* apps/mac/appcast.xml release/
+          cd release
+          for sum in ./*.sha256; do sha256sum --check "$sum"; done
+          test "$(ls ./*.dmg ./*.ipa ./*.apk | wc -l)" -eq 3
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          cd "$RUNNER_TEMP/release"
-          version=$(cat version)
+          version="0.$GITHUB_RUN_NUMBER"
           {
             if [ -n "$MESSAGE" ]; then printf '%s\n\n' "$MESSAGE" | grep -v '^Co-Authored-By:' || true; fi
-            echo "---"
-            echo "For Macs with Apple silicon (M1 or later) and macOS 26 or later. Intel Macs aren't supported."
-            echo
-            echo "This automatic build isn't notarized by Apple. The first time you open it, macOS blocks it: go to System Settings › Privacy & Security and click **Open Anyway**."
+            cat <<END
+          ---
+          | | Download | Needs |
+          | --- | --- | --- |
+          | **Mac** | \`Swirl-$version-arm64.dmg\` | Apple silicon (M1 or later) and macOS 26 or later |
+          | **Android** | \`Swirl-$version-android.apk\` | Android 10 or later |
+          | **iPhone and iPad** | \`Swirl-$version-ios.ipa\` | iOS 26 or later, and a tool that signs it for you |
+
+          **Mac:** this automatic build isn't notarized by Apple. The first time you open it, macOS blocks it: go to System Settings › Privacy & Security and click **Open Anyway**.
+
+          **Android:** open the file on your phone, and allow your browser to install apps when Android asks.
+
+          **iPhone and iPad:** Apple only lets an iPhone open apps that are signed for it. Install the file with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple Account. With a free account it has to be renewed every 7 days.
+          END
           } > notes.md
-          # Installed copies read appcast.xml from the latest release, and update themselves from it.
-          gh release create "v$version" ./*.dmg ./*.sha256 ./appcast.xml \
+          # Installed copies on Macs read appcast.xml from the latest release, and update themselves from it.
+          gh release create "v$version" release/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Swirl $version" --notes-file notes.md --latest

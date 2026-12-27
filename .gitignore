@@ -32,7 +32,77 @@ node_modules/
 
 # Environment
 .env
-.env.local
+
+# Keys, certificates and passwords. Releases get theirs from the repository's encrypted secrets.
+*.jks
+*.keystore
+*.bks
+*.p12
+*.pfx
+*.p8
+*.pepk
+*.key
+*.pem
+*.cer
+*.crt
+*.der
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+id_rsa*
+id_ed25519*
+id_ecdsa*
+known_hosts
+keystore.properties
+signing.properties
+secrets.properties
+secrets.xcconfig
+*.secrets
+google-services.json
+GoogleService-Info.plist
+play-service-account*.json
+AuthKey_*
+.netrc
+.env.*
+
+# iOS and Mac builds
+*.ipa
+*.app/
+*.dmg
+*.dSYM/
+*.dSYM.zip
+*.xcarchive/
+*.xcresult/
+*.hmap
+DerivedData/
+ExportOptions.plist
+fastlane/report.xml
+fastlane/test_output/
+
+# Android builds
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+local.properties
+captures/
+*.iml
+*.apk
+*.apks
+*.aab
+*.aar
+*.dex
+*.hprof
+output-metadata.json
+/Android/app/src/main/jniLibs/
+/Android/app/release/
+
+# Data from running the apps
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+crash-*.txt
 
 # Build
 build/
