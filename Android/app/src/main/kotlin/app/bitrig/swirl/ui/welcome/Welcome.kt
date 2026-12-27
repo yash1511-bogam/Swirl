@@ -95,6 +95,7 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   /** Where the arrow is drawn, and where the finger is, compared to where it hangs. */
   val pull = remember { Animatable(0f) }
   var pulled by remember { mutableFloatStateOf(0f) }
+  var isHeld by remember { mutableStateOf(false) }
   val leaving = remember { Animatable(0f) }
   var size by remember { mutableStateOf(IntSize.Zero) }
 
@@ -116,10 +117,10 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
     }
   }
 
-  fun flick() {
+  fun flick(byHand: Boolean = true) {
     if (isFlicked) return
     isFlicked = true
-    haptics.armed()
+    if (byHand) haptics.armed()
     // It's in the finger's way already, so it needn't gather strength first.
     time = maxOf(time, WelcomeFilm.FALLS)
   }
@@ -130,6 +131,12 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
       leaving.animateTo(1f, spring(0.92f, if (reduceMotion) 400f else 60f, 0.002f))
       done()
     }
+  }
+  // Nobody has to play along.
+  LaunchedEffect(Unit) {
+    delay(7_500)
+    while (isHeld) delay(200)
+    if (phase == Phase.Playing) flick(byHand = false)
   }
   BackHandler { activity?.moveTaskToBack(true) }
 
@@ -145,12 +152,16 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   val isWaiting = phase == Phase.Playing && !isFlicked
   Box(
     Modifier.fillMaxSize().onSizeChanged { size = it }.semantics { contentDescription = if (isWaiting) hint else welcome }
-      .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = { haptics.lift() }, onDragStopped = { velocity ->
+      .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = {
+        isHeld = true
+        haptics.lift()
+      }, onDragStopped = { velocity ->
+        isHeld = false
         if (velocity > 500 * density || pulled > size.height * 0.14f) flick() else scope.launch { pull.animateTo(0f, Springs.medium(), velocity) }
         pulled = 0f
       })
       // A tap is enough for anyone who can't flick.
-      .clickable(remember { MutableInteractionSource() }, null, isWaiting, onClick = ::flick),
+      .clickable(remember { MutableInteractionSource() }, null, isWaiting, onClick = { flick() }),
   ) {
     Canvas(Modifier.fillMaxSize()) {
       if (phase == Phase.Leaving && !reduceMotion) {

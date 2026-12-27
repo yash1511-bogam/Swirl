@@ -235,14 +235,14 @@ private struct GoldArrow: View {
       // Nobody has to play along.
       try? await Task.sleep(for: .seconds(6))
       while start != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-      if !Task.isCancelled, !isDiving { dive(velocity: 600) }
+      if !Task.isCancelled, !isDiving { dive(velocity: 600, byHand: false) }
     }
   }
 
-  private func dive(velocity: CGFloat) {
+  private func dive(velocity: CGFloat, byHand: Bool = true) {
     guard !isDiving else { return }
     isDiving = true
-    Haptics.play(.arm)
+    if byHand { Haptics.play(.arm) }
     let distance = size.height * 0.75 - offset
     withAnimation(.interpolatingSpring(duration: 0.42, bounce: 0, initialVelocity: min(velocity / max(distance, 1), 12))) { offset += distance }
     Task {

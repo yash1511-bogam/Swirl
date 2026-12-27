@@ -1,6 +1,7 @@
 import Android
 
-/// Writes to Android's log. Like Apple's, text is left out unless it's marked as public.
+/// Writes to Android's log, but only in debug builds: unlike on Apple's systems, there's one log for everything, and what
+/// somebody downloads has no place in it. Text is left out unless it's marked as public.
 public struct Logger: Sendable {
   private let tag: String
 
@@ -12,7 +13,9 @@ public struct Logger: Sendable {
   public func error(_ message: LogMessage) { write(ANDROID_LOG_ERROR, message) }
 
   private func write(_ priority: android_LogPriority, _ message: LogMessage) {
+    #if DEBUG
     _ = __android_log_write(Int32(priority.rawValue), tag, message.text)
+    #endif
   }
 }
 
