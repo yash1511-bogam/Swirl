@@ -114,7 +114,7 @@ struct AddTorrentSheet: View {
               .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 16, style: .continuous))
               .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-              Text(info.name).font(.headline).lineLimit(3)
+              Text(info.name).font(.headline).lineLimit(6)
               Text(summary).font(.subheadline).foregroundStyle(.secondary)
               if let comment = pending.metainfo.comment, !comment.isEmpty { Text(comment).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
             }
@@ -328,6 +328,7 @@ struct BigButton: View {
     }
     .buttonStyle(.plain)
     .glassEffect(isEnabled ? .regular.tint(.accentColor).interactive() : .regular, in: .capsule)
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .frame(maxWidth: Metrics.readable)
     .padding(.horizontal, Metrics.margin)
     .padding(.top, 8)

@@ -66,7 +66,7 @@ struct RootView: View {
         list(filter.title, filter.systemImage, store.filterCounts[filter] ?? 0, .filter(filter))
       }
     }
-    .defaultVisibility(.hidden, for: .tabBar)
+    .tabPlacement(.sidebarOnly)
   }
 
   @TabContentBuilder<Place> private var others: some TabContent<Place> {
@@ -74,12 +74,12 @@ struct RootView: View {
       ForEach(store.labels, id: \.name) { list($0.name, "tag", $0.count, .label($0.name)) }
     }
     .hidden(store.labels.isEmpty)
-    .defaultVisibility(.hidden, for: .tabBar)
+    .tabPlacement(.sidebarOnly)
     TabSection("Trackers") {
       ForEach(store.trackers.prefix(12), id: \.host) { list($0.host, "antenna.radiowaves.left.and.right", $0.count, .tracker($0.host)) }
     }
     .hidden(store.trackers.isEmpty)
-    .defaultVisibility(.hidden, for: .tabBar)
+    .tabPlacement(.sidebarOnly)
   }
 
   private func list(_ title: String, _ symbol: String, _ count: Int, _ item: SidebarItem) -> some TabContent<Place> {

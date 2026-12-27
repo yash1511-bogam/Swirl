@@ -35,8 +35,16 @@ struct Greeting: View {
     .accessibilityElement(children: .contain)
   }
 
+  private var hour: Int {
+    #if DEBUG
+    // The clock in pictures for the App Store always says 9:41.
+    if SampleDrive.isForStores { return 9 }
+    #endif
+    return Calendar.current.component(.hour, from: .now)
+  }
+
   private var hello: LocalizedStringKey {
-    switch Calendar.current.component(.hour, from: .now) {
+    switch hour {
     case 5..<12: "Good morning"
     case 12..<17: "Good afternoon"
     case 17..<22: "Good evening"

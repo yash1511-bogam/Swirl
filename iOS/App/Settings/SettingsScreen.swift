@@ -79,6 +79,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
 struct SettingsScreen: View {
   @Environment(Navigator.self) private var navigator
   @Environment(TorrentStore.self) private var store
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     @Bindable var navigator = navigator
@@ -90,10 +91,13 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 2) {
               Text(verbatim: "Swirl").font(.title3.weight(.bold))
               Text("Version \(Bundle.main.shortVersion)").font(.subheadline).foregroundStyle(.secondary)
-              Text("↓ \(Format.bytes(store.statistics.allTimeDownloaded))   ↑ \(Format.bytes(store.statistics.allTimeUploaded))")
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+              SideBySide(spacing: typeSize.isAccessibilitySize ? 2 : 8) {
+                Text(verbatim: "↓ " + Format.bytes(store.statistics.allTimeDownloaded))
+                Text(verbatim: "↑ " + Format.bytes(store.statistics.allTimeUploaded))
+              }
+              .font(.footnote)
+              .monospacedDigit()
+              .foregroundStyle(.secondary)
             }
           }
           .padding(.vertical, 4)

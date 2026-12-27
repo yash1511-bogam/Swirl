@@ -18,7 +18,7 @@ struct MediaScreen: View {
         LazyVStack(spacing: Metrics.cardSpacing) {
           if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup) }
           if !media.items.isEmpty {
-            HStack {
+            SideBySide(spacing: 4) {
               GroupTitle("Downloads")
               if media.items.contains(where: { $0.state == .finished }) {
                 Button("Clear Finished") {
@@ -31,13 +31,15 @@ struct MediaScreen: View {
             .padding(.trailing, 4)
             .frame(minHeight: 32)
             if items.isEmpty { ContentUnavailableView.search(text: search) }
-            ForEach(items) { item in
-              MediaRow(item: item, openRow: $openRow)
-                .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+            // As many beside each other as fit: one on a phone, two or three on an iPad.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
+              ForEach(items) { item in
+                MediaRow(item: item, openRow: $openRow)
+                  .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+              }
             }
           }
         }
-        .frame(maxWidth: Metrics.readable)
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, lookup.links.isEmpty ? Metrics.addButtonRoom : Metrics.margin)
         .frame(maxWidth: .infinity)
@@ -60,6 +62,7 @@ private struct MediaRow: View {
   @Environment(Navigator.self) private var navigator
   let item: MediaItem
   @Binding var openRow: String?
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     SwipeRow(id: item.id, openRow: $openRow, leading: leading, trailing: trailing) {
@@ -76,7 +79,7 @@ private struct MediaRow: View {
               }
             }
           VStack(alignment: .leading, spacing: 4) {
-            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading)
             if item.isActive || item.state == .paused {
               ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : item.state == .converting ? .checking : .download, height: 5)
                 .animation(Motion.isReduced ? nil : .smooth(duration: 0.6), value: item.fraction)
@@ -85,7 +88,7 @@ private struct MediaRow: View {
               .font(.caption)
               .foregroundStyle(item.state == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
               .monospacedDigit()
-              .lineLimit(item.state == .failed ? 3 : 2)
+              .lineLimit(typeSize.isAccessibilitySize ? 6 : item.state == .failed ? 3 : 2)
               .multilineTextAlignment(.leading)
           }
           Spacer(minLength: 0)

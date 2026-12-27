@@ -2,6 +2,8 @@
 # Build phase of the app: puts Python, yt-dlp and FFmpeg inside it and signs them. Scripts/mobile-tools prepares them,
 # which takes a while the first time. Without them the app works, except for Video & Audio.
 set -euo pipefail
+# Scripts/test-ios-ci.sh builds the app without them.
+[ "${SWIRL_VIDEO_TOOLS:-YES}" = YES ] || exit 0
 platform=$([ "$PLATFORM_NAME" = iphoneos ] && echo ios || echo sim)
 source="$SRCROOT/../Vendor/Mobile/$platform/app"
 app="$TARGET_BUILD_DIR/$WRAPPER_NAME"

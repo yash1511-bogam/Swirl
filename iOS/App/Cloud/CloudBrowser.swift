@@ -84,24 +84,32 @@ struct CloudBrowser: View {
     ScrollView {
       LazyVStack(spacing: 8) {
         UploadList(account: location.account)
-        if shown.isEmpty {
-          if folder.isLoading {
-            ProgressView().centredInFreeSpace()
-          } else if search.isEmpty {
-            ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Downloads you save here appear in this folder.")).centredInFreeSpace()
-          } else {
-            ContentUnavailableView.search(text: search).centredInFreeSpace()
-          }
-        }
+        if isUploading { nothing.padding(.top, 24) }
         ForEach(shown) { row($0) }
       }
-      .frame(maxWidth: 760)
       .padding(.horizontal, Metrics.margin)
       .padding(.bottom, Metrics.margin)
       .frame(maxWidth: .infinity)
       .moves(with: shown.map(\.id))
     }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+    // In the middle of the page, unless uploads are in the list.
+    .overlay { if !isUploading { nothing } }
+  }
+
+  private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }
+
+  /// What's there instead of items.
+  @ViewBuilder private var nothing: some View {
+    if shown.isEmpty {
+      if folder.isLoading {
+        ProgressView()
+      } else if search.isEmpty {
+        ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Downloads you save here appear in this folder."))
+      } else {
+        ContentUnavailableView.search(text: search)
+      }
+    }
   }
 
   private func row(_ item: CloudItem) -> some View {

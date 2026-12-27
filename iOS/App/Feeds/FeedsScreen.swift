@@ -94,7 +94,6 @@ struct FeedsScreen: View {
         }
         ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
       }
-      .frame(maxWidth: 760)
       .padding(.horizontal, Metrics.margin)
       .padding(.bottom, Metrics.addButtonRoom)
       .frame(maxWidth: .infinity)
@@ -123,6 +122,7 @@ struct FeedsScreen: View {
 
 private struct FeedCard: View {
   @Environment(FeedStore.self) private var feeds
+  @Environment(\.dynamicTypeSize) private var typeSize
   let item: FeedItem
   let feedTitle: String
   @Binding var openRow: String?
@@ -145,8 +145,8 @@ private struct FeedCard: View {
           .frame(width: 9, height: 9)
           .accessibilityLabel(item.isRead ? "" : "Unread")
         VStack(alignment: .leading, spacing: 4) {
-          Text(item.title).font(.subheadline.weight(item.isRead ? .regular : .semibold)).lineLimit(3)
-          Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          Text(item.title).font(.subheadline.weight(item.isRead ? .regular : .semibold)).lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
+          Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         }
         Spacer(minLength: 0)
         if item.isDownloaded {

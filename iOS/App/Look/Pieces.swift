@@ -36,12 +36,37 @@ struct ProgressDial: View {
   }
 }
 
+/// Side by side, or one below the other once the text is so large that nothing fits beside it.
+struct SideBySide<Content: View>: View {
+  var spacing: CGFloat = 12
+  @ViewBuilder let content: Content
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+    layout { content }
+  }
+}
+
+/// Numbers in three columns, or in two for very large text.
+struct StatGrid<Content: View>: View {
+  var spacing: CGFloat = 12
+  @ViewBuilder let content: Content
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let column = GridItem(.flexible(), spacing: 12, alignment: .topLeading)
+    LazyVGrid(columns: Array(repeating: column, count: typeSize.isAccessibilitySize ? 2 : 3), alignment: .leading, spacing: spacing) { content }
+  }
+}
+
 /// A number that matters, with what it is below it.
 struct Stat: View {
   let title: LocalizedStringKey
   let value: String
   var symbol: String?
   var tint: Color = .secondary
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -51,14 +76,14 @@ struct Stat: View {
           .font(.callout.weight(.semibold))
           .monospacedDigit()
           .lineLimit(1)
-          .minimumScaleFactor(0.7)
+          .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.4 : 0.7)
           .contentTransition(.numericText())
       }
       Text(title)
         .font(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.4 : 0.8)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
@@ -70,6 +95,7 @@ struct SpeedLabel: View {
   enum Direction { case down, up }
   let direction: Direction
   let rate: Double
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(spacing: 4) {
@@ -81,7 +107,9 @@ struct SpeedLabel: View {
         .contentTransition(.numericText())
     }
     .lineLimit(1)
-    .fixedSize()
+    // Very large text gets smaller rather than wider than the screen.
+    .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.4 : 1)
+    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(direction == .down ? "Download" : "Upload")
     .accessibilityValue(Format.rate(rate, idle: Format.zeroRate))

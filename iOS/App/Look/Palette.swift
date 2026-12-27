@@ -99,6 +99,34 @@ struct BarBackdrop: View {
   }
 }
 
+private struct SearchField: ViewModifier {
+  @Binding var text: String
+  let prompt: LocalizedStringKey
+  let isShown: Bool
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  func body(content: Content) -> some View {
+    if isShown {
+      // With very large text iOS makes room for a field of the usual height, which hides the words in it. One that always
+      // stays there gets all it needs.
+      content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: typeSize.isAccessibilitySize ? .always : .automatic), prompt: prompt)
+    } else {
+      content
+    }
+  }
+}
+
+private struct TabTitle: ViewModifier {
+  let title: String
+  let isColumn: Bool
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  func body(content: Content) -> some View {
+    // The tab bar leaves no room for a title beside it.
+    content.navigationTitle(title).toolbarTitleDisplayMode(sizeClass == .regular && !isColumn ? .large : .inlineLarge)
+  }
+}
+
 private struct FreeSpace: ViewModifier {
   @State private var free: CGFloat = 320
   /// Bars take their places in the first moments. After that it only changes by scrolling, which doesn't count.
@@ -108,7 +136,9 @@ private struct FreeSpace: ViewModifier {
     content
       .frame(maxWidth: .infinity, minHeight: max(free, 220))
       .onGeometryChange(for: CGFloat.self) { place in
-        (place.bounds(of: .scrollView)?.height ?? 540) - place.frame(in: .scrollView).minY - Metrics.margin
+        // Never from above the visible part: a list that's scrolled a little, as with a hidden search field, would make this larger,
+        // which would scroll it further, and so on.
+        (place.bounds(of: .scrollView)?.height ?? 540) - max(place.frame(in: .scrollView).minY, 0) - Metrics.margin
       } action: { if !hasSettled { free = $0 } }
       .task {
         try? await Task.sleep(for: .milliseconds(500))
@@ -129,19 +159,19 @@ extension View {
   func onCanvas() -> some View { background(Color.canvas.ignoresSafeArea()) }
 
   /// A search field that comes down with the list, if there's anything to search.
-  @ViewBuilder func searchField(_ text: Binding<String>, prompt: LocalizedStringKey, isShown: Bool) -> some View {
-    if isShown {
-      searchable(text: text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: prompt)
-    } else {
-      self
-    }
+  func searchField(_ text: Binding<String>, prompt: LocalizedStringKey, isShown: Bool) -> some View {
+    modifier(SearchField(text: text, prompt: prompt, isShown: isShown))
   }
 
   /// Content fades into the canvas under the glass bars at the bottom, so that their words don't mix with its own.
   func softBottomEdge() -> some View { scrollEdgeEffectStyle(.soft, for: .bottom).modifier(SoftBottomEdge()) }
 
-  /// The large title of a tab, in the same row as its buttons, so that no row above it stays empty.
-  func tabTitle(_ title: String) -> some View { navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge) }
+  /// The large title of a tab, in the same row as its buttons, so that no row above it stays empty. On an iPad that row is
+  /// usually the tab bar's, unless the page is a column of its own.
+  func tabTitle(_ title: String, isColumn: Bool = false) -> some View { modifier(TabTitle(title: title, isColumn: isColumn)) }
+
+  /// For bars whose place doesn't grow with the text, like the system's own.
+  func barText() -> some View { dynamicTypeSize(...DynamicTypeSize.xLarge) }
 
   /// Forms and lists that lie on the canvas instead of the system's grey.
   func canvasForm() -> some View {

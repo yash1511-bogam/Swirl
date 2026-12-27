@@ -20,6 +20,8 @@ final class LiveActivityController {
   private static let visibleItems = 3
 
   private var activity: TransferActivity?
+  /// It was started since the app was opened, and isn't one from before.
+  private var isOwn = false
   private var lastState: State?
   private var lastUpdate = Date.distantPast
   /// Set when the person hides the activity, until these transfers end.
@@ -47,7 +49,11 @@ final class LiveActivityController {
     goodbye = nil
     if let activity, activity.activityState == .dismissed || activity.activityState == .ended {
       self.activity = nil
-      isSuppressed = true
+      // The system ends them after some hours, and clears old ones when the phone restarts. Only one that's ours can have
+      // been hidden by the person.
+      isSuppressed = isOwn && activity.activityState == .dismissed
+      isOwn = false
+      lastState = nil
     }
     guard !isSuppressed else { return }
 
@@ -59,6 +65,7 @@ final class LiveActivityController {
       do {
         let new = try TransferActivity.request(attributes: TransferActivityAttributes(), content: Self.content(state))
         activity = new
+        isOwn = true
         lastState = state
         lastUpdate = .now
         Self.logger.notice("Live Activity \(new.id, privacy: .public) started, \(String(describing: new.activityState), privacy: .public)")

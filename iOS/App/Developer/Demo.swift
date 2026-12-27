@@ -25,19 +25,19 @@ enum Demo {
     }
   }
 
-  /// Notes the longest time that touches would have had to wait, in the file after `-stalls`.
+  /// Notes when touches would have had to wait for more than a quarter of a second, in the file after `-stalls`.
   static func watchMainThread() {
     guard let path = value("-stalls") else { return }
     Task {
       let clock = ContinuousClock()
-      var longest = Duration.zero
+      var notes = ""
       while true {
         let start = clock.now
         try? await Task.sleep(for: .milliseconds(50))
         let late = clock.now - start - .milliseconds(50)
-        guard late > longest else { continue }
-        longest = late
-        try? "\(Int(late / .milliseconds(1))) ms\n".write(toFile: path, atomically: true, encoding: .utf8)
+        guard late > .milliseconds(250) else { continue }
+        notes += "\(Date.now.formatted(date: .omitted, time: .standard)) \(Int(late / .milliseconds(1))) ms\n"
+        try? notes.write(toFile: path, atomically: true, encoding: .utf8)
       }
     }
   }
@@ -54,12 +54,12 @@ enum Demo {
       announce(after: .seconds(2))
       return
     }
-    if value("-screen") != "media-empty" { app.media.showSamples() }
+    if value("-screen") != "media-empty" { app.media.showSamples(withProblem: !SampleDrive.isForStores) }
     for step in 0..<90 {
       let wave = 0.72 + 0.22 * sin(Double(step) / 7) + 0.06 * sin(Double(step) / 2.3)
       app.history.add(download: 34_100_000 * wave, upload: 4_070_000 * (0.8 + 0.2 * cos(Double(step) / 9)))
     }
-    app.store.showSamples()
+    app.store.showSamples(SampleDrive.isForStores ? TorrentSnapshot.forStores : TorrentSnapshot.samples)
     if has("-landscape") { rotate() }
     if value("-screen") != "feeds-empty" { app.feeds.showSamples() }
     if !has("-quiet") { app.pretendFinished(["Fedora Workstation 44 Live", "Debian 13 netinst"]) }
@@ -158,6 +158,7 @@ enum Demo {
     var info = MediaInfo(title: "Big Buck Bunny – 60 fps 4K")
     info.author = "Blender"
     info.duration = 635
+    if SampleDrive.isForStores { info.thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg" }
     info.qualities = [
       .init(height: 2160, fps: 60, bytes: 642_000_000), .init(height: 1440, fps: 60, bytes: 398_000_000), .init(height: 1080, fps: 60, bytes: 312_976_000),
       .init(height: 720, bytes: 118_000_000), .init(height: 480, bytes: 61_000_000),

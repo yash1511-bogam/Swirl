@@ -68,7 +68,7 @@ struct MediaComposer: View {
 
   private var linkBar: some View {
     HStack(spacing: 8) {
-      Image(systemName: "link").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
+      Image(systemName: "link").font(.title3).foregroundStyle(.secondary).barText().accessibilityHidden(true)
       TextField("Links", text: $lookup.text, prompt: Text("Paste one or more links"), axis: .vertical)
         .lineLimit(1...5)
         .textInputAutocapitalization(.never)
@@ -95,6 +95,7 @@ struct MediaComposer: View {
           .labelStyle(.iconOnly)
           .font(.title3)
           .foregroundStyle(.secondary)
+          .barText()
           .frame(width: 32, height: Metrics.touch)
           .buttonStyle(.pressSmall)
         if lookup.links.isEmpty || lookup.isLooking || lookup.info == nil {
@@ -104,6 +105,7 @@ struct MediaComposer: View {
           } label: {
             Group { if lookup.isLooking { ProgressView().tint(.white) } else { Image(systemName: "arrow.right").fontWeight(.bold) } }
               .foregroundStyle(.white)
+              .barText()
               .frame(width: 40, height: 40)
               .background(Color.accentColor.gradient, in: .circle)
           }

@@ -30,7 +30,7 @@ struct TransfersScreen: View {
       .onCanvas()
       // An empty page has the same choices in the middle already.
       .overlay { if !navigator.isSelecting, !isReordering, !store.torrents.isEmpty { AddMenu() } }
-      .tabTitle(title)
+      .tabTitle(title, isColumn: true)
       .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
       .toolbar { toolbar }

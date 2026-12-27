@@ -9,7 +9,7 @@ final class SystemTests: XCTestCase {
 
   private func launch() -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-haptics", "NO"]
+    app.launchArguments = ["-demo", "-store", "-AppleLanguages", "(en)", "-haptics", "NO"]
     app.launch()
     return app
   }
@@ -39,7 +39,12 @@ final class SystemTests: XCTestCase {
     sleep(3)
     picture("lock-screen")
     let allow = springboard.buttons["Allow"].firstMatch
-    if allow.exists { picture("lock-screen-asks") }
+    if allow.exists {
+      picture("lock-screen-asks")
+      allow.tap()
+      sleep(2)
+      picture("lock-screen")
+    }
   }
 
   func testWidgets() {

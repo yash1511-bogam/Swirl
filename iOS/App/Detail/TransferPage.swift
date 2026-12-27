@@ -160,6 +160,7 @@ struct TransferPage: View {
 /// The name, how far it is, and the numbers that change.
 private struct DetailHeader: View {
   let torrent: TorrentSnapshot
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     let value = torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress
@@ -169,7 +170,7 @@ private struct DetailHeader: View {
         VStack(alignment: .leading, spacing: 4) {
           Text(torrent.name)
             .font(.title3.weight(.bold))
-            .lineLimit(3)
+            .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
             .minimumScaleFactor(0.8)
             .textSelection(.enabled)
           Label(TransferStatusText.describe(torrent), systemImage: TransferStatusText.symbol(torrent.activity))
@@ -180,17 +181,13 @@ private struct DetailHeader: View {
         }
         Spacer(minLength: 0)
       }
-      Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-        GridRow {
-          Stat(title: "Download", value: Format.rate(torrent.downloadRate), symbol: "arrow.down", tint: .download)
-          Stat(title: "Upload", value: Format.rate(torrent.uploadRate), symbol: "arrow.up", tint: .upload)
-          Stat(title: "Remaining", value: torrent.isComplete ? "—" : Format.eta(torrent.eta))
-        }
-        GridRow {
-          Stat(title: "Size", value: torrent.hasMetadata ? Format.bytes(torrent.wantedSize) : "—")
-          Stat(title: "Seeds", value: count(torrent.connectedSeeds, torrent.swarmSeeds))
-          Stat(title: "Peers", value: count(torrent.connectedPeers, torrent.swarmLeechers))
-        }
+      StatGrid {
+        Stat(title: "Download", value: Format.rate(torrent.downloadRate), symbol: "arrow.down", tint: .download)
+        Stat(title: "Upload", value: Format.rate(torrent.uploadRate), symbol: "arrow.up", tint: .upload)
+        Stat(title: "Remaining", value: torrent.isComplete ? "—" : Format.eta(torrent.eta))
+        Stat(title: "Size", value: torrent.hasMetadata ? Format.bytes(torrent.wantedSize) : "—")
+        Stat(title: "Seeds", value: count(torrent.connectedSeeds, torrent.swarmSeeds))
+        Stat(title: "Peers", value: count(torrent.connectedPeers, torrent.swarmLeechers))
       }
     }
   }
@@ -318,6 +315,7 @@ private struct DetailActions: View {
         FloatingButton(title: "Remove", symbol: "trash", size: 50) { store.requestRemoval(ids, deleteData: false) }.foregroundStyle(.red)
       }
     }
+    .barText()
     .frame(maxWidth: Metrics.readable)
   }
 }

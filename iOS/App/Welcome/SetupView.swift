@@ -9,6 +9,7 @@ struct SetupView: View {
   @Environment(PhoneSettings.self) private var phone
   @Binding var arrowFrame: CGRect
   let onFinish: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   private enum Card: Int, CaseIterable, Identifiable {
     case notifications, folder, network, background, haptics
@@ -27,7 +28,8 @@ struct SetupView: View {
   var body: some View {
     @Bindable var phone = phone
     GeometryReader { geometry in
-      let isShort = geometry.size.height < 560
+      // The cards need the room more than the words above them do.
+      let isShort = geometry.size.height < 560 || typeSize.isAccessibilitySize
       VStack(spacing: 0) {
         if !isShort {
           LayeredArrow(size: 84)
@@ -41,12 +43,12 @@ struct SetupView: View {
             .padding(.horizontal, 36)
             .padding(.top, 4)
         }
-        deck
+        deck(margin: max(28, (geometry.size.width - Self.cardWidth) / 2))
         dots.padding(.bottom, 16)
         BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
         Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
       }
-      .frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .onCanvas()
     .task { status = await app.notifier.status }
@@ -63,12 +65,14 @@ struct SetupView: View {
 
   private var isLast: Bool { card == Card.shown.last }
 
-  private var deck: some View {
+  private static let cardWidth: CGFloat = 420
+
+  private func deck(margin: CGFloat) -> some View {
     ScrollView(.horizontal) {
       HStack(spacing: 12) {
         ForEach(Card.shown) { card in
           page(card)
-            .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
+            .containerRelativeFrame(.horizontal) { width, _ in min(width, Self.cardWidth) }
             .scrollTransition(axis: .horizontal) { content, phase in
               content
                 .scaleEffect(1 - abs(phase.value) * 0.08)
@@ -81,7 +85,7 @@ struct SetupView: View {
       .scrollTargetLayout()
       .padding(.vertical, 24)
     }
-    .contentMargins(.horizontal, 28, for: .scrollContent)
+    .contentMargins(.horizontal, margin, for: .scrollContent)
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $card, anchor: .center)
     .scrollIndicators(.hidden)

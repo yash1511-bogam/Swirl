@@ -15,6 +15,7 @@ struct OverviewCapsule: View {
         SpeedSummary().transition(.blurReplace)
       }
     }
+    .barText()
     .moves(with: navigator.isSelecting)
   }
 }
@@ -154,12 +155,12 @@ struct SessionOverview: View {
               Stat(title: "Download", value: Format.rate(store.downloadRate, idle: Format.zeroRate), symbol: "arrow.down", tint: .download)
               Stat(title: "Upload", value: Format.rate(stats.uploadRate, idle: Format.zeroRate), symbol: "arrow.up", tint: .upload)
             }
-            SpeedChart(samples: app.history.samples).frame(height: 120)
+            SpeedChart(samples: app.history.samples).frame(height: 120).dynamicTypeSize(...DynamicTypeSize.xxLarge)
           }
           .padding(16)
           .card()
 
-          HStack(spacing: 8) {
+          SideBySide(spacing: 8) {
             bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
             bigButton("Pause All", "pause.fill", isOn: store.canPauseAny) { app.pauseAll() }
           }
@@ -178,17 +179,13 @@ struct SessionOverview: View {
             .card()
           }
 
-          Grid(horizontalSpacing: 12, verticalSpacing: 16) {
-            GridRow {
-              Stat(title: "Active", value: store.activeCount.formatted())
-              Stat(title: "Completed", value: store.completedCount.formatted())
-              Stat(title: "Peers", value: stats.connectedPeers.formatted())
-            }
-            GridRow {
-              Stat(title: "Downloaded", value: Format.bytes(stats.sessionDownloaded))
-              Stat(title: "Uploaded", value: Format.bytes(stats.sessionUploaded))
-              Stat(title: "DHT nodes", value: stats.dhtNodes.formatted())
-            }
+          StatGrid(spacing: 16) {
+            Stat(title: "Active", value: store.activeCount.formatted())
+            Stat(title: "Completed", value: store.completedCount.formatted())
+            Stat(title: "Peers", value: stats.connectedPeers.formatted())
+            Stat(title: "Downloaded", value: Format.bytes(stats.sessionDownloaded))
+            Stat(title: "Uploaded", value: Format.bytes(stats.sessionUploaded))
+            Stat(title: "DHT nodes", value: stats.dhtNodes.formatted())
           }
           .padding(16)
           .card()
@@ -229,12 +226,13 @@ struct SessionOverview: View {
 /// One thing that's moving, with its own filling arrow.
 private struct MovingRow: View {
   let item: ActiveTransfers.Item
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(spacing: 12) {
       FillingAppIcon(progress: item.progress, size: 30)
       VStack(alignment: .leading, spacing: 2) {
-        Text(item.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+        Text(item.name).font(.subheadline.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
         SpeedLabel(direction: item.direction == .upload ? .up : .down, rate: item.rate).font(.caption).foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)

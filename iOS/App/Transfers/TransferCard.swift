@@ -24,7 +24,7 @@ struct TransferCard: View {
       VStack(alignment: .leading, spacing: isCompact ? 2 : 4) {
         Text(torrent.name)
           .font(isCompact ? .subheadline.weight(.medium) : .headline)
-          .lineLimit(isCompact ? 1 : 2)
+          .lineLimit(typeSize.isAccessibilitySize ? 4 : isCompact ? 1 : 2)
           .truncationMode(.middle)
           .fixedSize(horizontal: false, vertical: true)
         status
@@ -104,7 +104,7 @@ struct TransferCard: View {
       } else {
         Text(status(torrent))
           .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-          .lineLimit(torrent.activity == .error ? 3 : 1)
+          .lineLimit(typeSize.isAccessibilitySize || torrent.activity == .error ? 3 : 1)
       }
       if torrent.priority > .normal {
         Image(systemName: torrent.priority.symbol).imageScale(.small).foregroundStyle(.tint)

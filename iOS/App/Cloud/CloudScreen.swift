@@ -5,6 +5,7 @@ import TorrentEngine
 /// Every connected cloud service, and those that can be added.
 struct CloudScreen: View {
   @Environment(CloudStore.self) private var cloud
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
   @State private var adding: CloudProvider?
@@ -26,12 +27,14 @@ struct CloudScreen: View {
           } else {
             VStack(spacing: 8) {
               GroupTitle("Connected")
-              ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
+              LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 8) {
+                ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
+              }
             }
           }
           VStack(spacing: 8) {
             GroupTitle("Add Storage")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 280 : 150), spacing: 12)], spacing: 12) {
               ForEach(CloudProvider.allCases) { provider in
                 Button {
                   adding = provider
@@ -58,8 +61,8 @@ struct CloudScreen: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: 760)
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, Metrics.margin)
         .frame(maxWidth: .infinity)
@@ -112,6 +115,7 @@ private struct ConnectionCard: View {
   @Environment(Navigator.self) private var navigator
   let account: CloudAccount
   let edit: (CloudAccount) -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     let active = store.unfinished(in: account.id).count + (store.media?.unfinished(in: account.id).count ?? 0)
@@ -121,8 +125,8 @@ private struct ConnectionCard: View {
       HStack(spacing: 12) {
         CloudIcon(provider: account.provider, size: 46)
         VStack(alignment: .leading, spacing: 2) {
-          Text(account.name).font(.headline).lineLimit(1)
-          Text(active > 0 ? String(localized: "\(active) downloads on their way") : account.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          Text(account.name).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+          Text(active > 0 ? String(localized: "\(active) downloads on their way") : account.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.trailing, 40)

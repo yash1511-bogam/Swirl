@@ -47,5 +47,7 @@ struct FloatingButton: View {
       .contentShape(.circle)
       .buttonStyle(.plain)
       .glassEffect(.regular.interactive(), in: .circle)
+      // Its symbol doesn't grow with the text. With very large text, holding a finger on it shows it large.
+      .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
   }
 }

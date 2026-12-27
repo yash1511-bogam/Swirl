@@ -126,7 +126,7 @@ final class LinkLookup {
   #if DEBUG
   /// Links that have been looked up already, for reviewing the interface.
   func showSamples(several: Bool) {
-    links = [LinkEntry(link: "https://example.org/1", state: .ready(Demo.link))]
+    links = [LinkEntry(link: SampleDrive.isForStores ? "https://archive.org/details/BigBuckBunny" : "https://example.org/1", state: .ready(Demo.link))]
     if several {
       links.append(LinkEntry(link: "https://example.org/2", state: .looking))
       links.append(LinkEntry(link: "https://example.org/3", state: .failed(MediaError.needsSignIn.message)))
