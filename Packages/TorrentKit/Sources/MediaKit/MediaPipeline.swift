@@ -78,13 +78,15 @@ struct MediaPipeline: Equatable {
       func has(_ codecs: String...) -> Bool { codecs.contains { video.hasPrefix($0) } }
       let hevc = Encoders.hevc.split(separator: " ").map(String.init)
       let copy = ["-c", "copy"]
+      // Old formats that can't be put into an MP4 or MOV as they are.
+      let isOdd = has("theora", "vp8", "vp08", "wmv", "wmv3", "vc1", "flv", "h263", "rv")
       switch job.options.videoFormat {
-      case .mp4: (ext, arguments) = ("mp4", (job.options.convertsForQuickTime && !job.isCompatible ? hevc : copy) + fragments + ["-f", "mp4"])
-      case .mov: (ext, arguments) = ("mov", (job.isCompatible ? copy : hevc) + fragments + ["-f", "mov"])
+      case .mp4: (ext, arguments) = ("mp4", (isOdd || (job.options.convertsForQuickTime && !job.isCompatible) ? hevc : copy) + fragments + ["-f", "mp4"])
+      case .mov: (ext, arguments) = ("mov", (job.isCompatible && !isOdd ? copy : hevc) + fragments + ["-f", "mov"])
       case .mkv: (ext, arguments) = ("mkv", copy + ["-f", "matroska"])
       case .flv:
         let convert = Encoders.flash.split(separator: " ").map(String.init)
-        (ext, arguments) = ("flv", (job.isCompatible ? copy : convert) + ["-f", "flv"])
+        (ext, arguments) = ("flv", (job.isCompatible && !isOdd ? copy : convert) + ["-f", "flv"])
       case .webm:
         let fits = has("vp8", "vp9", "vp09", "av01") && (audio.isEmpty || audio.hasPrefix("opus") || audio.hasPrefix("vorbis"))
         let convert = "-c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -cpu-used 5 -c:a libopus -b:a 160k -ac 2".split(separator: " ").map(String.init)

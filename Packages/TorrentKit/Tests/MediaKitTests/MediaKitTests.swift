@@ -51,6 +51,21 @@ struct MediaKitTests {
     #expect(WebLinks.find(in: text).map { String(text[$0]) } == links)
   }
 
+  @Test func convertsWhatDoesNotFit() throws {
+    let refusal = "[download] 100%\nERROR: Postprocessing: Conversion failed!"
+    var job = MediaJob(id: UUID().uuidString, url: "https://example.org/v", options: MediaOptions(), isCompatible: true)
+    let converting = try #require(YTDLP.converting(job, after: refusal))
+    let arguments = YTDLP.downloadArguments(converting, url: URL(string: job.url)!, folder: URL(filePath: "/tmp/x"))
+    #expect(value("--recode-video", in: arguments) == "mp4" && !arguments.contains("--remux-video"))
+    // Only once, only for that reason, and only where it makes a difference.
+    #expect(YTDLP.converting(converting, after: refusal) == nil)
+    #expect(YTDLP.converting(job, after: "ERROR: Unable to download webpage") == nil)
+    job.options.videoFormat = .mkv
+    #expect(YTDLP.converting(job, after: refusal) == nil)
+    job.options.kind = .audio
+    #expect(YTDLP.converting(job, after: refusal) == nil)
+  }
+
   @Test func theLinkIsNeverReadAsAnOption() {
     let arguments = job { _ in }
     #expect(arguments.suffix(2) == ["--", "https://example.org/v"])

@@ -216,14 +216,22 @@ public actor MediaRunner {
       case .processing: events(.converting(id: id))
       }
     }
-    func run(details: URL?) async throws -> Command.Result {
+    func run(_ job: MediaJob, details: URL?) async throws -> Command.Result {
       try await ytdlp(
         YTDLP.downloadArguments(job, url: url, folder: folder, details: details), folder: folder, handle: handle, line: { output.read($0) })
     }
     let saved = details(job.lookup)
-    var result = try await run(details: saved)
+    var job = job, result = try await run(job, details: saved)
+    if result.status != 0, let converting = YTDLP.converting(job, after: result.errors) {
+      job = converting
+      Self.removeEmptyFiles(in: folder)
+      result = try await run(job, details: saved)
+    }
     // A site may refuse links from an earlier lookup, so look the video up afresh before giving up.
-    if saved != nil, result.status != 0 { result = try await run(details: nil) }
+    if saved != nil, result.status != 0 {
+      Self.removeEmptyFiles(in: folder)
+      result = try await run(job, details: nil)
+    }
     guard result.status == 0 else { throw YTDLP.error(from: result.errors) }
     guard let file = Self.finishedFile(in: folder) else { throw MediaError.other("The download finished without a file.") }
     return file
@@ -329,6 +337,13 @@ public actor MediaRunner {
   private func folder(for id: String) throws -> URL {
     guard let uuid = UUID(uuidString: id) else { throw MediaError.other("Invalid download.") }
     return downloads.appending(path: uuid.uuidString)
+  }
+
+  /// What a failed conversion leaves behind. yt-dlp would take it for the finished file the next time.
+  static func removeEmptyFiles(in folder: URL) {
+    for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [] where size(file) == 0 {
+      try? FileManager.default.removeItem(at: file)
+    }
   }
 
   static func finishedFile(in folder: URL) -> URL? {

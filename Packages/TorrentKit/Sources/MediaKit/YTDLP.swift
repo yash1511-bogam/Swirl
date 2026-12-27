@@ -39,6 +39,18 @@ public enum YTDLP {
     return arguments
   }
 
+  /// The same job with the picture converted, if it failed because the picture can't be copied into an MP4. Some old
+  /// formats, such as Theora, don't fit. Nil if that wasn't it.
+  static func converting(_ job: MediaJob, after errors: String) -> MediaJob? {
+    guard job.options.kind == .video, job.options.videoFormat == .mp4 || job.options.videoFormat == .mov || job.options.videoFormat == .flv,
+      job.isCompatible || (job.options.videoFormat == .mp4 && !job.options.convertsForQuickTime), errors.contains("Conversion failed")
+    else { return nil }
+    var job = job
+    job.isCompatible = false
+    job.options.convertsForQuickTime = true
+    return job
+  }
+
   /// Reports progress the way `OutputParser` reads it, and keeps to a speed limit.
   static func progressArguments(_ job: MediaJob) -> [String] {
     let template = [
