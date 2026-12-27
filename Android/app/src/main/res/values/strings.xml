@@ -252,7 +252,10 @@
   <string name="total_size">Total Size</string>
   <string name="availability">Availability</string>
   <string name="wasted">Wasted</string>
-  <string name="wasted_detail">%1$s (%2$d failed pieces)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (%2$d failed piece)</item>
+    <item quantity="other">%1$s (%2$d failed pieces)</item>
+  </plurals>
   <string name="location">Location</string>
   <string name="options">Options</string>
   <string name="transfer">Transfer</string>
@@ -283,14 +286,20 @@
   <string name="waiting_metadata_detail">Files appear once peers share the torrent’s details.</string>
   <string name="download_all">Download All</string>
   <string name="skip_all">Skip All</string>
-  <string name="files_of">%1$d of %2$d files</string>
+  <plurals name="files_of">
+    <item quantity="one">%1$d of %2$d file</item>
+    <item quantity="other">%1$d of %2$d files</item>
+  </plurals>
   <string name="rename_file">Rename File</string>
   <string name="name">Name</string>
   <string name="complete">Complete</string>
   <string name="no_peers">No Peers</string>
   <string name="looking_for_peers">Looking for peers…</string>
   <string name="peers_when_active">Peers appear while the transfer is active.</string>
-  <string name="connected_seeds">%1$d connected · %2$d seeds</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">%1$d connected · %2$d seed</item>
+    <item quantity="other">%1$d connected · %2$d seeds</item>
+  </plurals>
   <string name="add_peer">Add Peer</string>
   <string name="add_peer_dots">Add Peer…</string>
   <string name="add_peer_detail">Enter the IP address and port of a peer to connect to.</string>
@@ -321,7 +330,10 @@
   <string name="verified">Verified</string>
   <string name="missing">Missing</string>
   <string name="pieces_in_progress">In Progress</string>
-  <string name="pieces_verified">%1$d of %2$d pieces verified</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">%1$d of %2$d piece verified</item>
+    <item quantity="other">%1$d of %2$d pieces verified</item>
+  </plurals>
   <string name="speed">Speed</string>
   <string name="speed_chart">Speed over the last five minutes</string>
   <string name="events">Events</string>
@@ -351,7 +363,10 @@
     <item quantity="one">%1$d link</item>
     <item quantity="other">%1$d links</item>
   </plurals>
-  <string name="links_checked">%1$d of %2$d checked</string>
+  <plurals name="links_checked">
+    <item quantity="one">%1$d of %2$d checked</item>
+    <item quantity="other">%1$d of %2$d checked</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d link can’t be downloaded</item>
     <item quantity="other">%1$d links can’t be downloaded</item>
@@ -378,11 +393,17 @@
   <string name="cloud_keys_note">Your keys are saved on this device only, encrypted, and are never shown again.</string>
   <string name="add_named">Add %1$s</string>
   <string name="edit_named">Edit %1$s</string>
-  <string name="on_their_way">%1$d downloads on their way</string>
+  <plurals name="on_their_way">
+    <item quantity="one">%1$d download on its way</item>
+    <item quantity="other">%1$d downloads on their way</item>
+  </plurals>
   <string name="edit_connection">Edit Connection…</string>
   <string name="remove_connection">Remove Connection…</string>
   <string name="stop_and_remove">Stop Downloads and Remove</string>
-  <string name="remove_connection_active">%1$d downloads are still being saved there. They’ll stop, and unfinished files can’t be continued. Finished files stay in your storage.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">%1$d download is still being saved there. It’ll stop, and an unfinished file can’t be continued. Finished files stay in your storage.</item>
+    <item quantity="other">%1$d downloads are still being saved there. They’ll stop, and unfinished files can’t be continued. Finished files stay in your storage.</item>
+  </plurals>
   <string name="remove_connection_detail">Its keys are deleted from this device. Your files stay in your storage.</string>
   <string name="couldnt_remove_connection">Couldn’t Remove the Connection</string>
   <string name="show_instructions">Show Instructions</string>
@@ -435,7 +456,10 @@
   <string name="delete">Delete</string>
   <string name="delete_dots">Delete…</string>
   <string name="delete_one_title">Delete “%1$s”?</string>
-  <string name="delete_many_title">Delete %1$d Items?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">Delete %1$d Item?</item>
+    <item quantity="other">Delete %1$d Items?</item>
+  </plurals>
   <string name="delete_folder_detail">Folders are deleted with everything in them. You can’t undo this.</string>
   <string name="delete_file_detail">It’s deleted from %1$s right away. You can’t undo this.</string>
   <string name="couldnt_open_folder">Couldn’t Open This Folder</string>
@@ -590,6 +614,7 @@
   <string name="background">Background</string>
   <string name="battery_unrestricted">Keep going in the background</string>
   <string name="battery_unrestricted_detail">Android may stop long downloads to save power. Allow Swirl to keep going while something is downloading.</string>
+  <string name="battery_how">In Settings, tap Battery and choose Unrestricted.</string>
   <string name="waiting_wifi">Waiting for Wi-Fi</string>
   <string name="waiting_battery">Paused to save battery</string>
   <string name="no_connection">No internet connection</string>
@@ -682,8 +707,14 @@
   <string name="open_to_see">Open Swirl to see your transfers.</string>
   <string name="nothing_downloading">Nothing downloading</string>
   <string name="no_active">No active transfers</string>
-  <string name="active_done">%1$d active · %2$d done</string>
-  <string name="count_active">%1$d active</string>
+  <plurals name="active_done">
+    <item quantity="one">%1$d active · %2$d done</item>
+    <item quantity="other">%1$d active · %2$d done</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">%1$d active</item>
+    <item quantity="other">%1$d active</item>
+  </plurals>
   <string name="resume_named">Resume %1$s</string>
   <string name="pause_named">Pause %1$s</string>
   <string name="add_from_clipboard">Add from Clipboard</string>

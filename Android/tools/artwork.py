@@ -204,7 +204,7 @@ for row, part in enumerate((0.72, 0.41, 0.18)):
     y = 26 + row * 42
     body += line(124, y, 110 - row * 22, "#FF8A97A8") + line(124, y + 16, 164, "#FFD5DEEA") + line(124, y + 16, 164 * part, "#FF0B61A4")
 (OUT / "widget_preview.xml").write_text(
-    '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="320dp" android:height="160dp"\n'
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="200dp" android:height="100dp"\n'
     f'    android:viewportWidth="320" android:viewportHeight="160">\n{body}</vector>\n')
 vector("slow_widget_preview", 72, '  <path android:fillColor="#FF0B61A4" android:pathData="M22,0H50A22,22,0,0,1,72,22V50A22,22,0,0,1,50,72H22A22,22,0,0,1,0,50V22A22,22,0,0,1,22,0Z"/>\n'
        '  <group android:translateX="18" android:translateY="18" android:scaleX="1.5" android:scaleY="1.5">\n'

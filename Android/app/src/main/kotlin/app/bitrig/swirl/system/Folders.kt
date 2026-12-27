@@ -23,8 +23,7 @@ object Folders {
 
   /** Download/Swirl, or the app's own folder when that can't be used. */
   fun usual(context: Context): File {
-    @Suppress("DEPRECATION") // The only way to a path, which is what's needed.
-    val shared = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Swirl")
+    val shared = File(Environment.getExternalStorageDirectory(), "${Environment.DIRECTORY_DOWNLOADS}/Swirl")
     return if (canWrite(shared)) shared else context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(context.filesDir, "Downloads")
   }
 

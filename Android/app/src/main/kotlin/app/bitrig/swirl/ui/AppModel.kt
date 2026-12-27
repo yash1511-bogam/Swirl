@@ -1,6 +1,5 @@
 package app.bitrig.swirl.ui
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -27,6 +26,7 @@ import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TransferPriority
 import app.bitrig.swirl.feel.Haptic
+import app.bitrig.swirl.service.Background
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.store.SortKey
@@ -75,8 +75,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   val transfers = swirl.transfers
   val settings = swirl.settings
   // In the app's own language, also before Android 13.
-  @SuppressLint("StaticFieldLeak") // It's the application's, in another language.
-  private val context: Context = Languages.wrap(application)
+  private val context: Context get() = Languages.wrap(getApplication())
   /** Speaks the language chosen for the app. */
   val localized get() = context
 
@@ -100,6 +99,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     if (pages.lastOrNull() == page) return
     pages.remove(page)
     pages.add(page)
+    if (page.startsWith("transfer/")) Background.opened(getApplication(), page.substringAfter('/'))
     saved["pages"] = ArrayList(pages)
   }
 

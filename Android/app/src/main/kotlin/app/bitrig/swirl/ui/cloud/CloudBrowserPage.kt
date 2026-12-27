@@ -274,12 +274,12 @@ private fun DeleteDialog(account: CloudAccount, items: List<CloudItem>, dismiss:
   AlertDialog(
   dismiss, { TextButton(delete) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
   dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } }, icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
-  title = { Text(items.singleOrNull()?.let { stringResource(R.string.delete_one_title, it.name) } ?: stringResource(R.string.delete_many_title, items.size)) },
+  title = { Text(items.singleOrNull()?.let { stringResource(R.string.delete_one_title, it.name) } ?: pluralStringResource(R.plurals.delete_many_title, items.size, items.size)) },
   text = { Text(if (items.any { it.isFolder }) stringResource(R.string.delete_folder_detail) else stringResource(R.string.delete_file_detail, account.name)) })
 }
 
 @Composable
-private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(stringResource(R.string.uploads), Modifier.readable().padding(bottom = 12.dp)) {
+private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(Modifier.readable().padding(bottom = 12.dp), stringResource(R.string.uploads)) {
   items.forEach { item ->
     row {
       Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

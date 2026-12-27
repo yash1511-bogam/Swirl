@@ -57,7 +57,9 @@ object ScriptRunner {
   private fun run(context: Context, script: String): String {
     val sandbox = JavaScriptSandbox.createConnectedInstanceAsync(context).get(20, TimeUnit.SECONDS)
     try {
-      val limits = IsolateStartupParameters().apply { maxEvaluationReturnSizeBytes = 16 shl 20 }
+      val limits = IsolateStartupParameters()
+      // Older versions of the sandbox have a limit of their own, which is enough for most scripts.
+      if (sandbox.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT)) limits.maxEvaluationReturnSizeBytes = 16 shl 20
       sandbox.createIsolate(limits).use { isolate ->
         val quiet = "const __out=[];const print=(...a)=>{__out.push(a.join(' '))};" +
           "globalThis.console={log:print,error(){},warn(){},info(){},debug(){}};"

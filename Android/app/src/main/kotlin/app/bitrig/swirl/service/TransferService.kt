@@ -1,6 +1,5 @@
 package app.bitrig.swirl.service
 
-import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -21,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /** Keeps transfers going while the app isn't open. It's there only while something moves, and says so in a notification. */
@@ -41,7 +41,9 @@ class TransferService : Service() {
     show()
     makeLocks()
     scope.launch {
-      combine(swirl.transfers.state, swirl.media.items, Background.conditions(this@TransferService).waiting) { _, _, _ -> }.conflate().collect {
+      // Also when nothing changes for a while, so that the locks below are taken again in time.
+      val ticks = flow { while (true) { emit(Unit); delay(20_000) } }
+      combine(swirl.transfers.state, swirl.media.items, Background.conditions(this@TransferService).waiting, ticks) { _, _, _, _ -> }.conflate().collect {
         val state = Background.liveState(this@TransferService)
         show(state)
         // Processor and Wi-Fi may sleep whenever nothing really moves.
@@ -75,7 +77,6 @@ class TransferService : Service() {
     }
   }
 
-  @SuppressLint("WakelockTimeout", "Wakelock") // They're held for as long as something is on its way, however long that takes.
   private fun makeLocks() {
     val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "swirl:transfers").apply { setReferenceCounted(false) }
     val manager = applicationContext.getSystemService(WifiManager::class.java)
@@ -84,7 +85,8 @@ class TransferService : Service() {
     // Without it Android drops the messages that peers on the same network find each other with.
     val local = manager.createMulticastLock("swirl:discovery").apply { setReferenceCounted(false) }
     locks = listOf(
-      Lock({ wake.acquire() }, { if (wake.isHeld) wake.release() }), Lock({ wifi.acquire() }, { if (wifi.isHeld) wifi.release() }),
+      // Taken again and again while something moves. If that ever stops, the phone can sleep after a minute.
+      Lock({ wake.acquire(60_000) }, { if (wake.isHeld) wake.release() }), Lock({ wifi.acquire() }, { if (wifi.isHeld) wifi.release() }),
       Lock({ if (swirl.settings.values.lpdEnabled) local.acquire() }, { if (local.isHeld) local.release() }))
   }
 

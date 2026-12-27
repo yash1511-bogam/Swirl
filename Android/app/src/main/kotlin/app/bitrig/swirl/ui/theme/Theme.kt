@@ -6,6 +6,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -97,6 +98,9 @@ fun SwirlTheme(prefs: PrefValues, appearance: String, hapticSettings: () -> Hapt
     LocalGlassQuality provides quality,
     LocalLight provides rememberLight(prefs.followsTilt && !device.savesPower && !device.removesAnimations && quality != GlassQuality.Solid),
   ) {
-    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), content = content)
+    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive()) {
+      // Words outside of Material's own surfaces would be black, also in the dark.
+      CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
+    }
   }
 }

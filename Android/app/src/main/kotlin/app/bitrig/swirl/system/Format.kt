@@ -1,7 +1,8 @@
 package app.bitrig.swirl.system
 
-import android.annotation.SuppressLint
+import android.app.Application
 import android.content.Context
+import android.content.res.Resources
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.DisplayContext
 import android.icu.text.MeasureFormat
@@ -9,6 +10,7 @@ import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
+import android.os.Build
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import app.bitrig.swirl.R
@@ -21,13 +23,16 @@ import kotlin.math.floor
 import kotlin.math.max
 
 /** Sizes, speeds and times in the person's language, the same everywhere in the app. */
-@SuppressLint("StaticFieldLeak") // The application's context, in the app's language.
 object Format {
-  private lateinit var context: Context
-  private val locale: Locale get() = context.resources.configuration.locales[0]
+  private lateinit var app: Application
+  private lateinit var words: Resources
+  private val locale: Locale get() = words.configuration.locales[0]
+  /** In the app's own language, which Android itself takes care of from version 13. */
+  private val context: Context get() = if (Build.VERSION.SDK_INT >= 33) app else app.createConfigurationContext(words.configuration)
 
   fun use(context: Context) {
-    this.context = Languages.wrap(context.applicationContext)
+    app = context.applicationContext as Application
+    words = Languages.wrap(app).resources
   }
 
   /** The number and its unit stay on one line. */
@@ -36,9 +41,9 @@ object Format {
 
   /** A speed, or a dash when there is none. */
   fun rate(bytesPerSecond: Double, idle: String = "—"): String =
-    if (bytesPerSecond < 1) idle else context.getString(R.string.per_second, bytes(bytesPerSecond))
+    if (bytesPerSecond < 1) idle else words.getString(R.string.per_second, bytes(bytesPerSecond))
 
-  val zeroRate: String get() = context.getString(R.string.per_second, bytes(0L))
+  val zeroRate: String get() = words.getString(R.string.per_second, bytes(0L))
 
   /** For very little room, such as the status bar: "1.2M". */
   fun compactRate(bytesPerSecond: Double): String {

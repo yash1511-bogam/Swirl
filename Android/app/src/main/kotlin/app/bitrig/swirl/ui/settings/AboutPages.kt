@@ -57,7 +57,7 @@ private val help = listOf(
 @Composable
 fun HelpPage(back: () -> Unit) = ListPage(stringResource(Pane.help.title), back) {
   items(help) { (title, topics) ->
-    Group(stringResource(title), Modifier.readable()) { topics.forEach { topic -> row { Row(stringResource(topic.title), detail = stringResource(topic.detail), icon = topic.icon, iconColor = MaterialTheme.colorScheme.primary) } } }
+    Group(Modifier.readable(), stringResource(title)) { topics.forEach { topic -> row { Row(stringResource(topic.title), detail = stringResource(topic.detail), icon = topic.icon, iconColor = MaterialTheme.colorScheme.primary) } } }
   }
 }
 

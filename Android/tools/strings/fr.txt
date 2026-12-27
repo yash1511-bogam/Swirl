@@ -187,3 +187,10 @@ haptic_warning = Irréversible
 haptic_failure = Un problème est survenu
 tab_transfers = Transferts
 tab_settings = Réglages
+
+# The singular of texts whose other form is above or in the Mac app.
+links_checked.one = %lld sur %lld vérifié
+on_their_way.one = %lld téléchargement en cours
+delete_many_title.one = Supprimer %lld élément ?
+remove_connection_active.one = %lld téléchargement y est encore en cours. Il sera arrêté et un fichier inachevé ne pourra pas être repris. Les fichiers terminés restent dans votre stockage.
+battery_how = Dans les paramètres, touchez « Batterie » et choisissez « Sans restriction ».

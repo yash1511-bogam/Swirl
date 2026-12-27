@@ -259,7 +259,11 @@
   <string name="total_size">Tamanho Total</string>
   <string name="availability">Disponibilidade</string>
   <string name="wasted">Desperdiçado</string>
-  <string name="wasted_detail">%1$s (partes com falha: %2$d)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (partes com falha: %2$d)</item>
+    <item quantity="many">%1$s (partes com falha: %2$d)</item>
+    <item quantity="other">%1$s (partes com falha: %2$d)</item>
+  </plurals>
   <string name="location">Local</string>
   <string name="options">Opções</string>
   <string name="transfer">Transferência</string>
@@ -292,14 +296,22 @@
   <string name="waiting_metadata_detail">Os arquivos aparecem quando os peers compartilham os detalhes do torrent.</string>
   <string name="download_all">Baixar Tudo</string>
   <string name="skip_all">Ignorar Tudo</string>
-  <string name="files_of">Arquivos: %1$d de %2$d</string>
+  <plurals name="files_of">
+    <item quantity="one">Arquivos: %1$d de %2$d</item>
+    <item quantity="many">Arquivos: %1$d de %2$d</item>
+    <item quantity="other">Arquivos: %1$d de %2$d</item>
+  </plurals>
   <string name="rename_file">Renomear Arquivo</string>
   <string name="name">Nome</string>
   <string name="complete">Completo</string>
   <string name="no_peers">Nenhum Peer</string>
   <string name="looking_for_peers">Procurando peers…</string>
   <string name="peers_when_active">Os peers aparecem enquanto a transferência está ativa.</string>
-  <string name="connected_seeds">Conectados: %1$d · seeds: %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">Conectados: %1$d · seeds: %2$d</item>
+    <item quantity="many">Conectados: %1$d · seeds: %2$d</item>
+    <item quantity="other">Conectados: %1$d · seeds: %2$d</item>
+  </plurals>
   <string name="add_peer">Adicionar Peer</string>
   <string name="add_peer_dots">Adicionar Peer…</string>
   <string name="add_peer_detail">Digite o endereço IP e a porta de um peer para se conectar.</string>
@@ -332,7 +344,11 @@
   <string name="verified">Verificada</string>
   <string name="missing">Faltando</string>
   <string name="pieces_in_progress">Em Andamento</string>
-  <string name="pieces_verified">Partes verificadas: %1$d de %2$d</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">Partes verificadas: %1$d de %2$d</item>
+    <item quantity="many">Partes verificadas: %1$d de %2$d</item>
+    <item quantity="other">Partes verificadas: %1$d de %2$d</item>
+  </plurals>
   <string name="speed">Velocidade</string>
   <string name="speed_chart">Velocidade nos últimos cinco minutos</string>
   <string name="events">Eventos</string>
@@ -363,7 +379,11 @@
     <item quantity="many">%1$d links</item>
     <item quantity="other">%1$d links</item>
   </plurals>
-  <string name="links_checked">%1$d de %2$d verificados</string>
+  <plurals name="links_checked">
+    <item quantity="one">%1$d de %2$d verificado</item>
+    <item quantity="many">%1$d de %2$d verificados</item>
+    <item quantity="other">%1$d de %2$d verificados</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d link não pode ser baixado</item>
     <item quantity="many">%1$d links não podem ser baixados</item>
@@ -392,11 +412,19 @@
   <string name="cloud_keys_note">Suas chaves são salvas somente neste aparelho, criptografadas, e nunca são mostradas novamente.</string>
   <string name="add_named">Adicionar %1$s</string>
   <string name="edit_named">Editar %1$s</string>
-  <string name="on_their_way">%1$d downloads a caminho</string>
+  <plurals name="on_their_way">
+    <item quantity="one">%1$d download a caminho</item>
+    <item quantity="many">%1$d downloads a caminho</item>
+    <item quantity="other">%1$d downloads a caminho</item>
+  </plurals>
   <string name="edit_connection">Editar Conexão…</string>
   <string name="remove_connection">Remover Conexão…</string>
   <string name="stop_and_remove">Parar Downloads e Remover</string>
-  <string name="remove_connection_active">%1$d downloads ainda estão sendo salvos lá. Eles vão parar, e arquivos incompletos não poderão ser continuados. Os concluídos ficam no seu armazenamento.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">%1$d download ainda está sendo salvo lá. Ele vai parar, e um arquivo incompleto não poderá ser continuado. Os concluídos ficam no seu armazenamento.</item>
+    <item quantity="many">%1$d downloads ainda estão sendo salvos lá. Eles vão parar, e arquivos incompletos não poderão ser continuados. Os concluídos ficam no seu armazenamento.</item>
+    <item quantity="other">%1$d downloads ainda estão sendo salvos lá. Eles vão parar, e arquivos incompletos não poderão ser continuados. Os concluídos ficam no seu armazenamento.</item>
+  </plurals>
   <string name="remove_connection_detail">As chaves são apagadas deste aparelho. Seus arquivos ficam no seu armazenamento.</string>
   <string name="couldnt_remove_connection">Não Foi Possível Remover a Conexão</string>
   <string name="show_instructions">Mostrar Instruções</string>
@@ -449,7 +477,11 @@
   <string name="delete">Apagar</string>
   <string name="delete_dots">Apagar…</string>
   <string name="delete_one_title">Apagar “%1$s”?</string>
-  <string name="delete_many_title">Apagar %1$d Itens?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">Apagar %1$d Item?</item>
+    <item quantity="many">Apagar %1$d Itens?</item>
+    <item quantity="other">Apagar %1$d Itens?</item>
+  </plurals>
   <string name="delete_folder_detail">As pastas são apagadas com todo o conteúdo. Não é possível desfazer.</string>
   <string name="delete_file_detail">É apagado de %1$s imediatamente. Não é possível desfazer.</string>
   <string name="couldnt_open_folder">Não Foi Possível Abrir Esta Pasta</string>
@@ -604,6 +636,7 @@
   <string name="background">Segundo Plano</string>
   <string name="battery_unrestricted">Continuar em segundo plano</string>
   <string name="battery_unrestricted_detail">O Android pode interromper downloads longos para economizar energia. Permita que o Swirl continue enquanto algo é baixado.</string>
+  <string name="battery_how">Nos Ajustes, toque em “Bateria” e escolha “Sem restrições”.</string>
   <string name="waiting_wifi">Aguardando Wi-Fi</string>
   <string name="waiting_battery">Pausado para economizar bateria</string>
   <string name="no_connection">Sem conexão com a internet</string>
@@ -698,8 +731,16 @@
   <string name="open_to_see">Abra o Swirl para ver suas transferências.</string>
   <string name="nothing_downloading">Nada sendo baixado</string>
   <string name="no_active">Sem transferências ativas</string>
-  <string name="active_done">Ativas: %1$d · prontas: %2$d</string>
-  <string name="count_active">Ativas: %1$d</string>
+  <plurals name="active_done">
+    <item quantity="one">Ativas: %1$d · prontas: %2$d</item>
+    <item quantity="many">Ativas: %1$d · prontas: %2$d</item>
+    <item quantity="other">Ativas: %1$d · prontas: %2$d</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">Ativas: %1$d</item>
+    <item quantity="many">Ativas: %1$d</item>
+    <item quantity="other">Ativas: %1$d</item>
+  </plurals>
   <string name="resume_named">Retomar %1$s</string>
   <string name="pause_named">Pausar %1$s</string>
   <string name="add_from_clipboard">Adicionar da Área de Transferência</string>

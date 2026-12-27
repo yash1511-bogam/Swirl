@@ -69,7 +69,7 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
     item {
       Row(Modifier.readable(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Text(
-          stringResource(R.string.connected_seeds, peers.size, peers.count { it.isSeed }), Modifier.weight(1f).padding(start = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+          peers.count { it.isSeed }.let { pluralStringResource(R.plurals.connected_seeds, it, peers.size, it) }, Modifier.weight(1f).padding(start = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium)
         FilledTonalButton({ isAdding = true }, enabled = torrent.activity.isActive) { Text(stringResource(R.string.add_peer_dots)) }
       }

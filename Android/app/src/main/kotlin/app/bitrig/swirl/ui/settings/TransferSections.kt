@@ -1,6 +1,5 @@
 package app.bitrig.swirl.ui.settings
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
@@ -76,7 +75,7 @@ fun DownloadSettings(app: AppModel, back: () -> Unit) {
   val haptics = LocalHaptics.current
   ListPage(stringResource(Pane.downloads.title), back) {
     item {
-      Group(stringResource(R.string.when_downloading), Modifier.readable(), stringResource(if (settings.asksWhereToSave) R.string.asks_note else R.string.saves_note)) {
+      Group(Modifier.readable(), stringResource(R.string.when_downloading), stringResource(if (settings.asksWhereToSave) R.string.asks_note else R.string.saves_note)) {
         listOf(false to R.string.save_to_folder, true to R.string.ask_where).forEach { (asks, title) ->
           row {
             Row(
@@ -108,7 +107,7 @@ fun QueueSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.seeding_goals), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.seeding_goals)) {
         row { SwitchRow(stringResource(R.string.stop_at_ratio), settings.ratioLimitEnabled) { store.set(EngineSettings::ratioLimitEnabled, it) } }
         if (settings.ratioLimitEnabled) row { RatioRow(settings.ratioLimit) { store.set(EngineSettings::ratioLimit, it) } }
         row { SwitchRow(stringResource(R.string.stop_after_time), settings.seedTimeLimitEnabled) { store.set(EngineSettings::seedTimeLimitEnabled, it) } }
@@ -129,7 +128,7 @@ fun BandwidthSettings(app: AppModel, back: () -> Unit) {
   val limits = 1..1_000_000
   ListPage(stringResource(Pane.bandwidth.title), back) {
     item {
-      Group(stringResource(R.string.global_limits), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.global_limits)) {
         row { SwitchRow(stringResource(R.string.limit_download_speed), settings.downloadLimitEnabled) { store.set(EngineSettings::downloadLimitEnabled, it) } }
         if (settings.downloadLimitEnabled) row { StepperRow(stringResource(R.string.download), settings.downloadLimit, limits, 500, unit) { store.set(EngineSettings::downloadLimit, it) } }
         row { SwitchRow(stringResource(R.string.limit_upload_speed), settings.uploadLimitEnabled) { store.set(EngineSettings::uploadLimitEnabled, it) } }
@@ -137,7 +136,7 @@ fun BandwidthSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.alternative_limits), Modifier.readable(), stringResource(if (settings.alternativeSpeedsFromSchedule) R.string.from_schedule else R.string.alternative_where)) {
+      Group(Modifier.readable(), stringResource(R.string.alternative_limits), stringResource(if (settings.alternativeSpeedsFromSchedule) R.string.from_schedule else R.string.alternative_where)) {
         row {
           SwitchRow(
             stringResource(R.string.use_alternative), settings.alternativeSpeedsEnabled,
@@ -148,7 +147,7 @@ fun BandwidthSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.schedule), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.schedule)) {
         row { SwitchRow(stringResource(R.string.use_schedule), settings.scheduleEnabled) { store.set(EngineSettings::scheduleEnabled, it) } }
         if (settings.scheduleEnabled) {
           row { TimeRow(stringResource(R.string.from), settings.scheduleStart) { store.set(EngineSettings::scheduleStart, it) } }
@@ -222,9 +221,9 @@ fun BatterySettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.background), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.background)) {
         row {
-          Row(stringResource(R.string.battery_unrestricted), detail = stringResource(R.string.battery_unrestricted_detail)) {
+          Row(stringResource(R.string.battery_unrestricted), detail = stringResource(R.string.battery_unrestricted_detail) + " " + stringResource(R.string.battery_how)) {
             if (isFree) Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.allowed), tint = LocalStatusColors.current.upload)
             else Button({ askForBackground(context) }) { Text(stringResource(R.string.allow)) }
           }
@@ -236,10 +235,9 @@ fun BatterySettings(app: AppModel, back: () -> Unit) {
 
 fun isUnrestricted(context: Context) = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
-/** Android's own question. Long downloads that the person started are what this exception is for. */
-@SuppressLint("BatteryLife")
+/** Opens Swirl's own page in Android's settings, where its battery use can be changed, or else the list of all apps. */
 fun askForBackground(context: Context) {
-  if (!Folders.start(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()))) {
+  if (!Folders.start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))) {
     Folders.start(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
   }
 }
@@ -252,7 +250,7 @@ fun ConnectionSettings(app: AppModel, back: () -> Unit) {
   val status = LocalStatusColors.current
   ListPage(stringResource(Pane.connection.title), back) {
     item {
-      Group(stringResource(R.string.listening_port), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.listening_port)) {
         row { StepperRow(stringResource(R.string.port), settings.listenPort, 1024..65535, isGrouped = false) { store.set(EngineSettings::listenPort, it) } }
         row { Row(stringResource(R.string.random)) { ActionIcon(R.drawable.ic_random, stringResource(R.string.random)) { store.set(EngineSettings::listenPort, (49152..65000).random()) } } }
         row { SwitchRow(stringResource(R.string.random_at_launch), settings.randomizePort) { store.set(EngineSettings::randomizePort, it) } }
@@ -265,7 +263,7 @@ fun ConnectionSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.connections), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.connections)) {
         row { StepperRow(stringResource(R.string.max_connections), settings.maxConnections, 20..2000, 20) { store.set(EngineSettings::maxConnections, it) } }
         row { StepperRow(stringResource(R.string.per_transfer), settings.maxConnectionsPerTorrent, 5..500, 5) { store.set(EngineSettings::maxConnectionsPerTorrent, it) } }
         row { StepperRow(stringResource(R.string.upload_slots), settings.uploadSlots, 1..50) { store.set(EngineSettings::uploadSlots, it) } }
@@ -291,7 +289,7 @@ fun PrivacySettings(app: AppModel, back: () -> Unit) {
   val store = app.settings
   ListPage(stringResource(Pane.privacy.title), back) {
     item {
-      Group(stringResource(R.string.peer_discovery), Modifier.readable(), stringResource(R.string.discovery_note)) {
+      Group(Modifier.readable(), stringResource(R.string.peer_discovery), stringResource(R.string.discovery_note)) {
         row { SwitchRow(stringResource(R.string.dht), settings.dhtEnabled) { store.set(EngineSettings::dhtEnabled, it) } }
         row { SwitchRow(stringResource(R.string.pex), settings.pexEnabled) { store.set(EngineSettings::pexEnabled, it) } }
         row { SwitchRow(stringResource(R.string.lpd), settings.lpdEnabled && settings.localNetworkRequested) { store.set("lpdEnabled" to it, "localNetworkRequested" to (it || settings.localNetworkRequested)) } }
@@ -313,7 +311,7 @@ fun AdvancedSettings(app: AppModel, back: () -> Unit) {
   ListPage(stringResource(Pane.advanced.title), back) {
     item { Group(modifier = Modifier.readable()) { row { SwitchRow(stringResource(R.string.announce_all), settings.announceToAllTiers) { app.settings.set(EngineSettings::announceToAllTiers, it) } } } }
     item {
-      Group(stringResource(R.string.statistics), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.statistics)) {
         row { InfoRow(stringResource(R.string.downloaded_all_time), Format.bytes(stats.allTimeDownloaded), icon = R.drawable.ic_arrow_circle_down) }
         row { InfoRow(stringResource(R.string.uploaded_all_time), Format.bytes(stats.allTimeUploaded), icon = R.drawable.ic_arrow_circle_up) }
         row { InfoRow(stringResource(R.string.dht_nodes), Format.number(stats.dhtNodes), icon = R.drawable.ic_connection) }

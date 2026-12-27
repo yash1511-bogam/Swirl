@@ -1,6 +1,5 @@
 package app.bitrig.swirl.store
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import app.bitrig.swirl.engine.*
@@ -40,7 +39,7 @@ private data class EngineProblem(val title: String? = null, val message: String 
 private data class Creating(val path: String = "", val progress: Double = 0.0)
 
 /** Everything the app is made of, made once for the whole process. */
-class Swirl private constructor(private val context: Context) {
+class Swirl private constructor(private val context: Application) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   val prefs = Prefs(context)
 
@@ -151,9 +150,9 @@ class Swirl private constructor(private val context: Context) {
     var wantsDemo = false
     /** Without any sample transfers, for what an empty app looks like. */
     var demoIsEmpty = false
+    /** Samples for pictures in the stores: nothing has failed, and no service is named. */
+    var demoIsForStores = false
 
-    // Holds the application, which lives as long as the process.
-    @SuppressLint("StaticFieldLeak")
     @Volatile
     private var shared: Swirl? = null
 

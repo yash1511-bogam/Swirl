@@ -182,3 +182,4 @@ haptic_warning = 无法撤销
 haptic_failure = 出错了
 tab_transfers = 任务
 tab_settings = 设置
+battery_how = 在“设置”中点按“电池”，然后选择“无限制”。

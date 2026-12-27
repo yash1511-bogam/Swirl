@@ -187,3 +187,9 @@ haptic_warning = Non annullabile
 haptic_failure = Qualcosa è andato storto
 tab_transfers = Download
 tab_settings = Opzioni
+
+# The singular of texts whose other form is above or in the Mac app.
+links_checked.one = %lld di %lld verificato
+delete_many_title.one = Eliminare %lld elemento?
+remove_connection_active.one = %lld download è ancora in corso. Verrà interrotto e un file incompleto non potrà essere ripreso. Quelli completati restano nel tuo spazio.
+battery_how = Nelle impostazioni tocca “Batteria” e scegli “Senza limitazioni”.

@@ -109,10 +109,10 @@ for language, folder in LANGUAGES.items():
         name, plural = key.lstrip("*"), key.startswith("*")
         if plural:
             other = english_plural(text)["other"]
-            found = {form: own[f"{name}.{form}"] for form in ("one", "few", "many", "other") if f"{name}.{form}" in own}
-            found = found or from_mac(other, language)
+            found = own.get(name) or from_mac(other, language) or {}
             if isinstance(found, str):
                 found = {"other": found}
+            found |= {form: own[f"{name}.{form}"] for form in ("one", "few", "many", "other") if f"{name}.{form}" in own}
             if not found or "other" not in found:
                 problems.append(f"{language}: {name}: {other}")
                 continue

@@ -1,6 +1,5 @@
 package app.bitrig.swirl
 
-import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,6 +42,7 @@ object Demo {
   fun prepare(intent: Intent) {
     if (intent.getBooleanExtra("demo", false)) Swirl.wantsDemo = true
     if (intent.getBooleanExtra("empty", false)) Swirl.demoIsEmpty = true
+    if (intent.getBooleanExtra("store", false)) Swirl.demoIsForStores = true
   }
 
   fun show(app: AppModel, intent: Intent) {
@@ -86,9 +86,8 @@ object Demo {
   }
 
   /** Every node of every window of the app, the topmost first. */
-  @SuppressLint("NewApi", "RestrictedApi")
   private fun nodes(): List<SemanticsNode> {
-    val roots = WindowInspector.getGlobalWindowViews().reversed().flatMap { window ->
+    val roots = WindowInspector.getGlobalWindowViews().asReversed().flatMap { window ->
       generateSequence(listOf(window)) { views -> views.flatMap { (it as? ViewGroup)?.children?.toList().orEmpty() }.ifEmpty { null } }.flatten().filterIsInstance<RootForTest>()
     }
     fun all(node: SemanticsNode): Sequence<SemanticsNode> = sequenceOf(node) + node.children.asSequence().flatMap(::all)

@@ -1,6 +1,6 @@
 package app.bitrig.swirl.service
 
-import android.annotation.SuppressLint
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -32,14 +32,13 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /** Everything that happens around the interface: starting the service, notifications, widgets and checking for updates. */
-@SuppressLint("StaticFieldLeak") // Only ever the application's context.
 object Background {
   private var conditions: Conditions? = null
   private var isWatching = false
   var isVisible = false
     private set
 
-  fun conditions(context: Context): Conditions = conditions ?: Conditions(context.applicationContext, Swirl.get(context)).also {
+  fun conditions(context: Context): Conditions = conditions ?: Conditions(context.applicationContext as Application, Swirl.get(context)).also {
     conditions = it
     it.start()
   }
@@ -95,6 +94,9 @@ object Background {
     swirl.scope.launch { swirl.feeds.state.map { state -> state.feeds.any { it.autoDownloadFilter.isNotBlank() } }.distinctUntilChanged().collect { if (swirl.isRunning.value) FeedWorker.schedule(app, it) } }
     swirl.scope.launch { swirl.transfers.state.map { state -> state.torrents.sortedByDescending { it.addedDate }.take(2).map { it.id to it.name } }.distinctUntilChanged().collect { recent(app, it) } }
   }
+
+  /** Tells Android which of them are used, so that it can suggest them. */
+  fun opened(context: Context, id: String) = ShortcutManagerCompat.reportShortcutUsed(context, id)
 
   /** The newest transfers, when the app's icon is held down. */
   private fun recent(context: Context, transfers: List<Pair<String, String>>) = ShortcutManagerCompat.setDynamicShortcuts(context, transfers.map { (id, name) ->

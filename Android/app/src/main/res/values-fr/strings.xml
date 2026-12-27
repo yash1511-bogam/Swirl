@@ -259,7 +259,11 @@
   <string name="total_size">Taille totale</string>
   <string name="availability">Disponibilité</string>
   <string name="wasted">Gaspillé</string>
-  <string name="wasted_detail">%1$s (pièces en échec : %2$d)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (pièces en échec : %2$d)</item>
+    <item quantity="many">%1$s (pièces en échec : %2$d)</item>
+    <item quantity="other">%1$s (pièces en échec : %2$d)</item>
+  </plurals>
   <string name="location">Emplacement</string>
   <string name="options">Options</string>
   <string name="transfer">Transfert</string>
@@ -292,14 +296,22 @@
   <string name="waiting_metadata_detail">Les fichiers apparaissent dès que des pairs partagent les informations du torrent.</string>
   <string name="download_all">Tout télécharger</string>
   <string name="skip_all">Tout ignorer</string>
-  <string name="files_of">Fichiers : %1$d sur %2$d</string>
+  <plurals name="files_of">
+    <item quantity="one">Fichiers : %1$d sur %2$d</item>
+    <item quantity="many">Fichiers : %1$d sur %2$d</item>
+    <item quantity="other">Fichiers : %1$d sur %2$d</item>
+  </plurals>
   <string name="rename_file">Renommer le fichier</string>
   <string name="name">Nom</string>
   <string name="complete">Terminé</string>
   <string name="no_peers">Aucun pair</string>
   <string name="looking_for_peers">Recherche de pairs…</string>
   <string name="peers_when_active">Les pairs apparaissent lorsque le transfert est actif.</string>
-  <string name="connected_seeds">Connectés : %1$d · Sources : %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">Connectés : %1$d · Sources : %2$d</item>
+    <item quantity="many">Connectés : %1$d · Sources : %2$d</item>
+    <item quantity="other">Connectés : %1$d · Sources : %2$d</item>
+  </plurals>
   <string name="add_peer">Ajouter un pair</string>
   <string name="add_peer_dots">Ajouter un pair…</string>
   <string name="add_peer_detail">Saisissez l’adresse IP et le port du pair auquel vous connecter.</string>
@@ -332,7 +344,11 @@
   <string name="verified">Vérifiées</string>
   <string name="missing">Manquantes</string>
   <string name="pieces_in_progress">En cours</string>
-  <string name="pieces_verified">Pièces vérifiées : %1$d sur %2$d</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">Pièces vérifiées : %1$d sur %2$d</item>
+    <item quantity="many">Pièces vérifiées : %1$d sur %2$d</item>
+    <item quantity="other">Pièces vérifiées : %1$d sur %2$d</item>
+  </plurals>
   <string name="speed">Vitesse</string>
   <string name="speed_chart">Vitesse sur les cinq dernières minutes</string>
   <string name="events">Événements</string>
@@ -363,7 +379,11 @@
     <item quantity="many">%1$d liens</item>
     <item quantity="other">%1$d liens</item>
   </plurals>
-  <string name="links_checked">%1$d sur %2$d vérifiés</string>
+  <plurals name="links_checked">
+    <item quantity="one">%1$d sur %2$d vérifié</item>
+    <item quantity="many">%1$d sur %2$d vérifiés</item>
+    <item quantity="other">%1$d sur %2$d vérifiés</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d lien ne peut pas être téléchargé</item>
     <item quantity="many">%1$d liens ne peuvent pas être téléchargés</item>
@@ -392,11 +412,19 @@
   <string name="cloud_keys_note">Vos clés sont enregistrées uniquement sur cet appareil, chiffrées, et ne sont plus jamais affichées.</string>
   <string name="add_named">Ajouter %1$s</string>
   <string name="edit_named">Modifier %1$s</string>
-  <string name="on_their_way">%1$d téléchargements en cours</string>
+  <plurals name="on_their_way">
+    <item quantity="one">%1$d téléchargement en cours</item>
+    <item quantity="many">%1$d téléchargements en cours</item>
+    <item quantity="other">%1$d téléchargements en cours</item>
+  </plurals>
   <string name="edit_connection">Modifier la connexion…</string>
   <string name="remove_connection">Supprimer la connexion…</string>
   <string name="stop_and_remove">Arrêter les téléchargements et supprimer</string>
-  <string name="remove_connection_active">%1$d téléchargements y sont encore en cours. Ils seront arrêtés et les fichiers inachevés ne pourront pas être repris. Les fichiers terminés restent dans votre stockage.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">%1$d téléchargement y est encore en cours. Il sera arrêté et un fichier inachevé ne pourra pas être repris. Les fichiers terminés restent dans votre stockage.</item>
+    <item quantity="many">%1$d téléchargements y sont encore en cours. Ils seront arrêtés et les fichiers inachevés ne pourront pas être repris. Les fichiers terminés restent dans votre stockage.</item>
+    <item quantity="other">%1$d téléchargements y sont encore en cours. Ils seront arrêtés et les fichiers inachevés ne pourront pas être repris. Les fichiers terminés restent dans votre stockage.</item>
+  </plurals>
   <string name="remove_connection_detail">Ses clés sont supprimées de cet appareil. Vos fichiers restent dans votre stockage.</string>
   <string name="couldnt_remove_connection">Impossible de supprimer la connexion</string>
   <string name="show_instructions">Afficher les instructions</string>
@@ -449,7 +477,11 @@
   <string name="delete">Supprimer</string>
   <string name="delete_dots">Supprimer…</string>
   <string name="delete_one_title">Supprimer « %1$s » ?</string>
-  <string name="delete_many_title">Supprimer %1$d éléments ?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">Supprimer %1$d élément ?</item>
+    <item quantity="many">Supprimer %1$d éléments ?</item>
+    <item quantity="other">Supprimer %1$d éléments ?</item>
+  </plurals>
   <string name="delete_folder_detail">Les dossiers sont supprimés avec tout leur contenu. Cette action est irréversible.</string>
   <string name="delete_file_detail">La suppression de %1$s est immédiate et irréversible.</string>
   <string name="couldnt_open_folder">Impossible d’ouvrir ce dossier</string>
@@ -604,6 +636,7 @@
   <string name="background">Arrière-plan</string>
   <string name="battery_unrestricted">Continuer en arrière-plan</string>
   <string name="battery_unrestricted_detail">Android peut arrêter les longs téléchargements pour économiser l’énergie. Autorisez Swirl à continuer tant que quelque chose se télécharge.</string>
+  <string name="battery_how">Dans les paramètres, touchez « Batterie » et choisissez « Sans restriction ».</string>
   <string name="waiting_wifi">En attente du Wi-Fi</string>
   <string name="waiting_battery">Suspendu pour économiser la batterie</string>
   <string name="no_connection">Pas de connexion internet</string>
@@ -698,8 +731,16 @@
   <string name="open_to_see">Ouvrez Swirl pour voir vos transferts.</string>
   <string name="nothing_downloading">Aucun téléchargement</string>
   <string name="no_active">Aucun transfert actif</string>
-  <string name="active_done">Actifs : %1$d · Finis : %2$d</string>
-  <string name="count_active">Actifs : %1$d</string>
+  <plurals name="active_done">
+    <item quantity="one">Actifs : %1$d · Finis : %2$d</item>
+    <item quantity="many">Actifs : %1$d · Finis : %2$d</item>
+    <item quantity="other">Actifs : %1$d · Finis : %2$d</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">Actifs : %1$d</item>
+    <item quantity="many">Actifs : %1$d</item>
+    <item quantity="other">Actifs : %1$d</item>
+  </plurals>
   <string name="resume_named">Reprendre %1$s</string>
   <string name="pause_named">Suspendre %1$s</string>
   <string name="add_from_clipboard">Ajouter du presse-papiers</string>

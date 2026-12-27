@@ -251,7 +251,10 @@
   <string name="total_size">Gesamtgröße</string>
   <string name="availability">Verfügbarkeit</string>
   <string name="wasted">Verworfen</string>
-  <string name="wasted_detail">%1$s (fehlerhafte Teile: %2$d)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (fehlerhafte Teile: %2$d)</item>
+    <item quantity="other">%1$s (fehlerhafte Teile: %2$d)</item>
+  </plurals>
   <string name="location">Speicherort</string>
   <string name="options">Optionen</string>
   <string name="transfer">Übertragung</string>
@@ -282,14 +285,20 @@
   <string name="waiting_metadata_detail">Dateien erscheinen, sobald Peers die Torrent-Details teilen.</string>
   <string name="download_all">Alle laden</string>
   <string name="skip_all">Alle überspringen</string>
-  <string name="files_of">%1$d von %2$d Dateien</string>
+  <plurals name="files_of">
+    <item quantity="one">%1$d von %2$d Datei</item>
+    <item quantity="other">%1$d von %2$d Dateien</item>
+  </plurals>
   <string name="rename_file">Datei umbenennen</string>
   <string name="name">Name</string>
   <string name="complete">Abgeschlossen</string>
   <string name="no_peers">Keine Peers</string>
   <string name="looking_for_peers">Peers werden gesucht …</string>
   <string name="peers_when_active">Peers erscheinen, während die Übertragung aktiv ist.</string>
-  <string name="connected_seeds">Verbunden: %1$d · Seeds: %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">Verbunden: %1$d · Seeds: %2$d</item>
+    <item quantity="other">Verbunden: %1$d · Seeds: %2$d</item>
+  </plurals>
   <string name="add_peer">Peer hinzufügen</string>
   <string name="add_peer_dots">Peer hinzufügen …</string>
   <string name="add_peer_detail">Gib IP-Adresse und Port eines Peers ein, mit dem eine Verbindung hergestellt werden soll.</string>
@@ -320,7 +329,10 @@
   <string name="verified">Überprüft</string>
   <string name="missing">Fehlt</string>
   <string name="pieces_in_progress">In Arbeit</string>
-  <string name="pieces_verified">%1$d von %2$d Teilen überprüft</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">%1$d von %2$d Teil überprüft</item>
+    <item quantity="other">%1$d von %2$d Teilen überprüft</item>
+  </plurals>
   <string name="speed">Geschwindigkeit</string>
   <string name="speed_chart">Geschwindigkeit in den letzten fünf Minuten</string>
   <string name="events">Ereignisse</string>
@@ -350,7 +362,10 @@
     <item quantity="one">%1$d Link</item>
     <item quantity="other">%1$d Links</item>
   </plurals>
-  <string name="links_checked">%1$d von %2$d geprüft</string>
+  <plurals name="links_checked">
+    <item quantity="one">%1$d von %2$d geprüft</item>
+    <item quantity="other">%1$d von %2$d geprüft</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d Link kann nicht geladen werden</item>
     <item quantity="other">%1$d Links können nicht geladen werden</item>
@@ -377,11 +392,17 @@
   <string name="cloud_keys_note">Deine Schlüssel werden nur auf diesem Gerät gesichert, verschlüsselt, und nie wieder angezeigt.</string>
   <string name="add_named">%1$s hinzufügen</string>
   <string name="edit_named">%1$s bearbeiten</string>
-  <string name="on_their_way">%1$d Downloads unterwegs</string>
+  <plurals name="on_their_way">
+    <item quantity="one">%1$d Download unterwegs</item>
+    <item quantity="other">%1$d Downloads unterwegs</item>
+  </plurals>
   <string name="edit_connection">Verbindung bearbeiten …</string>
   <string name="remove_connection">Verbindung entfernen …</string>
   <string name="stop_and_remove">Downloads stoppen und entfernen</string>
-  <string name="remove_connection_active">%1$d Downloads werden noch dort gesichert. Sie werden gestoppt, und unfertige Dateien können nicht fortgesetzt werden. Fertige Dateien bleiben in deinem Speicher.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">%1$d Download wird noch dort gesichert. Er wird gestoppt, und eine unfertige Datei kann nicht fortgesetzt werden. Fertige Dateien bleiben in deinem Speicher.</item>
+    <item quantity="other">%1$d Downloads werden noch dort gesichert. Sie werden gestoppt, und unfertige Dateien können nicht fortgesetzt werden. Fertige Dateien bleiben in deinem Speicher.</item>
+  </plurals>
   <string name="remove_connection_detail">Die Schlüssel werden von diesem Gerät gelöscht. Deine Dateien bleiben in deinem Speicher.</string>
   <string name="couldnt_remove_connection">Verbindung konnte nicht entfernt werden</string>
   <string name="show_instructions">Anleitung anzeigen</string>
@@ -434,7 +455,10 @@
   <string name="delete">Löschen</string>
   <string name="delete_dots">Löschen …</string>
   <string name="delete_one_title">„%1$s“ löschen?</string>
-  <string name="delete_many_title">%1$d Objekte löschen?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">%1$d Objekt löschen?</item>
+    <item quantity="other">%1$d Objekte löschen?</item>
+  </plurals>
   <string name="delete_folder_detail">Ordner werden mit ihrem gesamten Inhalt gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
   <string name="delete_file_detail">Es wird sofort aus %1$s gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
   <string name="couldnt_open_folder">Dieser Ordner konnte nicht geöffnet werden</string>
@@ -589,6 +613,7 @@
   <string name="background">Hintergrund</string>
   <string name="battery_unrestricted">Im Hintergrund weitermachen</string>
   <string name="battery_unrestricted_detail">Android kann lange Downloads beenden, um Strom zu sparen. Erlaube Swirl weiterzumachen, solange etwas geladen wird.</string>
+  <string name="battery_how">Tippe in den Einstellungen auf „Akku“ und wähle „Nicht eingeschränkt“.</string>
   <string name="waiting_wifi">Wartet auf WLAN</string>
   <string name="waiting_battery">Pausiert, um Akku zu sparen</string>
   <string name="no_connection">Keine Internetverbindung</string>
@@ -681,8 +706,14 @@
   <string name="open_to_see">Öffne Swirl, um deine Übertragungen zu sehen.</string>
   <string name="nothing_downloading">Keine Downloads</string>
   <string name="no_active">Keine aktiven Übertragungen</string>
-  <string name="active_done">%1$d aktiv · %2$d fertig</string>
-  <string name="count_active">%1$d aktiv</string>
+  <plurals name="active_done">
+    <item quantity="one">%1$d aktiv · %2$d fertig</item>
+    <item quantity="other">%1$d aktiv · %2$d fertig</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">%1$d aktiv</item>
+    <item quantity="other">%1$d aktiv</item>
+  </plurals>
   <string name="resume_named">%1$s fortsetzen</string>
   <string name="pause_named">%1$s anhalten</string>
   <string name="add_from_clipboard">Aus Zwischenablage</string>

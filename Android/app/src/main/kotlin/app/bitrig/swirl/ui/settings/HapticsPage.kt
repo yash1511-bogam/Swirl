@@ -76,7 +76,7 @@ fun HapticsPage(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.haptic_kinds), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.haptic_kinds)) {
         kinds.forEach { (kind, text) ->
           row {
             KindRow(text, chosen.has(kind), { trySome(text.samples) }) { on ->
@@ -88,7 +88,7 @@ fun HapticsPage(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.haptic_try), Modifier.readable()) { single.forEach { (haptic, title) -> row { TryRow(stringResource(title), haptic, haptics) } } }
+      Group(Modifier.readable(), stringResource(R.string.haptic_try)) { single.forEach { (haptic, title) -> row { TryRow(stringResource(title), haptic, haptics) } } }
     }
   }
 }

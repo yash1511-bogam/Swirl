@@ -58,18 +58,18 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
       }
     }
     item {
-      Group(stringResource(R.string.transfer), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.transfer)) {
         row { InfoRow(stringResource(R.string.size), if (torrent.hasMetadata) Format.bytes(torrent.wantedSize) else stringResource(R.string.unknown)) }
         if (torrent.hasMetadata && torrent.totalSize != torrent.wantedSize) row { InfoRow(stringResource(R.string.total_size), Format.bytes(torrent.totalSize)) }
         if (!torrent.isComplete) row { InfoRow(stringResource(R.string.remaining), Format.eta(torrent.eta)) }
         row { InfoRow(stringResource(R.string.downloaded), Format.bytes(torrent.downloadedTotal)) }
         row { InfoRow(stringResource(R.string.uploaded), Format.bytes(torrent.uploadedTotal)) }
         row { InfoRow(stringResource(R.string.availability), Format.ratio(torrent.availability)) }
-        if (details.wastedBytes > 0) row { InfoRow(stringResource(R.string.wasted), stringResource(R.string.wasted_detail, Format.bytes(details.wastedBytes), details.hashFailures)) }
+        if (details.wastedBytes > 0) row { InfoRow(stringResource(R.string.wasted), pluralStringResource(R.plurals.wasted_detail, details.hashFailures, Format.bytes(details.wastedBytes), details.hashFailures)) }
       }
     }
     item {
-      Group(stringResource(R.string.location), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.location)) {
         row {
           val cloud = torrent.cloud
           val place = if (cloud != null) (app.swirl.cloud.account(cloud.account)?.name ?: stringResource(R.string.removed_connection)) + (if (cloud.path.isEmpty()) "" else " › " + cloud.path.replace("/", " › "))
@@ -81,7 +81,7 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
       }
     }
     item {
-      Group(stringResource(R.string.options), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.options)) {
         row { SwitchRow(stringResource(R.string.sequential), torrent.isSequential) { store.setSequential(ids, it) } }
         row {
           LinkRow(stringResource(R.string.labels), torrent.labels.joinToString(", ").ifEmpty { null }) { app.sheet = SheetContent.Labels(ids) }
@@ -96,7 +96,7 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
       }
     }
     item {
-      Group(stringResource(R.string.seeding_goals), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.seeding_goals)) {
         val ratio = torrent.ratioLimit
         val minutes = torrent.seedTimeLimitMinutes
         row { SwitchRow(stringResource(R.string.stop_at_ratio), ratio != null) { store.setSeedingGoals(torrent.id, if (it) 2.0 else null, minutes) } }
@@ -108,7 +108,7 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
       }
     }
     item {
-      Group(stringResource(R.string.identity), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.identity)) {
         torrent.infoHashV1?.let { row { HashRow(stringResource(R.string.hash_v1), it, app) } }
         torrent.infoHashV2?.let { row { HashRow(stringResource(R.string.hash_v2), it, app) } }
         torrent.version?.let { row { InfoRow(stringResource(R.string.format), if (it == "hybrid") stringResource(R.string.format_hybrid) else it.uppercase()) } }

@@ -243,7 +243,9 @@
   <string name="total_size">전체 크기</string>
   <string name="availability">가용성</string>
   <string name="wasted">낭비됨</string>
-  <string name="wasted_detail">%1$s (실패한 조각 %2$d개)</string>
+  <plurals name="wasted_detail">
+    <item quantity="other">%1$s (실패한 조각 %2$d개)</item>
+  </plurals>
   <string name="location">위치</string>
   <string name="options">옵션</string>
   <string name="transfer">전송</string>
@@ -272,14 +274,18 @@
   <string name="waiting_metadata_detail">피어가 토렌트 세부사항을 공유하면 파일이 나타납니다.</string>
   <string name="download_all">모두 다운로드</string>
   <string name="skip_all">모두 건너뛰기</string>
-  <string name="files_of">%2$d개 중 %1$d개 파일</string>
+  <plurals name="files_of">
+    <item quantity="other">%2$d개 중 %1$d개 파일</item>
+  </plurals>
   <string name="rename_file">파일 이름 변경</string>
   <string name="name">이름</string>
   <string name="complete">완료</string>
   <string name="no_peers">피어 없음</string>
   <string name="looking_for_peers">피어를 찾는 중…</string>
   <string name="peers_when_active">전송이 활성 상태일 때 피어가 나타납니다.</string>
-  <string name="connected_seeds">연결 %1$d · 시드 %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="other">연결 %1$d · 시드 %2$d</item>
+  </plurals>
   <string name="add_peer">피어 추가</string>
   <string name="add_peer_dots">피어 추가…</string>
   <string name="add_peer_detail">연결할 피어의 IP 주소와 포트를 입력하십시오.</string>
@@ -308,7 +314,9 @@
   <string name="verified">확인됨</string>
   <string name="missing">누락됨</string>
   <string name="pieces_in_progress">진행 중</string>
-  <string name="pieces_verified">%2$d개 중 %1$d개 조각 확인됨</string>
+  <plurals name="pieces_verified">
+    <item quantity="other">%2$d개 중 %1$d개 조각 확인됨</item>
+  </plurals>
   <string name="speed">속도</string>
   <string name="speed_chart">최근 5분간의 속도</string>
   <string name="events">이벤트</string>
@@ -337,7 +345,9 @@
   <plurals name="links_count">
     <item quantity="other">링크 %1$d개</item>
   </plurals>
-  <string name="links_checked">%2$d개 중 %1$d개 확인됨</string>
+  <plurals name="links_checked">
+    <item quantity="other">%2$d개 중 %1$d개 확인됨</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="other">링크 %1$d개를 다운로드할 수 없음</item>
   </plurals>
@@ -362,11 +372,15 @@
   <string name="cloud_keys_note">키는 이 기기에만 암호화되어 저장되며 다시 표시되지 않습니다.</string>
   <string name="add_named">%1$s 추가</string>
   <string name="edit_named">%1$s 편집</string>
-  <string name="on_their_way">다운로드 %1$d개 전송 중</string>
+  <plurals name="on_their_way">
+    <item quantity="other">다운로드 %1$d개 전송 중</item>
+  </plurals>
   <string name="edit_connection">연결 편집…</string>
   <string name="remove_connection">연결 제거…</string>
   <string name="stop_and_remove">다운로드 중단 및 제거</string>
-  <string name="remove_connection_active">다운로드 %1$d개가 아직 저장되는 중입니다. 다운로드가 중단되며 완료되지 않은 파일은 이어받을 수 없습니다. 완료된 파일은 저장 공간에 남습니다.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="other">다운로드 %1$d개가 아직 저장되는 중입니다. 다운로드가 중단되며 완료되지 않은 파일은 이어받을 수 없습니다. 완료된 파일은 저장 공간에 남습니다.</item>
+  </plurals>
   <string name="remove_connection_detail">키가 이 기기에서 삭제됩니다. 파일은 저장 공간에 그대로 남습니다.</string>
   <string name="couldnt_remove_connection">연결을 제거할 수 없음</string>
   <string name="show_instructions">안내 보기</string>
@@ -419,7 +433,9 @@
   <string name="delete">삭제</string>
   <string name="delete_dots">삭제…</string>
   <string name="delete_one_title">‘%1$s’을(를) 삭제하겠습니까?</string>
-  <string name="delete_many_title">%1$d개 항목을 삭제하겠습니까?</string>
+  <plurals name="delete_many_title">
+    <item quantity="other">%1$d개 항목을 삭제하겠습니까?</item>
+  </plurals>
   <string name="delete_folder_detail">폴더는 모든 내용과 함께 삭제됩니다. 이 동작은 취소할 수 없습니다.</string>
   <string name="delete_file_detail">%1$s에서 즉시 삭제됩니다. 이 동작은 취소할 수 없습니다.</string>
   <string name="couldnt_open_folder">이 폴더를 열 수 없음</string>
@@ -574,6 +590,7 @@
   <string name="background">백그라운드</string>
   <string name="battery_unrestricted">백그라운드에서 계속</string>
   <string name="battery_unrestricted_detail">Android는 전력을 아끼려고 긴 다운로드를 중단할 수 있습니다. 다운로드하는 동안 Swirl이 계속되도록 허용하십시오.</string>
+  <string name="battery_how">설정에서 ‘배터리’를 탭하고 ‘제한 없음’을 선택하세요.</string>
   <string name="waiting_wifi">Wi-Fi 대기 중</string>
   <string name="waiting_battery">배터리 절약을 위해 일시 정지됨</string>
   <string name="no_connection">인터넷 연결 없음</string>
@@ -664,8 +681,12 @@
   <string name="open_to_see">전송을 보려면 Swirl을 여십시오.</string>
   <string name="nothing_downloading">다운로드 중인 항목 없음</string>
   <string name="no_active">활성 전송 없음</string>
-  <string name="active_done">활성 %1$d개 · 완료 %2$d개</string>
-  <string name="count_active">%1$d개 활성</string>
+  <plurals name="active_done">
+    <item quantity="other">활성 %1$d개 · 완료 %2$d개</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="other">%1$d개 활성</item>
+  </plurals>
   <string name="resume_named">%1$s 재개</string>
   <string name="pause_named">%1$s 일시 정지</string>
   <string name="add_from_clipboard">클립보드에서 추가</string>

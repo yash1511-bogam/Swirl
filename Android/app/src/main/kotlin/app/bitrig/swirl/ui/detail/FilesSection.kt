@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +97,7 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
         FilledTonalButton({ set(files.map { it.index }, FilePriority.normal) }) { Text(stringResource(R.string.download_all)) }
         FilledTonalButton({ set(files.map { it.index }, FilePriority.skip) }) { Text(stringResource(R.string.skip_all)) }
         Text(
-          stringResource(R.string.files_of, priorities.values.count { it != 0 }, files.size), Modifier.padding(horizontal = 8.dp),
+          pluralStringResource(R.plurals.files_of, files.size, priorities.values.count { it != 0 }, files.size), Modifier.padding(horizontal = 8.dp),
           MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       }
     }

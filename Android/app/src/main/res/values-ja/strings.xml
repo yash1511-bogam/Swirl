@@ -243,7 +243,9 @@
   <string name="total_size">合計サイズ</string>
   <string name="availability">可用性</string>
   <string name="wasted">破棄</string>
-  <string name="wasted_detail">%1$s（不合格ピース%2$d個）</string>
+  <plurals name="wasted_detail">
+    <item quantity="other">%1$s（不合格ピース%2$d個）</item>
+  </plurals>
   <string name="location">場所</string>
   <string name="options">オプション</string>
   <string name="transfer">転送</string>
@@ -272,14 +274,18 @@
   <string name="waiting_metadata_detail">ピアがトレントの詳細を共有すると、ファイルが表示されます。</string>
   <string name="download_all">すべてダウンロード</string>
   <string name="skip_all">すべてスキップ</string>
-  <string name="files_of">%2$d個中%1$d個のファイル</string>
+  <plurals name="files_of">
+    <item quantity="other">%2$d個中%1$d個のファイル</item>
+  </plurals>
   <string name="rename_file">ファイル名を変更</string>
   <string name="name">名前</string>
   <string name="complete">完了</string>
   <string name="no_peers">ピアなし</string>
   <string name="looking_for_peers">ピアを探しています…</string>
   <string name="peers_when_active">転送がアクティブな間、ピアが表示されます。</string>
-  <string name="connected_seeds">接続%1$d · シード%2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="other">接続%1$d · シード%2$d</item>
+  </plurals>
   <string name="add_peer">ピアを追加</string>
   <string name="add_peer_dots">ピアを追加…</string>
   <string name="add_peer_detail">接続するピアのIPアドレスとポートを入力してください。</string>
@@ -308,7 +314,9 @@
   <string name="verified">検証済み</string>
   <string name="missing">不足</string>
   <string name="pieces_in_progress">進行中</string>
-  <string name="pieces_verified">%2$d個中%1$d個のピースを検証済み</string>
+  <plurals name="pieces_verified">
+    <item quantity="other">%2$d個中%1$d個のピースを検証済み</item>
+  </plurals>
   <string name="speed">速度</string>
   <string name="speed_chart">過去5分間の速度</string>
   <string name="events">イベント</string>
@@ -337,7 +345,9 @@
   <plurals name="links_count">
     <item quantity="other">%1$d件のリンク</item>
   </plurals>
-  <string name="links_checked">%2$d件中%1$d件を確認済み</string>
+  <plurals name="links_checked">
+    <item quantity="other">%2$d件中%1$d件を確認済み</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="other">%1$d件のリンクをダウンロードできません</item>
   </plurals>
@@ -362,11 +372,15 @@
   <string name="cloud_keys_note">キーはこのデバイスにのみ暗号化して保存され、再び表示されることはありません。</string>
   <string name="add_named">%1$sを追加</string>
   <string name="edit_named">%1$sを編集</string>
-  <string name="on_their_way">%1$d件のダウンロードを転送中</string>
+  <plurals name="on_their_way">
+    <item quantity="other">%1$d件のダウンロードを転送中</item>
+  </plurals>
   <string name="edit_connection">接続を編集…</string>
   <string name="remove_connection">接続を削除…</string>
   <string name="stop_and_remove">ダウンロードを停止して削除</string>
-  <string name="remove_connection_active">%1$d件のダウンロードをまだ保存中です。それらは停止し、未完了のファイルは再開できません。完了したファイルはストレージに残ります。</string>
+  <plurals name="remove_connection_active">
+    <item quantity="other">%1$d件のダウンロードをまだ保存中です。それらは停止し、未完了のファイルは再開できません。完了したファイルはストレージに残ります。</item>
+  </plurals>
   <string name="remove_connection_detail">キーはこのデバイスから削除されます。ファイルはストレージに残ります。</string>
   <string name="couldnt_remove_connection">接続を削除できませんでした</string>
   <string name="show_instructions">手順を表示</string>
@@ -419,7 +433,9 @@
   <string name="delete">削除</string>
   <string name="delete_dots">削除…</string>
   <string name="delete_one_title">“%1$s”を削除しますか？</string>
-  <string name="delete_many_title">%1$d項目を削除しますか？</string>
+  <plurals name="delete_many_title">
+    <item quantity="other">%1$d項目を削除しますか？</item>
+  </plurals>
   <string name="delete_folder_detail">フォルダは中身ごと削除されます。この操作は取り消せません。</string>
   <string name="delete_file_detail">%1$sからすぐに削除されます。この操作は取り消せません。</string>
   <string name="couldnt_open_folder">このフォルダを開けませんでした</string>
@@ -574,6 +590,7 @@
   <string name="background">バックグラウンド</string>
   <string name="battery_unrestricted">バックグラウンドで続ける</string>
   <string name="battery_unrestricted_detail">Androidは省電力のため長時間のダウンロードを止めることがあります。ダウンロード中はSwirlが続けられるように許可してください。</string>
+  <string name="battery_how">設定で「バッテリー」をタップし、「制限なし」を選びます。</string>
   <string name="waiting_wifi">Wi-Fiを待機中</string>
   <string name="waiting_battery">バッテリー節約のため一時停止中</string>
   <string name="no_connection">インターネットに接続されていません</string>
@@ -664,8 +681,12 @@
   <string name="open_to_see">Swirlを開くと転送が表示されます。</string>
   <string name="nothing_downloading">ダウンロードはありません</string>
   <string name="no_active">アクティブな転送なし</string>
-  <string name="active_done">アクティブ%1$d件 · 完了%2$d件</string>
-  <string name="count_active">%1$d件がアクティブ</string>
+  <plurals name="active_done">
+    <item quantity="other">アクティブ%1$d件 · 完了%2$d件</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="other">%1$d件がアクティブ</item>
+  </plurals>
   <string name="resume_named">%1$sを再開</string>
   <string name="pause_named">%1$sを一時停止</string>
   <string name="add_from_clipboard">クリップボードから追加</string>

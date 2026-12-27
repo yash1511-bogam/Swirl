@@ -187,3 +187,11 @@ haptic_warning = Nicht widerrufbar
 haptic_failure = Etwas ist schiefgegangen
 tab_transfers = Transfers
 tab_settings = Optionen
+
+# The singular of texts whose other form is above or in the Mac app.
+files_of.one = %lld von %lld Datei
+pieces_verified.one = %lld von %lld Teil überprüft
+on_their_way.one = %lld Download unterwegs
+delete_many_title.one = %lld Objekt löschen?
+remove_connection_active.one = %lld Download wird noch dort gesichert. Er wird gestoppt, und eine unfertige Datei kann nicht fortgesetzt werden. Fertige Dateien bleiben in deinem Speicher.
+battery_how = Tippe in den Einstellungen auf „Akku“ und wähle „Nicht eingeschränkt“.

@@ -1,6 +1,7 @@
 package app.bitrig.swirl.service
 
 import android.content.BroadcastReceiver
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,7 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Whether transfers may run now: there's a network the person wants to use, and enough battery if that matters to them. */
-class Conditions(private val context: Context, private val swirl: Swirl) {
+class Conditions(private val context: Application, private val swirl: Swirl) {
   private data class Connection(val isThere: Boolean, val isMetered: Boolean)
 
   private val connection = MutableStateFlow(Connection(isThere = true, isMetered = false))

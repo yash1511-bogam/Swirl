@@ -98,7 +98,7 @@ class HapticPlayer(private val vibrator: Vibrator) {
     /** The phone's motor, or null where there is none, as on many tablets. */
     fun of(context: Context): HapticPlayer? {
       val vibrator = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-      else @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+      else context.getSystemService(Vibrator::class.java)
       return vibrator?.takeIf { it.hasVibrator() }?.let(::HapticPlayer)
     }
   }

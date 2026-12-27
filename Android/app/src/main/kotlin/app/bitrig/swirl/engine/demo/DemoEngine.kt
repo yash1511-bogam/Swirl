@@ -1,6 +1,7 @@
 package app.bitrig.swirl.engine.demo
 
 import app.bitrig.swirl.engine.*
+import app.bitrig.swirl.store.Swirl
 import kotlinx.coroutines.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -132,7 +133,7 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
           else m.copy(fraction = received.toDouble() / total, receivedBytes = received, bytesPerSecond = 3_400_000.0, eta = (total - received) / 3_400_000.0)
         }
         MediaItem.State.converting ->
-          if (Random.nextInt(14) == 0) m.copy(state = MediaItem.State.finished, file = "${m.folder}/${m.title}.mp4").also {
+          if (Random.nextInt(14) == 0 && !Swirl.demoIsForStores) m.copy(state = MediaItem.State.finished, file = "${m.folder}/${m.title}.mp4").also {
             emit("mediaCompleted", MediaItem.serializer(), m.copy(state = MediaItem.State.finished, file = "${m.folder}/${m.title}.mp4"))
           } else m
         MediaItem.State.waiting -> m.copy(state = MediaItem.State.downloading, totalBytes = m.totalBytes ?: 164_000_000)

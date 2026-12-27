@@ -267,7 +267,12 @@
   <string name="total_size">Общий размер</string>
   <string name="availability">Доступность</string>
   <string name="wasted">Потеряно</string>
-  <string name="wasted_detail">%1$s (сбойных частей: %2$d)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (сбойных частей: %2$d)</item>
+    <item quantity="few">%1$s (сбойных частей: %2$d)</item>
+    <item quantity="many">%1$s (сбойных частей: %2$d)</item>
+    <item quantity="other">%1$s (сбойных частей: %2$d)</item>
+  </plurals>
   <string name="location">Расположение</string>
   <string name="options">Параметры</string>
   <string name="transfer">Передача</string>
@@ -302,14 +307,24 @@
   <string name="waiting_metadata_detail">Файлы появятся, когда пиры передадут сведения о торренте.</string>
   <string name="download_all">Загрузить все</string>
   <string name="skip_all">Пропустить все</string>
-  <string name="files_of">Файлов: %1$d из %2$d</string>
+  <plurals name="files_of">
+    <item quantity="one">Файлов: %1$d из %2$d</item>
+    <item quantity="few">Файлов: %1$d из %2$d</item>
+    <item quantity="many">Файлов: %1$d из %2$d</item>
+    <item quantity="other">Файлов: %1$d из %2$d</item>
+  </plurals>
   <string name="rename_file">Переименовать файл</string>
   <string name="name">Имя</string>
   <string name="complete">Завершено</string>
   <string name="no_peers">Нет пиров</string>
   <string name="looking_for_peers">Поиск пиров…</string>
   <string name="peers_when_active">Пиры отображаются, пока передача активна.</string>
-  <string name="connected_seeds">Подключено: %1$d · сидов: %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">Подключено: %1$d · сидов: %2$d</item>
+    <item quantity="few">Подключено: %1$d · сидов: %2$d</item>
+    <item quantity="many">Подключено: %1$d · сидов: %2$d</item>
+    <item quantity="other">Подключено: %1$d · сидов: %2$d</item>
+  </plurals>
   <string name="add_peer">Добавить пира</string>
   <string name="add_peer_dots">Добавить пира…</string>
   <string name="add_peer_detail">Введите IP-адрес и порт пира для подключения.</string>
@@ -344,7 +359,12 @@
   <string name="verified">Проверено</string>
   <string name="missing">Отсутствует</string>
   <string name="pieces_in_progress">В процессе</string>
-  <string name="pieces_verified">Проверено частей: %1$d из %2$d</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">Проверено частей: %1$d из %2$d</item>
+    <item quantity="few">Проверено частей: %1$d из %2$d</item>
+    <item quantity="many">Проверено частей: %1$d из %2$d</item>
+    <item quantity="other">Проверено частей: %1$d из %2$d</item>
+  </plurals>
   <string name="speed">Скорость</string>
   <string name="speed_chart">Скорость за последние пять минут</string>
   <string name="events">События</string>
@@ -376,7 +396,12 @@
     <item quantity="many">%1$d ссылок</item>
     <item quantity="other">%1$d ссылки</item>
   </plurals>
-  <string name="links_checked">Проверено: %1$d из %2$d</string>
+  <plurals name="links_checked">
+    <item quantity="one">Проверено: %1$d из %2$d</item>
+    <item quantity="few">Проверено: %1$d из %2$d</item>
+    <item quantity="many">Проверено: %1$d из %2$d</item>
+    <item quantity="other">Проверено: %1$d из %2$d</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d ссылку нельзя загрузить</item>
     <item quantity="few">%1$d ссылки нельзя загрузить</item>
@@ -407,11 +432,21 @@
   <string name="cloud_keys_note">Ключи хранятся только на этом устройстве в зашифрованном виде и больше не показываются.</string>
   <string name="add_named">Добавить %1$s</string>
   <string name="edit_named">Изменить %1$s</string>
-  <string name="on_their_way">Загрузок в пути: %1$d</string>
+  <plurals name="on_their_way">
+    <item quantity="one">Загрузок в пути: %1$d</item>
+    <item quantity="few">Загрузок в пути: %1$d</item>
+    <item quantity="many">Загрузок в пути: %1$d</item>
+    <item quantity="other">Загрузок в пути: %1$d</item>
+  </plurals>
   <string name="edit_connection">Изменить подключение…</string>
   <string name="remove_connection">Удалить подключение…</string>
   <string name="stop_and_remove">Остановить загрузки и удалить</string>
-  <string name="remove_connection_active">Туда еще сохраняются загрузки (%1$d). Они остановятся, и незавершенные файлы нельзя будет докачать. Готовые файлы останутся в хранилище.</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">Туда еще сохраняются загрузки (%1$d). Они остановятся, и незавершенные файлы нельзя будет докачать. Готовые файлы останутся в хранилище.</item>
+    <item quantity="few">Туда еще сохраняются загрузки (%1$d). Они остановятся, и незавершенные файлы нельзя будет докачать. Готовые файлы останутся в хранилище.</item>
+    <item quantity="many">Туда еще сохраняются загрузки (%1$d). Они остановятся, и незавершенные файлы нельзя будет докачать. Готовые файлы останутся в хранилище.</item>
+    <item quantity="other">Туда еще сохраняются загрузки (%1$d). Они остановятся, и незавершенные файлы нельзя будет докачать. Готовые файлы останутся в хранилище.</item>
+  </plurals>
   <string name="remove_connection_detail">Ключи будут удалены с этого устройства. Файлы останутся в хранилище.</string>
   <string name="couldnt_remove_connection">Не удалось удалить подключение</string>
   <string name="show_instructions">Показать инструкцию</string>
@@ -464,7 +499,12 @@
   <string name="delete">Удалить</string>
   <string name="delete_dots">Удалить…</string>
   <string name="delete_one_title">Удалить «%1$s»?</string>
-  <string name="delete_many_title">Удалить объекты (%1$d)?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">Удалить объекты (%1$d)?</item>
+    <item quantity="few">Удалить объекты (%1$d)?</item>
+    <item quantity="many">Удалить объекты (%1$d)?</item>
+    <item quantity="other">Удалить объекты (%1$d)?</item>
+  </plurals>
   <string name="delete_folder_detail">Папки удаляются со всем содержимым. Это действие нельзя отменить.</string>
   <string name="delete_file_detail">Удаление из «%1$s» произойдет сразу. Это действие нельзя отменить.</string>
   <string name="couldnt_open_folder">Не удалось открыть эту папку</string>
@@ -619,6 +659,7 @@
   <string name="background">Фон</string>
   <string name="battery_unrestricted">Продолжать в фоне</string>
   <string name="battery_unrestricted_detail">Android может останавливать долгие загрузки ради экономии заряда. Разрешите Swirl продолжать, пока что-то загружается.</string>
+  <string name="battery_how">В настройках нажмите «Батарея» и выберите «Без ограничений».</string>
   <string name="waiting_wifi">Ожидание Wi-Fi</string>
   <string name="waiting_battery">Пауза для экономии заряда</string>
   <string name="no_connection">Нет подключения к интернету</string>
@@ -715,8 +756,18 @@
   <string name="open_to_see">Откройте Swirl, чтобы увидеть передачи.</string>
   <string name="nothing_downloading">Ничего не загружается</string>
   <string name="no_active">Нет активных передач</string>
-  <string name="active_done">Активных: %1$d · готово: %2$d</string>
-  <string name="count_active">Активных: %1$d</string>
+  <plurals name="active_done">
+    <item quantity="one">Активных: %1$d · готово: %2$d</item>
+    <item quantity="few">Активных: %1$d · готово: %2$d</item>
+    <item quantity="many">Активных: %1$d · готово: %2$d</item>
+    <item quantity="other">Активных: %1$d · готово: %2$d</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">Активных: %1$d</item>
+    <item quantity="few">Активных: %1$d</item>
+    <item quantity="many">Активных: %1$d</item>
+    <item quantity="other">Активных: %1$d</item>
+  </plurals>
   <string name="resume_named">Возобновить %1$s</string>
   <string name="pause_named">Приостановить %1$s</string>
   <string name="add_from_clipboard">Добавить из буфера</string>

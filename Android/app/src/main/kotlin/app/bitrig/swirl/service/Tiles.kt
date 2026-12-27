@@ -87,12 +87,12 @@ class ResumeTile : SwirlTile({ Tile.Resume }) {
 
 /** Reading the clipboard is only allowed in a window of the app's own, so this opens it. */
 class PasteTile : SwirlTile({ Tile.Paste }) {
-  @SuppressLint("StartActivityAndCollapseDeprecated") // The only way before version 14.
+  @SuppressLint("StartActivityAndCollapseDeprecated") // Its successor starts with version 34, where it's used below.
   override fun press() {
     val intent = Intent(this, MainActivity::class.java).setAction(Actions.PASTE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
     else {
-      @Suppress("DEPRECATION")
+      @Suppress("DEPRECATION") // The only way before version 34.
       startActivityAndCollapse(intent)
     }
   }

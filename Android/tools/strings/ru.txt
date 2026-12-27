@@ -197,3 +197,4 @@ haptic_warning = Нельзя отменить
 haptic_failure = Что-то пошло не так
 tab_transfers = Передачи
 tab_settings = Настройки
+battery_how = В настройках нажмите «Батарея» и выберите «Без ограничений».

@@ -187,3 +187,10 @@ haptic_warning = No se puede deshacer
 haptic_failure = Algo salió mal
 tab_transfers = Descargas
 tab_settings = Ajustes
+
+# The singular of texts whose other form is above or in the Mac app.
+links_checked.one = %lld de %lld comprobado
+on_their_way.one = %lld descarga en camino
+delete_many_title.one = ¿Eliminar %lld elemento?
+remove_connection_active.one = Todavía se está guardando %lld descarga allí. Se detendrá y un archivo sin terminar no podrá continuarse. Los terminados se quedan en tu almacenamiento.
+battery_how = En Ajustes, toca «Batería» y elige «Sin restricciones».

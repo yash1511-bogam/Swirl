@@ -14,9 +14,8 @@
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
-  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
   <!-- Android 10 only. Later versions let every app save in Download. -->
-  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:ignore="ScopedStorage"/>
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
 
   <queries>
     <intent>
@@ -42,7 +41,7 @@
       android:supportsRtl="true"
       android:theme="@style/Theme.Swirl"
       android:usesCleartextTraffic="true"
-      tools:ignore="UnusedAttribute">
+      tools:targetApi="33">
     <!-- Clear text: trackers and torrent files are often on plain http, and the player reads from the engine on this device. -->
 
     <activity
@@ -82,15 +81,6 @@
         <data android:pathPattern=".*\\..*\\.torrent"/>
         <data android:pathPattern=".*\\..*\\..*\\.torrent"/>
       </intent-filter>
-      <intent-filter tools:ignore="AppLinkUrlError">
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <data android:scheme="http"/>
-        <data android:scheme="https"/>
-        <data android:host="*"/>
-        <data android:pathPattern=".*\\.torrent"/>
-        <data android:pathPattern=".*\\..*\\.torrent"/>
-      </intent-filter>
       <intent-filter>
         <action android:name="android.intent.action.SEND"/>
         <category android:name="android.intent.category.DEFAULT"/>
@@ -114,7 +104,7 @@
         android:supportsPictureInPicture="true"
         android:taskAffinity="app.bitrig.swirl.player"/>
 
-    <service android:name=".player.PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback" tools:ignore="ExportedService">
+    <service android:name=".player.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback">
       <intent-filter>
         <action android:name="androidx.media3.session.MediaSessionService"/>
       </intent-filter>

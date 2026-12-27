@@ -102,6 +102,9 @@ private fun GlanceModifier.rounded() = if (Build.VERSION.SDK_INT >= 31) cornerRa
 private fun word(id: Int, vararg values: Any): String = Languages.wrap(LocalContext.current).getString(id, *values)
 
 @Composable
+private fun words(id: Int, count: Int, vararg values: Any): String = Languages.wrap(LocalContext.current).resources.getQuantityString(id, count, *values)
+
+@Composable
 private fun Words(text: String, modifier: GlanceModifier = GlanceModifier, size: TextUnit = 12.sp, weight: FontWeight = FontWeight.Normal, color: ColorProvider = GlanceTheme.colors.onSurface) =
   Text(text, modifier, TextStyle(color, size, weight), maxLines = 1)
 
@@ -147,7 +150,7 @@ private fun Small(state: WidgetState, hasCounts: Boolean) = Column(GlanceModifie
     Line(it)
     if (hasCounts) Spacer(GlanceModifier.height(4.dp))
   }
-  if (hasCounts) Words(word(R.string.active_done, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+  if (hasCounts) Words(words(R.plurals.active_done, state.active, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
 }
 
 @Composable
@@ -164,7 +167,7 @@ private fun Wide(state: WidgetState, room: Int) = Row(GlanceModifier.fillMaxSize
         Words(word(title), GlanceModifier.defaultWeight(), 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
         Words(Format.number(count), size = 12.sp, weight = FontWeight.Bold)
       }
-    } else Words(word(R.string.count_active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    } else Words(words(R.plurals.count_active, state.active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
   }
   Spacer(GlanceModifier.width(12.dp))
   Column(GlanceModifier.defaultWeight().fillMaxHeight(), Alignment.CenterVertically) {

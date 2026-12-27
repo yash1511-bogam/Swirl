@@ -9,8 +9,11 @@ plugins {
 // The Mac app's build settings say where releases are, so there's one place to change it.
 val macProject = providers.fileContents(layout.settingsDirectory.file("../Swirl.xcodeproj/project.xcproj")).asText.orElse("")
 val updateRepository = macProject.map { Regex("\"UPDATE_GITHUB_REPOSITORY\": \"([^\"]+)\"").find(it)?.groupValues?.get(1).orEmpty() }.get()
-// Releases are numbered 0.1, 0.2, … by the build that makes them.
-val build = providers.gradleProperty("swirl.build").orElse("1").get().toInt()
+// Releases are numbered 0.1, 0.2, … by the build that makes them, the same for the Mac, iPhone and Android. A build that isn't a
+// release is 0.0 (1) on all three.
+val releaseNumber = providers.gradleProperty("swirl.build").orNull?.toInt()
+// The key that releases are signed with, where they're made: see Scripts/package-android-ci.sh.
+val keystore = providers.environmentVariable("SWIRL_KEYSTORE").orNull
 
 android {
   namespace = "app.bitrig.swirl"
@@ -20,11 +23,23 @@ android {
     applicationId = "app.bitrig.swirl"
     minSdk = 29
     targetSdk = 37
-    versionCode = build
-    versionName = "0.$build"
+    versionCode = releaseNumber ?: 1
+    versionName = "0.${releaseNumber ?: 0}"
     buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
     // The torrent engine is built for 64-bit ARM, which every phone since 2019 has.
     ndk { abiFilters += "arm64-v8a" }
+  }
+
+  signingConfigs {
+    if (keystore != null) {
+      create("release") {
+        storeFile = file(keystore)
+        storeType = "pkcs12"
+        storePassword = providers.environmentVariable("SWIRL_KEYSTORE_PASSWORD").get()
+        keyAlias = "swirl"
+        keyPassword = storePassword
+      }
+    }
   }
 
   buildTypes {
@@ -32,8 +47,8 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Replaced by the real key where releases are made.
-      signingConfig = signingConfigs.getByName("debug")
+      // Without the real key it's this computer's own, which is enough for trying it out.
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
     }
   }
 
@@ -46,24 +61,17 @@ android {
     buildConfig = true
   }
   androidResources { generateLocaleConfig = true }
+  // The language can be changed in the app, so a store may not leave any out.
+  bundle { language { enableSplit = false } }
   // So that writing to the log does nothing in tests.
   testOptions.unitTests.isReturnDefaultValues = true
   lint {
     warningsAsErrors = true
     abortOnError = true
-    // Newer versions come out all the time, and are taken on purpose.
+    // Newer versions of what the app is made of come out all the time. That mustn't stop a release, so they're taken on purpose.
     disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
-    // Older versions leave out what they don't know, which is what's wanted.
-    disable += "UnusedAttribute"
-    // Not from Play, so all languages are always there, and it's for phones and tablets with ARM.
-    disable += setOf("AppBundleLocaleChanges", "ChromeOsAbiSupport")
-    // Counts beside a word that isn't what's counted, such as "3 of 5 files". Real plurals are plurals.
-    disable += "PluralsCandidate"
-    // The picture for the widget picker is large on purpose, and shortcuts are ranked by the app itself.
-    disable += setOf("VectorRaster", "ReportShortcutUsage")
-    // A title comes before the modifier here, because every call has one.
-    disable += "ModifierParameter"
-    lintConfig = file("lint.xml")
+    // The engine, Python and FFmpeg are made for ARM, which every phone and nearly every tablet has.
+    disable += "ChromeOsAbiSupport"
   }
   // The other half of the engine's bridge, kept next to its Swift code.
   sourceSets["main"].kotlin.directories += "../Bridge/kotlin"

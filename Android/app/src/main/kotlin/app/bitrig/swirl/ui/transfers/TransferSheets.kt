@@ -278,7 +278,7 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
   }
   Sheet(stringResource(R.string.filters), close) {
     Group { Filter.Kind.entries.forEach { kind -> row { FilterRow(kind, kind.icon, stringResource(kind.title), state.torrents.count(kind::matches)) } } }
-    if (state.labels.isNotEmpty()) Group(stringResource(R.string.labels)) {
+    if (state.labels.isNotEmpty()) Group(title = stringResource(R.string.labels)) {
       state.labels.forEach { label ->
         row {
           FilterRow(Filter.Label(label.name), R.drawable.ic_label, label.name, label.count) {
@@ -288,7 +288,7 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
         }
       }
     }
-    if (state.trackers.isNotEmpty()) Group(stringResource(R.string.trackers)) {
+    if (state.trackers.isNotEmpty()) Group(title = stringResource(R.string.trackers)) {
       state.trackers.forEach { tracker -> row { FilterRow(Filter.Tracker(tracker.host), R.drawable.ic_tracker, tracker.host, tracker.count) } }
     }
   }
@@ -322,7 +322,7 @@ fun OverviewSheet(app: AppModel, close: () -> Unit) {
           if (settings.alternativeSpeedsEnabled) R.drawable.ic_turtle_fill else R.drawable.ic_turtle) { app.settings.set(EngineSettings::alternativeSpeedsEnabled, it) }
       }
     }
-    Group(stringResource(R.string.session)) {
+    Group(title = stringResource(R.string.session)) {
       row { InfoRow(stringResource(R.string.downloaded), Format.bytes(stats.sessionDownloaded), icon = R.drawable.ic_arrow_circle_down) }
       row { InfoRow(stringResource(R.string.uploaded), Format.bytes(stats.sessionUploaded), icon = R.drawable.ic_arrow_circle_up) }
       row { InfoRow(stringResource(R.string.active), Format.number(state.torrents.count(Filter.Kind.Active::matches)), icon = R.drawable.ic_bolt) }

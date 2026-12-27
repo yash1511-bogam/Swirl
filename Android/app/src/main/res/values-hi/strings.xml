@@ -251,7 +251,10 @@
   <string name="total_size">कुल आकार</string>
   <string name="availability">उपलब्धता</string>
   <string name="wasted">व्यर्थ</string>
-  <string name="wasted_detail">%1$s (%2$d विफल पीस)</string>
+  <plurals name="wasted_detail">
+    <item quantity="one">%1$s (%2$d विफल पीस)</item>
+    <item quantity="other">%1$s (%2$d विफल पीस)</item>
+  </plurals>
   <string name="location">स्थान</string>
   <string name="options">विकल्प</string>
   <string name="transfer">ट्रांसफ़र</string>
@@ -282,14 +285,20 @@
   <string name="waiting_metadata_detail">पीयर द्वारा टोरेंट का विवरण शेयर करने पर फ़ाइलें दिखेंगी।</string>
   <string name="download_all">सभी डाउनलोड करें</string>
   <string name="skip_all">सभी छोड़ें</string>
-  <string name="files_of">%2$d में से %1$d फ़ाइलें</string>
+  <plurals name="files_of">
+    <item quantity="one">%2$d में से %1$d फ़ाइल</item>
+    <item quantity="other">%2$d में से %1$d फ़ाइलें</item>
+  </plurals>
   <string name="rename_file">फ़ाइल का नाम बदलें</string>
   <string name="name">नाम</string>
   <string name="complete">पूर्ण</string>
   <string name="no_peers">कोई पीयर नहीं</string>
   <string name="looking_for_peers">पीयर खोजे जा रहे हैं…</string>
   <string name="peers_when_active">ट्रांसफ़र सक्रिय होने पर पीयर दिखते हैं।</string>
-  <string name="connected_seeds">%1$d कनेक्टेड · %2$d सीड</string>
+  <plurals name="connected_seeds">
+    <item quantity="one">%1$d कनेक्टेड · %2$d सीड</item>
+    <item quantity="other">%1$d कनेक्टेड · %2$d सीड</item>
+  </plurals>
   <string name="add_peer">पीयर जोड़ें</string>
   <string name="add_peer_dots">पीयर जोड़ें…</string>
   <string name="add_peer_detail">जिस पीयर से कनेक्ट करना है उसका IP पता और पोर्ट दर्ज करें।</string>
@@ -320,7 +329,10 @@
   <string name="verified">सत्यापित</string>
   <string name="missing">अनुपलब्ध</string>
   <string name="pieces_in_progress">जारी</string>
-  <string name="pieces_verified">%2$d में से %1$d पीस सत्यापित</string>
+  <plurals name="pieces_verified">
+    <item quantity="one">%2$d में से %1$d पीस सत्यापित</item>
+    <item quantity="other">%2$d में से %1$d पीस सत्यापित</item>
+  </plurals>
   <string name="speed">गति</string>
   <string name="speed_chart">पिछले पाँच मिनट की गति</string>
   <string name="events">इवेंट</string>
@@ -350,7 +362,10 @@
     <item quantity="one">%1$d लिंक</item>
     <item quantity="other">%1$d लिंक</item>
   </plurals>
-  <string name="links_checked">%2$d में से %1$d जाँचे गए</string>
+  <plurals name="links_checked">
+    <item quantity="one">%2$d में से %1$d जाँचा गया</item>
+    <item quantity="other">%2$d में से %1$d जाँचे गए</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="one">%1$d लिंक डाउनलोड नहीं हो सकता</item>
     <item quantity="other">%1$d लिंक डाउनलोड नहीं हो सकते</item>
@@ -377,11 +392,17 @@
   <string name="cloud_keys_note">आपकी कीज़ सिर्फ़ इसी डिवाइस पर एन्क्रिप्ट करके सहेजी जाती हैं और फिर कभी नहीं दिखाई जातीं।</string>
   <string name="add_named">%1$s जोड़ें</string>
   <string name="edit_named">%1$s संपादित करें</string>
-  <string name="on_their_way">%1$d डाउनलोड जारी हैं</string>
+  <plurals name="on_their_way">
+    <item quantity="one">%1$d डाउनलोड जारी है</item>
+    <item quantity="other">%1$d डाउनलोड जारी हैं</item>
+  </plurals>
   <string name="edit_connection">कनेक्शन संपादित करें…</string>
   <string name="remove_connection">कनेक्शन हटाएँ…</string>
   <string name="stop_and_remove">डाउनलोड रोकें और हटाएँ</string>
-  <string name="remove_connection_active">%1$d डाउनलोड अब भी वहाँ सहेजे जा रहे हैं। वे रुक जाएँगे और अधूरी फ़ाइलें आगे जारी नहीं रह सकेंगी। पूरी हो चुकी फ़ाइलें आपके स्टोरेज में रहेंगी।</string>
+  <plurals name="remove_connection_active">
+    <item quantity="one">%1$d डाउनलोड अब भी वहाँ सहेजा जा रहा है। वह रुक जाएगा और अधूरी फ़ाइल आगे जारी नहीं रह सकेगी। पूरी हो चुकी फ़ाइलें आपके स्टोरेज में रहेंगी।</item>
+    <item quantity="other">%1$d डाउनलोड अब भी वहाँ सहेजे जा रहे हैं। वे रुक जाएँगे और अधूरी फ़ाइलें आगे जारी नहीं रह सकेंगी। पूरी हो चुकी फ़ाइलें आपके स्टोरेज में रहेंगी।</item>
+  </plurals>
   <string name="remove_connection_detail">इसकी कीज़ इस डिवाइस से मिटा दी जाती हैं। आपकी फ़ाइलें आपके स्टोरेज में रहती हैं।</string>
   <string name="couldnt_remove_connection">कनेक्शन नहीं हटाया जा सका</string>
   <string name="show_instructions">निर्देश दिखाएँ</string>
@@ -434,7 +455,10 @@
   <string name="delete">हटाएँ</string>
   <string name="delete_dots">हटाएँ…</string>
   <string name="delete_one_title">“%1$s” हटाएँ?</string>
-  <string name="delete_many_title">%1$d आइटम हटाएँ?</string>
+  <plurals name="delete_many_title">
+    <item quantity="one">%1$d आइटम हटाएँ?</item>
+    <item quantity="other">%1$d आइटम हटाएँ?</item>
+  </plurals>
   <string name="delete_folder_detail">फ़ोल्डर उनके अंदर की हर चीज़ के साथ हटाए जाते हैं। इसे वापस नहीं किया जा सकता।</string>
   <string name="delete_file_detail">यह %1$s से तुरंत हट जाएगा। इसे वापस नहीं किया जा सकता।</string>
   <string name="couldnt_open_folder">यह फ़ोल्डर नहीं खोला जा सका</string>
@@ -589,6 +613,7 @@
   <string name="background">बैकग्राउंड</string>
   <string name="battery_unrestricted">बैकग्राउंड में जारी रखें</string>
   <string name="battery_unrestricted_detail">बिजली बचाने के लिए Android लंबे डाउनलोड रोक सकता है। कुछ डाउनलोड होने तक Swirl को जारी रहने दें।</string>
+  <string name="battery_how">सेटिंग में “बैटरी” पर टैप करें और “बिना पाबंदी वाला” चुनें।</string>
   <string name="waiting_wifi">Wi-Fi का इंतज़ार</string>
   <string name="waiting_battery">बैटरी बचाने के लिए रोका गया</string>
   <string name="no_connection">इंटरनेट कनेक्शन नहीं है</string>
@@ -681,8 +706,14 @@
   <string name="open_to_see">अपने ट्रांसफ़र देखने के लिए Swirl खोलें।</string>
   <string name="nothing_downloading">कुछ डाउनलोड नहीं हो रहा</string>
   <string name="no_active">कोई सक्रिय ट्रांसफ़र नहीं</string>
-  <string name="active_done">%1$d सक्रिय · %2$d पूर्ण</string>
-  <string name="count_active">%1$d सक्रिय</string>
+  <plurals name="active_done">
+    <item quantity="one">%1$d सक्रिय · %2$d पूर्ण</item>
+    <item quantity="other">%1$d सक्रिय · %2$d पूर्ण</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="one">%1$d सक्रिय</item>
+    <item quantity="other">%1$d सक्रिय</item>
+  </plurals>
   <string name="resume_named">%1$s फिर शुरू करें</string>
   <string name="pause_named">%1$s पॉज़ करें</string>
   <string name="add_from_clipboard">क्लिपबोर्ड से जोड़ें</string>

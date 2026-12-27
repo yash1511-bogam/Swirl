@@ -243,7 +243,9 @@
   <string name="total_size">总大小</string>
   <string name="availability">可用性</string>
   <string name="wasted">浪费</string>
-  <string name="wasted_detail">%1$s（%2$d 个区块校验失败）</string>
+  <plurals name="wasted_detail">
+    <item quantity="other">%1$s（%2$d 个区块校验失败）</item>
+  </plurals>
   <string name="location">位置</string>
   <string name="options">选项</string>
   <string name="transfer">任务</string>
@@ -272,14 +274,18 @@
   <string name="waiting_metadata_detail">用户分享种子详情后，文件将显示在此处。</string>
   <string name="download_all">全部下载</string>
   <string name="skip_all">全部跳过</string>
-  <string name="files_of">%1$d / %2$d 个文件</string>
+  <plurals name="files_of">
+    <item quantity="other">%1$d / %2$d 个文件</item>
+  </plurals>
   <string name="rename_file">给文件重新命名</string>
   <string name="name">名称</string>
   <string name="complete">已完成</string>
   <string name="no_peers">无用户</string>
   <string name="looking_for_peers">正在查找用户…</string>
   <string name="peers_when_active">任务处于活动状态时会显示用户。</string>
-  <string name="connected_seeds">已连接 %1$d · 做种者 %2$d</string>
+  <plurals name="connected_seeds">
+    <item quantity="other">已连接 %1$d · 做种者 %2$d</item>
+  </plurals>
   <string name="add_peer">添加用户</string>
   <string name="add_peer_dots">添加用户…</string>
   <string name="add_peer_detail">输入要连接的用户的 IP 地址和端口。</string>
@@ -308,7 +314,9 @@
   <string name="verified">已校验</string>
   <string name="missing">缺失</string>
   <string name="pieces_in_progress">进行中</string>
-  <string name="pieces_verified">已校验 %1$d / %2$d 个区块</string>
+  <plurals name="pieces_verified">
+    <item quantity="other">已校验 %1$d / %2$d 个区块</item>
+  </plurals>
   <string name="speed">速度</string>
   <string name="speed_chart">最近五分钟的速度</string>
   <string name="events">事件</string>
@@ -337,7 +345,9 @@
   <plurals name="links_count">
     <item quantity="other">%1$d 个链接</item>
   </plurals>
-  <string name="links_checked">已检查 %1$d/%2$d</string>
+  <plurals name="links_checked">
+    <item quantity="other">已检查 %1$d/%2$d</item>
+  </plurals>
   <plurals name="links_failed">
     <item quantity="other">%1$d 个链接无法下载</item>
   </plurals>
@@ -362,11 +372,15 @@
   <string name="cloud_keys_note">你的密钥仅加密存储在此设备上，且不会再次显示。</string>
   <string name="add_named">添加 %1$s</string>
   <string name="edit_named">编辑 %1$s</string>
-  <string name="on_their_way">%1$d 项下载正在传输</string>
+  <plurals name="on_their_way">
+    <item quantity="other">%1$d 项下载正在传输</item>
+  </plurals>
   <string name="edit_connection">编辑连接…</string>
   <string name="remove_connection">移除连接…</string>
   <string name="stop_and_remove">停止下载并移除</string>
-  <string name="remove_connection_active">仍有 %1$d 项下载正在保存到那里。它们将停止，未完成的文件无法继续。已完成的文件会保留在你的存储中。</string>
+  <plurals name="remove_connection_active">
+    <item quantity="other">仍有 %1$d 项下载正在保存到那里。它们将停止，未完成的文件无法继续。已完成的文件会保留在你的存储中。</item>
+  </plurals>
   <string name="remove_connection_detail">其密钥会从此设备上删除。你的文件会保留在存储空间中。</string>
   <string name="couldnt_remove_connection">无法移除连接</string>
   <string name="show_instructions">显示说明</string>
@@ -419,7 +433,9 @@
   <string name="delete">删除</string>
   <string name="delete_dots">删除…</string>
   <string name="delete_one_title">要删除“%1$s”吗？</string>
-  <string name="delete_many_title">要删除 %1$d 项吗？</string>
+  <plurals name="delete_many_title">
+    <item quantity="other">要删除 %1$d 项吗？</item>
+  </plurals>
   <string name="delete_folder_detail">文件夹及其中所有内容都会被删除。此操作无法撤销。</string>
   <string name="delete_file_detail">将立即从 %1$s 中删除。此操作无法撤销。</string>
   <string name="couldnt_open_folder">无法打开此文件夹</string>
@@ -574,6 +590,7 @@
   <string name="background">后台</string>
   <string name="battery_unrestricted">在后台继续运行</string>
   <string name="battery_unrestricted_detail">为了省电，Android 可能会停止较长的下载。允许 Swirl 在下载期间继续运行。</string>
+  <string name="battery_how">在“设置”中点按“电池”，然后选择“无限制”。</string>
   <string name="waiting_wifi">正在等待 Wi-Fi</string>
   <string name="waiting_battery">已暂停以节省电量</string>
   <string name="no_connection">无互联网连接</string>
@@ -664,8 +681,12 @@
   <string name="open_to_see">打开 Swirl 查看任务。</string>
   <string name="nothing_downloading">没有正在下载的内容</string>
   <string name="no_active">没有活动任务</string>
-  <string name="active_done">%1$d 个活动 · %2$d 个完成</string>
-  <string name="count_active">%1$d 个活动中</string>
+  <plurals name="active_done">
+    <item quantity="other">%1$d 个活动 · %2$d 个完成</item>
+  </plurals>
+  <plurals name="count_active">
+    <item quantity="other">%1$d 个活动中</item>
+  </plurals>
   <string name="resume_named">继续 %1$s</string>
   <string name="pause_named">暂停 %1$s</string>
   <string name="add_from_clipboard">从剪贴板添加</string>

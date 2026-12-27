@@ -187,3 +187,10 @@ haptic_warning = पहले जैसा नहीं हो सकता
 haptic_failure = कुछ गड़बड़ हुई
 tab_transfers = ट्रांसफ़र
 tab_settings = सेटिंग्ज़
+
+# The singular of texts whose other form is above or in the Mac app.
+files_of.one = %2$lld में से %1$lld फ़ाइल
+links_checked.one = %2$lld में से %1$lld जाँचा गया
+on_their_way.one = %lld डाउनलोड जारी है
+remove_connection_active.one = %lld डाउनलोड अब भी वहाँ सहेजा जा रहा है। वह रुक जाएगा और अधूरी फ़ाइल आगे जारी नहीं रह सकेगी। पूरी हो चुकी फ़ाइलें आपके स्टोरेज में रहेंगी।
+battery_how = सेटिंग में “बैटरी” पर टैप करें और “बिना पाबंदी वाला” चुनें।

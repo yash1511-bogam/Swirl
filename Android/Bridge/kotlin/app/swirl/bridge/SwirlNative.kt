@@ -3,6 +3,7 @@ package app.swirl.bridge
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import androidx.annotation.Keep
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import javax.crypto.Cipher
@@ -49,9 +50,9 @@ object SwirlNative {
 
   /** What the engine calls, from C. */
   private class Receiver(private val listener: Listener) {
-    @Suppress("unused") fun event(name: String, json: ByteArray) = listener.onEvent(name, String(json))
-    @Suppress("unused") fun wrap(key: ByteArray): ByteArray = Vault.wrap(key)
-    @Suppress("unused") fun unwrap(key: ByteArray): ByteArray = Vault.unwrap(key)
+    @Keep fun event(name: String, json: ByteArray) = listener.onEvent(name, String(json))
+    @Keep fun wrap(key: ByteArray): ByteArray = Vault.wrap(key)
+    @Keep fun unwrap(key: ByteArray): ByteArray = Vault.unwrap(key)
   }
 }
 

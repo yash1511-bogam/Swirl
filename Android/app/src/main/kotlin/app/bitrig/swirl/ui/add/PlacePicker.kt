@@ -87,12 +87,12 @@ private fun PlaceSheet(app: AppModel, place: SaveLocation, close: () -> Unit, ch
   val cards = remember { Folders.removable(context) }
 
   Sheet(stringResource(R.string.save_to), close) {
-    Group(stringResource(R.string.on_this_device)) {
+    Group(title = stringResource(R.string.on_this_device)) {
       folders.forEach { path -> row { Choice(R.drawable.ic_folder, Folders.title(context, path), place == SaveLocation.Folder(path)) { choose(SaveLocation.Folder(path)) } } }
       cards.forEach { card -> row { Choice(R.drawable.ic_sd_card, stringResource(R.string.sd_card), place == SaveLocation.Folder(card.path)) { choose(SaveLocation.Folder(card.path)) } } }
       row { LinkRow(stringResource(R.string.choose_folder), icon = R.drawable.ic_create_folder) { pick() } }
     }
-    if (cloud.accounts.isNotEmpty()) Group(stringResource(R.string.in_the_cloud), footer = stringResource(R.string.cloud_note)) {
+    if (cloud.accounts.isNotEmpty()) Group(title = stringResource(R.string.in_the_cloud), footer = stringResource(R.string.cloud_note)) {
       cloud.accounts.forEach { account -> row { LinkRow(account.name, account.detail, account.provider.logo, iconColor = Color.Unspecified) { browsing = account } } }
     }
   }
@@ -162,7 +162,7 @@ fun CloudFolderSheet(app: AppModel, account: CloudAccount, start: String, close:
 
 /** A problem, or something to know, right where it matters. */
 @Composable
-fun Note(text: String, isProblem: Boolean = false, isWarning: Boolean = false, modifier: Modifier = Modifier) {
+fun Note(text: String, modifier: Modifier = Modifier, isProblem: Boolean = false, isWarning: Boolean = false) {
   val status = LocalStatusColors.current
   val color = if (isProblem) status.error else if (isWarning) status.warning else MaterialTheme.colorScheme.onSurfaceVariant
   Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {

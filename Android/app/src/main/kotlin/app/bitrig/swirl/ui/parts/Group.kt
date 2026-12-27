@@ -65,7 +65,7 @@ val card: Color @Composable get() = if (LocalIsDark.current) MaterialTheme.color
 
 /** Rows that belong together: one rounded container, with a thin gap between the rows, as in Android's own settings. */
 @Composable
-fun Group(title: String? = null, modifier: Modifier = Modifier, footer: String? = null, rows: GroupScope.() -> Unit) {
+fun Group(modifier: Modifier = Modifier, title: String? = null, footer: String? = null, rows: GroupScope.() -> Unit) {
   val items = GroupScope().apply(rows).items
   Column(modifier.fillMaxWidth()) {
     if (title != null) SectionTitle(title)

@@ -57,6 +57,7 @@ import app.bitrig.swirl.feel.reorderable
 import app.bitrig.swirl.feel.selectsWithTwoFingers
 import app.bitrig.swirl.store.SortKey
 import app.bitrig.swirl.store.SwipeAction
+import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
@@ -184,7 +185,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
 private fun subtitle(app: AppModel, state: Transfers): String {
   if (!state.hasLoaded) return ""
   val away = rememberSaveable { app.swirl.finishedWhileAway() }
-  val hello = stringResource(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
+  val hello = stringResource(greeting(if (Swirl.demoIsForStores) 9 else Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
   val resources = LocalResources.current
   val downloading = state.torrents.count { it.activity == Activity.downloading }
   return when {

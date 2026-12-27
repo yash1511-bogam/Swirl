@@ -182,3 +182,4 @@ haptic_warning = 실행 취소 불가
 haptic_failure = 문제 발생
 tab_transfers = 전송
 tab_settings = 설정
+battery_how = 설정에서 ‘배터리’를 탭하고 ‘제한 없음’을 선택하세요.

@@ -1,6 +1,7 @@
 package app.bitrig.swirl.engine.demo
 
 import app.bitrig.swirl.engine.*
+import app.bitrig.swirl.store.Swirl
 import kotlinx.serialization.json.JsonPrimitive
 import java.security.MessageDigest
 import java.util.Base64
@@ -102,19 +103,24 @@ internal object DemoData {
   fun media(folder: String): List<MediaItem> = listOf(
     MediaItem(
       "m1", "https://example.org/1", "Big Buck Bunny – 60 fps 4K", "Blender", 635.0, folder = folder, state = MediaItem.State.downloading,
-      fraction = 0.58, receivedBytes = 181_000_000, totalBytes = 312_976_000, bytesPerSecond = 3_400_000.0, eta = 38.0, stream = "demo"),
+      fraction = 0.58, receivedBytes = 181_000_000, totalBytes = 312_976_000, bytesPerSecond = 3_400_000.0, eta = 38.0, stream = "demo",
+      thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg"),
     MediaItem(
       "m2", "https://example.org/2", "Sprite Fright – Soundtrack", "Blender Studio", 214.0, options = MediaOptions(kind = MediaKind.audio),
-      folder = folder, state = MediaItem.State.converting, fraction = 1.0, receivedBytes = 8_100_000, totalBytes = 8_100_000),
+      folder = folder, state = MediaItem.State.converting, fraction = 1.0, receivedBytes = 8_100_000, totalBytes = 8_100_000,
+      thumbnail = "https://i.ytimg.com/vi/_cMxraX_5RE/hqdefault.jpg"),
     MediaItem(
       "m3", "https://example.org/3", "Spring – Open Movie", "Blender Studio", 464.0, folder = folder, state = MediaItem.State.finished,
-      fraction = 1.0, totalBytes = 148_300_000, file = "$folder/Spring.mp4"),
+      fraction = 1.0, totalBytes = 148_300_000, file = "$folder/Spring.mp4", thumbnail = "https://i.ytimg.com/vi/WhWc3b3KhnY/hqdefault.jpg"),
     MediaItem(
       "m4", "https://example.org/4", "A Private Video", folder = folder, state = MediaItem.State.failed,
       errorMessage = "The site only shows this to people who are signed in."),
-  )
+  ).filter { it.state != MediaItem.State.failed || !Swirl.demoIsForStores }
 
-  val account = CloudAccount("00000000-0000-0000-0000-00000000C10D", CloudProvider.backblaze, "Backblaze B2", 0.0, mapOf("bucket" to "home-videos"))
+  private const val ACCOUNT = "00000000-0000-0000-0000-00000000C10D"
+  val account =
+    if (Swirl.demoIsForStores) CloudAccount(ACCOUNT, CloudProvider.sftp, "My Storage", 0.0, mapOf("host" to "files.example.org"))
+    else CloudAccount(ACCOUNT, CloudProvider.backblaze, "Backblaze B2", 0.0, mapOf("bucket" to "home-videos"))
 
   fun cloudItems() = listOf(
     CloudItem("Films", true), CloudItem("Music", true), CloudItem("Linux Images", true),
@@ -140,7 +146,8 @@ internal object DemoData {
   }
 
   fun mediaInfo(url: String) = MediaInfo(
-    title = if ("list" in url) "Blender Open Movies" else "Charge – Blender Open Movie", author = "Blender Studio", duration = 255.0,
+    title = if ("list" in url) "Blender Open Movies" else if (Swirl.demoIsForStores) "Big Buck Bunny – 60 fps 4K" else "Charge – Blender Open Movie",
+    author = "Blender Studio", duration = 255.0, thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg".takeIf { Swirl.demoIsForStores },
     qualities = listOf(
       MediaInfo.Quality(2160, 60, 612_000_000), MediaInfo.Quality(1440, 60, 318_000_000), MediaInfo.Quality(1080, 60, 164_000_000),
       MediaInfo.Quality(720, 30, 82_000_000), MediaInfo.Quality(480, 30, 41_000_000), MediaInfo.Quality(360, 30, 22_000_000)),

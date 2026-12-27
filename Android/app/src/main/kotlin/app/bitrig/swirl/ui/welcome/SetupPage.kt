@@ -125,7 +125,7 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
         if (Build.VERSION.SDK_INT >= 37) Step(2, isShown, R.drawable.ic_wifi, stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
           Ask { askNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
         }
-        Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) { Ask { askForBackground(context) } }
+        Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail) + " " + stringResource(R.string.battery_how), isFree) { Ask { askForBackground(context) } }
         if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
           Toggle(prefs.haptics.isOn, {
             app.swirl.prefs.update { copy(haptics = this.haptics.copy(isOn = it)) }

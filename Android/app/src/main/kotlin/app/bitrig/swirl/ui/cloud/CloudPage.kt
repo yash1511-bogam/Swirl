@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +68,7 @@ fun CloudPage(app: AppModel) {
       }
     }
     item("add") {
-      Group(stringResource(R.string.add_storage), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.add_storage)) {
         CloudProvider.entries.forEach { provider ->
           row {
             Row(
@@ -110,7 +111,7 @@ private fun ConnectionCard(app: AppModel, account: CloudAccount) {
     Column(Modifier.weight(1f)) {
       Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Text(
-        if (count > 0) stringResource(R.string.on_their_way, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     ConnectionMenu(app, account)
@@ -154,7 +155,7 @@ fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {
         }) { Text(stringResource(if (count > 0) R.string.stop_and_remove else R.string.remove), color = error) }
       },
       dismissButton = { TextButton({ isRemoving = false }) { Text(stringResource(R.string.cancel)) } }, title = { Text(stringResource(R.string.remove_one_title, account.name)) },
-      text = { Text(if (count > 0) stringResource(R.string.remove_connection_active, count) else stringResource(R.string.remove_connection_detail)) })
+      text = { Text(if (count > 0) pluralStringResource(R.plurals.remove_connection_active, count, count) else stringResource(R.string.remove_connection_detail)) })
   }
 }
 

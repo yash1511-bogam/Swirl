@@ -65,7 +65,7 @@ fun SettingsPage(app: AppModel) {
 
 @Composable
 private fun Panes(app: AppModel, title: Int, panes: List<Pane>) {
-  Group(stringResource(title), Modifier.readable()) {
+  Group(Modifier.readable(), stringResource(title)) {
     panes.forEach { pane ->
       row {
         val colors = MaterialTheme.colorScheme

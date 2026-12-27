@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -100,7 +101,7 @@ private fun PieceMap(pieces: Pieces) {
   val have = remember(pieces.have) { runCatching { Base64.decode(pieces.have, Base64.DEFAULT) }.getOrDefault(ByteArray(0)) }
   val color = LocalStatusColors.current.download
   val empty = MaterialTheme.colorScheme.outline
-  val spoken = stringResource(R.string.pieces_verified, pieces.verified, pieces.pieceCount)
+  val spoken = pluralStringResource(R.plurals.pieces_verified, pieces.pieceCount, pieces.verified, pieces.pieceCount)
   Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = spoken }) {
     val count = min(pieces.pieceCount, 1_200)
     // As large as they can be while all of them fit.
@@ -140,7 +141,7 @@ fun ActivitySection(details: Details) = SectionList {
     }
   }
   item {
-    Group(stringResource(R.string.events), Modifier.readable()) {
+    Group(Modifier.readable(), stringResource(R.string.events)) {
       details.events.forEach { event ->
         row {
           val status = LocalStatusColors.current

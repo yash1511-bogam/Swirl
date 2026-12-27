@@ -93,7 +93,7 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.software_update), Modifier.readable(), stringResource(R.string.updates_from)) {
+      Group(Modifier.readable(), stringResource(R.string.software_update), stringResource(R.string.updates_from)) {
         row { SwitchRow(stringResource(R.string.auto_check), prefs.checksForUpdates) { app.swirl.prefs.update { copy(checksForUpdates = it) } } }
         row {
           val found = update
@@ -168,7 +168,7 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
         { if (it == "light") R.drawable.ic_light_mode else if (it == "dark") R.drawable.ic_dark_mode else R.drawable.ic_contrast }) { app.settings.set(EngineSettings::appearance, it) }
     }
     if (Build.VERSION.SDK_INT >= 31) item {
-      Group(stringResource(R.string.colours), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.colours)) {
         row {
           Segments(
             Palette.entries, prefs.palette, { stringResource(if (it == Palette.wallpaper) R.string.colours_wallpaper else R.string.colours_swirl) }, Modifier.padding(12.dp),
@@ -177,12 +177,12 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.glass), Modifier.readable()) {
+      Group(Modifier.readable(), stringResource(R.string.glass)) {
         row { SwitchRow(stringResource(R.string.reduce_transparency), prefs.reduceTransparency, stringResource(R.string.reduce_transparency_detail)) { app.swirl.prefs.update { copy(reduceTransparency = it) } } }
         row { SwitchRow(stringResource(R.string.follow_tilt), prefs.followsTilt, stringResource(R.string.follow_tilt_detail), isEnabled = !prefs.reduceTransparency) { app.swirl.prefs.update { copy(followsTilt = it) } } }
       }
     }
-    item { Group(stringResource(R.string.transfers), Modifier.readable()) { row { SwitchRow(stringResource(R.string.compact_list), settings.compactRows, icon = R.drawable.ic_rows) { app.settings.set(EngineSettings::compactRows, it) } } } }
+    item { Group(Modifier.readable(), stringResource(R.string.transfers)) { row { SwitchRow(stringResource(R.string.compact_list), settings.compactRows, icon = R.drawable.ic_rows) { app.settings.set(EngineSettings::compactRows, it) } } } }
   }
 }
 
@@ -191,7 +191,7 @@ fun TouchSettings(app: AppModel, back: () -> Unit) {
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   ListPage(stringResource(Pane.touch.title), back) {
     item {
-      Group(stringResource(R.string.gestures), Modifier.readable(), stringResource(R.string.swipe_note)) {
+      Group(Modifier.readable(), stringResource(R.string.gestures), stringResource(R.string.swipe_note)) {
         row { ChoiceRow(stringResource(R.string.swipe_right), SwipeAction.entries, prefs.swipeRight, { stringResource(it.title) }, icon = prefs.swipeRight.icon) { app.swirl.prefs.update { copy(swipeRight = it) } } }
         row { ChoiceRow(stringResource(R.string.swipe_left), SwipeAction.entries, prefs.swipeLeft, { stringResource(it.title) }, icon = prefs.swipeLeft.icon) { app.swirl.prefs.update { copy(swipeLeft = it) } } }
       }
@@ -279,7 +279,7 @@ fun WidgetSettings(app: AppModel, back: () -> Unit) {
       }
     }
     item {
-      Group(stringResource(R.string.quick_settings), Modifier.readable(), stringResource(R.string.quick_settings_note)) {
+      Group(Modifier.readable(), stringResource(R.string.quick_settings), stringResource(R.string.quick_settings_note)) {
         Tile.entries.forEach { tile ->
           row {
             if (Build.VERSION.SDK_INT >= 33) LinkRow(stringResource(tile.title), stringResource(R.string.add_tile), tile.icon) { tile.offer(context) { if (it) app.news.tryEmit(app.getString(R.string.tile_added)) } }

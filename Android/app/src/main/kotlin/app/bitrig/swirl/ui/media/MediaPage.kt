@@ -282,7 +282,7 @@ private fun ColumnScope.LinkList(composer: ComposerModel) {
     Text(pluralStringResource(R.plurals.links_count, composer.links.size, composer.links.size), style = MaterialTheme.typography.titleMedium)
     Text(
       when {
-        composer.isLooking -> stringResource(R.string.links_checked, composer.links.count { !it.isLooking }, composer.links.size)
+        composer.isLooking -> pluralStringResource(R.plurals.links_checked, composer.links.size, composer.links.count { !it.isLooking }, composer.links.size)
         failures > 0 -> pluralStringResource(R.plurals.links_failed, failures, failures)
         else -> stringResource(R.string.links_ready)
       }, color = if (failures > 0 && !composer.isLooking) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
