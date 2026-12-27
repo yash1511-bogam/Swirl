@@ -319,7 +319,7 @@
   <string name="no_pieces">अभी कोई पीस नहीं</string>
   <string name="verified">सत्यापित</string>
   <string name="missing">अनुपलब्ध</string>
-  <string name="in_progress">जारी</string>
+  <string name="pieces_in_progress">जारी</string>
   <string name="pieces_verified">%2$d में से %1$d पीस सत्यापित</string>
   <string name="speed">गति</string>
   <string name="speed_chart">पिछले पाँच मिनट की गति</string>

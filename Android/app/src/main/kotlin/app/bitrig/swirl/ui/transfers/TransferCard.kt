@@ -101,7 +101,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           torrent.name, Modifier.weight(1f), style = if (isCompact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
-          maxLines = if (isCompact) 1 else 2, overflow = TextOverflow.MiddleEllipsis.takeIf { isCompact } ?: TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+          maxLines = if (hasLargeText) 4 else if (isCompact) 1 else 2, overflow = TextOverflow.MiddleEllipsis.takeIf { isCompact && !hasLargeText } ?: TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
         val priority = TransferPriority.of(torrent.priority)
         if (priority != TransferPriority.normal) {
           Icon(

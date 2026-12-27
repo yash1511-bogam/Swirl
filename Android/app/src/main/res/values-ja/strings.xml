@@ -307,7 +307,7 @@
   <string name="no_pieces">ピースはまだありません</string>
   <string name="verified">検証済み</string>
   <string name="missing">不足</string>
-  <string name="in_progress">進行中</string>
+  <string name="pieces_in_progress">進行中</string>
   <string name="pieces_verified">%2$d個中%1$d個のピースを検証済み</string>
   <string name="speed">速度</string>
   <string name="speed_chart">過去5分間の速度</string>

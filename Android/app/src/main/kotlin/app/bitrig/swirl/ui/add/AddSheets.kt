@@ -120,7 +120,7 @@ fun AddMagnetSheet(app: AppModel, draft: String, close: () -> Unit) {
         Text(if (text.isNotBlank() && !isValid) stringResource(R.string.bad_magnet) else name ?: stringResource(R.string.one_link_per_line))
       },
       trailingIcon = {
-        if (text.isEmpty()) TextButton({ Links.clipboard(context)?.let { text = it.trim() } ?: app.news.tryEmit(context.getString(R.string.nothing_to_paste)) }) { Text(stringResource(R.string.paste)) }
+        if (text.isEmpty()) TextButton({ Links.clipboard(context)?.let { text = it.trim() } ?: app.news.tryEmit(app.getString(R.string.nothing_to_paste)) }) { Text(stringResource(R.string.paste)) }
         else TextButton({ text = "" }) { Text(stringResource(R.string.clear)) }
       },
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))

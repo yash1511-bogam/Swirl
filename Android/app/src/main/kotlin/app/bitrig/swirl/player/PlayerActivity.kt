@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -138,6 +139,13 @@ class PlayerActivity : ComponentActivity() {
     val builder = PictureInPictureParams.Builder().setAspectRatio(Rational((shape * 1000).toInt(), 1000))
     if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(player?.isPlaying == true && size.width > 0).setSeamlessResizeEnabled(true)
     if (Build.VERSION.SDK_INT >= 33) builder.setTitle(request?.name)
+    // Where the film is now, so that it shrinks from there.
+    val window = window.decorView
+    if (window.width > 0) {
+      val width = minOf(window.width, (window.height * shape).toInt())
+      val height = (width / shape).toInt()
+      builder.setSourceRectHint(Rect((window.width - width) / 2, (window.height - height) / 2, (window.width + width) / 2, (window.height + height) / 2))
+    }
     return builder.build()
   }
 

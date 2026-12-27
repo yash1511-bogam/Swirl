@@ -331,7 +331,7 @@
   <string name="no_pieces">Nenhuma Parte Ainda</string>
   <string name="verified">Verificada</string>
   <string name="missing">Faltando</string>
-  <string name="in_progress">Em Andamento</string>
+  <string name="pieces_in_progress">Em Andamento</string>
   <string name="pieces_verified">Partes verificadas: %1$d de %2$d</string>
   <string name="speed">Velocidade</string>
   <string name="speed_chart">Velocidade nos últimos cinco minutos</string>

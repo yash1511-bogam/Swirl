@@ -11,13 +11,13 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.net.toUri
 import app.bitrig.swirl.MainActivity
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.Activity
@@ -111,7 +111,7 @@ class Notifier(private val context: Context, private val swirl: Swirl) {
   private suspend fun file(id: String): File? {
     val details = runCatching { swirl.transfers.details(id) }.getOrNull() ?: return null
     if (details.snapshot.destination != null) return null
-    return details.contentUrl?.let { File(if (it.startsWith("file:")) Uri.parse(it).path!! else it) }?.takeIf { it.exists() }
+    return details.contentUrl?.let { File(if (it.startsWith("file:")) it.toUri().path!! else it) }?.takeIf { it.exists() }
   }
 
   /** The largest film or song in a torrent. */

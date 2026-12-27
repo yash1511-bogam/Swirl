@@ -10,7 +10,7 @@ film-written   | wait 12
 film-leaving   | tap Get Started
 film-setup     | wait 3
 player         | settings put secure immersive_mode_confirmations confirmed; stop; start --es tab media; wait 6; tap Play; wait 5; input tap 540 600; wait 1
-player-seek    | down 30 50; move 40 50; move 55 50; move 65 50; wait 1
+player-seek    | down 30 72; move 40 72; move 55 72; move 65 72; wait 1
 player-volume  | up; wait 1; down 80 60; move 80 55; move 80 45; move 80 35; wait 1
 player-wide    | up; settings put system accelerometer_rotation 0; settings put system user_rotation 1; wait 3; swipe 50 50 50 50 60; wait 1
 player-small   | settings put system user_rotation 0; wait 2; input keyevent HOME; wait 3

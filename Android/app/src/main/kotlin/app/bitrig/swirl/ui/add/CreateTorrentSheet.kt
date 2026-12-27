@@ -101,7 +101,7 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
         }
         if (output.exists()) Folders.share(context, listOf(output))
         app.felt.tryEmit(Haptic.Success)
-        app.news.tryEmit(context.getString(R.string.torrent_created, output.name))
+        app.news.tryEmit(app.localized.getString(R.string.torrent_created, output.name))
         close()
       } catch (e: CancellationException) {
         throw e

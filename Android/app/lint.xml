@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- In the bridge, which is looked after on its own. The finding is known there. -->
+    <issue id="RequiresFeature">
+        <ignore path="../Bridge/kotlin" />
+        <ignore regexp="ScriptRunner" />
+    </issue>
+</lint>

@@ -161,7 +161,9 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
           drawLayer(content)
         },
       ) {
-        tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, Modifier.weight(1f)) { pick(tab) } }
+        // What's in the bar doesn't follow very large text sizes: five of them have to fit.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, Modifier.weight(1f)) { pick(tab) } } }
       }
       Box(Modifier.fillMaxSize().magnifies(content, bounds, lens))
     }
@@ -186,13 +188,9 @@ private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, modifier: Modifier,
         scaleY = scaleX
       }, color)
     }
-    // Labels under icons don't follow very large text sizes: five of them have to fit.
-    val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
-      BasicText(
-        stringResource(tab.shortTitle), Modifier.padding(horizontal = 3.dp),
-        MaterialTheme.typography.labelSmall.copy(color = color, fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium),
-        overflow = TextOverflow.Ellipsis, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 11.sp, 0.5.sp))
-    }
+    BasicText(
+      stringResource(tab.shortTitle), Modifier.padding(horizontal = 4.dp),
+      MaterialTheme.typography.labelSmall.copy(color = color, fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium),
+      overflow = TextOverflow.Ellipsis, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 11.sp, 0.5.sp))
   }
 }

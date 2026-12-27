@@ -10,6 +10,7 @@ import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.attempt
+import app.bitrig.swirl.system.trace
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -86,8 +87,8 @@ object Widgets {
     if (Build.VERSION.SDK_INT < 35) return
     val manager = GlanceAppWidgetManager(context)
     attempt {
-      manager.setWidgetPreviews(TransfersWidgetReceiver::class)
-      manager.setWidgetPreviews(SlowWidgetReceiver::class)
+      val answers = listOf(manager.setWidgetPreviews(TransfersWidgetReceiver::class), manager.setWidgetPreviews(SlowWidgetReceiver::class))
+      trace { "Widget previews: $answers" }
     }
   }
 

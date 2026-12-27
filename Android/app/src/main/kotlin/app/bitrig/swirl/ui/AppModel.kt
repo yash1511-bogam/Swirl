@@ -1,5 +1,6 @@
 package app.bitrig.swirl.ui
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -7,11 +8,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -72,6 +75,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   val transfers = swirl.transfers
   val settings = swirl.settings
   // In the app's own language, also before Android 13.
+  @SuppressLint("StaticFieldLeak") // It's the application's, in another language.
   private val context: Context = Languages.wrap(application)
   /** Speaks the language chosen for the app. */
   val localized get() = context
@@ -178,7 +182,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   /** A link waiting to be looked up in Video & Audio. */
   var mediaDraft by mutableStateOf("")
   /** Goes up to bring the link field into focus. */
-  var mediaRequest by mutableStateOf(0)
+  var mediaRequest by mutableIntStateOf(0)
   /** Set while a folder has to be picked before something can start. */
   var folderRequest by mutableStateOf<((String?) -> Unit)?>(null)
   private val waiting = ArrayDeque<InspectedTorrent>()
@@ -334,7 +338,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   /** Where a transfer's files are: the folder or file itself, or null if nothing is there yet. */
   suspend fun content(id: String): File? {
     val details = runCatching { transfers.details(id) }.getOrNull() ?: return null
-    val path = details.contentUrl?.let { if (it.startsWith("file:")) Uri.parse(it).path else it } ?: return File(details.snapshot.savePath)
+    val path = details.contentUrl?.let { if (it.startsWith("file:")) it.toUri().path else it } ?: return File(details.snapshot.savePath)
     return File(path)
   }
 

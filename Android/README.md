@@ -22,7 +22,10 @@ JDK 21 and the Android SDK are needed. `Bridge/build.sh` builds the engine; with
 
 ```
 ./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
+
+Release builds are shrunk, write nothing to the log, and are signed with the debug key until there's a real one.
 
 ## Texts, icons and artwork
 - Texts are in `tools/strings`. Run `python3 tools/strings.py` after changing them. Translations that the Mac app already has
@@ -32,6 +35,9 @@ JDK 21 and the Android SDK are needed. `Bridge/build.sh` builds the engine; with
 
 ## Pictures of every screen
 `tools/shots.sh tools/scenes.txt` starts the emulator without a window, goes through the scenes and shuts it down again.
+`tools/scenes-around.txt` has what's outside the app and other shapes, `scenes-film.txt` the welcome and the player, and
+`SCENES=scenes-main.txt tools/shots-all.sh` the main screens in every shape. The app says when a screen stands still, so a
+picture shows what its name says.
 Debug builds open any screen with sample transfers:
 
 ```

@@ -307,7 +307,7 @@
   <string name="no_pieces">아직 조각 없음</string>
   <string name="verified">확인됨</string>
   <string name="missing">누락됨</string>
-  <string name="in_progress">진행 중</string>
+  <string name="pieces_in_progress">진행 중</string>
   <string name="pieces_verified">%2$d개 중 %1$d개 조각 확인됨</string>
   <string name="speed">속도</string>
   <string name="speed_chart">최근 5분간의 속도</string>

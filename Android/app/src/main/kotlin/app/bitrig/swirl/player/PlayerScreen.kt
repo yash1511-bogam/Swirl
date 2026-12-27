@@ -216,13 +216,16 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
             }
           },
           onPress = {
-            tryAwaitRelease()
+            // Not when it became a drag, which shows and hides its own.
+            val isOver = tryAwaitRelease()
             if (player.playbackParameters.speed == 2f && !isLocked) {
               player.setPlaybackSpeed(1f)
               haptics.disarmed()
             }
-            delay(450)
-            show(null)
+            if (isOver) {
+              delay(450)
+              show(null)
+            }
           })
       }
       .pointerInput(player, isLocked) {

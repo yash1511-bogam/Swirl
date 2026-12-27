@@ -2,6 +2,7 @@ package app.bitrig.swirl.widget
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
@@ -83,8 +84,7 @@ class TransfersWidget : GlanceAppWidget() {
   private fun Content(state: WidgetState?) {
     val size = LocalSize.current
     val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
-    // Rounded like the system's own widgets.
-    Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius).clickable(open).padding(12.dp)) {
+    Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).rounded().clickable(open).padding(12.dp)) {
       when {
         state == null -> Nothing()
         size.width < wide.width -> Small(state, size.height >= smallTall.height)
@@ -94,6 +94,9 @@ class TransfersWidget : GlanceAppWidget() {
     }
   }
 }
+
+/** Rounded like the system's own widgets, from the first version that has a say in it. */
+private fun GlanceModifier.rounded() = if (Build.VERSION.SDK_INT >= 31) cornerRadius(android.R.dimen.system_app_widget_background_radius) else this
 
 @Composable
 private fun word(id: Int, vararg values: Any): String = Languages.wrap(LocalContext.current).getString(id, *values)
@@ -282,7 +285,7 @@ class SlowWidget : GlanceAppWidget() {
   private fun Content(isSlow: Boolean) {
     val text = if (isSlow) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface
     Column(
-      GlanceModifier.fillMaxSize().background(if (isSlow) GlanceTheme.colors.primary else GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius)
+      GlanceModifier.fillMaxSize().background(if (isSlow) GlanceTheme.colors.primary else GlanceTheme.colors.widgetBackground).rounded()
         .clickable(actionSendBroadcast(CommandReceiver.plain(LocalContext.current, Command.ToggleSlow))).padding(6.dp),
       Alignment.CenterVertically, Alignment.CenterHorizontally,
     ) {

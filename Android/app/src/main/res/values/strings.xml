@@ -320,7 +320,7 @@
   <string name="no_pieces">No Pieces Yet</string>
   <string name="verified">Verified</string>
   <string name="missing">Missing</string>
-  <string name="in_progress">In Progress</string>
+  <string name="pieces_in_progress">In Progress</string>
   <string name="pieces_verified">%1$d of %2$d pieces verified</string>
   <string name="speed">Speed</string>
   <string name="speed_chart">Speed over the last five minutes</string>

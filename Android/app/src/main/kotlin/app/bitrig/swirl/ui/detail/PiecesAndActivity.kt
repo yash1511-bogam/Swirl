@@ -82,7 +82,7 @@ fun PiecesSection(torrent: Torrent, pieces: Pieces?) = SectionList {
     Group(modifier = Modifier.readable()) {
       row { InfoRow(stringResource(R.string.verified), stringResource(R.string.of_amount, Format.number(pieces.verified), Format.number(pieces.pieceCount))) }
       row { InfoRow(stringResource(R.string.piece_size), Format.bytes(pieces.pieceLength)) }
-      row { InfoRow(stringResource(R.string.in_progress), Format.number(pieces.downloading.size)) }
+      row { InfoRow(stringResource(R.string.pieces_in_progress), Format.number(pieces.downloading.size)) }
       row { InfoRow(stringResource(R.string.availability), Format.ratio(torrent.availability)) }
     }
   }

@@ -53,6 +53,17 @@ android {
     abortOnError = true
     // Newer versions come out all the time, and are taken on purpose.
     disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+    // Older versions leave out what they don't know, which is what's wanted.
+    disable += "UnusedAttribute"
+    // Not from Play, so all languages are always there, and it's for phones and tablets with ARM.
+    disable += setOf("AppBundleLocaleChanges", "ChromeOsAbiSupport")
+    // Counts beside a word that isn't what's counted, such as "3 of 5 files". Real plurals are plurals.
+    disable += "PluralsCandidate"
+    // The picture for the widget picker is large on purpose, and shortcuts are ranked by the app itself.
+    disable += setOf("VectorRaster", "ReportShortcutUsage")
+    // A title comes before the modifier here, because every call has one.
+    disable += "ModifierParameter"
+    lintConfig = file("lint.xml")
   }
   // The other half of the engine's bridge, kept next to its Swift code.
   sourceSets["main"].kotlin.directories += "../Bridge/kotlin"

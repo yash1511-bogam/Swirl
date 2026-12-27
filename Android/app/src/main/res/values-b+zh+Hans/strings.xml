@@ -307,7 +307,7 @@
   <string name="no_pieces">暂无区块</string>
   <string name="verified">已校验</string>
   <string name="missing">缺失</string>
-  <string name="in_progress">进行中</string>
+  <string name="pieces_in_progress">进行中</string>
   <string name="pieces_verified">已校验 %1$d / %2$d 个区块</string>
   <string name="speed">速度</string>
   <string name="speed_chart">最近五分钟的速度</string>

@@ -319,7 +319,7 @@
   <string name="no_pieces">Noch keine Teile</string>
   <string name="verified">Überprüft</string>
   <string name="missing">Fehlt</string>
-  <string name="in_progress">In Arbeit</string>
+  <string name="pieces_in_progress">In Arbeit</string>
   <string name="pieces_verified">%1$d von %2$d Teilen überprüft</string>
   <string name="speed">Geschwindigkeit</string>
   <string name="speed_chart">Geschwindigkeit in den letzten fünf Minuten</string>

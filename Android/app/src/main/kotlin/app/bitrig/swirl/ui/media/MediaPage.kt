@@ -42,6 +42,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -149,7 +150,7 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
   val context = LocalContext.current
   val focus = remember { FocusRequester() }
   val manager = LocalFocusManager.current
-  var handled by rememberSaveable { mutableStateOf(0) }
+  var handled by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(app.mediaRequest) {
     if (app.mediaRequest > handled && composer.links.isEmpty()) focus.requestFocus()
     handled = app.mediaRequest
@@ -338,13 +339,13 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
         }
       }
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis)
         if (item.isActive || item.state == MediaItem.State.paused) {
           Bar(item.fraction ?: 0.0, if (item.state == MediaItem.State.paused) LocalStatusColors.current.resting else LocalStatusColors.current.download, isMoving = item.isRunning)
         }
         Text(
           item.status(LocalResources.current), color = if (item.state == MediaItem.State.failed) colors.error else colors.onSurfaceVariant,
-          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished && !hasLargeText) 2 else if (hasLargeText) 5 else 3, overflow = TextOverflow.Ellipsis)
+          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished && !hasLargeText) 2 else if (hasLargeText) 8 else 3, overflow = TextOverflow.Ellipsis)
       }
       when {
         item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }

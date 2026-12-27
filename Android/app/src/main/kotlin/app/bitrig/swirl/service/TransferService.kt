@@ -75,7 +75,7 @@ class TransferService : Service() {
     }
   }
 
-  @SuppressLint("WakelockTimeout") // They're held for as long as something is on its way, however long that takes.
+  @SuppressLint("WakelockTimeout", "Wakelock") // They're held for as long as something is on its way, however long that takes.
   private fun makeLocks() {
     val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "swirl:transfers").apply { setReferenceCounted(false) }
     val manager = applicationContext.getSystemService(WifiManager::class.java)

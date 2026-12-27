@@ -2,6 +2,7 @@ package app.bitrig.swirl.player
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import app.bitrig.swirl.engine.CloudLocation
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.store.PlayAddress
@@ -33,4 +34,4 @@ data class PlayRequest(val name: String, val torrent: String? = null, val index:
 }
 
 /** Finished files come as a path, and everything else as an address. */
-fun PlayAddress.uri(): Uri = if (url.startsWith("/")) Uri.fromFile(File(url)) else Uri.parse(url)
+fun PlayAddress.uri(): Uri = if (url.startsWith("/")) Uri.fromFile(File(url)) else url.toUri()

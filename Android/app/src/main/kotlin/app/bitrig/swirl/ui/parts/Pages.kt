@@ -111,7 +111,7 @@ fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
           {
             Column {
               Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, titleStyle.fontSize, 1.sp))
-              if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = subtitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { lines = it.lineCount })
+              if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = subtitleStyle, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis, onTextLayout = { lines = it.lineCount })
             }
           },
           navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
