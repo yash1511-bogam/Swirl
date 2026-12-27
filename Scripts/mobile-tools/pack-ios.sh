@@ -43,6 +43,9 @@ xcrun --sdk $sdk clang -target $target -isysroot "$sysroot" -Os -Wall -Werror=im
 
 "${PYTHON_HOST:-python3}" -I "$here/modules.py" "$python/lib/$version" "$vendor/sources/yt-dlp" "$(cat "$vendor/sources/yt-dlp.version")" \
   "$out/Tools/modules.zip" "$here/inside.py"
+# yt-dlp only believes in tools whose files exist. These stand for the ones inside SwirlTools.framework: see inside.py.
+mkdir -p "$out/Tools/js"
+for name in ffmpeg js/qjs; do echo "Built into SwirlTools.framework" > "$out/Tools/$name"; done
 # The certificates macOS trusts, which are Mozilla's. iOS doesn't give programs its own.
 cp /etc/ssl/cert.pem "$out/Tools/cacert.pem"
 # Nothing that ships may say whose Mac it was made on.
