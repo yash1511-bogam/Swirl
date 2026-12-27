@@ -810,4 +810,5 @@
   <string name="haptic_success">Готово</string>
   <string name="haptic_warning">Нельзя отменить</string>
   <string name="haptic_failure">Что-то пошло не так</string>
+    <string name="engine_missing">Swirl не может запустить свой движок, поэтому ничего не передаётся. Установите Swirl заново из последнего выпуска.</string>
 </resources>

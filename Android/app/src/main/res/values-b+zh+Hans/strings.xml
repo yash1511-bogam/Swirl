@@ -729,4 +729,5 @@
   <string name="haptic_success">完成</string>
   <string name="haptic_warning">无法撤销</string>
   <string name="haptic_failure">出错了</string>
+    <string name="engine_missing">Swirl 无法启动其引擎，因此不会传输任何内容。请从最新版本重新安装 Swirl。</string>
 </resources>

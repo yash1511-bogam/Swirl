@@ -2,7 +2,9 @@
 import AppKit
 import CloudStorage
 import MediaKit
+import ScreenCaptureKit
 import SwiftUI
+import TorrentEngine
 
 /// Debug-only hooks for reviewing the interface from the command line:
 /// `notifyutil -p app.bitrig.swirl.debug.<action>`. Snapshots are written to the
@@ -15,15 +17,16 @@ final class DebugAutomation {
   private let router: WindowRouter
   private var handlers: [String: () -> Void] = [:]
 
-  init(store: TorrentStore, settings: AppSettings, router: WindowRouter) {
+  init(store: TorrentStore, settings: AppSettings, router: WindowRouter, feeds: FeedStore) {
     self.store = store
     self.settings = settings
     self.router = router
     handlers = [
       "snapshot": { [weak self] in self?.snapshot() },
       "samples": {
-        store.media?.showSamples()
-        store.showSamples()
+        store.media?.showSamples(withProblem: !SampleDrive.isForStores)
+        store.showSamples(SampleDrive.isForStores ? TorrentSnapshot.forStores : TorrentSnapshot.samples)
+        feeds.showSamples()
       },
       "media": { store.sidebarSelection = .media },
       "addmedia": { store.downloadMedia() },
@@ -41,6 +44,23 @@ final class DebugAutomation {
       "feeds": { store.sidebarSelection = .feeds },
       "all": { store.sidebarSelection = .filter(.all) },
       "wide": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 80, y: 80, width: 1480, height: 900), display: true, animate: false) },
+      // Draws the windows the way they look in front, without taking the focus from whoever is using the Mac.
+      "looksactive": {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        for name in ["isKeyWindow", "isMainWindow", "_hasActiveAppearance", "_hasKeyAppearance", "_hasMainAppearance", "_hasActiveControls"] {
+          if let method = class_getInstanceMethod(NSWindow.self, NSSelectorFromString(name)) { method_setImplementation(method, imp_implementationWithBlock(yes)) }
+        }
+        if let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) {
+          method_setImplementation(method, imp_implementationWithBlock(yes))
+        }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        for window in NSApp.windows where window.identifier?.rawValue.hasPrefix("main") == true {
+          window.becomeMain()
+          window.becomeKey()
+        }
+      },
+      // The size for pictures in the Mac App Store.
+      "storesize": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 20, y: 20, width: 1500, height: 900), display: true, animate: false) },
       "narrow": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 80, y: 80, width: 1120, height: 720), display: true, animate: false) },
       "onboarding": { UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding") },
       "onboarded": { UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding") },
@@ -216,31 +236,35 @@ final class DebugAutomation {
     }
   }
 
-  /// Renders every visible window of this app into PNG files.
+  /// Photographs every visible window of this app into PNG files, the way they look on screen.
   private func snapshot() {
     let folder = URL(filePath: NSTemporaryDirectory()).appending(path: "Snapshots")
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-    let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
-    for (index, window) in NSApp.windows.enumerated() where window.isVisible && window.frame.width > 50 {
-      var image: CGImage?
-      // While the screen is locked, windows are blank unless they draw themselves.
-      let isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
-      if let symbol, !isLocked {
-        let create = unsafeBitCast(symbol, to: CreateImage.self)
-        // kCGWindowListOptionIncludingWindow = 1 << 3, kCGWindowImageBoundsIgnoreFraming = 1 << 0
-        image = create(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue()
+    let windows = NSApp.windows.enumerated().filter { $0.element.isVisible && $0.element.frame.width > 50 }
+    Task { @MainActor in
+      // An app may photograph its own windows without being allowed to record the screen.
+      let content = try? await SCShareableContent.currentProcess
+      for (index, window) in windows {
+        var image: CGImage?
+        // While the screen is locked, windows are blank unless they draw themselves.
+        let isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        if !isLocked, let shared = content?.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) {
+          let filter = SCContentFilter(desktopIndependentWindow: shared), configuration = SCStreamConfiguration()
+          configuration.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+          configuration.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+          configuration.captureResolution = .best
+          configuration.ignoreShadowsSingleWindow = true
+          configuration.showsCursor = false
+          image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        }
+        if image == nil, let view = window.contentView?.superview ?? window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+          view.cacheDisplay(in: view.bounds, to: rep)
+          image = rep.cgImage
+        }
+        guard let image else { continue }
+        let name = window.title.isEmpty ? "window-\(index)" : window.title.replacingOccurrences(of: "/", with: "-")
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
       }
-      if image == nil, let view = window.contentView?.superview ?? window.contentView,
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-      {
-        view.cacheDisplay(in: view.bounds, to: rep)
-        image = rep.cgImage
-      }
-      guard let image else { continue }
-      let name = window.title.isEmpty ? "window-\(index)" : window.title.replacingOccurrences(of: "/", with: "-")
-      let rep = NSBitmapImageRep(cgImage: image)
-      try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
     }
   }
 }

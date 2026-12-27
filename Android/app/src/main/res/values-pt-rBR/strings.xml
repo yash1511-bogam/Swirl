@@ -783,4 +783,5 @@
   <string name="haptic_success">Concluído</string>
   <string name="haptic_warning">Não pode ser desfeito</string>
   <string name="haptic_failure">Algo deu errado</string>
+    <string name="engine_missing">O Swirl não consegue iniciar seu mecanismo, então nada é transferido. Instale o Swirl novamente a partir da versão mais recente.</string>
 </resources>

@@ -1,12 +1,17 @@
 #if DEBUG
 import CloudStorage
 import Foundation
+import TorrentEngine
 
 /// A made-up cloud service in memory, for reviewing the interface and testing whole downloads.
 actor SampleDrive: CloudDrive {
+  /// Launched with `-store`, the samples suit pictures for the stores: nothing has failed, and no service is named.
+  static let isForStores = CommandLine.arguments.contains("-store")
   static let account = CloudAccount(
-    id: UUID(uuidString: "00000000-0000-0000-0000-00000000C10D")!, provider: .backblaze, name: "Backblaze B2",
-    values: [.keyID: "SAMPLE-KEY-ID", .secretKey: "SAMPLE-SECRET", .bucket: "home-videos"])
+    id: UUID(uuidString: "00000000-0000-0000-0000-00000000C10D")!, provider: isForStores ? .sftp : .backblaze, name: isForStores ? "My Storage" : "Backblaze B2",
+    values: isForStores
+      ? [.host: "files.example.org", .username: "sample", .password: "SAMPLE-SECRET"]
+      : [.keyID: "SAMPLE-KEY-ID", .secretKey: "SAMPLE-SECRET", .bucket: "home-videos"])
   private var files: [String: Data] = [:]
   private var items: [CloudItem] = [
     CloudItem(path: "Films", isFolder: true), CloudItem(path: "Music", isFolder: true), CloudItem(path: "Linux Images", isFolder: true),
@@ -52,6 +57,15 @@ actor SampleDrive: CloudDrive {
     func finish() async { await drive.save(data, path) }
     func cancel() { data = Data() }
     func checkpoint() -> CloudCheckpoint? { nil }
+  }
+}
+
+extension TorrentSnapshot {
+  /// The samples without the one that went wrong, and with trackers that don't exist.
+  static let forStores = samples.filter { $0.activity != .error }.map { sample in
+    var sample = sample
+    sample.trackerHosts = sample.trackerHosts.map { $0.hasPrefix("tracker") ? "tracker.example.org" : "archive.example.org" }
+    return sample
   }
 }
 

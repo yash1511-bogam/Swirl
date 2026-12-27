@@ -783,4 +783,5 @@
   <string name="haptic_success">Terminado</string>
   <string name="haptic_warning">No se puede deshacer</string>
   <string name="haptic_failure">Algo salió mal</string>
+    <string name="engine_missing">Swirl no puede iniciar su motor, así que no se transfiere nada. Instala Swirl de nuevo desde su última versión.</string>
 </resources>

@@ -32,8 +32,8 @@ struct RootView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
-    .modifier(BottomCapsule(isShown: showsCapsule, glass: glass))
-    .tabViewSidebarFooter { StorageBar() }
+    .modifier(BottomCapsule(app: app, isShown: showsCapsule, glass: glass))
+    .tabViewSidebarFooter { StorageBar().shares(app) }
     .overlay(alignment: .top) { ToastView(toast: navigator.toast) }
     .fullScreenCover(isPresented: $navigator.showsOverview) {
       SessionOverview().navigationTransition(.zoom(sourceID: "overview", in: glass))
@@ -128,6 +128,7 @@ extension CloudLocation {
 
 /// The capsule above the tab bar, while there's something to show in it.
 private struct BottomCapsule: ViewModifier {
+  let app: AppModel
   let isShown: Bool
   let glass: Namespace.ID
 
@@ -139,7 +140,7 @@ private struct BottomCapsule: ViewModifier {
     }
   }
 
-  private var capsule: some View { OverviewCapsule().matchedTransitionSource(id: "overview", in: glass) }
+  private var capsule: some View { OverviewCapsule().matchedTransitionSource(id: "overview", in: glass).shares(app) }
 }
 
 /// A few words that come down from the top and leave again by themselves.

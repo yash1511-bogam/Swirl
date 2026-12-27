@@ -58,14 +58,19 @@ final class LiveActivityController {
     guard !isSuppressed else { return }
 
     let state = Self.state(for: active, uploadRate: uploadRate)
-    if let activity {
+    let isInFront = UIApplication.shared.applicationState == .active
+    // The system can list one from before the app was stopped although it doesn't show it anymore. A new one takes its place as soon as
+    // that's allowed, which is while the app is in front and nobody can see it change.
+    if let activity, isOwn || !isInFront || !isAllowed || .now < asksAgain {
       guard state != lastState, Date.now.timeIntervalSince(lastUpdate) >= Self.updateInterval || lastState?.isPaused == true else { return }
       send(state, to: activity)
-    } else if UIApplication.shared.applicationState == .active, isAllowed, .now >= asksAgain {
+    } else if isInFront, isAllowed, .now >= asksAgain {
+      let old = activity?.id
       do {
         let new = try TransferActivity.request(attributes: TransferActivityAttributes(), content: Self.content(state))
         activity = new
         isOwn = true
+        if let old { Task { await Self.end([old], with: nil, after: .immediate) } }
         lastState = state
         lastUpdate = .now
         Self.logger.notice("Live Activity \(new.id, privacy: .public) started, \(String(describing: new.activityState), privacy: .public)")
@@ -78,7 +83,10 @@ final class LiveActivityController {
 
   /// Everything was paused: stay, and offer to carry on.
   private func rest() {
-    guard let activity, var state = lastState, !state.isPaused else { return }
+    guard let activity else { return }
+    // One from before the app was stopped has no state of ours yet.
+    var state = lastState ?? activity.content.state
+    guard !state.isPaused else { return }
     state.isPaused = true
     state.downloadRate = 0
     state.uploadRate = 0
@@ -95,7 +103,8 @@ final class LiveActivityController {
   private func finish() {
     isSuppressed = false
     goodbye?.cancel()
-    guard let activity, var state = lastState else { return end() }
+    guard let activity else { return end() }
+    var state = lastState ?? activity.content.state
     if !state.isUploading { state.progress = 1 }
     state.downloadRate = 0
     state.eta = nil

@@ -211,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    debugAutomation = DebugAutomation(store: store, settings: settings, router: router)
+    debugAutomation = DebugAutomation(store: store, settings: settings, router: router, feeds: feeds)
     #endif
     commands = CommandObserver { [weak self] list in self?.execute(list) }
     commands?.drain()

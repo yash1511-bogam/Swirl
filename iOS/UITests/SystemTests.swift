@@ -5,7 +5,13 @@ import XCTest
 final class SystemTests: XCTestCase {
   private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-  override func setUp() async throws { continueAfterFailure = false }
+  /// The store's pictures of an iPad have it on its side.
+  override func setUp() async throws {
+    continueAfterFailure = false
+    if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+  }
+
+  override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
 
   private func launch() -> XCUIApplication {
     let app = XCUIApplication()
@@ -36,50 +42,81 @@ final class SystemTests: XCTestCase {
     sleep(1)
     // Notification Center looks like the Lock Screen and has the same activities.
     point(0.2, 0.0).press(forDuration: 0.05, thenDragTo: point(0.2, 0.8))
-    sleep(3)
-    picture("lock-screen")
     let allow = springboard.buttons["Allow"].firstMatch
-    if allow.exists {
+    if allow.waitForExistence(timeout: 5) {
       picture("lock-screen-asks")
       allow.tap()
-      sleep(2)
-      picture("lock-screen")
     }
+    // The system draws it with the widgets' extension, which takes a while to start the first time.
+    let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu' OR label CONTAINS 'Pause All'")).firstMatch
+    // Widgets behind it say the same, but can't be tapped.
+    let isShown = card.waitForExistence(timeout: 60) && card.isHittable
+    sleep(2)
+    picture("lock-screen")
+    XCTAssertTrue(isShown, "The transfer isn't on the Lock Screen")
   }
 
+  /// Adds the widgets in the sizes of TEST_RUNNER_SWIRL_WIDGETS, the last one on top, and takes a picture of the Home Screen.
   func testWidgets() {
+    let sizes = (ProcessInfo.processInfo.environment["SWIRL_WIDGETS"] ?? "large").split(separator: ",").map(String.init)
     _ = launch()
     sleep(3)
     XCUIDevice.shared.press(.home)
     sleep(2)
-    point(0.5, 0.72).press(forDuration: 1.8)
+    hideRunner()
+    for size in sizes { addWidget(size) }
+    // They're filled in by the widgets' extension.
+    let shown = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu' OR label CONTAINS 'Download speed'")).firstMatch
+    let isShown = shown.waitForExistence(timeout: 60)
+    sleep(3)
+    picture("widget-home")
+    XCTAssertTrue(isShown, "The widgets are empty")
+    XCTAssertFalse(runnerIcon.exists && runnerIcon.isHittable, "The test runner's icon is in the picture")
+  }
+
+  private var runnerIcon: XCUIElement { springboard.icons.matching(NSPredicate(format: "label CONTAINS 'Runner' OR label CONTAINS 'UI Tests'")).firstMatch }
+
+  /// Moves the test runner's icon to the App Library, since it doesn't belong in a picture.
+  private func hideRunner() {
+    guard runnerIcon.exists, runnerIcon.isHittable else { return }
+    runnerIcon.press(forDuration: 1.4)
+    let remove = springboard.buttons["Remove App"].firstMatch
+    guard remove.waitForExistence(timeout: 6) else { return picture("runner-menu") }
+    remove.tap()
+    let hide = springboard.buttons["Remove from Home Screen"].firstMatch
+    guard hide.waitForExistence(timeout: 6) else { return picture("runner-remove") }
+    hide.tap()
+    sleep(2)
+  }
+
+  private func addWidget(_ size: String) {
+    point(0.5, UIDevice.current.userInterfaceIdiom == .pad ? 0.62 : 0.72).press(forDuration: 1.8)
     let edit = springboard.buttons["Edit"].firstMatch
-    guard edit.waitForExistence(timeout: 6) else { return picture("home-without-edit") }
+    guard edit.waitForExistence(timeout: 8) else { return picture("home-without-edit") }
     edit.tap()
     let add = springboard.buttons["Add Widget"].firstMatch
-    XCTAssertTrue(add.waitForExistence(timeout: 6))
+    XCTAssertTrue(add.waitForExistence(timeout: 8))
     add.tap()
     let search = springboard.searchFields.firstMatch
-    XCTAssertTrue(search.waitForExistence(timeout: 10))
+    XCTAssertTrue(search.waitForExistence(timeout: 15))
     search.tap()
     search.typeText("Swirl")
     sleep(3)
     picture("widget-search")
-    let result = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Swirl'")).allElementsBoundByIndex.last
-    result?.tap()
+    springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Swirl'")).allElementsBoundByIndex.last?.tap()
     sleep(3)
-    for size in ["small", "medium", "large"] {
-      picture("widget-\(size)")
+    for page in ["small", "medium", "large"] {
+      picture("widget-\(page)")
+      if page == size { break }
       point(0.8, 0.62).press(forDuration: 0.02, thenDragTo: point(0.05, 0.62), withVelocity: 1600, thenHoldForDuration: 0)
       sleep(2)
     }
     let place = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
-    if place.exists {
-      place.tap()
-      sleep(2)
-      springboard.buttons["Done"].firstMatch.tap()
-      sleep(3)
-      picture("widget-home")
-    }
+    XCTAssertTrue(place.waitForExistence(timeout: 8))
+    place.tap()
+    sleep(2)
+    let done = springboard.buttons["Done"].firstMatch
+    if done.waitForExistence(timeout: 6) { done.tap() } else { XCUIDevice.shared.press(.home) }
+    sleep(3)
   }
 }

@@ -756,4 +756,5 @@
   <string name="haptic_success">पूरा हुआ</string>
   <string name="haptic_warning">पहले जैसा नहीं हो सकता</string>
   <string name="haptic_failure">कुछ गड़बड़ हुई</string>
+    <string name="engine_missing">Swirl अपना इंजन शुरू नहीं कर पा रहा है, इसलिए कुछ भी ट्रांसफ़र नहीं हो रहा। नवीनतम रिलीज़ से Swirl फिर से इंस्टॉल करें।</string>
 </resources>

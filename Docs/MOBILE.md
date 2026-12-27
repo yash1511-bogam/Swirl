@@ -145,7 +145,7 @@ availability:[Int],downloading:{piece:fraction}}. `CloudAccountInfo` {id,provide
 - `cloud.accounts` · `cloud.connect` {id?,provider,name,values} → CloudAccountInfo · `cloud.remove` {id} · `cloud.list` {id,path} → {items} · `cloud.createFolder|delete` {id,path} · `cloud.playURL` {id,path} → {url,type} · `cloud.trust` {id,hostKey} · `cloud.upload` {id,path,files} · `cloud.retryUpload|cancelUpload` {id} · `cloud.stopPlaying` {url}
 - `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|remove|playURL` {id} · `media.removeFinished` · `media.cancelLookups`
 
-Until the library is ready the Android app uses `DemoBridge`, which implements the same interface with sample data.
+Debug builds without the library use `DemoEngine`, which implements the same interface with sample data. A release says that its engine is missing.
 
 ## What's checked, and how
 - **Engine:** its tests on a Mac and on an Android emulator; torrents, FTP and SFTP against real servers.

@@ -1,0 +1,363 @@
+import AppKit
+import SwiftUI
+
+/// Makes the pictures for the App Store, the Mac App Store and Google Play out of real screens of the app:
+///
+///     Scripts/store/render.sh [part of a set's name]
+///
+/// `listing.json` says which screens there are, what's written above them and how large each store wants them. All pictures of a set are
+/// parts of one: sheets of matte paper in the warm colours of Swirl's arrow, which go on from each to the next.
+struct Listing: Decodable {
+  struct Shot: Decodable {
+    /// The title has the line break it gets on an upright picture.
+    let file: String, screen: String, title: String, detail: String, alt: String
+    /// A second device, behind the first.
+    let behind: String?
+  }
+  struct Size: Decodable { let width: CGFloat, height: CGFloat, folder: String, prefix: String }
+  /// The device around the screens: its maker's own picture of it, from Vendor/Devices.
+  struct Device: Decodable {
+    let image: String
+    /// Where its display is in that picture, and how round its corners are.
+    let x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, corner: CGFloat
+    /// What covers the display, such as a camera, if that isn't in the picture itself.
+    let mask: String?
+    /// The device is held upright, while its picture is on its side.
+    let isTurned: Bool
+    /// Where the device itself begins in its artwork, from the left.
+    let edge: CGFloat?
+    /// The status bar's clock on an emulator is nearer to the edge than on the device: how large its corner is, and how far it moves.
+    struct Clock: Decodable { let width: Int, height: Int, shift: Int }
+    let clock: Clock?
+  }
+  struct Group: Decodable {
+    let name: String, screens: String, font: String
+    /// A Mac's window comes without one.
+    let device: Device?
+    let sizes: [Size]
+    let shots: [Shot]
+  }
+  let sets: [Group]
+}
+
+/// A colour that can be mixed and measured.
+struct Shade {
+  let red: Double, green: Double, blue: Double
+  init(_ red: Double, _ green: Double, _ blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
+  init(_ tone: ArrowArtwork.Tone) { self.init(tone.red, tone.green, tone.blue) }
+  var color: Color { Color(.displayP3, red: red, green: green, blue: blue) }
+
+  func mixed(_ other: Shade, _ amount: Double) -> Shade {
+    Shade(red + (other.red - red) * amount, green + (other.green - green) * amount, blue + (other.blue - blue) * amount)
+  }
+  private var luminance: Double {
+    func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+    return 0.229 * linear(red) + 0.692 * linear(green) + 0.079 * linear(blue)
+  }
+  func contrast(to other: Shade) -> Double {
+    let (a, b) = (luminance, other.luminance)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+  }
+
+  static let white = Shade(1, 1, 1)
+  /// A matte, warm charcoal. It's a little lighter than the app, so that dark windows and devices stand out without an outline.
+  static let ink = Shade(0.112, 0.099, 0.089)
+}
+
+/// The part of the panorama behind one picture: sheets of matte paper, one lying on the other, in the warm colours from the middle of Swirl's
+/// arrow. Their edges are drawn by where they are in the whole, so they go on seamlessly in the next picture. At the end the paper is light.
+struct Panorama: View {
+  let size: CGSize, index: Int, count: Int
+  /// How far down the first sheet starts, from the top (0) to the bottom (1).
+  let top: CGFloat
+  var endsLight = true
+
+  private struct Sheet {
+    let color: Shade
+    /// Between the first sheet (0) and the bottom (1), how high its waves are, and where they begin.
+    let place: CGFloat, height: CGFloat, start: CGFloat
+  }
+  private static let sheets = [
+    Sheet(color: Shade(0.190, 0.134, 0.106), place: 0.10, height: 0.050, start: 0.3), Sheet(color: Shade(0.300, 0.155, 0.102), place: 0.34, height: 0.056, start: 2.2),
+    Sheet(color: Shade(0.545, 0.262, 0.158), place: 0.60, height: 0.048, start: 4.4), Sheet(color: Shade(0.790, 0.530, 0.300), place: 0.835, height: 0.034, start: 0.9),
+  ]
+  private static let light = [Shade(0.890, 0.852, 0.790), Shade(0.957, 0.938, 0.902)]
+
+  /// The edge of a sheet at a place in the whole, which is measured in pictures.
+  private func edge(_ sheet: Sheet, _ x: CGFloat) -> CGFloat {
+    let turn = 2 * CGFloat.pi, long = sin(turn * x / 2.7 + sheet.start), short = sin(turn * x / 1.23 + sheet.start * 1.7)
+    return top + (1 - top) * sheet.place + sheet.height * (long + 0.32 * short)
+  }
+  /// The light sheet comes up from below in the last picture, in one long curve.
+  private func dawn(_ x: CGFloat, later: CGFloat) -> CGFloat {
+    let way = min(max((x - (CGFloat(count) - 1.42) - later) / 1.36, 0), 1), rise = way * way * (3 - 2 * way)
+    return 1.08 - rise * (1.08 - top - 0.02)
+  }
+
+  var body: some View {
+    Canvas { context, canvas in
+      context.fill(Path(CGRect(origin: .zero, size: canvas)), with: .color(Shade.ink.color))
+      for sheet in Self.sheets { lay(context, sheet.color) { edge(sheet, $0) } }
+      if endsLight { for (number, color) in Self.light.enumerated() { lay(context, color) { dawn($0, later: CGFloat(number) * 0.17) } } }
+    }
+  }
+
+  private func lay(_ context: GraphicsContext, _ color: Shade, edge: (CGFloat) -> CGFloat) {
+    var line = Path(), sheet = Path()
+    let step = max(2, size.width / 330), far = size.width * 0.1
+    for x in stride(from: -far, through: size.width + far, by: step) {
+      let point = CGPoint(x: x, y: edge(CGFloat(index) + x / size.width) * size.height)
+      if x == -far { line.move(to: point) } else { line.addLine(to: point) }
+    }
+    sheet.addPath(line)
+    sheet.addLine(to: CGPoint(x: size.width + far, y: size.height * 1.2))
+    sheet.addLine(to: CGPoint(x: -far, y: size.height * 1.2))
+    sheet.closeSubpath()
+    var paper = context
+    // It lies on the one behind it.
+    paper.addFilter(.shadow(color: .black.opacity(0.34), radius: size.height * 0.0075, y: -size.height * 0.0015))
+    paper.fill(sheet, with: .color(color.color))
+  }
+}
+
+struct Picture: View {
+  let group: Listing.Group, shot: Listing.Shot, size: Listing.Size, index: Int, screen: NSImage, behind: NSImage?, frame: NSImage?, mask: NSImage?
+
+  private var isWide: Bool { size.width > size.height }
+  private var unit: CGFloat { isWide ? size.height * 0.62 : size.width }
+  /// How much of the height is for words.
+  private var caption: CGFloat { isWide ? 0.200 : 0.242 }
+  /// From the edge of the picture to the words.
+  private var margin: CGFloat { isWide ? size.width * 0.075 : size.width * 0.085 }
+
+  private static let words = Shade(0.972, 0.955, 0.925), quiet = Shade(0.655, 0.620, 0.575)
+  /// The lowest contrast that any of the words has. It should be at least 4.5.
+  var contrast: Double { min(Self.words.contrast(to: .ink), Self.quiet.contrast(to: .ink)) }
+
+  var body: some View {
+    let edge = size.height * (isWide ? 0.050 : 0.042)
+    let room = CGSize(width: size.width - 2 * margin * (isWide ? 1 : 0.9), height: size.height * (1 - caption) - edge)
+    ZStack(alignment: .top) {
+      Panorama(size: CGSize(width: size.width, height: size.height), index: index, count: group.shots.count, top: caption + (isWide ? 0.04 : 0.10))
+      VStack(spacing: 0) {
+        text(from: start(room)).frame(width: size.width, height: size.height * caption, alignment: .bottomLeading)
+        stage(room).frame(width: room.width, height: room.height)
+        Spacer(minLength: 0)
+      }
+    }
+    .frame(width: size.width, height: size.height)
+    .environment(\.colorScheme, .dark)
+  }
+
+  private func font(_ points: CGFloat, _ weight: Font.Weight) -> Font {
+    group.font == "system" ? .system(size: points, weight: weight) : .custom(group.font, fixedSize: points).weight(weight)
+  }
+
+  /// The words start where the device does, if it's a wide one.
+  private func start(_ room: CGSize) -> CGFloat {
+    guard isWide, behind == nil else { return margin }
+    let whole = frame.map(pixels) ?? pixels(screen), fit = min(room.width / whole.width, room.height / whole.height)
+    return (size.width - whole.width * fit) / 2 + (group.device?.edge ?? 0) * fit
+  }
+
+  private func text(from start: CGFloat) -> some View {
+    // On a wide picture there's room for all of it on one line.
+    let title = isWide ? shot.title.replacing("\n", with: " ") : shot.title
+    let points = unit * 0.102
+    return VStack(alignment: .leading, spacing: unit * 0.024) {
+      Text(title).font(font(points, .semibold)).tracking(-points * 0.022).lineSpacing(-points * 0.06).foregroundStyle(Self.words.color)
+      Text(shot.detail).font(font(unit * 0.041, .regular)).tracking(-unit * 0.0002).foregroundStyle(Self.quiet.color)
+    }
+    .multilineTextAlignment(.leading)
+    .fixedSize()
+    .padding(.leading, start)
+    .padding(.bottom, size.height * (isWide ? 0.036 : 0.030))
+  }
+
+  // MARK: The device
+
+  @ViewBuilder private func stage(_ room: CGSize) -> some View {
+    if let behind {
+      // Light and dark, one a little higher than the other.
+      let one = CGSize(width: room.width * (isWide ? 0.80 : 0.68), height: room.height * (isWide ? 0.90 : 0.93))
+      ZStack {
+        device(behind, in: one).frame(width: room.width, height: room.height, alignment: .topTrailing)
+        device(screen, in: one).frame(width: room.width, height: room.height, alignment: .bottomLeading)
+      }
+    } else {
+      device(screen, in: room)
+    }
+  }
+
+  /// `upright` gives every picture its number of pixels as its size.
+  private func pixels(_ image: NSImage) -> CGSize { image.size }
+
+  private func device(_ image: NSImage, in room: CGSize) -> some View {
+    let whole = frame.map(pixels) ?? pixels(image), turned = group.device?.isTurned == true
+    let outside = turned ? CGSize(width: whole.height, height: whole.width) : whole
+    let fit = min(room.width / outside.width, room.height / outside.height)
+    // Where the display is on the picture, whichever way the device is held.
+    let display = group.device.map { device in
+      turned ? CGRect(x: whole.height - device.y - device.height, y: device.x, width: device.height, height: device.width) : CGRect(x: device.x, y: device.y, width: device.width, height: device.height)
+    } ?? CGRect(origin: .zero, size: whole)
+    return ZStack(alignment: .topLeading) {
+      if frame != nil {
+        // The glass goes on under the frame, or the background would shine through between the two.
+        RoundedRectangle(cornerRadius: (group.device?.corner ?? 0) * fit, style: .continuous).fill(.black)
+          .frame(width: display.width * fit + 4, height: display.height * fit + 4)
+          .offset(x: display.minX * fit - 2, y: display.minY * fit - 2)
+      }
+      ZStack(alignment: .topLeading) {
+        Image(nsImage: image).resizable().interpolation(.high)
+        if let mask { turnedPicture(mask, CGSize(width: display.width * fit, height: display.height * fit), turned) }
+      }
+      .frame(width: display.width * fit, height: display.height * fit)
+      .clipShape(.rect(cornerRadius: (group.device?.corner ?? 0) * fit, style: .continuous))
+      .offset(x: display.minX * fit, y: display.minY * fit)
+      if let frame { turnedPicture(frame, CGSize(width: outside.width * fit, height: outside.height * fit), turned) }
+    }
+    .frame(width: outside.width * fit, height: outside.height * fit)
+    // No light edges and no halos: only the short shadow of something that lies on paper.
+    .shadow(color: .black.opacity(0.30), radius: unit * 0.014, y: unit * 0.010)
+  }
+
+  private func turnedPicture(_ image: NSImage, _ size: CGSize, _ turned: Bool) -> some View {
+    Image(nsImage: image).resizable().interpolation(.high)
+      .frame(width: turned ? size.height : size.width, height: turned ? size.width : size.height)
+      .rotationEffect(.degrees(turned ? 90 : 0))
+      .frame(width: size.width, height: size.height)
+  }
+}
+
+/// Google Play's banner, from the same paper. Its middle is what's always seen, so the words are there.
+struct Banner: View {
+  let title: String, detail: String, font: String
+
+  var body: some View {
+    ZStack {
+      Panorama(size: CGSize(width: 1024, height: 500), index: 0, count: 1, top: 0.10, endsLight: false)
+      VStack(spacing: 14) {
+        Text(title).font(.custom(font, fixedSize: 60).weight(.semibold)).tracking(-1.2).lineSpacing(-3).foregroundStyle(Shade(0.972, 0.955, 0.925).color)
+        Text(detail).font(.custom(font, fixedSize: 25)).foregroundStyle(Shade(0.735, 0.700, 0.655).color)
+      }
+      .multilineTextAlignment(.center)
+      .frame(width: 660)
+    }
+    .frame(width: 1024, height: 500)
+  }
+}
+
+/// The app's icon for Google Play, which rounds its corners itself.
+struct PlayIcon: View {
+  var body: some View {
+    ZStack {
+      LinearGradient(colors: [Color(white: 0.19), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
+      LayeredArrow(size: 366)
+    }
+    .frame(width: 512, height: 512)
+  }
+}
+
+@MainActor
+private func save(_ view: some View, width: Int, height: Int, hasAlpha: Bool = false, to url: URL) throws {
+  let renderer = ImageRenderer(content: view)
+  renderer.scale = 1
+  renderer.isOpaque = true
+  // Neither store takes transparency in pictures, and both expect sRGB. Google wants the icon in a format with it.
+  let alpha: CGImageAlphaInfo = hasAlpha ? .premultipliedLast : .noneSkipLast
+  guard let image = renderer.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue)
+  else { throw CocoaError(.fileWriteUnknown) }
+  precondition(image.width == width && image.height == height, "\(url.lastPathComponent) is \(image.width) × \(image.height)")
+  context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+  // When memory is short, the renderer returns a black picture instead of an error. The ink of the background isn't quite black.
+  if let data = context.data?.assumingMemoryBound(to: UInt8.self) {
+    let corners = [0, (height - 1) * context.bytesPerRow, (width - 1) * 4]
+    guard corners.allSatisfy({ Int(data[$0]) + Int(data[$0 + 1]) + Int(data[$0 + 2]) > 6 }) else { fail("\(url.lastPathComponent) came out black. Try again when less is running.") }
+  }
+  try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+  guard let result = context.makeImage(), let file = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
+  CGImageDestinationAddImage(file, result, nil)
+  guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+}
+
+/// A picture the right way up. One of a device on its side is saved upright, with a note to turn it.
+private func upright(_ url: URL) -> NSImage? {
+  let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 8000]
+  guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+  return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+}
+
+/// The picture with its clock where the device has it, or without anything there. What's around it has one colour, or it stays as it is.
+private func moved(_ image: NSImage, _ clock: Listing.Device.Clock, isEmptied: Bool = false) -> NSImage {
+  guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let space = source.colorSpace,
+    let context = CGContext(data: nil, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+    let corner = source.cropping(to: CGRect(x: 0, y: 0, width: clock.width, height: clock.height))
+  else { return image }
+  context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+  guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return image }
+  func color(_ x: Int, _ y: Int) -> [CGFloat] { (0..<3).map { CGFloat(data[y * context.bytesPerRow + x * 4 + $0]) / 255 } }
+  let ground = color(2, 2), others = [color(2, clock.height - 3), color(clock.width + clock.shift, 2), color(clock.width + clock.shift, clock.height - 3)]
+  guard others.allSatisfy({ zip($0, ground).allSatisfy { abs($0 - $1) < 0.02 } }), let fill = CGColor(colorSpace: space, components: ground + [1]) else { return image }
+  context.setFillColor(fill)
+  context.fill(CGRect(x: 0, y: source.height - clock.height, width: clock.width, height: clock.height))
+  if !isEmptied { context.draw(corner, in: CGRect(x: clock.shift, y: source.height - clock.height, width: clock.width, height: clock.height)) }
+  return context.makeImage().map { NSImage(cgImage: $0, size: image.size) } ?? image
+}
+
+private func fail(_ message: String) -> Never {
+  FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+  exit(1)
+}
+
+@main
+struct Render {
+  @MainActor
+  static func main() throws {
+    let root = URL(filePath: CommandLine.arguments[1]), only = CommandLine.arguments.dropFirst(2).first
+    for font in CommandLine.arguments.dropFirst(3) { CTFontManagerRegisterFontsForURL(URL(filePath: font) as CFURL, .process, nil) }
+    let listing = try JSONDecoder().decode(Listing.self, from: Data(contentsOf: root.appending(path: "Scripts/store/listing.json")))
+    for group in listing.sets where only.map({ $0 == "all" || group.name.contains($0) }) ?? true {
+      // Another order gives them other names.
+      for size in group.sizes {
+        let folder = root.appending(path: size.folder)
+        for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where old.pathExtension == "png" && old.lastPathComponent.hasPrefix(size.prefix) { try FileManager.default.removeItem(at: old) }
+      }
+      for (index, shot) in group.shots.enumerated() {
+        func artwork(_ name: String) -> NSImage {
+          guard let image = upright(root.appending(path: "Vendor/Devices/\(name)")) else { fail("Vendor/Devices/\(name) is missing. Run Scripts/store/devices.sh.") }
+          return image
+        }
+        func screen(_ name: String) -> NSImage {
+          let source = root.appending(path: "build/store/\(group.screens)/\(name).png")
+          guard let image = upright(source) else { fail("\(source.path) is missing") }
+          if let device = group.device {
+            // A screen from another device would be stretched.
+            let shape = image.size.width / image.size.height, display = device.isTurned ? device.height / device.width : device.width / device.height
+            guard abs(shape / display - 1) < 0.005 else { fail("\(group.screens)/\(name).png doesn't have the shape of the device's display") }
+            // On the lock screen, the name of a mobile network is there instead, which has no place in a picture.
+            if let clock = device.clock {
+              return name == "live" ? moved(image, .init(width: clock.width * 4, height: clock.height, shift: 0), isEmptied: true) : moved(image, clock)
+            }
+          }
+          return image
+        }
+        for size in group.sizes {
+          let picture = Picture(
+            group: group, shot: shot, size: size, index: index, screen: screen(shot.screen), behind: shot.behind.map(screen), frame: group.device.map { artwork($0.image) },
+            mask: group.device?.mask.map(artwork))
+          guard picture.contrast >= 4.5 else { fail("the words on \(group.name)/\(shot.file) have a contrast of only \(picture.contrast.formatted(.number.precision(.fractionLength(1))))") }
+          let url = root.appending(path: "\(size.folder)/\(size.prefix)\(index + 1)_\(shot.file).png")
+          try save(picture, width: Int(size.width), height: Int(size.height), to: url)
+        }
+      }
+      if group.name == "android-phone" {
+        let images = root.appending(path: "Android/fastlane/metadata/android/en-US/images")
+        try save(Banner(title: "Torrents, video and\nmusic in one place", detail: "And straight to your own cloud storage", font: group.font), width: 1024, height: 500, to: images.appending(path: "featureGraphic.png"))
+        try save(PlayIcon(), width: 512, height: 512, hasAlpha: true, to: images.appending(path: "icon.png"))
+      }
+      print("\(group.name): \(group.shots.count) × \(group.sizes.count)")
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Swirl for iPhone and iPad
 
-Open `Swirl.xcodeproj` with Xcode 27 or later. It needs iOS 26. The engine is `../Packages/TorrentKit`, and the stores
+Open `Swirl.xcodeproj` with Xcode 27.2 or later. It needs iOS 26. The engine is `../Packages/TorrentKit`, and the stores
 are the Mac app's own (`../App/Model`), with `#if os(macOS)` where the systems differ.
 
 | Folder | What's in it |

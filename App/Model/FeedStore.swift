@@ -166,7 +166,7 @@ final class FeedStore {
     save()
   }
 
-  #if DEBUG && !os(macOS)
+  #if DEBUG
   /// Sample data for interface review. Nothing is saved.
   func showSamples() {
     let linux = Feed(url: URL(string: "https://example.org/linux.xml")!, title: "Linux Releases", autoDownloadFilter: "ubuntu lts")

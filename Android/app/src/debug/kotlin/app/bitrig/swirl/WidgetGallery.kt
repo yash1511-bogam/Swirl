@@ -31,15 +31,35 @@ class WidgetGallery : Activity() {
       gravity = Gravity.CENTER
     }
     setContentView(column)
-    val sizes = if (page == 0) listOf(listOf(170 to 110, 80 to 90), listOf(170 to 160), listOf(360 to 110), listOf(360 to 200)) else listOf(listOf(360 to 250), listOf(360 to 330))
     host.deleteHost()
     host.startListening()
-    sizes.forEach { line ->
-      val row = LinearLayout(this)
-      column.addView(row)
-      line.forEach { (width, height) -> row.addView(widget(width, height), dp(width) to dp(height)) }
+    when (page) {
+      0 -> column.fill(listOf(170 to 110, 80 to 90), listOf(170 to 160), listOf(360 to 110), listOf(360 to 200))
+      1 -> column.fill(listOf(360 to 250), listOf(360 to 330))
+      // For Google Play: all of them, below each other on a phone and in two columns on a tablet.
+      else -> {
+        val first = listOf(listOf(376 to 330), listOf(280 to 110, 80 to 110))
+        val second = listOf(listOf(376 to 200), listOf(376 to 240))
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+          column.fill(*first.toTypedArray(), second[0])
+        } else {
+          val columns = LinearLayout(this).apply { gravity = Gravity.CENTER }
+          column.addView(columns)
+          listOf(first, second).forEach { rows ->
+            val half = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            columns.addView(half)
+            half.fill(*rows.toTypedArray())
+          }
+        }
+      }
     }
     MainScope().launch { Widgets.refresh(applicationContext) }
+  }
+
+  private fun LinearLayout.fill(vararg rows: List<Pair<Int, Int>>) = rows.forEach { line ->
+    val row = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    addView(row)
+    line.forEach { (width, height) -> row.addView(widget(width, height), dp(width) to dp(height)) }
   }
 
   private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

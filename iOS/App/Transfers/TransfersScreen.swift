@@ -41,6 +41,7 @@ struct TransfersScreen: View {
     .inspector(isPresented: inspector) {
       if let torrent = store.singleSelection {
         TransferPage(id: torrent.id, isInspector: true)
+          .shares(app)
           .id(torrent.id)
           .inspectorColumnWidth(min: 340, ideal: 390, max: 480)
       }

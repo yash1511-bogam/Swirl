@@ -4,13 +4,14 @@
 
 # Swirl
 
-**A native BitTorrent client and media downloader for Mac.**
+**A native BitTorrent client and media downloader for Mac, iPhone, iPad and Android.**
 
-Built entirely in Swift for Apple silicon. No Electron, no web views.
+One engine in Swift, and an app made for each system. No Electron, no web views.
 
 [![Build](https://github.com/yash1511-bogam/Swirl/actions/workflows/build.yml/badge.svg)](https://github.com/yash1511-bogam/Swirl/actions/workflows/build.yml)
 ![macOS 26 or later](https://img.shields.io/badge/macOS-26%20or%20later-1f6feb)
-![Apple silicon](https://img.shields.io/badge/Mac-Apple%20silicon-6e40c9)
+![iOS 26 or later](https://img.shields.io/badge/iOS-26%20or%20later-1f6feb)
+![Android 10 or later](https://img.shields.io/badge/Android-10%20or%20later-3ddc84)
 ![Swift 6](https://img.shields.io/badge/Swift-6-f05138)
 
 [**Download the latest version**](https://github.com/yash1511-bogam/Swirl/releases/latest) · [Features](#features) · [Install](#install) · [Build from source](#build-from-source) · [Documentation](#documentation)
@@ -20,7 +21,7 @@ Built entirely in Swift for Apple silicon. No Electron, no web views.
 ---
 
 Swirl downloads torrents, and video and audio from the web, in an app that looks and behaves like the
-rest of macOS. Files can go to your Mac or straight to your own cloud storage. Everything it needs is
+rest of your system. Files can go to your device or straight to your own cloud storage. Everything it needs is
 inside the app, so there's nothing else to install.
 
 ## Features
@@ -40,7 +41,7 @@ inside the app, so there's nothing else to install.
 - **Audio** — MP3, M4A, AAC, WAV, FLAC, ALAC, Opus and OGG.
 
 ### Cloud storage
-- Download directly to your own storage, without keeping a copy on the Mac.
+- Download directly to your own storage, without keeping a copy on your device.
 - Browse files and play them. The player only fetches the parts it plays.
 - Credentials are encrypted on disk with post-quantum cryptography (ML-KEM-1024 and AES-256-GCM).
 
@@ -57,19 +58,49 @@ inside the app, so there's nothing else to install.
 - **11 languages** — English, German, Spanish, French, Hindi, Italian, Japanese, Korean, Brazilian
   Portuguese, Russian and Simplified Chinese.
 
+### Made for phones and tablets
+- **Everything the Mac app does**, laid out for touch: swipe a transfer, hold it for more, or drag two fingers down
+  the list to select.
+- **iPhone and iPad** — Liquid Glass, Live Activities on the Lock Screen and in the Dynamic Island, widgets, Control
+  Center controls and Shortcuts.
+- **Android** — Material You colours from your wallpaper, a live update on the lock screen and in the status bar, widgets
+  and Quick Settings tiles.
+- **Haptics** that answer your touch, with a strength and kinds you choose.
+
 ## Install
 
-**Requirements:** a Mac with Apple silicon (M1 or later) and macOS 26 or later. Intel Macs aren't supported.
+Every [release](https://github.com/yash1511-bogam/Swirl/releases/latest) has the same version of Swirl for each system,
+with a SHA-256 checksum for each file.
 
-1. Download the disk image from the [latest release](https://github.com/yash1511-bogam/Swirl/releases/latest).
+### Mac
+You need Apple silicon (M1 or later) and macOS 26 or later. Intel Macs aren't supported.
+
+1. Download the file that ends in `.dmg`.
 2. Open it and drag Swirl into Applications.
 3. Open Swirl. These builds aren't notarized by Apple, so macOS blocks the first launch. Go to
    **System Settings › Privacy & Security** and click **Open Anyway**. You only need to do this once.
 
-Each release includes a SHA-256 checksum for the disk image.
-
 **Updates** — Swirl looks for new versions when it opens and every hour after that. When there is one, it
 appears at the bottom of the sidebar. Every update's signature is checked before it's installed.
+
+### Android
+You need Android 10 or later and a 64-bit phone, which almost all are.
+
+1. Download the file that ends in `.apk` on your phone, and open it.
+2. Android asks whether your browser may install apps. Allow it, then tap **Install**.
+
+**Updates** — Swirl tells you in Settings when there's a new version, and downloads it when you tap it. Android only installs
+it if it's signed with the same key as the one you have.
+
+### iPhone and iPad
+You need iOS 26 or later. Apple only lets an iPhone open apps that are signed for it, so the file in the release has to be
+signed with your own Apple Account:
+
+1. Download the file that ends in `.ipa`.
+2. Install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io). With a free account it has to be
+   renewed every 7 days, which they can do for you.
+
+With Xcode you can also [build it](#build-from-source) and run it on your iPhone.
 
 ## Build from source
 
@@ -83,6 +114,12 @@ open Swirl.xcodeproj
 
 The first build also prepares FFmpeg, yt-dlp and QuickJS, which takes about five minutes, once.
 
+**iPhone and iPad** — run `Scripts/mobile-tools/prepare.sh ios` (or `sim` for the simulator) once, then open
+`iOS/Swirl.xcodeproj`, choose your team and run it. See [`iOS/README.md`](iOS/README.md).
+
+**Android** — run `Scripts/setup-android-build.sh`, `Scripts/mobile-tools/prepare.sh android` and `Android/Bridge/build.sh` once,
+then `./gradlew :app:installDebug` in `Android`. See [`Android/README.md`](Android/README.md).
+
 To run the tests:
 
 ```sh
@@ -94,7 +131,9 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 
 | Folder | Contents |
 | --- | --- |
-| `App` | The interface and the parts that connect to macOS |
+| `App` | The Mac app: its interface and the parts that connect to macOS |
+| `iOS` | The app for iPhone and iPad, with its widgets and Share sheet |
+| `Android` | The app for Android, and the bridge between it and the engine |
 | `Packages/TorrentKit` | The torrent engine, media downloads and cloud storage, with their tests |
 | `Media Service` | The separate process that runs yt-dlp and FFmpeg |
 | `Widget Extension` | Widgets, Control Center controls and Live Activities |
@@ -104,7 +143,9 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md) — how the engine, interface and services fit together
+- [iPhone, iPad and Android](Docs/MOBILE.md) — what the phone apps do, how they feel and how they talk to the engine
 - [Building and testing](Docs/BUILDING.md) — requirements, tests, debugging and profiling
+- [Pictures for the stores](Docs/STORE.md) — sizes, rules, words and how to make them again
 - [Releasing](Docs/RELEASE.md) — signing, notarization, updates and automatic builds
 
 ## Acknowledgements

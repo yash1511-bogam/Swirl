@@ -457,7 +457,7 @@ final class MediaStore {
 
   #if DEBUG
   /// Sample data for interface review.
-  func showSamples() {
+  func showSamples(withProblem: Bool = true) {
     isShowingSamples = true
     var audio = MediaOptions()
     audio.kind = .audio
@@ -482,6 +482,7 @@ final class MediaStore {
         url: "https://example.org/4", title: "A Private Video", options: MediaOptions(), isCompatible: true, folder: folder, state: .failed,
         error: .needsSignIn),
     ]
+    if !withProblem { items.removeLast() }
     onChange?()
   }
   #endif

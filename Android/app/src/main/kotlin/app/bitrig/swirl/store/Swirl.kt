@@ -2,6 +2,8 @@ package app.bitrig.swirl.store
 
 import android.app.Application
 import android.content.Context
+import app.bitrig.swirl.BuildConfig
+import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.*
 import app.bitrig.swirl.engine.demo.DemoEngine
 import app.bitrig.swirl.system.attempt
@@ -43,8 +45,15 @@ class Swirl private constructor(private val context: Application) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   val prefs = Prefs(context)
 
-  /** The sample engine takes over when there's no real one in the app, or when a test asks for it. */
-  private val client = EngineClient(lazy { if (!wantsDemo && SwirlNative.isAvailable) NativeEngine else DemoEngine(demoIsEmpty) })
+  private val client = EngineClient(lazy {
+    when {
+      wantsDemo -> DemoEngine(demoIsEmpty)
+      SwirlNative.isAvailable -> NativeEngine
+      // While developing, the interface also runs without the engine. Everyone else has to know that nothing is being transferred.
+      BuildConfig.DEBUG -> DemoEngine(demoIsEmpty)
+      else -> MissingEngine(context.getString(R.string.engine_missing))
+    }
+  })
   val stores = StoreContext(client, scope)
   val settings = SettingsStore(stores, prefs)
   val transfers = TransferStore(stores)

@@ -9,6 +9,8 @@ SWIFT=6.4.4
 configuration=${1:-release}
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 export SWIRL_ANDROID=1 ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$HOME/Library/Android/ndk/android-ndk-r30}
+# Swift looks at this one first, and it may be set to another version.
+export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
 toolchain=${SWIFT_TOOLCHAIN:-$HOME/Library/Developer/Toolchains/swift-$SWIFT-RELEASE.xctoolchain}
 sdk="$HOME/Library/org.swift.swiftpm/swift-sdks/swift-$SWIFT-RELEASE_android.artifactbundle"
 llvm=$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*)

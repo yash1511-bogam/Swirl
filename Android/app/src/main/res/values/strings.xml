@@ -757,4 +757,5 @@
   <string name="haptic_success">Done</string>
   <string name="haptic_warning">Can’t be undone</string>
   <string name="haptic_failure">Something went wrong</string>
+    <string name="engine_missing">Swirl can’t start its engine, so nothing is transferred. Install Swirl again from its latest release.</string>
 </resources>

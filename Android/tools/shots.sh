@@ -41,6 +41,8 @@ if ! "$adb" get-state >/dev/null 2>&1; then
 fi
 until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 "$adb" shell settings put global stay_on_while_plugged_in 3
+# On a busy computer the system itself can be late, and its message about that would be on every picture.
+"$adb" shell settings put global hide_error_dialogs 1
 # Nearly at once, but not turned off: the app shows less when it's told to do without animations.
 "$adb" shell settings put global animator_duration_scale "${ANIMATIONS:-0.05}"
 "$adb" shell input keyevent KEYCODE_WAKEUP
@@ -49,6 +51,7 @@ if [ -z "${KEEP:-}" ]; then
   "$adb" install -r -g "$apk" | tail -1
   # As a new phone would have it, whatever was looked at last time.
   "$adb" shell "pm clear $app; wm size reset; wm density reset; cmd uimode night no; settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put secure contrast_level 0.0; settings put global disable_window_blurs 0; cmd locale set-app-locales $app --locales ''"
+  # Not every version of Android has all of them.
   for permission in POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do "$adb" shell pm grant $app android.permission.$permission 2>/dev/null; done
 fi
 "$adb" logcat -c
@@ -138,4 +141,5 @@ while IFS='|' read -r scene steps; do
 done < <(cat "$1")
 "$adb" logcat -d -v brief '*:W' | grep -E "swirl|Swirl|AndroidRuntime|FATAL" > "$out/log.txt"
 grep -A12 "FATAL EXCEPTION" "$out/log.txt" | head -60
-exit 0
+"$adb" logcat -d -b events -s am_anr </dev/null | grep "$app"
+! grep -q "FATAL EXCEPTION" "$out/log.txt" && ! "$adb" logcat -d -b events -s am_anr </dev/null | grep -q "$app"

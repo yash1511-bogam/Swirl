@@ -165,7 +165,8 @@ private struct WidgetTransferRow: View {
 
 // MARK: - Families
 
-private struct SmallTransfersView: View {
+// Scripts/store/MacWidgets.swift shows them too.
+struct SmallTransfersView: View {
   let state: SharedTransferState
 
   var body: some View {
@@ -187,7 +188,7 @@ private struct SmallTransfersView: View {
   }
 }
 
-private struct MediumTransfersView: View {
+struct MediumTransfersView: View {
   let state: SharedTransferState
 
   var body: some View {
@@ -221,7 +222,7 @@ private struct MediumTransfersView: View {
   }
 }
 
-private struct LargeTransfersView: View {
+struct LargeTransfersView: View {
   let state: SharedTransferState
 
   var body: some View {

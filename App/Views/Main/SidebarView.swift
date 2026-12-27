@@ -161,10 +161,10 @@ private struct StorageFooter: View {
               .foregroundStyle(.secondary)
           }
           .font(.caption)
-          ProgressView(value: Double(volume.total - volume.available), total: Double(volume.total))
-            .progressViewStyle(.linear)
-            .controlSize(.mini)
-            .tint(Double(volume.available) / Double(volume.total) < 0.1 ? .orange : .secondary)
+          // The system's own bar loses its tint when the appearance changes. Orange is for a disk that's really nearly full.
+          ProgressBar(
+            value: Double(volume.total - volume.available) / Double(volume.total),
+            tint: Double(volume.available) / Double(volume.total) < 0.05 ? .orange : .accentColor, height: 4)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(volume.name), \(Format.bytes(volume.available)) available")
@@ -172,13 +172,18 @@ private struct StorageFooter: View {
       }
     }
     .task(id: settings.downloadFolderPath) {
+      #if DEBUG
+      if SampleDrive.isForStores { return volume = ("Macintosh HD", 312_400_000_000, 494_384_795_648) }
+      #endif
       while !Task.isCancelled {
         let url = settings.downloadFolder
         let values = try? url.resourceValues(forKeys: [
-          .volumeNameKey, .volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey,
+          .volumeNameKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
         ])
         if let values, let total = values.volumeTotalCapacity {
-          volume = (values.volumeName ?? String(localized: "Disk"), values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(total))
+          // Some disks only say how much is free, and nothing for important files.
+          let important = values.volumeAvailableCapacityForImportantUsage ?? 0
+          volume = (values.volumeName ?? String(localized: "Disk"), important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0), Int64(total))
         }
         try? await Task.sleep(for: .seconds(60))
       }

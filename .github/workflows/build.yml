@@ -151,11 +151,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Choose the newest Xcode
+      # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
+      - name: Choose the newest Xcode that has its iOS
         id: xcode
         run: |
-          xcode=$(ls -d /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)
-          sudo xcode-select --switch "$xcode"
+          df -h /
+          xcode=
+          for each in $(ls -d /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -rV); do
+            sdk=$(DEVELOPER_DIR=$each xcrun --sdk iphonesimulator --show-sdk-version)
+            runtimes=$(xcrun simctl list runtimes)
+            if grep -q "^iOS $sdk " <<< "$runtimes"; then xcode=$each; break; fi
+            echo "$each has no iOS $sdk"
+          done
+          sudo xcode-select --switch "${xcode:?No Xcode has its iOS}"
           xcodebuild -version
           echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
 
@@ -172,7 +180,7 @@ jobs:
         run: Scripts/mobile-tools/prepare.sh ios
 
       - name: Save FFmpeg
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        if: always() && steps.ffmpeg.outputs.cache-hit != 'true' && hashFiles('Vendor/Mobile/ios/version') != ''
         uses: actions/cache/save@v6
         with:
           path: |
@@ -214,10 +222,17 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     env:
-      # The machine's own setting is an older one.
+      # The machine's own settings are for an older one.
       ANDROID_NDK_HOME: /Users/runner/Library/Android/ndk/android-ndk-r30
+      ANDROID_NDK_ROOT: /Users/runner/Library/Android/ndk/android-ndk-r30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Choose the newest Xcode
+        run: |
+          df -h /
+          sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
 
       - uses: actions/setup-java@v6
         with:
@@ -240,7 +255,7 @@ jobs:
         run: Scripts/mobile-tools/prepare.sh android
 
       - name: Save FFmpeg
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        if: always() && steps.ffmpeg.outputs.cache-hit != 'true' && hashFiles('Vendor/Mobile/android/version') != ''
         uses: actions/cache/save@v6
         with:
           path: |
@@ -283,6 +298,7 @@ jobs:
   release:
     name: Release
     needs: [mac, ios, android]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

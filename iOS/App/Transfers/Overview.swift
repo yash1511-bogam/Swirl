@@ -286,7 +286,7 @@ struct StorageBar: View {
           .font(.subheadline)
           ProgressBar(
             value: Double(space.total - space.available) / Double(space.total),
-            tint: Double(space.available) / Double(space.total) < 0.1 ? .orange : .secondary, height: 6)
+            tint: Double(space.available) / Double(space.total) < 0.05 ? .orange : .secondary, height: 6)
         }
         .padding(16)
         .card(radius: 20)
@@ -294,8 +294,12 @@ struct StorageBar: View {
       }
     }
     .task(id: settings.downloadFolderPath) {
-      let values = try? settings.downloadFolder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
-      if let values, let total = values.volumeTotalCapacity { space = (values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(total)) }
+      let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
+      if let values = try? settings.downloadFolder.resourceValues(forKeys: keys), let total = values.volumeTotalCapacity {
+        // Some drives only say how much is free, and nothing for important files.
+        let important = values.volumeAvailableCapacityForImportantUsage ?? 0
+        space = (important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0), Int64(total))
+      }
     }
   }
 }

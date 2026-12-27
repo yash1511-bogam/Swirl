@@ -3,6 +3,7 @@ package app.swirl.bridge
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import android.util.Log
 import androidx.annotation.Keep
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
@@ -19,7 +20,7 @@ object SwirlNative {
     val ready = CountDownLatch(1)
     // The thread that loads the library becomes the engine's main thread, for as long as the app lives.
     Thread(null, {
-      isLoaded = runCatching { System.loadLibrary("SwirlBridge") }.isSuccess
+      isLoaded = runCatching { System.loadLibrary("SwirlBridge") }.onFailure { Log.e("Swirl", "Couldn't load the engine", it) }.isSuccess
       ready.countDown()
       if (isLoaded) nativeRun()
     }, "Swirl engine", 8L shl 20).apply { isDaemon = true }.start()

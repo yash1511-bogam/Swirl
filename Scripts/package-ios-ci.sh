@@ -59,8 +59,10 @@ for item in "$app" "$app"/PlugIns/*.appex; do
 done
 for part in SwirlTools Python FFmpeg; do [ -e "$app/Frameworks/$part.framework/$part" ]; done
 [ -e "$app/Tools/modules.zip" ]
-# Nothing that ships may say whose Mac it was made on.
-if grep -rlaF "$HOME" "$app"; then echo "✗ These files contain the path of your home folder." >&2; exit 1; fi
+# Nothing that ships may say whose Mac it was made on. On GitHub's machines, the home folder is the one that Python's makers used too.
+private=$HOME
+[ -z "${CI:-}" ] || private=$root
+if grep -rlaF "$private" "$app"; then echo "✗ These files contain $private." >&2; exit 1; fi
 
 echo "▸ Creating ${name}…"
 (cd "$work/staging" && zip -qry -9 "$output/$name" Payload)

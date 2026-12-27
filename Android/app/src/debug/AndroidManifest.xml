@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For the pictures in Google Play, see StoreWallpaper. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <application>
         <activity android:name=".WidgetGallery" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar" />
+        <receiver android:name=".StoreWallpaper" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

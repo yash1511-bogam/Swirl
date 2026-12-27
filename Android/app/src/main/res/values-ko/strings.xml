@@ -729,4 +729,5 @@
   <string name="haptic_success">완료</string>
   <string name="haptic_warning">실행 취소 불가</string>
   <string name="haptic_failure">문제 발생</string>
+    <string name="engine_missing">Swirl의 엔진을 시작할 수 없어 아무것도 전송되지 않습니다. 최신 릴리스에서 Swirl을 다시 설치하세요.</string>
 </resources>

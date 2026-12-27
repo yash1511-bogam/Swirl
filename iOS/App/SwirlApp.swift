@@ -14,16 +14,7 @@ struct SwirlApp: App {
         RootView()
         if !isSetUp { WelcomeView { isSetUp = true }.transition(.opacity).zIndex(1) }
       }
-      .environment(app)
-      .environment(app.store)
-      .environment(app.settings)
-      .environment(app.phone)
-      .environment(app.feeds)
-      .environment(app.media)
-      .environment(app.cloud)
-      .environment(app.uploads)
-      .environment(app.navigator)
-      .environment(app.conditions)
+      .shares(app)
       .onOpenURL { app.open($0) }
       #if DEBUG
       .modifier(DemoOptions())
@@ -38,6 +29,23 @@ struct SwirlApp: App {
       default: break
       }
     }
+  }
+}
+
+extension View {
+  /// Everything the app's views share. UIKit lays out the sidebar's footer and the capsule above the tab bar by itself, and while
+  /// the device is being turned, it does so before they inherit anything. So they get it directly.
+  func shares(_ app: AppModel) -> some View {
+    environment(app)
+      .environment(app.store)
+      .environment(app.settings)
+      .environment(app.phone)
+      .environment(app.feeds)
+      .environment(app.media)
+      .environment(app.cloud)
+      .environment(app.uploads)
+      .environment(app.navigator)
+      .environment(app.conditions)
   }
 }
 

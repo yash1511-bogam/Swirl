@@ -756,4 +756,5 @@
   <string name="haptic_success">Fertig</string>
   <string name="haptic_warning">Nicht widerrufbar</string>
   <string name="haptic_failure">Etwas ist schiefgegangen</string>
+    <string name="engine_missing">Swirl kann seine Übertragungen nicht starten. Installiere Swirl noch einmal aus der neuesten Version.</string>
 </resources>

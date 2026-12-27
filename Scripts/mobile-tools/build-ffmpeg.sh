@@ -157,7 +157,10 @@ sed -i '' -E 's|^(#define FFMPEG_CONFIGURATION) .*|\1 "for Swirl"|' config.h
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak
 if [ $platform = android ]; then make -sj"$jobs" ffmpeg; else
   # Its parts, but not the program: that has no main anymore.
-  make -sj"$jobs" $(make -pn 2>/dev/null | sed -n 's/^OBJS-ffmpeg = //p' | head -1) lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}/lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}.a || make -kj"$jobs" ffmpeg || true
+  objects=$(make -pn 2>/dev/null | sed -n 's/^OBJS-ffmpeg = //p' | head -1)
+  make -sj"$jobs" $objects lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}/lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}.a || make -kj"$jobs" ffmpeg || true
+  # Only linking may fail there. All of the parts have to be complete.
+  for object in $objects; do [ -s "$object" ] || { echo "error: $object wasn't built"; tail -40 "$work/ffmpeg.log" >&2; exit 1; }; done
 fi >> "$work/ffmpeg.log" 2>&1
 
 rm -rf "$out"

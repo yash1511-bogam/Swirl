@@ -24,7 +24,7 @@ mkdir -p "$out/Frameworks" "$out/Tools"
 framework() { # binary name
   local folder="$out/Frameworks/$2.framework"
   mkdir -p "$folder"
-  lipo "$1" -thin arm64 -output "$folder/$2" 2>/dev/null || cp "$1" "$folder/$2"
+  if [ "$(lipo -archs "$1")" = arm64 ]; then cp "$1" "$folder/$2"; else lipo "$1" -thin arm64 -output "$folder/$2"; fi
   "$here/framework-info.sh" "$2" $platform > "$folder/Info.plist"
 }
 framework "$python/$slice/Python.framework/Python" Python
@@ -48,6 +48,8 @@ mkdir -p "$out/Tools/js"
 for name in ffmpeg js/qjs; do echo "Built into SwirlTools.framework" > "$out/Tools/$name"; done
 # The certificates macOS trusts, which are Mozilla's. iOS doesn't give programs its own.
 cp /etc/ssl/cert.pem "$out/Tools/cacert.pem"
-# Nothing that ships may say whose Mac it was made on.
-if grep -rlaF "$HOME" "$out"; then echo "error: these files contain the path of your home folder" >&2; exit 1; fi
+# Nothing that ships may say whose Mac it was made on. On GitHub's machines, the home folder is the one that Python's makers used too.
+private=$HOME
+[ -z "${CI:-}" ] || private=$root
+if grep -rlaF "$private" "$out"; then echo "error: these files contain $private" >&2; exit 1; fi
 du -sh "$out/Frameworks" "$out/Tools"

@@ -729,4 +729,5 @@
   <string name="haptic_success">完了</string>
   <string name="haptic_warning">取り消せない操作</string>
   <string name="haptic_failure">問題が発生</string>
+    <string name="engine_missing">Swirlのエンジンを起動できないため、転送は行われません。最新のリリースからSwirlをもう一度インストールしてください。</string>
 </resources>
