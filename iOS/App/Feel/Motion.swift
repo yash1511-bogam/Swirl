@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 
 /// The springs everything in Swirl moves with. Bigger things are slower and heavier. None of them has a fixed
 /// path, so any motion can be caught and turned around halfway.
@@ -55,17 +56,21 @@ enum Motion {
 
 /// Where something really is on screen in the middle of an animation. A new touch starts from here, which is
 /// what makes a moving row feel like it was caught rather than replaced.
-@MainActor
-final class Presented {
-  var value: CGFloat = 0
+final class Presented: Sendable {
+  // SwiftUI often works out the frames of an animation away from the main thread.
+  private let place = Mutex<CGFloat>(0)
+  var value: CGFloat {
+    get { place.withLock { $0 } }
+    set { place.withLock { $0 = newValue } }
+  }
 }
 
-private struct TrackedOffset: ViewModifier, @preconcurrency Animatable {
+private struct TrackedOffset: ViewModifier, Animatable {
   var offset: CGFloat
   let axis: Axis
   let presented: Presented
 
-  @MainActor var animatableData: CGFloat {
+  nonisolated var animatableData: CGFloat {
     get { offset }
     set {
       offset = newValue
