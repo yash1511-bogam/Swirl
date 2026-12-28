@@ -73,7 +73,7 @@ final class Haptics {
 
   private func perform(_ moment: HapticMoment, _ strength: HapticStrength) {
     switch moment {
-    case .tick, .shift: tap(.light, 0.6, strength)
+    case .tick, .shift: tap(.light, 0.8, strength)
     case .arm: tap(.rigid, 0.85, strength)
     case .disarm: tap(.soft, 0.55, strength)
     case .lift: tap(.medium, 0.6, strength)

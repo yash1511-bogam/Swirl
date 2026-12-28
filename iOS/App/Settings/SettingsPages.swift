@@ -72,15 +72,18 @@ struct AppearanceSettings: View {
 struct TouchSettings: View {
   @Environment(PhoneSettings.self) private var phone
   @Environment(Navigator.self) private var navigator
+  @Environment(\.folds) private var folds
   @State private var openRow: Int?
 
   var body: some View {
     @Bindable var phone = phone
     SettingsForm {
-      Section {
-        Toggle("Left-Handed Mode", isOn: $phone.isLeftHanded.animation(Motion.considerate(Motion.regular)))
-      } footer: {
-        Text("Moves the menu and the buttons you use most to the left, within reach of your left thumb.")
+      if folds {
+        Section {
+          Toggle("Left-Handed Mode", isOn: $phone.isLeftHanded.animation(Motion.considerate(Motion.regular)))
+        } footer: {
+          Text("Moves the menu and the buttons you use most to the left, within reach of your left thumb.")
+        }
       }
       Section {
         SwipeRow(id: 0, openRow: $openRow, radius: 18, leading: trial(phone.swipeRight, .upload), trailing: trial(phone.swipeLeft, .red)) {

@@ -71,7 +71,7 @@ struct KnowsTheDisplay: ViewModifier {
       .environment(\.isBent, display.isBent)
       .environment(\.isStacked, display.isStacked)
       .environment(\.hasTabsInRow, display.hasTabsInRow && hasRow && !isPad)
-      .environment(\.isLeftHanded, phone.isLeftHanded)
+      .environment(\.isLeftHanded, folds && phone.isLeftHanded)
       .environment(\.isPlainPhone, !folds && !isPad && !display.isLow)
       .environment(\.rail, display.rail)
       .environment(\.folds, folds)

@@ -84,7 +84,9 @@ struct Measures {
     }
     let field = app.searchFields.firstMatch
     if field.exists, field.frame.height > 30, let search = frame("search", field) {
-      XCTAssertEqual(search.minX, start, accuracy: 0.6, "The search field begins elsewhere than the cards: \(place)", file: file, line: line)
+      // Beside the camera, the field begins where the title does.
+      let besideCamera = titles(title).first.map(\.minX).flatMap { $0 > start + 40 && abs($0 - search.minX) < 0.6 ? $0 : nil }
+      XCTAssertEqual(search.minX, besideCamera ?? start, accuracy: 0.6, "The search field begins elsewhere than the cards: \(place)", file: file, line: line)
       XCTAssertEqual(search.maxX, end, accuracy: 0.6, "The search field ends elsewhere than the cards: \(place)", file: file, line: line)
     }
     var row = overview.frame

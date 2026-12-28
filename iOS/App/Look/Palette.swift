@@ -108,18 +108,20 @@ struct BarBackdrop: View {
 
 /// The system's search field has margins of its own, and none at all beside a strip. This gives it those of the cards below it.
 private struct FieldEdges: UIViewControllerRepresentable {
-  /// From the edges of the page to the field.
+  /// What the page keeps free at its sides.
   let leading: CGFloat
   let trailing: CGFloat
+  /// What's on the other side of the bend.
+  let rest: CGFloat
 
   func makeUIViewController(context: Context) -> Finder { Finder() }
   func updateUIViewController(_ finder: Finder, context: Context) {
-    (finder.leading, finder.trailing) = (leading, trailing)
+    (finder.leading, finder.trailing, finder.rest) = (leading, trailing, rest)
     finder.view.setNeedsLayout()
   }
 
   final class Finder: UIViewController {
-    var leading: CGFloat = 0, trailing: CGFloat = 0
+    var leading: CGFloat = 0, trailing: CGFloat = 0, rest: CGFloat = 0
     private var aligning: Task<Void, Never>?
 
     override func loadView() {
@@ -147,7 +149,7 @@ private struct FieldEdges: UIViewControllerRepresentable {
       alignNow()
       aligning?.cancel()
       aligning = Task { [weak self] in
-        for delay in [100, 400, 900] {
+        for delay in [100, 400, 900, 1500] {
           try? await Task.sleep(for: .milliseconds(delay))
           guard !Task.isCancelled else { return }
           self?.alignNow()
@@ -157,15 +159,21 @@ private struct FieldEdges: UIViewControllerRepresentable {
 
     private func alignNow() {
       guard let bar = navigationController?.navigationBar, let field = bar.topItem?.searchController?.searchBar else { return }
+      guard let window = view.window else { return }
+      // Beside another page, iOS also counts what's free at the display's edge, which this page doesn't reach.
+      let page = view.convert(view.bounds, to: window), isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let (left, right) = isMirrored ? (trailing, leading) : (leading, trailing)
+      let atLeft = abs(page.minX - left) < 1 ? left : 0, atRight = abs(page.maxX + right - window.bounds.maxX) < 1 ? right : 0
+      let begin = (isMirrored ? atRight : atLeft) + Metrics.margin, end = (isMirrored ? atLeft : atRight) + Metrics.margin + rest
       // What the bar keeps free for a strip or the camera isn't always what the page does. The field takes the margins of the bar, too.
       for view in [bar, field] {
         view.preservesSuperviewLayoutMargins = false
         view.insetsLayoutMarginsFromSafeArea = false
-        let now = view.directionalLayoutMargins, isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let now = view.directionalLayoutMargins
         // The title keeps clear of the camera.
-        let start = view === bar ? max(leading, Metrics.margin + (isMirrored ? bar.safeAreaInsets.right : bar.safeAreaInsets.left)) : leading
-        guard abs(now.leading - start) > 0.5 || abs(now.trailing - trailing) > 0.5 else { continue }
-        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: start, bottom: now.bottom, trailing: trailing)
+        let start = view === bar ? max(begin, Metrics.margin + (isMirrored ? bar.safeAreaInsets.right : bar.safeAreaInsets.left)) : begin
+        guard abs(now.leading - start) > 0.5 || abs(now.trailing - end) > 0.5 else { continue }
+        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: start, bottom: now.bottom, trailing: end)
         view.setNeedsLayout()
       }
     }
@@ -186,7 +194,7 @@ private struct AlignsField: ViewModifier {
       if folds || UIDevice.current.userInterfaceIdiom == .pad {
         // Half open, it doesn't run across the bend.
         let rest = isBent ? halves.map { max(edges.width - 2 * Metrics.margin - $0.leading, 0) } ?? 0 : 0
-        FieldEdges(leading: edges.leading + Metrics.margin, trailing: edges.trailing + Metrics.margin + rest)
+        FieldEdges(leading: edges.leading, trailing: edges.trailing, rest: rest)
           .onGeometryChange(for: Edges.self) { Edges(leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing, width: $0.size.width) } action: { edges = $0 }
       }
     }

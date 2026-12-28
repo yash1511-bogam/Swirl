@@ -29,8 +29,9 @@ Every control behaves like an object.
 
 ### Haptics
 Settings has a **Haptics** page: on or off, a strength (Subtle, Standard, Strong) that's felt the moment it's chosen, and a
-switch for each kind, which are Controls, Gestures and Results. Every row can be tried by touching it. The phone's own setting always
-wins, and a device that can't vibrate, such as an iPad, doesn't show the page.
+switch for each kind, which are Controls, Gestures and Results. Every row can be tried by touching it. A device that can't vibrate, such as an
+iPad, doesn't show the page. On an iPhone the phone's own setting always wins. On Android it doesn't: many phones have touch feedback off, and Swirl would be silent
+without a word. So it plays as media, for which only Battery Saver and the phone's strength for media count, with what the motor has: its clicks, its effects, or plain pushes.
 
 | Kind | When | Feels like |
 | --- | --- | --- |
@@ -97,8 +98,8 @@ they're in our row instead; with the camera at the bottom they stay where iOS ha
 **Half folded**, every page has two sides, on both systems. Like a book: the list on the left and what's chosen in it on the right. Like a laptop: the list above
 the fold, and what's chosen, with everything that's touched, below it. If nothing was chosen, the first one opens by itself, so that no side is empty.
 
-**The hand.** The tabs and the buttons used most are at the lower right, whichever way the device is turned. "Left-Handed Mode" (Settings, Gestures) mirrors
-that. It's about the hand and not about the language, so Arabic and Hebrew don't change it.
+**The hand.** The tabs and the buttons used most are at the lower right, whichever way the device is turned. "Left-Handed Mode" (Settings, Gestures, only on
+devices that fold) mirrors that. It's about the hand and not about the language, so Arabic and Hebrew don't change it.
 
 ### The row at the bottom
 There's only ever one, never a bar above another (`iOS/App/Look/BottomRow.swift`, `ui/shell/BottomRow.kt`):
