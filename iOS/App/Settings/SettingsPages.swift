@@ -78,14 +78,9 @@ struct TouchSettings: View {
     @Bindable var phone = phone
     SettingsForm {
       Section {
-        Picker("Preferred Hand", selection: $phone.hand.animation(Motion.considerate(Motion.regular))) { ForEach(Hand.allCases) { Text($0.title).tag($0) } }
-          .pickerStyle(.segmented)
-          .listRowInsets(.init())
-          .listRowBackground(Color.clear)
-      } header: {
-        Text("Preferred Hand")
+        Toggle("Left-Handed Mode", isOn: $phone.isLeftHanded.animation(Motion.considerate(Motion.regular)))
       } footer: {
-        Text("The menu and the buttons you use most are on this side, within reach of your thumb.")
+        Text("Moves the menu and the buttons you use most to the left, within reach of your left thumb.")
       }
       Section {
         SwipeRow(id: 0, openRow: $openRow, radius: 18, leading: trial(phone.swipeRight, .upload), trailing: trial(phone.swipeLeft, .red)) {

@@ -22595,67 +22595,66 @@
         }
       }
     },
-    "Left" : {
-      "comment" : "The preferred hand",
+    "Left-Handed Mode" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Links"
+            "value" : "Linkshändermodus"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Izquierda"
+            "value" : "Modo para zurdos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gauche"
+            "value" : "Mode gaucher"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बायाँ"
+            "value" : "बाएँ हाथ का मोड"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sinistra"
+            "value" : "Modalità per mancini"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左"
+            "value" : "左手モード"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "왼손"
+            "value" : "왼손 모드"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esquerda"
+            "value" : "Modo canhoto"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Левая"
+            "value" : "Режим для левой руки"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左手"
+            "value" : "左手模式"
           }
         }
       }
@@ -25296,6 +25295,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移到顶部"
+          }
+        }
+      }
+    },
+    "Moves the menu and the buttons you use most to the left, within reach of your left thumb." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschiebt das Menü und die wichtigsten Tasten nach links, in Reichweite deines linken Daumens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mueve el menú y los botones que más usas a la izquierda, al alcance del pulgar izquierdo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place le menu et les boutons que vous utilisez le plus à gauche, à portée de votre pouce gauche."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मेन्यू और सबसे ज़्यादा इस्तेमाल होने वाले बटन बाईं ओर ले जाता है, ताकि बायाँ अंगूठा वहाँ पहुँचे।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sposta il menu e i pulsanti che usi di più a sinistra, a portata del pollice sinistro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニューとよく使うボタンを左側、左手の親指が届く場所に移動します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메뉴와 자주 쓰는 버튼을 왼손 엄지손가락이 닿는 왼쪽으로 옮깁니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move o menu e os botões que você mais usa para a esquerda, ao alcance do polegar esquerdo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переносит меню и самые нужные кнопки влево, под большой палец левой руки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将菜单和最常用的按钮移到左侧，方便左手拇指触及。"
           }
         }
       }
@@ -32304,70 +32367,6 @@
         }
       }
     },
-    "Preferred Hand" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bevorzugte Hand"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mano preferida"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Main préférée"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पसंदीदा हाथ"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mano preferita"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "利き手"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주로 쓰는 손"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mão preferida"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ведущая рука"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "惯用手"
-          }
-        }
-      }
-    },
     "Preparing" : {
       "localizations" : {
         "de" : {
@@ -36494,71 +36493,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "检查设置项…"
-          }
-        }
-      }
-    },
-    "Right" : {
-      "comment" : "The preferred hand",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechts"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Derecha"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Droite"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "दायाँ"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Destra"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "오른손"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Direita"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Правая"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右手"
           }
         }
       }
@@ -43816,70 +43750,6 @@
         }
       },
       "extractionState" : "manual"
-    },
-    "The menu and the buttons you use most are on this side, within reach of your thumb." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Menü und die wichtigsten Tasten sind auf dieser Seite, in Reichweite deines Daumens."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El menú y los botones que más usas están en este lado, al alcance del pulgar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le menu et les boutons que vous utilisez le plus se trouvent de ce côté, à portée de pouce."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "मेन्यू और सबसे ज़्यादा इस्तेमाल होने वाले बटन इसी तरफ़ रहते हैं, आपके अंगूठे की पहुँच में।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il menu e i pulsanti che usi di più sono su questo lato, a portata di pollice."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メニューとよく使うボタンがこちら側、親指の届く場所に表示されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "메뉴와 자주 쓰는 버튼이 엄지손가락이 닿는 이쪽에 표시됩니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O menu e os botões que você mais usa ficam deste lado, ao alcance do polegar."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Меню и самые нужные кнопки находятся с этой стороны, под большим пальцем."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "菜单和最常用的按钮会显示在这一侧，方便拇指触及。"
-          }
-        }
-      }
     },
     "The server couldn’t do this." : {
       "localizations" : {

@@ -8,7 +8,6 @@ struct TransferActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TransferActivityAttributes.self) { context in
       LockScreenActivity(state: context.state, isStale: context.isStale)
-        .activityBackgroundTint(.black.opacity(0.55))
         .activitySystemActionForegroundColor(.white)
         .widgetURL(URL(string: "swirl://overview"))
     } dynamicIsland: { context in
@@ -39,7 +38,8 @@ struct TransferActivityWidget: Widget {
       .keylineTint(ArrowArtwork.layers[4].top.color)
       .widgetURL(URL(string: "swirl://overview"))
     }
-    .supplementalActivityFamilies([.small])
+    // Medium says that there's a layout of its own for StandBy.
+    .supplementalActivityFamilies([.small, .medium])
   }
 }
 
@@ -107,6 +107,7 @@ struct RoundStatus: View {
 private struct PauseButton: View {
   let isPaused: Bool
   var size: CGFloat = 44
+  var ground = 0.18
 
   var body: some View {
     Group {
@@ -124,7 +125,7 @@ private struct PauseButton: View {
       .labelStyle(.iconOnly)
       .font(.system(size: size * 0.4, weight: .semibold))
       .frame(width: size, height: size)
-      .background(.white.opacity(0.18), in: .circle)
+      .background(.white.opacity(ground), in: .circle)
       .contentTransition(.symbolEffect(.replace))
   }
 }
@@ -133,35 +134,141 @@ struct LockScreenActivity: View {
   let state: TransferActivityAttributes.ContentState
   let isStale: Bool
   @Environment(\.activityFamily) private var family
+  /// Opened in StandBy, where its background goes on to the edges of the display.
+  @Environment(\.isActivityFullscreen) private var isFullscreen
 
   var body: some View {
     if family == .small {
-      // The Watch and CarPlay.
-      HStack(spacing: 8) {
-        FillingAppIcon(progress: state.progress, size: 34)
+      small.activityBackgroundTint(.black.opacity(0.55))
+    } else if isFullscreen {
+      // The system's own background goes on to the edges of the display, and it makes everything larger.
+      StandByActivity(state: state, isStale: isStale)
+    } else if UIDevice.current.userInterfaceIdiom == .pad {
+      usual
+    } else {
+      // On a phone that folds, StandBy has it on one side of the fold, which doesn't count as full screen. There it's wider than on any
+      // Lock Screen, where the widest phone has 412 points.
+      ViewThatFits(in: .horizontal) {
+        // It lies on a grey surface of the system's there, whatever its own colour is. So it has none, and no edges on that surface.
+        StandByActivity(state: state, isStale: isStale).frame(minWidth: 430).activityBackgroundTint(.clear)
+        usual
+      }
+    }
+  }
+
+  /// The Watch and CarPlay.
+  private var small: some View {
+    HStack(spacing: 8) {
+      FillingAppIcon(progress: state.progress, size: 34)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(state.title).font(.headline).lineLimit(1)
+        Text(ActivityWords.subtitle(state, isStale: isStale)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(12)
+  }
+
+  private var usual: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        FillingAppIcon(progress: state.progress, size: 48)
         VStack(alignment: .leading, spacing: 2) {
-          Text(state.title).font(.headline).lineLimit(1)
-          Text(ActivityWords.subtitle(state, isStale: isStale)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+          Text(state.title).font(.headline).lineLimit(1).truncationMode(.middle)
+          Text(ActivityWords.subtitle(state, isStale: isStale)).font(.subheadline).foregroundStyle(.white.opacity(0.65)).monospacedDigit().lineLimit(1)
         }
         Spacer(minLength: 0)
+        PauseButton(isPaused: state.isPaused)
       }
-      .padding(12)
-    } else {
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(spacing: 12) {
-          FillingAppIcon(progress: state.progress, size: 48)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(state.title).font(.headline).lineLimit(1).truncationMode(.middle)
-            Text(ActivityWords.subtitle(state, isStale: isStale)).font(.subheadline).foregroundStyle(.white.opacity(0.65)).monospacedDigit().lineLimit(1)
-          }
-          Spacer(minLength: 0)
-          PauseButton(isPaused: state.isPaused)
-        }
-        ActivityBody(state: state)
-      }
-      .foregroundStyle(.white)
-      .padding(16)
+      ActivityBody(state: state)
     }
+    .foregroundStyle(.white)
+    .padding(16)
+    .activityBackgroundTint(.black.opacity(0.55))
+  }
+}
+
+/// StandBy, read from across the room: how much is there, when the rest will be, and how fast it's arriving. No list, and no card around it.
+/// It's often beside a bed. So everything is in dim, warm colours, without the blue and green that keep people awake, and nothing is as bright as
+/// white. It gets darker still when the system lowers the display's brightness, and at night that draws all of it in red.
+struct StandByActivity: View {
+  let state: TransferActivityAttributes.ContentState
+  let isStale: Bool
+  @Environment(\.isLuminanceReduced) private var isDark
+
+  private var bright: Color { Night.words.opacity(isDark ? 0.62 : 0.9) }
+  private var quiet: Color { Night.words.opacity(isDark ? 0.38 : 0.55) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      HStack(spacing: 18) {
+        ZStack {
+          LayeredArrow(size: 86).opacity(0.22)
+          LayeredArrow(size: 86, level: state.isUploading ? 1 : state.progress.map { max(CGFloat($0), 0.06) } ?? 0.06)
+        }
+        .frame(width: 78, height: 86)
+        .modifier(Night.Glow())
+        .opacity(isDark ? 0.55 : 0.9)
+        .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+          Text(headline)
+            .font(.system(size: 60, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .contentTransition(.numericText())
+          Text(caption).font(.title3.weight(.medium)).foregroundStyle(quiet).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        }
+        Spacer(minLength: 0)
+        PauseButton(isPaused: state.isPaused, size: 60, ground: isDark ? 0.08 : 0.13)
+      }
+      LevelLine(value: state.isUploading ? 1 : state.progress ?? 0, isUpload: state.isUploading, height: 11, tint: Night.glow).opacity(isDark ? 0.55 : 0.9)
+      HStack(spacing: 18) {
+        speed("arrow.down", state.downloadRate)
+        speed("arrow.up", state.uploadRate)
+        Spacer(minLength: 0)
+        Text(state.title).foregroundStyle(quiet).lineLimit(1).truncationMode(.middle)
+      }
+      .font(.headline)
+      // The system rounds the corners off, by up to 59 points.
+      .padding(.horizontal, 10)
+    }
+    .foregroundStyle(bright)
+    .padding(.horizontal, 24)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity)
+  }
+
+  private var headline: String {
+    if state.isUploading { return Format.rate(state.uploadRate, idle: Format.zeroRate) }
+    return state.progress.map { Format.percent($0) } ?? Format.rate(state.downloadRate, idle: Format.zeroRate)
+  }
+
+  /// The percentage is above it already.
+  private var caption: String {
+    if !state.isPaused, !isStale, !state.isUploading, state.progress != nil, state.progress != 1, let eta = state.eta { return String(localized: "\(Format.eta(eta)) remaining") }
+    return ActivityWords.subtitle(state, isStale: isStale)
+  }
+
+  private func speed(_ symbol: String, _ rate: Double) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).font(.subheadline.weight(.heavy)).foregroundStyle(Night.glow.opacity(isDark ? 0.55 : 0.9))
+      Text(Format.rate(rate, idle: Format.zeroRate)).monospacedDigit().contentTransition(.numericText())
+    }
+    .lineLimit(1)
+    .fixedSize()
+  }
+}
+
+/// Colours for a dark room.
+enum Night {
+  /// Amber, like the system's own symbols in StandBy.
+  static let glow = Color(red: 1, green: 0.68, blue: 0.26)
+  static let words = Color(red: 1, green: 0.93, blue: 0.83)
+
+  /// Pictures in shades of that one colour.
+  struct Glow: ViewModifier {
+    func body(content: Content) -> some View { content.saturation(0).brightness(0.12).colorMultiply(glow) }
   }
 }
 
@@ -219,6 +326,9 @@ private struct ActivityBody: View {
 private struct LevelLine: View {
   let value: Double
   let isUpload: Bool
+  var height: CGFloat = 8
+  /// Instead of the arrow's colours.
+  var tint: Color?
 
   var body: some View {
     GeometryReader { geometry in
@@ -226,14 +336,14 @@ private struct LevelLine: View {
         Capsule().fill(.white.opacity(0.16))
         Capsule()
           .fill(
-            isUpload
+            tint.map { AnyShapeStyle($0) } ?? (isUpload
               ? AnyShapeStyle(Color.green.gradient)
-              : AnyShapeStyle(LinearGradient(colors: ArrowArtwork.layers.map(\.top.color), startPoint: .leading, endPoint: .trailing))
+              : AnyShapeStyle(LinearGradient(colors: ArrowArtwork.layers.map(\.top.color), startPoint: .leading, endPoint: .trailing)))
           )
           .frame(width: max(geometry.size.width * min(max(value, 0), 1), 8))
       }
     }
-    .frame(height: 8)
+    .frame(height: height)
     .accessibilityHidden(true)
   }
 }

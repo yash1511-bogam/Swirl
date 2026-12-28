@@ -6,6 +6,8 @@ import WidgetKit
 struct TransfersEntry: TimelineEntry {
   var date: Date
   var state: SharedTransferState?
+  /// While something is on its way, a stack of widgets brings this one to the front, in StandBy as well.
+  var relevance: TimelineEntryRelevance?
 }
 
 /// Reads the summary that the app shares. Widgets never run the torrent engine.
@@ -20,7 +22,8 @@ struct TransfersProvider: TimelineProvider {
     let state = SharedTransferState.read()?.current()
     // The app reloads timelines when transfers change; this is only for when it can't.
     let isActive = state.map { $0.appIsRunning && ($0.activeCount > 0 || $0.downloadRate >= 1) } ?? false
-    completion(Timeline(entries: [TransfersEntry(date: .now, state: state)], policy: .after(.now + (isActive ? 5 * 60 : 30 * 60))))
+    let relevance = TimelineEntryRelevance(score: isActive ? 100 : 0, duration: isActive ? 10 * 60 : 0)
+    completion(Timeline(entries: [TransfersEntry(date: .now, state: state, relevance: relevance)], policy: .after(.now + (isActive ? 5 * 60 : 30 * 60))))
   }
 }
 
@@ -69,9 +72,14 @@ struct TransfersWidgetView: View {
   /// For the developer's gallery, which draws every size inside the app.
   var shownFamily: WidgetFamily?
   private var family: WidgetFamily { shownFamily ?? ownFamily }
+  /// Without one it's in StandBy, directly on the black display.
+  @Environment(\.showsWidgetContainerBackground) private var hasGround
 
   var body: some View {
-    if let state = entry.state {
+    let isInStandBy = !hasGround && shownFamily == nil && [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge].contains(family)
+    if let state = entry.state, isInStandBy {
+      StandByWidget(state: state, family: family)
+    } else if let state = entry.state {
       switch family {
       case .systemSmall: SmallView(state: state)
       case .systemMedium: MediumView(state: state)
@@ -231,6 +239,127 @@ private struct AllButtons: View {
       RoundButton(
         title: "Alternative Speeds", symbol: state.alternativeSpeeds ? "tortoise.fill" : "tortoise", size: size, isOn: state.alternativeSpeeds,
         action: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds))
+    }
+  }
+}
+
+// MARK: - StandBy
+
+/// Only what matters, as large as it gets, and in warm, dim colours for a room where someone sleeps. See `StandByActivity`.
+struct StandByWidget: View {
+  let state: SharedTransferState
+  let family: WidgetFamily
+  @Environment(\.isLuminanceReduced) private var isDark
+
+  private var isPaused: Bool { state.downloadingCount == 0 && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount > 0 }
+  private var headline: String { state.appIsRunning ? state.overallProgress.map { Format.percent($0) } ?? Format.rate(state.downloadRate, idle: Format.zeroRate) : "—" }
+  private var remaining: String? {
+    state.transfers.filter { !$0.isComplete && !$0.isPaused }.compactMap(\.eta).max().map { String(localized: "\(Format.eta($0)) remaining") }
+  }
+
+  var body: some View {
+    Group {
+      switch family {
+      case .systemSmall: small
+      case .systemMedium: medium
+      default: large
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .foregroundStyle(Night.words)
+    .tint(Night.glow)
+    .opacity(isDark ? 0.6 : 0.9)
+  }
+
+  private var small: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top) {
+        arrow(60)
+        Spacer(minLength: 0)
+        button(40)
+      }
+      Spacer(minLength: 0)
+      number(50)
+      speed("arrow.down", state.downloadRate).font(.headline)
+    }
+  }
+
+  private var medium: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 16) {
+        arrow(76)
+        VStack(alignment: .leading, spacing: 0) {
+          number(50)
+          if let remaining { Text(remaining).font(.headline).opacity(0.6).lineLimit(1).minimumScaleFactor(0.7) }
+        }
+        Spacer(minLength: 0)
+        button(48)
+      }
+      bar(10)
+    }
+  }
+
+  private var large: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top) {
+        arrow(112)
+        Spacer(minLength: 0)
+        button(56)
+      }
+      Spacer(minLength: 8)
+      number(92)
+      if let remaining { Text(remaining).font(.title2.weight(.medium)).opacity(0.6).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
+      bar(14).padding(.vertical, 16)
+      HStack(spacing: 20) {
+        speed("arrow.down", state.downloadRate)
+        speed("arrow.up", state.uploadRate)
+      }
+      .font(.title3.weight(.semibold))
+    }
+  }
+
+  private func arrow(_ size: CGFloat) -> some View {
+    ZStack {
+      LayeredArrow(size: size).opacity(0.25)
+      LayeredArrow(size: size, level: state.overallProgress.map { max(CGFloat($0), 0.08) } ?? 1).widgetAccentable()
+    }
+    .modifier(Night.Glow())
+    .frame(width: size * 0.9, height: size)
+    .accessibilityHidden(true)
+  }
+
+  private func number(_ size: CGFloat) -> some View {
+    Text(headline).font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+  }
+
+  private func bar(_ height: CGFloat) -> some View {
+    GeometryReader { place in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Night.words.opacity(0.16))
+        Capsule().fill(Night.glow).frame(width: max(place.size.width * min(max(state.overallProgress ?? 0, 0), 1), height)).widgetAccentable()
+      }
+    }
+    .frame(height: height)
+    .accessibilityHidden(true)
+  }
+
+  private func speed(_ symbol: String, _ rate: Double) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).fontWeight(.heavy).foregroundStyle(Night.glow).widgetAccentable()
+      Text(Format.rate(rate, idle: Format.zeroRate)).monospacedDigit().contentTransition(.numericText())
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.7)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(symbol == "arrow.up" ? "Upload speed" : "Download speed")
+    .accessibilityValue(Format.rate(rate, idle: Format.zeroRate))
+  }
+
+  @ViewBuilder private func button(_ size: CGFloat) -> some View {
+    if isPaused {
+      RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent())
+    } else {
+      RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent())
     }
   }
 }

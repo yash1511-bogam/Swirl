@@ -179,7 +179,7 @@ final class FoldTests: XCTestCase {
     try XCTSkipIf(store != nil, "Only the pictures for the App Store")
     continueAfterFailure = true
     for look in ["transfers", "detail"] {
-      let app = launch(["-hand", "left"] + (look == "detail" ? ["-screen", "detail"] : []))
+      let app = launch(["-leftHanded", "YES"] + (look == "detail" ? ["-screen", "detail"] : []))
       for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop] {
         guard take(pose, app) else { continue }
         let whole = app.windows.firstMatch.frame, measures = Measures(app: app, place: "left-\(pose.rawValue)-\(look)")
@@ -213,6 +213,16 @@ final class FoldTests: XCTestCase {
       for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop, .closed] {
         guard take(pose, app) else { continue }
         let whole = app.windows.firstMatch.frame, measures = Measures(app: app, place: "duo-\(pose.rawValue)-\(look[1])")
+        if pose == .laptop, look[1] == "transfers" {
+          // The first transfer opened by itself, below the list, and its buttons are in the row.
+          let bar = app.descendants(matching: .any).matching(identifier: "actions").firstMatch
+          XCTAssertTrue(bar.waitForExistence(timeout: 12), "No transfer below the list")
+          XCTAssertFalse(measures.overview.exists, "There's a second row in the upper half")
+          let tabs = try XCTUnwrap(measures.frame("tabs", measures.tabs))
+          measures.checkRow([bar.buttons["Pause"].firstMatch.frame, bar.buttons["Remove"].firstMatch.frame, tabs])
+          try picture("\(pose.rawValue)-row-\(look[1])", pose)
+          continue
+        }
         XCTAssertTrue(measures.overview.waitForExistence(timeout: 12), "No row: \(measures.place)")
         let overview = try XCTUnwrap(measures.frame("overview", measures.overview)), add = measures.frame("add", measures.add)
         let settings = try XCTUnwrap(measures.frame("Settings", app.buttons["Settings"].firstMatch))
@@ -228,7 +238,7 @@ final class FoldTests: XCTestCase {
         measures.same(below, lowest[pose] ?? below, "The row is higher or lower than on other pages")
         lowest[pose] = below
         // One below the other, transfers and feeds are as high as what's in them.
-        measures.checkCards(isList: pose != .open && pose != .book && ["transfers", "feeds"].contains(look[1]))
+        measures.checkCards(isList: (pose != .open && pose != .book || look[1] == "transfers" && pose == .book) && ["transfers", "feeds"].contains(look[1]))
         try picture("\(pose.rawValue)-row-\(look[1])", pose)
       }
       bend(to: 0)

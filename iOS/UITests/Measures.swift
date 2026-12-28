@@ -60,6 +60,7 @@ struct Measures {
   /// Title, search field, cards and the row at the bottom all begin on one line and end on one line. With two columns beside a fold, the row
   /// ends with the first of them.
   func checkEdges(title: String, file: StaticString = #filePath, line: UInt = #line) {
+    settle()
     var cards: [CGRect] = []
     for kind in ["links", "card", "storage", "connection"] { cards += frames(kind) }
     if title == "Settings" { cards = [app.cells.firstMatch.frame] }
@@ -67,7 +68,7 @@ struct Measures {
     guard let start = cards.map(\.minX).min(), let end = cards.map(\.maxX).max() else { return XCTFail("No cards: \(place)", file: file, line: line) }
     // Nothing reaches out of the display or under the strip with the tabs.
     let whole = app.windows.firstMatch.frame, tab = app.buttons["Settings"].firstMatch.frame
-    let isStrip = tab.minX > whole.width - 90 || tab.maxX < 90, isLeading = tab.midX < whole.midX
+    let isStrip = !tabs.exists && (tab.minX > whole.width - 90 || tab.maxX < 90), isLeading = tab.midX < whole.midX
     XCTAssertGreaterThanOrEqual(start, isStrip && isLeading ? tab.maxX : 0, "Something begins outside: \(place)", file: file, line: line)
     XCTAssertLessThanOrEqual(end, isStrip && !isLeading ? tab.minX : whole.maxX, "Something ends outside: \(place)", file: file, line: line)
     _ = note("cards", CGRect(x: start, y: cards[0].minY, width: end - start, height: cards[0].height))
@@ -102,6 +103,17 @@ struct Measures {
     do { return try Array(all(in: app.snapshot()).prefix(12)) } catch {
       XCTFail("No snapshot: \(place): \(error.localizedDescription)")
       return []
+    }
+  }
+
+  /// Waits until the cards don't move any more, which takes a while after the display changed.
+  private func settle() {
+    var before: [CGRect] = []
+    for _ in 0..<6 {
+      let now = frames("card") + frames("storage")
+      if now == before { return }
+      before = now
+      usleep(700_000)
     }
   }
 

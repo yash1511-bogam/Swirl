@@ -39,7 +39,7 @@ struct MediaScreen: View {
           ScrollView {
             sides {
               if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup).frame(width: halves?.leading) }
-              if !media.items.isEmpty { downloads(items, found: found, isBesideLinks: halves != nil).frame(width: halves?.trailing) }
+              if !media.items.isEmpty { downloads(items, found: found, isBesideLinks: halves != nil).frame(maxWidth: .infinity) }
             }
             .padding(.horizontal, Metrics.margin)
             .endOfList(adds: !isComposing)

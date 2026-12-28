@@ -43,6 +43,8 @@ private struct RowPlace: Equatable, Sendable {
 private struct BottomRow<Bar: View>: ViewModifier {
   let adds: Bool
   let isShown: Bool
+  /// A page that's open has all of the display.
+  let hidesTabs: Bool
   /// In the place of the overview.
   let bar: Bar?
   let halves: Binding<Halves?>?
@@ -93,7 +95,7 @@ private struct BottomRow<Bar: View>: ViewModifier {
           }
           .ignoresSafeArea(.keyboard, edges: .bottom)
       }
-      .toolbar(hasTabs ? .hidden : .automatic, for: .tabBar)
+      .toolbar(hasTabs || hidesTabs ? .hidden : .automatic, for: .tabBar)
   }
 
   private var isAddLeading: Bool { isLeft ? !hasTabs : hasTwoSides || hasTabs }
@@ -143,13 +145,13 @@ private struct ZoomSource: ViewModifier {
 extension View {
   /// The row at the bottom of a tab's pages, where there is one: what's moving, and the + where something can be added.
   /// - Parameter halves: Gets the columns beside the fold. Pages inside find them in their environment.
-  func bottomRow(adds: Bool = false, isShown: Bool = true, halves: Binding<Halves?>? = nil) -> some View {
-    bottomRow(adds: adds, isShown: isShown, halves: halves, bar: EmptyView?.none)
+  func bottomRow(adds: Bool = false, isShown: Bool = true, hidesTabs: Bool = false, halves: Binding<Halves?>? = nil) -> some View {
+    bottomRow(adds: adds, isShown: isShown, hidesTabs: hidesTabs, halves: halves, bar: EmptyView?.none)
   }
 
   /// With a bar of the page's own in the place of what's moving.
-  func bottomRow<Bar: View>(adds: Bool = false, isShown: Bool = true, halves: Binding<Halves?>? = nil, bar: Bar?) -> some View {
-    modifier(BottomRow(adds: adds, isShown: isShown, bar: bar, halves: halves))
+  func bottomRow<Bar: View>(adds: Bool = false, isShown: Bool = true, hidesTabs: Bool = false, halves: Binding<Halves?>? = nil, bar: Bar?) -> some View {
+    modifier(BottomRow(adds: adds, isShown: isShown, hidesTabs: hidesTabs, bar: bar, halves: halves))
   }
 
   /// The + floating over a page, where it isn't in the row.

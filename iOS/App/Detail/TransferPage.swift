@@ -42,7 +42,8 @@ struct TransferPage: View {
   @Environment(\.isPlainPhone) private var isPlainPhone
   @Environment(\.isLeftHanded) private var isLeft
   @Environment(\.isUnfolded) private var isUnfolded
-  @Environment(\.hasTabsInRow) private var hasTabs
+  @Environment(\.hasTabsInRow) private var hasTabsInRow
+  @Environment(\.isStacked) private var isStacked
   let id: TorrentID
   /// Beside the list on an iPad, instead of on a page of its own.
   var isInspector = false
@@ -64,6 +65,8 @@ struct TransferPage: View {
   }
   /// On an ordinary phone this page has all of the display, without the tabs below its buttons.
   private var hasRow: Bool { hasRowOnLists && !isPlainPhone }
+  /// Beside the list, they're in the row below that.
+  private var hasTabs: Bool { hasTabsInRow && (!isInspector || isStacked) }
   private var below: CGFloat {
     let safeArea = Self.homeIndicator
     if !hasRow { return isInspector ? 8 : max(safeArea - 8, 12) }

@@ -52,7 +52,10 @@ struct TransfersScreen: View {
       }
     }
     // Above a transfer, the row at the bottom of the display is that one's.
-    .bottomRow(adds: adds, isShown: navigator.opensBeside ? !(isStacked && wantsPanel) : navigator.transfers.isEmpty, halves: $halves)
+    .bottomRow(
+      adds: adds, isShown: navigator.opensBeside ? !(isStacked && wantsPanel) : navigator.transfers.isEmpty,
+      hidesTabs: !navigator.opensBeside && !navigator.transfers.isEmpty, halves: $halves
+    )
     .modifier(Panel(isShown: wantsPanel) { store.selection = [] })
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .onChange(of: isReordering) { navigator.isReordering = isReordering }

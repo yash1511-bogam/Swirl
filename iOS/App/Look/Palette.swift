@@ -107,19 +107,20 @@ struct BarBackdrop: View {
 }
 
 /// The system's search field has margins of its own, and none at all beside a strip. This gives it those of the cards below it.
-private struct BarEdges: UIViewControllerRepresentable {
-  let rail: HorizontalEdge?
-  /// How wide the field gets, if it mustn't run across the bend.
-  let column: CGFloat?
+private struct FieldEdges: UIViewControllerRepresentable {
+  /// From the edges of the page to the field.
+  let leading: CGFloat
+  let trailing: CGFloat
 
   func makeUIViewController(context: Context) -> Finder { Finder() }
   func updateUIViewController(_ finder: Finder, context: Context) {
-    finder.column = column
+    (finder.leading, finder.trailing) = (leading, trailing)
     finder.view.setNeedsLayout()
   }
 
   final class Finder: UIViewController {
-    var column: CGFloat?
+    var leading: CGFloat = 0, trailing: CGFloat = 0
+    private var aligning: Task<Void, Never>?
 
     override func loadView() {
       view = UIView()
@@ -141,30 +142,54 @@ private struct BarEdges: UIViewControllerRepresentable {
       align()
     }
 
+    /// Now, and again when the bar has made its field and arranged itself, which isn't said anywhere.
     private func align() {
-      guard let bar = navigationController?.navigationBar else { return }
-      for view in [bar, bar.topItem?.searchController?.searchBar].compactMap(\.self) {
-        // They'd never be smaller than the system's own otherwise. What the display or a strip takes is added to them, also when it changes.
+      alignNow()
+      aligning?.cancel()
+      aligning = Task { [weak self] in
+        for delay in [100, 400, 900] {
+          try? await Task.sleep(for: .milliseconds(delay))
+          guard !Task.isCancelled else { return }
+          self?.alignNow()
+        }
+      }
+    }
+
+    private func alignNow() {
+      guard let bar = navigationController?.navigationBar, let field = bar.topItem?.searchController?.searchBar else { return }
+      // What the bar keeps free for a strip or the camera isn't always what the page does. The field takes the margins of the bar, too.
+      for view in [bar, field] {
         view.preservesSuperviewLayoutMargins = false
-        let isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft, safe = view.safeAreaInsets, now = view.directionalLayoutMargins
-        let end = view === bar ? nil : column.map { max(view.bounds.width - safe.left - safe.right - Metrics.margin - $0, Metrics.margin) }
-        let leading = Metrics.margin + (isMirrored ? safe.right : safe.left), trailing = (end ?? Metrics.margin) + (isMirrored ? safe.left : safe.right)
-        guard abs(now.leading - leading) > 0.5 || abs(now.trailing - trailing) > 0.5 else { continue }
-        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: Metrics.margin, bottom: now.bottom, trailing: end ?? Metrics.margin)
+        view.insetsLayoutMarginsFromSafeArea = false
+        let now = view.directionalLayoutMargins, isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        // The title keeps clear of the camera.
+        let start = view === bar ? max(leading, Metrics.margin + (isMirrored ? bar.safeAreaInsets.right : bar.safeAreaInsets.left)) : leading
+        guard abs(now.leading - start) > 0.5 || abs(now.trailing - trailing) > 0.5 else { continue }
+        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: start, bottom: now.bottom, trailing: trailing)
         view.setNeedsLayout()
       }
     }
   }
 }
 
-private struct AlignsBar: ViewModifier {
+private struct AlignsField: ViewModifier {
+  private struct Edges: Equatable, Sendable {
+    var leading: CGFloat = 0, trailing: CGFloat = 0, width: CGFloat = 0
+  }
   @Environment(\.folds) private var folds
-  @Environment(\.rail) private var rail
   @Environment(\.isBent) private var isBent
   @Environment(\.halves) private var halves
+  @State private var edges = Edges()
 
   func body(content: Content) -> some View {
-    content.background { if folds || UIDevice.current.userInterfaceIdiom == .pad { BarEdges(rail: rail, column: isBent ? halves?.leading : nil) } }
+    content.background {
+      if folds || UIDevice.current.userInterfaceIdiom == .pad {
+        // Half open, it doesn't run across the bend.
+        let rest = isBent ? halves.map { max(edges.width - 2 * Metrics.margin - $0.leading, 0) } ?? 0 : 0
+        FieldEdges(leading: edges.leading + Metrics.margin, trailing: edges.trailing + Metrics.margin + rest)
+          .onGeometryChange(for: Edges.self) { Edges(leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing, width: $0.size.width) } action: { edges = $0 }
+      }
+    }
   }
 }
 
@@ -179,7 +204,7 @@ private struct TabTitle: ViewModifier {
         ToolbarItem(placement: .topBarTrailing) { Color.clear.frame(width: 1, height: Metrics.touch).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
       }
     }
-    .modifier(AlignsBar())
+    .modifier(AlignsField())
   }
 }
 
@@ -206,7 +231,7 @@ private struct PageTitle: ViewModifier {
           .sharedBackgroundVisibility(.hidden)
         }
       }
-      .modifier(AlignsBar())
+      .modifier(AlignsField())
   }
 }
 

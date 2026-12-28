@@ -15,6 +15,14 @@ final class LiveActivityController {
   private static let updateInterval: TimeInterval = 2
   /// If the app is stopped, the activity says that it's out of date.
   nonisolated private static let staleInterval: TimeInterval = 45
+  /// Pictures of the sample are taken while the app isn't in front, and it doesn't go out of date.
+  nonisolated private static var isSample: Bool {
+    #if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-store")
+    #else
+    false
+    #endif
+  }
   /// How long a paused activity waits for the person to come back to it.
   private static let pausedInterval: Duration = .seconds(15 * 60)
   private static let visibleItems = 3
@@ -35,6 +43,33 @@ final class LiveActivityController {
     activity = TransferActivity.activities.first { $0.activityState == .active || $0.activityState == .stale }
     let spare = Set(TransferActivity.activities.map(\.id)).subtracting([activity?.id].compactMap(\.self))
     Task { await Self.end(spare, with: nil, after: .immediate) }
+    #if DEBUG
+    if ProcessInfo.processInfo.arguments.contains("-alert") {
+      NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          let time = UIApplication.shared.beginBackgroundTask()
+          Task {
+            try? await Task.sleep(for: .seconds(24))
+            self?.comeForward()
+            try? await Task.sleep(for: .seconds(3))
+            UIApplication.shared.endBackgroundTask(time)
+          }
+        }
+      }
+    }
+    #endif
+  }
+
+  /// Opens the activity where the system shows it small.
+  func comeForward() {
+    guard let activity, let state = lastState, !state.isPaused else { return }
+    let id = activity.id
+    Task { await Self.alert(id, state) }
+  }
+
+  nonisolated private static func alert(_ id: String, _ state: State) async {
+    let note = AlertConfiguration(title: "\(state.title)", body: "Swirl", sound: .default)
+    for activity in TransferActivity.activities where activity.id == id { await activity.update(content(state), alertConfiguration: note) }
   }
 
   var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
@@ -144,7 +179,7 @@ final class LiveActivityController {
   }
 
   nonisolated private static func content(_ state: State) -> ActivityContent<State> {
-    ActivityContent(state: state, staleDate: state.isPaused ? nil : .now + staleInterval, relevanceScore: state.isPaused ? 20 : 80)
+    ActivityContent(state: state, staleDate: state.isPaused || isSample ? nil : .now + staleInterval, relevanceScore: state.isPaused ? 20 : 100)
   }
 
   private static func state(for active: ActiveTransfers, uploadRate: Double) -> State {

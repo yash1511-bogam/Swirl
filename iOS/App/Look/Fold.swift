@@ -30,7 +30,15 @@ struct KnowsTheDisplay: ViewModifier {
     var isLow = false
     var rail: HorizontalEdge?
   }
+  /// Where the camera is. The system puts its strip on that side.
+  private struct Camera: Equatable, Sendable {
+    var side: HorizontalEdge?
+    /// Where our row would be.
+    var isLow = false
+    var frame: CGRect?
+  }
   @State private var display = Display()
+  @State private var camera = Camera()
   @State private var folds = false
   @Environment(PhoneSettings.self) private var phone
   private let isPad = UIDevice.current.userInterfaceIdiom == .pad
@@ -54,6 +62,7 @@ struct KnowsTheDisplay: ViewModifier {
           hasTabsInRow: (isUnfolded || isLow) && !isLopsided, isLow: isLow, rail: isLopsided ? (sides.leading > sides.trailing ? .leading : .trailing) : nil)
       } action: { new in
         display = new
+        note("\(new)")
         // Closed it always has a rail, and opened it's unfolded or, beside another app, has one again. In between there can be neither.
         if new.isUnfolded || new.rail != nil { folds = true }
       }
@@ -62,14 +71,35 @@ struct KnowsTheDisplay: ViewModifier {
       .environment(\.isBent, display.isBent)
       .environment(\.isStacked, display.isStacked)
       .environment(\.hasTabsInRow, display.hasTabsInRow && hasRow && !isPad)
-      .environment(\.isLeftHanded, phone.hand == .left)
+      .environment(\.isLeftHanded, phone.isLeftHanded)
       .environment(\.isPlainPhone, !folds && !isPad && !display.isLow)
       .environment(\.rail, display.rail)
       .environment(\.folds, folds)
       .environment(\.hasRow, hasRow)
-      // The system puts its strip where the camera is. Closed and on its side that's on the left, and otherwise on the right. Where that's
-      // not the side of the thumb, there's none, and the tabs are in our row.
-      .barsOnTop(folds && (display.isLow || phone.hand == .left))
+      // Where the camera's side isn't that of the thumb, there's no strip, and the tabs are in our row. That needs room at the bottom, so
+      // with the camera there, the strip stays.
+      .barsOnTop(folds && !camera.isLow && camera.side != nil && (camera.side == .leading) != phone.isLeftHanded)
+      .background {
+        // Only a view as large as the display is told about it.
+        Color.clear
+          .onGeometryChange(for: Camera.self) { place in
+            guard let frame = place.camera else { return Camera() }
+            return Camera(side: frame.midX < place.size.width / 2 ? .leading : .trailing, isLow: frame.maxY > place.size.height - 90, frame: frame)
+          } action: { new in
+            camera = new
+            note("\(new)")
+          }
+          .ignoresSafeArea()
+      }
+  }
+
+  /// For the tests: what the display is like in every position.
+  private func note(_ line: String) {
+    #if DEBUG
+    guard let ready = Demo.value("-ready") else { return }
+    let file = URL(filePath: ready).deletingLastPathComponent().appending(path: "displays.txt")
+    try? (((try? String(contentsOf: file, encoding: .utf8)) ?? "") + line + "\n").write(to: file, atomically: true, encoding: .utf8)
+    #endif
   }
 }
 
@@ -97,6 +127,12 @@ extension GeometryProxy {
     folds(alsoFlat: true).first {
       $0.height > $0.width ? $0.midX > 60 && $0.midX < size.width - 60 : $0.midY > 60 && $0.midY < size.height - 60
     }
+  }
+
+  /// The camera, or the island around it.
+  var camera: CGRect? {
+    guard #available(iOS 27.1, *) else { return nil }
+    return reservedRegions(kind: .occlusion).map(\.frame).max { $0.width * $0.height < $1.width * $1.height }
   }
 
   /// Whether the camera, or the island around it, is in the lower part of this view.
@@ -146,11 +182,10 @@ struct Halves: Equatable, Sendable {
   /// Columns for a grid, as many on either side, so that none of them lies in the fold.
   func columns(minimum: CGFloat = .infinity, spacing: CGFloat = Metrics.cardSpacing) -> [GridItem] {
     let each = max(Int((min(leading, trailing) + spacing) / (minimum + spacing)), 1)
-    func side(_ width: CGFloat, then space: CGFloat) -> [GridItem] {
-      let column = (width - spacing * CGFloat(each - 1)) / CGFloat(each)
-      return (1...each).map { GridItem(.fixed(column), spacing: $0 == each ? space : spacing, alignment: .top) }
-    }
-    return side(leading, then: gap) + side(trailing, then: 0)
+    let column = (leading - spacing * CGFloat(each - 1)) / CGFloat(each)
+    // The second side takes what's left, so that they always end with everything else on the page.
+    return (1...each).map { GridItem(.fixed(column), spacing: $0 == each ? gap : spacing, alignment: .top) }
+      + (1...each).map { GridItem(.flexible(minimum: 40), spacing: $0 == each ? 0 : spacing, alignment: .top) }
   }
 }
 
