@@ -106,6 +106,9 @@ final class FoldTests: XCTestCase {
       let frame = forward.frame, whole = app.windows.firstMatch.frame
       XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 44, "Too small to hit: \(pose.rawValue)")
       let back = app.buttons["Back 10 Seconds"].firstMatch.frame
+      for one in [app.buttons["Close"].firstMatch, app.buttons["More"].firstMatch, app.buttons["Forward 10 Seconds"].firstMatch] {
+        XCTAssertTrue(whole.contains(one.frame), "\(one.label) isn't on the display: \(pose.rawValue) \(one.frame)")
+      }
       if pose == .open || pose == .book { XCTAssertGreaterThanOrEqual(back.minX, whole.midX + 24, "A button is at the fold") }
       if pose == .open || pose == .book || pose == .openUpright { XCTAssertGreaterThan(back.minY, whole.height * 0.6, "The buttons are out of reach") }
       if pose == .laptop { XCTAssertGreaterThan(back.minY, whole.midY, "A button is in the bend") }

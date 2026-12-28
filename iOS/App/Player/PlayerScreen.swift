@@ -539,11 +539,10 @@ private struct Scrubber: View {
   var body: some View {
     let time = model.scrubbing ?? model.time, length = max(model.duration, 0.01)
     VStack(spacing: 8) {
-      ZStack(alignment: .leading) {
-        Capsule().fill(.white.opacity(0.22))
-        Capsule().fill(.white.opacity(0.3)).frame(width: width * min(model.loaded / length, 1))
-        Capsule().fill(.white).frame(width: max(width * min(time / length, 1), isHeld ? 16 : 8))
-      }
+      // What's filled lies on top. Beside the line it would have a say in how wide that is, and never let it get narrower again.
+      Capsule().fill(.white.opacity(0.22))
+        .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.3)).frame(width: width * min(model.loaded / length, 1)) }
+        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(width * min(time / length, 1), isHeld ? 16 : 8)) }
       .frame(height: isHeld ? 16 : 8)
       .frame(height: 30)
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
