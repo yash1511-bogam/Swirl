@@ -144,32 +144,21 @@ private struct StorageFooter: View {
   @Environment(AppSettings.self) private var settings
   @State private var volume: (name: String, available: Int64, total: Int64)?
 
+  /// The Mac's own page about what takes how much.
+  private func openStorage() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") { NSWorkspace.shared.open(url) }
+  }
+
   var body: some View {
     // A stack rather than a `Group`: an empty group has no view for `task` to run on.
     VStack(spacing: 0) {
       if let volume, volume.total > 0 {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 5) {
-            Image(systemName: "internaldrive")
-              .foregroundStyle(.secondary)
-            Text(volume.name)
-              .lineLimit(1)
-            Spacer(minLength: 2)
-            Text("\(Format.bytes(volume.available)) free")
-              .monospacedDigit()
-              .lineLimit(1)
-              .fixedSize()
-              .foregroundStyle(.secondary)
-          }
-          .font(.caption)
-          // The system's own bar loses its tint when the appearance changes. Orange is for a disk that's really nearly full.
-          ProgressBar(
-            value: Double(volume.total - volume.available) / Double(volume.total),
-            tint: Double(volume.available) / Double(volume.total) < 0.05 ? .orange : .accentColor, height: 4)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(volume.name), \(Format.bytes(volume.available)) available")
-        .help("Free space where new downloads are saved")
+        Button(action: openStorage) { bar(volume.name, volume.available, of: volume.total) }
+          .buttonStyle(.plain)
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel("\(volume.name), \(Format.bytes(volume.available)) available")
+          .accessibilityHint("Open Storage Settings")
+          .help("Free space where new downloads are saved")
       }
     }
     .task(id: settings.downloadFolderPath) {
@@ -189,6 +178,27 @@ private struct StorageFooter: View {
         try? await Task.sleep(for: .seconds(60))
       }
     }
+  }
+
+  private func bar(_ name: String, _ available: Int64, of total: Int64) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 5) {
+        Image(systemName: "internaldrive")
+          .foregroundStyle(.secondary)
+        Text(name)
+          .lineLimit(1)
+        Spacer(minLength: 2)
+        Text("\(Format.bytes(available)) free")
+          .monospacedDigit()
+          .lineLimit(1)
+          .fixedSize()
+          .foregroundStyle(.secondary)
+      }
+      .font(.caption)
+      // The system's own bar loses its tint when the appearance changes. Orange is for a disk that's really nearly full.
+      ProgressBar(value: Double(total - available) / Double(total), tint: Double(available) / Double(total) < 0.05 ? .orange : .accentColor, height: 4)
+    }
+    .contentShape(.rect)
   }
 }
 

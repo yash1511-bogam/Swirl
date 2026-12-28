@@ -28,8 +28,9 @@ struct WelcomeView: View {
 
   var body: some View {
     ZStack {
-      if phase == .leaving || phase == .setup {
-        SetupView(arrowFrame: $arrow, onFinish: onFinish)
+      // It's made while the film stands still at its end, rather than when it's needed.
+      if phase == .written || phase == .leaving || phase == .setup {
+        SetupView(arrowFrame: $arrow, onFinish: onFinish).accessibilityHidden(phase == .written)
       }
       if phase != .setup {
         // The film has the whole screen, and the setup keeps clear of the status bar.
@@ -183,6 +184,8 @@ private struct GoldArrow: View {
   @State private var nods = false
   @State private var isDiving = false
   @State private var start: CGFloat?
+  /// Letting go now makes it fall.
+  @State private var isArmed = false
   @State private var presented = Presented()
 
   var body: some View {
@@ -210,11 +213,16 @@ private struct GoldArrow: View {
               }
               let moved = (start ?? 0) + drag.translation.height
               offset = moved < 0 ? Motion.rubber(moved, limit: 90) : moved
+              if (moved > Self.reach) != isArmed {
+                isArmed.toggle()
+                Haptics.play(isArmed ? .arm : .disarm)
+              }
             }
             .onEnded { drag in
               start = nil
+              isArmed = false
               let isTap = abs(drag.translation.height) < 8
-              if isTap || Motion.landing(from: offset, velocity: drag.velocity.height) > 150 {
+              if isTap || Motion.landing(from: offset, velocity: drag.velocity.height) > Self.reach {
                 dive(velocity: max(drag.velocity.height, 900))
               } else {
                 withAnimation(Motion.release(velocity: drag.velocity.height, distance: -offset, duration: 0.5, bounce: 0.4)) { offset = 0 }
@@ -252,10 +260,13 @@ private struct GoldArrow: View {
     }
   }
 
+  /// How far it has to be pulled.
+  private static let reach: CGFloat = 130
+
   private func dive(velocity: CGFloat, byHand: Bool = true) {
     guard !isDiving else { return }
     isDiving = true
-    if byHand { Haptics.play(.arm) }
+    if byHand { Haptics.play(.land) }
     let distance = size.height * 0.75 - offset
     withAnimation(.interpolatingSpring(duration: 0.42, bounce: 0, initialVelocity: min(velocity / max(distance, 1), 12))) { offset += distance }
     Task {

@@ -88,11 +88,10 @@ struct SetupView: View {
         ForEach(Card.shown) { card in
           page(card)
             .containerRelativeFrame(.horizontal) { width, _ in min(width, Self.cardWidth) }
+            // All of them are the same size, whatever they say.
+            .containerRelativeFrame(.vertical) { height, _ in min(height - 48, 440) }
             .scrollTransition(axis: .horizontal) { content, phase in
-              content
-                .scaleEffect(1 - abs(phase.value) * 0.08)
-                .rotationEffect(.degrees(phase.value * 4), anchor: .bottom)
-                .opacity(1 - abs(phase.value) * 0.35)
+              content.scaleEffect(1 - abs(phase.value) * 0.05).opacity(1 - abs(phase.value) * 0.45)
             }
             .id(card)
         }
@@ -101,7 +100,8 @@ struct SetupView: View {
       .padding(.vertical, 24)
     }
     .contentMargins(.horizontal, margin, for: .scrollContent)
-    .scrollTargetBehavior(.viewAligned)
+    // A short push is enough for the next card, and it's never more than one.
+    .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
     .scrollPosition(id: $card, anchor: .center)
     .scrollIndicators(.hidden)
     .scrollClipDisabled(!isClipped)
@@ -127,7 +127,7 @@ struct SetupView: View {
   @ViewBuilder private func page(_ card: Card) -> some View {
     switch card {
     case .notifications:
-      SetupCard(symbol: "bell.badge.fill", tint: .red, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
+      SetupCard(symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
         switch status {
         case .authorized, .provisional, .ephemeral: GrantedBadge()
         case .denied: SetupButton("Open Settings") { openSystemSettings() }
@@ -143,7 +143,7 @@ struct SetupView: View {
       }
     case .folder:
       SetupCard(
-        symbol: "folder.fill", tint: .blue, title: "Download Location",
+        symbol: "folder", hue: .blue, title: "Download Location",
         detail: "Downloads are in the Files app, under Swirl. You can choose another folder, such as one in iCloud Drive or on a drive you connect."
       ) {
         VStack(spacing: 12) {
@@ -152,7 +152,7 @@ struct SetupView: View {
         }
       }
     case .network:
-      SetupCard(symbol: "network", tint: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. iOS will ask for permission.") {
+      SetupCard(symbol: "network", hue: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. iOS will ask for permission.") {
         if settings.localNetworkRequested { GrantedBadge(title: "Requested") } else {
           SetupButton("Allow") {
             Haptics.play(.success)
@@ -162,7 +162,7 @@ struct SetupView: View {
       }
     case .background:
       SetupCard(
-        symbol: "lock.iphone", tint: .indigo, title: "While You’re Away",
+        symbol: "lock.iphone", hue: .green, title: "While You’re Away",
         detail: "Downloads can carry on after you leave the app, and show how far they are on your Lock Screen and in the Dynamic Island."
       ) {
         @Bindable var phone = phone
@@ -174,7 +174,7 @@ struct SetupView: View {
         .font(.subheadline.weight(.medium))
       }
     case .haptics:
-      SetupCard(symbol: "hand.tap.fill", tint: .pink, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
+      SetupCard(symbol: "hand.tap", hue: .rose, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
         @Bindable var phone = phone
         VStack(spacing: 12) {
           HapticTrack(isOn: phone.haptics)
@@ -199,7 +199,7 @@ struct SetupView: View {
 
 private struct SetupCard<Control: View>: View {
   let symbol: String
-  let tint: Color
+  let hue: Hue
   let title: LocalizedStringKey
   let detail: LocalizedStringKey
   @ViewBuilder let control: Control
@@ -214,20 +214,19 @@ private struct SetupCard<Control: View>: View {
   }
 
   private var content: some View {
-    VStack(spacing: 16) {
-      Image(systemName: symbol)
-        .font(.system(size: 36, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 80, height: 80)
-        .background(tint.gradient, in: .rect(cornerRadius: 24, style: .continuous))
-        .shadow(color: tint.opacity(0.35), radius: 16, y: 8)
-        .accessibilityHidden(true)
-      Text(title).font(.title2.weight(.bold))
-      Text(detail).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-      control.padding(.top, 8)
+    VStack(spacing: 0) {
+      Spacer(minLength: 0)
+      // The sign is a little nearer than the card, so it goes a little further.
+      Sign(symbol: symbol, hue: hue, size: 58)
+        .frame(height: 72)
+        .scrollTransition(axis: .horizontal) { content, phase in content.offset(x: phase.value * 22) }
+      Text(title).font(.title2.weight(.bold)).padding(.top, 20)
+      Text(detail).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+      Spacer(minLength: 16)
+      control
     }
     .padding(24)
-    .frame(maxWidth: .infinity)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 

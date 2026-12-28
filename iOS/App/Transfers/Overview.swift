@@ -327,20 +327,10 @@ struct StorageBar: View {
   var body: some View {
     VStack(spacing: 0) {
       if let space, space.total > 0 {
-        VStack(alignment: .leading, spacing: 8) {
-          HStack {
-            Label(UIDevice.current.model, systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
-            Spacer()
-            Text("\(Format.bytes(space.available)) free").monospacedDigit().foregroundStyle(.secondary)
-          }
-          .font(.subheadline)
-          ProgressBar(
-            value: Double(space.total - space.available) / Double(space.total),
-            tint: Double(space.available) / Double(space.total) < 0.05 ? .orange : .secondary, height: 6)
-        }
-        .padding(16)
-        .card(radius: 20)
-        .accessibilityElement(children: .combine)
+        Button { FilesApp.show(settings.downloadFolder) } label: { bar(space.available, of: space.total) }
+          .buttonStyle(.press)
+          .accessibilityElement(children: .combine)
+          .accessibilityHint("Show in Files")
       }
     }
     .task(id: settings.downloadFolderPath) {
@@ -351,5 +341,20 @@ struct StorageBar: View {
         space = (important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0), Int64(total))
       }
     }
+  }
+
+  private func bar(_ available: Int64, of total: Int64) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Label(UIDevice.current.model, systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
+        Spacer()
+        Text("\(Format.bytes(available)) free").monospacedDigit().foregroundStyle(.secondary)
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+      }
+      .font(.subheadline)
+      ProgressBar(value: Double(total - available) / Double(total), tint: Double(available) / Double(total) < 0.05 ? .orange : .secondary, height: 6)
+    }
+    .padding(16)
+    .card(radius: 20)
   }
 }

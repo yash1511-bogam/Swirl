@@ -153,29 +153,33 @@ struct NotificationSettings: View {
     @Bindable var phone = phone
     SettingsForm {
       Section {
+        Toggle("Allow Notifications", isOn: Binding(get: { status.isAllowed }, set: { allow($0) }))
+      } footer: {
+        if !status.isAllowed { Text("Notifications are off for Swirl") }
+      }
+      Section {
         Toggle("Notify when a download completes", isOn: $settings.notifyOnCompletion)
         Toggle("Play a sound", isOn: $settings.playCompletionSound).disabled(!settings.notifyOnCompletion)
         Toggle("Notify when a transfer stops with an error", isOn: $settings.notifyOnErrors)
         Toggle("Count finished downloads on the app icon", isOn: $phone.showsBadge)
       }
-      Section {
-        switch status {
-        case .denied:
-          Text("Notifications are off for Swirl")
-          Button("Open Settings") { openSystemSettings() }
-        case .notDetermined, .provisional:
-          Button("Allow Notifications") {
-            Task {
-              _ = await app.notifier.requestAuthorization()
-              status = await app.notifier.status
-            }
-          }
-        default: Label("Notifications are allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        }
-      }
+      .disabled(!status.isAllowed)
     }
     .task(id: phase) { status = await app.notifier.status }
   }
+
+  /// iOS asks only once. After that it's decided in its own settings.
+  private func allow(_ isOn: Bool) {
+    guard isOn, status == .notDetermined || status == .provisional else { return openSystemSettings() }
+    Task {
+      _ = await app.notifier.requestAuthorization()
+      status = await app.notifier.status
+    }
+  }
+}
+
+extension UNAuthorizationStatus {
+  var isAllowed: Bool { self == .authorized || self == .ephemeral }
 }
 
 struct WidgetSettings: View {

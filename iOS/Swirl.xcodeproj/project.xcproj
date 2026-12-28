@@ -125,6 +125,7 @@
     { "path": "../Shared/SharedContainer.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Widgets/compile-sources", "Swirl Share/compile-sources" ] },
     { "path": "../Shared/Formatting.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Widgets/compile-sources", "Swirl Share/compile-sources" ] },
     { "path": "../Shared/AppFolder.swift", "target-membership": [ "Swirl/compile-sources" ] },
+    { "path": "../Shared/Sign.swift", "target-membership": [ "Swirl/compile-sources" ] },
     {
       "kind": "group",
       "name": "Products",

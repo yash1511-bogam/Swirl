@@ -52,6 +52,21 @@ enum SettingsPane: String, CaseIterable, Identifiable {
   }
 }
 
+extension SettingsPane {
+  /// The same as on the other devices.
+  var hue: Hue {
+    switch self {
+    case .general, .advanced: .graphite
+    case .appearance: .amber
+    case .notifications: .coral
+    case .widgets, .queue: .teal
+    case .downloads, .privacy: .blue
+    case .bandwidth, .connection: .sky
+    case .openSource: .rose
+    }
+  }
+}
+
 /// Settings, laid out like the main window: a floating Liquid Glass sidebar on the same canvas.
 struct SettingsView: View {
   let notifier: CompletionNotifier
@@ -80,7 +95,7 @@ struct SettingsView: View {
     .frame(width: Self.formWidth)
     .frame(minHeight: 480, idealHeight: 580, maxHeight: .infinity)
     .safeAreaInset(edge: .leading, spacing: 0) {
-      SettingsSidebar(pane: $pane)
+      SettingsSidebar(pane: $pane, notifier: notifier)
         .frame(width: Self.sidebarWidth)
         .panelMargins([.leading, .bottom, .top])
         .ignoresSafeArea(.container, edges: .top)
@@ -102,6 +117,8 @@ struct SettingsView: View {
 
 private struct SettingsSidebar: View {
   @Binding var pane: SettingsPane
+  let notifier: CompletionNotifier
+  @State private var hasNotifications = true
 
   var body: some View {
     FloatingPanel {
@@ -115,11 +132,18 @@ private struct SettingsSidebar: View {
         .panelSidebarList()
       }
     }
+    .task { hasNotifications = await notifier.authorizationStatus == .authorized }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      Task { hasNotifications = await notifier.authorizationStatus == .authorized }
+    }
   }
 
   private func rows(_ panes: [SettingsPane]) -> some View {
     ForEach(panes) { pane in
-      Label(pane.title, systemImage: pane.symbol).tag(pane)
+      Label { Text(pane.title) } icon: { Sign(symbol: pane.symbol, hue: pane.hue, size: 14) }
+        // So that it's found by who said no at first.
+        .badge(pane == .notifications && !hasNotifications ? Text("Off") : nil)
+        .tag(pane)
     }
   }
 }
@@ -528,38 +552,32 @@ private struct NotificationSettings: View {
     @Bindable var settings = settings
     SettingsForm {
       CardSection {
+        Toggle("Allow Notifications", isOn: Binding(get: { status == .authorized }, set: { allow($0) }))
+        if status == .denied { Text("Notifications are off for Swirl").foregroundStyle(.secondary) }
+      }
+      CardSection {
         Toggle("Notify when a download completes", isOn: $settings.notifyOnCompletion)
         Toggle("Play a sound", isOn: $settings.playCompletionSound)
           .disabled(!settings.notifyOnCompletion)
         Toggle("Notify when a transfer stops with an error", isOn: $settings.notifyOnErrors)
       }
-      CardSection {
-        switch status {
-        case .denied:
-          LabeledContent("Notifications are off for Swirl") {
-            Button("Open System Settings") {
-              if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                NSWorkspace.shared.open(url)
-              }
-            }
-          }
-        case .notDetermined, .provisional:
-          LabeledContent("Show alerts as banners") {
-            Button("Allow Notifications") {
-              Task {
-                _ = await notifier.requestAuthorization()
-                status = await notifier.authorizationStatus
-              }
-            }
-          }
-        default:
-          Label("Notifications are allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        }
-      }
+      .disabled(status != .authorized)
     }
     .task { status = await notifier.authorizationStatus }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       Task { status = await notifier.authorizationStatus }
+    }
+  }
+
+  /// macOS asks only once. After that it's decided in System Settings.
+  private func allow(_ isOn: Bool) {
+    if isOn, status == .notDetermined || status == .provisional {
+      Task {
+        _ = await notifier.requestAuthorization()
+        status = await notifier.authorizationStatus
+      }
+    } else if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+      NSWorkspace.shared.open(url)
     }
   }
 }

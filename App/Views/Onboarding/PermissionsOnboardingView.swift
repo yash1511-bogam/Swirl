@@ -35,7 +35,7 @@ struct PermissionsOnboardingView: View {
       ScrollView {
         VStack(spacing: 10) {
           PermissionRow(
-            symbol: "bell.badge.fill", tint: .red, title: "Notifications",
+            symbol: "bell.badge", hue: .coral, title: "Notifications",
             detail: "Know when a download finishes or needs attention."
           ) {
             switch notificationStatus {
@@ -59,7 +59,7 @@ struct PermissionsOnboardingView: View {
           }
 
           PermissionRow(
-            symbol: "folder.fill", tint: .blue, title: "Download Location",
+            symbol: "folder", hue: .blue, title: "Download Location",
             detail: "Saving to \(FileManager.default.displayName(atPath: settings.downloadFolderPath)). Choose another folder to give Swirl access to it."
           ) {
             Button("Choose…") {
@@ -77,7 +77,7 @@ struct PermissionsOnboardingView: View {
           }
 
           PermissionRow(
-            symbol: "network", tint: .teal, title: "Local Network",
+            symbol: "network", hue: .teal, title: "Local Network",
             detail: "Find peers on your network for faster transfers. macOS will ask for permission."
           ) {
             if settings.localNetworkRequested {
@@ -89,7 +89,7 @@ struct PermissionsOnboardingView: View {
           }
 
           PermissionRow(
-            symbol: "link", tint: .indigo, title: "Default Torrent App",
+            symbol: "link", hue: .sky, title: "Default Torrent App",
             detail: "Open .torrent files and magnet links in Swirl."
           ) {
             if isDefaultApp {
@@ -105,7 +105,7 @@ struct PermissionsOnboardingView: View {
           }
 
           PermissionRow(
-            symbol: "power", tint: .green, title: "Open at Login",
+            symbol: "power", hue: .green, title: "Open at Login",
             detail: "Keep seeding and finish downloads without opening Swirl yourself."
           ) {
             Toggle("Open at Login", isOn: $launchAtLogin)
@@ -114,7 +114,7 @@ struct PermissionsOnboardingView: View {
           }
 
           PermissionRow(
-            symbol: "menubar.rectangle", tint: .gray, title: "Menu Bar",
+            symbol: "menubar.rectangle", hue: .graphite, title: "Menu Bar",
             detail: "Check speeds and control transfers from an icon in the menu bar."
           ) {
             Toggle("Show in Menu Bar", isOn: $settings.showMenuBarItem)
@@ -167,22 +167,17 @@ struct PermissionsOnboardingView: View {
   }
 }
 
-/// One permission: an icon in a tinted rounded square, an explanation and its control.
+/// One permission: a sign, an explanation and its control.
 private struct PermissionRow<Control: View>: View {
   let symbol: String
-  let tint: Color
+  let hue: Hue
   let title: LocalizedStringKey
   let detail: LocalizedStringKey
   @ViewBuilder var control: Control
 
   var body: some View {
     HStack(spacing: 14) {
-      Image(systemName: symbol)
-        .font(.system(size: 17, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 34, height: 34)
-        .background(tint.gradient, in: .rect(cornerRadius: 8))
-        .accessibilityHidden(true)
+      Sign(symbol: symbol, hue: hue, size: 22).frame(width: 34, height: 34)
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
           .font(.headline)

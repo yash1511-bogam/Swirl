@@ -1,5 +1,6 @@
 import SwiftUI
 import TorrentEngine
+import UserNotifications
 
 /// The pages in Settings: the Mac's panes, and two for what only a phone has.
 enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
@@ -55,30 +56,27 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  var tint: Color {
+  var hue: Hue {
     switch self {
-    case .general: .gray
-    case .appearance: .indigo
-    case .touch: .pink
+    case .general, .advanced: .graphite
+    case .appearance, .help: .amber
+    case .touch, .openSource: .rose
     case .haptics: .orange
-    case .notifications: .red
-    case .widgets: .purple
-    case .downloads: .blue
-    case .queue: .teal
-    case .bandwidth: .indigo
+    case .notifications: .coral
+    case .widgets, .queue: .teal
+    case .downloads, .privacy: .blue
+    case .bandwidth, .connection: .sky
     case .power: .green
-    case .connection: .cyan
-    case .privacy: .blue
-    case .advanced: .gray
-    case .help: .accentColor
-    case .openSource: .pink
     }
   }
 }
 
 struct SettingsScreen: View {
+  @Environment(AppModel.self) private var app
   @Environment(Navigator.self) private var navigator
   @Environment(TorrentStore.self) private var store
+  @Environment(\.scenePhase) private var phase
+  @State private var hasNotifications = true
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.folds) private var folds
@@ -101,6 +99,7 @@ struct SettingsScreen: View {
     }
     .bottomRow()
     .asColumn()
+    .task(id: phase) { hasNotifications = await app.notifier.status.isAllowed }
   }
 
   private var pages: some View {
@@ -161,13 +160,13 @@ struct SettingsScreen: View {
 
   private func label(_ page: SettingsPage) -> some View {
     HStack(spacing: 12) {
-      Image(systemName: page.symbol)
-        .symbolVariant(.fill)
-        .font(.system(size: 15, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 31, height: 31)
-        .background(page.tint.gradient, in: .rect(cornerRadius: 9, style: .continuous))
+      Sign(symbol: page.symbol, hue: page.hue).frame(width: 30, height: 31)
       Text(page.title)
+      // So that it's found by who said no at first.
+      if page == .notifications, !hasNotifications {
+        Spacer(minLength: 8)
+        Text("Off").foregroundStyle(.secondary)
+      }
     }
     .padding(.vertical, 2)
   }

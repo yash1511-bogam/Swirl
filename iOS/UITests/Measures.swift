@@ -31,7 +31,8 @@ struct Measures {
   /// The tabs, where they're in our row.
   var tabs: XCUIElement { app.descendants(matching: .any).matching(identifier: "tabs").firstMatch }
   var add: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add Transfer'")).firstMatch }
-  var card: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ubuntu'")).firstMatch }
+  /// The first card of the list. A file in it has the same name.
+  var card: XCUIElement { app.descendants(matching: .any).matching(identifier: "card").firstMatch }
 
   /// Everything in the row is as high, on one line, and 8 points or more from its neighbours.
   func checkRow(_ all: [CGRect], file: StaticString = #filePath, line: UInt = #line) {
