@@ -307,7 +307,7 @@ final class TorrentStore {
   func share(_ files: [URL], moving: Bool = false) {
     guard let shared = media?.shared else { return }
     // Shows right away where they'll be.
-    downloadMedia()
+    sidebarSelection = .media
     Task {
       var links: [String] = []
       for file in files {

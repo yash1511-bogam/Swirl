@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -45,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -234,7 +237,7 @@ private fun LinkBar(app: AppModel, composer: ComposerModel, isWelcoming: Boolean
   val focus = remember { FocusRequester() }
   val manager = LocalFocusManager.current
   LaunchedEffect(app.mediaRequest) {
-    if (app.mediaRequest > handled && composer.links.isEmpty()) focus.requestFocus()
+    if (app.mediaRequest > handled && app.asksForLink && composer.links.isEmpty()) focus.requestFocus()
     handle(app.mediaRequest)
   }
   fun go() {
@@ -450,7 +453,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
   val shape = RoundedCornerShape(22.dp)
   var hasMenu by remember { mutableStateOf(false) }
   val hasFailed = item.state == MediaItem.State.failed
-  val canPlay = item.state == MediaItem.State.finished || item.canStream
+  val canPlay = item.canPlay
   val resume: () -> Unit = { if (hasFailed) store.retry(item.id) else store.resume(item.id) }
   val main = when {
     item.isActive -> SwipeOption(R.drawable.ic_pause, status.warning, Color.White) { store.pause(item.id) }
@@ -465,20 +468,48 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
           haptics.select()
           resume()
         } else hasMenu = true
-      }.fillMaxWidth().padding(12.dp),
-      Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+      }.fillMaxWidth().heightIn(min = 108.dp).padding(start = 12.dp, end = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(contentAlignment = Alignment.Center) {
-        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 116.dp, hasSymbol = !canPlay)
-        if (canPlay) Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), Alignment.Center) { Icon(painterResource(R.drawable.ic_play), null, Modifier.size(24.dp), Color.White) }
-      }
+      Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 100.dp)
+      Spacer(Modifier.width(12.dp))
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(item.title.keepingUnits(), style = mediaTitle, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
         val isConverting = item.state == MediaItem.State.converting
         val color = if (item.state == MediaItem.State.paused) status.resting else if (isConverting) status.checking else status.download
         MediaProgress(item, item.isActive || item.state == MediaItem.State.paused, captionStyle, color)
       }
-      Box { MediaMenu(app, item, hasMenu, canPlay, resume) { hasMenu = false } }
+      Spacer(Modifier.width(4.dp))
+      Box {
+        MediaButtons(app, item, resume)
+        MediaMenu(app, item, hasMenu, canPlay, resume) { hasMenu = false }
+      }
+    }
+  }
+}
+
+/** Play, and below it what fits: the folder once it's there, and pause or resume until then. */
+@Composable
+internal fun MediaButtons(app: AppModel, item: MediaItem, resume: () -> Unit) {
+  val context = LocalContext.current
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    if (item.state != MediaItem.State.failed) RoundButton(R.drawable.ic_play, stringResource(R.string.play), isMain = true, isOn = item.canPlay) { play(context, item) }
+    when (item.state) {
+      MediaItem.State.finished -> RoundButton(if (item.cloud == null) R.drawable.ic_folder else R.drawable.ic_cloud, stringResource(if (item.cloud == null) R.string.show_in_files else R.string.show_in_cloud)) { app.reveal(item) }
+      MediaItem.State.paused -> RoundButton(R.drawable.ic_arrow_down, stringResource(R.string.resume), act = resume)
+      MediaItem.State.failed -> RoundButton(R.drawable.ic_refresh, stringResource(R.string.try_again), act = resume)
+      else -> RoundButton(R.drawable.ic_pause, stringResource(R.string.pause)) { app.swirl.media.pause(item.id) }
+    }
+  }
+}
+
+@Composable
+private fun RoundButton(icon: Int, title: String, isMain: Boolean = false, isOn: Boolean = true, act: () -> Unit) {
+  val haptics = LocalHaptics.current
+  val colors = MaterialTheme.colorScheme
+  IconButton({ haptics.select(); act() }, Modifier.size(48.dp), enabled = isOn) {
+    Box(Modifier.size(36.dp).alpha(if (isOn) 1f else 0.35f).background(if (isMain) colors.primary else colors.primary.copy(alpha = 0.14f), CircleShape), Alignment.Center) {
+      Icon(painterResource(icon), title, Modifier.size(20.dp), if (isMain) colors.onPrimary else colors.primary)
     }
   }
 }

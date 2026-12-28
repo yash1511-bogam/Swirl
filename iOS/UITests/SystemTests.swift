@@ -169,4 +169,59 @@ final class SystemTests: XCTestCase {
     if done.waitForExistence(timeout: 6) { done.tap() } else { XCUIDevice.shared.press(.home) }
     sleep(3)
   }
+
+  // MARK: Sharing
+
+  /// A video from Photos goes to Swirl's Video & Audio, with its formats to choose from. Needs a video there: xcrun simctl addmedia.
+  func testSharingAVideo() {
+    let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+    photos.launch()
+    for title in ["Continue", "Not Now", "Allow", "Done"] {
+      let button = photos.buttons[title].firstMatch
+      if button.waitForExistence(timeout: title == "Continue" ? 12 : 2) { button.tap() }
+    }
+    let video = photos.images.matching(NSPredicate(format: "label CONTAINS[c] 'video'")).firstMatch
+    XCTAssertTrue(video.waitForExistence(timeout: 30), "There's no video in Photos")
+    video.tap()
+    share(from: photos, name: "share-video")
+    let app = open()
+    // The sample is 720 lines high, and Swirl knows it.
+    XCTAssertTrue(app.staticTexts["720p"].firstMatch.waitForExistence(timeout: 60) || app.buttons["720p"].firstMatch.exists, "The video's quality can't be chosen")
+    picture("share-video-options")
+  }
+
+  func testSharingAPage() {
+    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    safari.launchArguments = ["-u", "https://archive.org/details/BigBuckBunny_124"]
+    safari.launch()
+    safari.open(URL(string: "https://archive.org/details/BigBuckBunny_124")!)
+    sleep(12)
+    share(from: safari, name: "share-page")
+    let app = open()
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Big Buck Bunny'")).firstMatch.waitForExistence(timeout: 90), "The page's video isn't shown")
+    picture("share-page-options")
+  }
+
+  private func share(from app: XCUIApplication, name: String) {
+    if !app.buttons["Share"].firstMatch.waitForExistence(timeout: 10) {
+      // Safari keeps it behind its menu.
+      app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'more' OR identifier CONTAINS[c] 'more'")).firstMatch.tap()
+    }
+    app.buttons["Share"].firstMatch.tap()
+    let swirl = app.cells.matching(NSPredicate(format: "label == 'Swirl'")).firstMatch
+    XCTAssertTrue(swirl.waitForExistence(timeout: 30), "Swirl isn't in the share sheet")
+    picture(name + "-sheet")
+    swirl.tap()
+    sleep(1)
+    picture(name + "-added")
+    sleep(4)
+  }
+
+  /// The app as people have it, without samples.
+  private func open() -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["-hasCompletedOnboarding", "YES", "-hasSeenFilm", "YES", "-AppleLanguages", "(en)"]
+    app.launch()
+    return app
+  }
 }

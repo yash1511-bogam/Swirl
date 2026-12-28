@@ -160,6 +160,7 @@ final class PlayerModel {
       command.removeTarget(nil)
     }
     if let cloudAddress { Task { [app] in await app.cloud.playback.stop(cloudAddress) } }
+    if case .media = request.source, let address { app.media.stopStream(address) }
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 

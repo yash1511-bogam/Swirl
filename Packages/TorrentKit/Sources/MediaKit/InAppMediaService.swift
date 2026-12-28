@@ -37,6 +37,8 @@ public final class InAppMediaService {
   }
 
   public func finishStream(_ id: String) async throws { try await runner.finishStream(id) }
+  /// What has arrived of a download, if it can be played already.
+  public func partial(_ id: String) async -> (file: FileHandle, name: String)? { await runner.partial(id) }
   public func cancelLookups() { Task { await runner.cancelLookups() } }
   public func cancel(_ id: String) { Task { await runner.cancel(id) } }
   public func discard(_ id: String) { Task { await runner.discard(id) } }

@@ -17,6 +17,7 @@ final class MediaServiceClient {
   func download(_ job: MediaJob) async throws -> (file: FileHandle, name: String) { try await service.download(job) }
   func stream(_ job: MediaJob) async throws -> (file: FileHandle, name: String, size: Int64?) { try await service.stream(job) }
   func finishStream(_ id: String) async throws { try await service.finishStream(id) }
+  func partial(_ id: String) async -> (file: FileHandle, name: String)? { await service.partial(id) }
   func cancelLookups() { service.cancelLookups() }
   func cancel(_ id: String) { service.cancel(id) }
   func discard(_ id: String) { service.discard(id) }

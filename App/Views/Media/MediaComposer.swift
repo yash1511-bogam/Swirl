@@ -17,6 +17,8 @@ struct MediaComposer: View {
   @State private var notice: Notice?
   @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
   @State private var options = MediaOptions()
+  /// Whether it was only a song that made it audio.
+  @State private var wasVideo = false
   @State private var lookup: Task<Void, Never>?
 
   private enum Notice: Equatable {
@@ -346,6 +348,8 @@ struct MediaComposer: View {
       }
       return
     }
+    // What was there before makes room for them.
+    reset()
     text = found.links.joined(separator: "\n")
     startLookingUp(found.links)
     notice = found.hasOtherText ? .note(String(localized: "Only the links were used. Other text was left out.")) : nil
@@ -368,11 +372,22 @@ struct MediaComposer: View {
         }
       }
       guard !Task.isCancelled, let info else { return }
-      if !info.hasVideo { options.kind = .audio }
+      adaptKind(to: info)
       // Keep the last choice where these links have it, or the closest smaller one.
       if let height = options.maxHeight, !info.choices.contains(where: { $0.height == height }) {
         options.maxHeight = info.choices.first { $0.height <= height }?.height
       }
+    }
+  }
+
+  /// A song has no choice, and the film after it has its own again.
+  private func adaptKind(to info: MediaInfo) {
+    if !info.hasVideo, options.kind == .video {
+      options.kind = .audio
+      wasVideo = true
+    } else if info.hasVideo, wasVideo {
+      options.kind = .video
+      wasVideo = false
     }
   }
 

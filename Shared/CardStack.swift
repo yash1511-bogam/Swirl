@@ -51,7 +51,7 @@ struct CardStack<Content: View>: View {
       .gesture(drag(away: away, height: geometry.size.height))
     }
     .frame(height: size.height + Self.room)
-    .onChange(of: top) { _, new in if start == nil { settle(at: new, speed: 0) } }
+    .onChange(of: top) { _, new in if start == nil, held == nil { settle(at: new, speed: 0) } }
     .accessibilityElement(children: .contain)
     .accessibilityAdjustableAction { way in
       switch way {

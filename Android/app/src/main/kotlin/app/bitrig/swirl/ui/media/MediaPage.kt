@@ -186,7 +186,7 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
   val manager = LocalFocusManager.current
   var handled by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(app.mediaRequest) {
-    if (app.mediaRequest > handled && composer.links.isEmpty()) focus.requestFocus()
+    if (app.mediaRequest > handled && app.asksForLink && composer.links.isEmpty()) focus.requestFocus()
     handled = app.mediaRequest
   }
   fun go() {
@@ -353,7 +353,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
   val store = app.swirl.media
   val colors = MaterialTheme.colorScheme
   var hasMenu by remember { mutableStateOf(false) }
-  val canPlay = item.state == MediaItem.State.finished || item.canStream
+  val canPlay = item.canPlay
   val resume: () -> Unit = {
     if (item.state == MediaItem.State.failed) store.retry(item.id) else store.resume(item.id)
   }
@@ -368,24 +368,14 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
         .combinedClickable(onLongClick = { hasMenu = true }) { if (canPlay) play(context, item) else hasMenu = true }.padding(12.dp),
       Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-      Box(contentAlignment = Alignment.Center) {
-        Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 96.dp, hasSymbol = !canPlay)
-        if (canPlay) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) {
-          Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(22.dp), Color.White)
-        }
-      }
+      Thumbnail(item.thumbnail, item.file, item.options.kind == MediaKind.audio, 96.dp)
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(item.title.keepingUnits(), style = MaterialTheme.typography.titleSmall, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
         val color = if (item.state == MediaItem.State.paused) LocalStatusColors.current.resting else LocalStatusColors.current.download
         MediaProgress(item, item.isActive || item.state == MediaItem.State.paused, MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color)
       }
-      when {
-        item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }
-        item.state != MediaItem.State.finished -> ActionIcon(
-          if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, stringResource(if (item.state == MediaItem.State.failed) R.string.try_again else R.string.resume), act = resume)
-      }
       Box {
-        IconButton({ hasMenu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = colors.onSurfaceVariant) }
+        MediaButtons(app, item, resume)
         MediaMenu(app, item, hasMenu, canPlay, resume) { hasMenu = false }
       }
     }

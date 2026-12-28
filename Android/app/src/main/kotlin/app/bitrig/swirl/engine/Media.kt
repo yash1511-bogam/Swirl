@@ -121,15 +121,14 @@ data class MediaItem(
   val eta: Double? = null,
   val stream: String? = null,
   val lookup: String? = null,
+  /** Whether it can be played now: all of it is there, or enough of it to begin with. */
+  val canPlay: Boolean = false,
 ) {
   @Serializable
   enum class State { waiting, downloading, converting, paused, finished, failed }
 
   val isActive get() = state == State.waiting || state == State.downloading || state == State.converting
   val isRunning get() = state == State.downloading || state == State.converting
-
-  /** Whether it can probably be played already. Whether the site allows it shows when it's tried. */
-  val canStream get() = state != State.failed && (stream != null || lookup == null)
 }
 
 @Serializable

@@ -327,6 +327,12 @@ public actor MediaRunner {
     for chain in chains.values { chain.cancel() }
   }
 
+  /// What has arrived of a download, for playing it before the rest is there. Nil if that isn't possible yet, or never.
+  public func partial(_ id: String) -> (file: FileHandle, name: String)? {
+    guard let folder = try? folder(for: id), let part = PartialMedia.find(in: folder), let file = try? FileHandle(forReadingFrom: part.file) else { return nil }
+    return (file, part.name)
+  }
+
   /// Deletes what a job left behind.
   public func discard(_ id: String) {
     guard let folder = try? folder(for: id) else { return }

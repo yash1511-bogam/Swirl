@@ -233,11 +233,11 @@ private struct SetupCard<Control: View>: View {
         }
         .padding(8)
       } else {
-        SignSheets(symbol: symbol, hue: hue, size: min(max(place.height * 0.2, 64), 104), isTop: place.isTop, gone: place.gone)
+        SignSheets(symbol: symbol, hue: hue, size: min(max(place.height * 0.18, 56), 92), isTop: place.isTop, gone: place.gone)
           .frame(maxWidth: .infinity)
-          .frame(height: place.height * 0.42)
+          .frame(height: place.height * 0.34)
           .background(hue.color(in: scheme).opacity(0.1), in: .rect(cornerRadius: 22, style: .continuous))
-        words(.center).padding(.horizontal, 12).padding(.top, 20)
+        words(.center).padding(.horizontal, 12).padding(.top, 16)
       }
       Spacer(minLength: 12)
       control.padding(.horizontal, 8).padding(.bottom, 4)
@@ -249,7 +249,7 @@ private struct SetupCard<Control: View>: View {
   private func words(_ side: HorizontalAlignment) -> some View {
     let text = VStack(alignment: side, spacing: 6) {
       Text(title).font(.title2.weight(.bold))
-      Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     .multilineTextAlignment(side == .center ? .center : .leading)
     .frame(maxWidth: .infinity, alignment: side == .center ? .center : .leading)

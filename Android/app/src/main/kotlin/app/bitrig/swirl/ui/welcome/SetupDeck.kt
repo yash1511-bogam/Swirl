@@ -197,12 +197,12 @@ private fun DeckCard(card: SetupCard, isLow: Boolean, height: Dp, isTop: Boolean
         Text(card.detail, color = quiet, style = MaterialTheme.typography.bodyMedium)
       }
     } else {
-      Box(Modifier.fillMaxWidth().height(height * 0.42f).clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) {
-        Sheets(card, (height * 0.2f).coerceIn(64.dp, 104.dp), isTop, gone)
+      Box(Modifier.fillMaxWidth().height(height * 0.34f).clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) {
+        Sheets(card, (height * 0.18f).coerceIn(56.dp, 92.dp), isTop, gone)
       }
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 20.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 16.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
-        Text(card.detail, Modifier.padding(top = 6.dp), quiet, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Text(card.detail, Modifier.padding(top = 6.dp), quiet, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
       }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {

@@ -226,12 +226,16 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   var mediaFiles by mutableStateOf(emptyList<Uri>())
   /** Goes up to bring the link field into focus. */
   var mediaRequest by mutableIntStateOf(0)
+  var asksForLink = false
+    private set
   /** Set while a folder has to be picked before something can start. */
   var folderRequest by mutableStateOf<((String?) -> Unit)?>(null)
   private val waiting = ArrayDeque<InspectedTorrent>()
 
-  fun downloadMedia(link: String = "") {
+  /** @param asks Whether there's nothing yet, and a link has to be typed. */
+  fun downloadMedia(link: String = "", asks: Boolean = link.isEmpty()) {
     mediaDraft = link
+    asksForLink = asks
     mediaRequest++
     show(Tab.media)
   }
@@ -280,7 +284,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
       others.forEach { open(it.first) }
       if (media.isEmpty()) return@launch
       mediaFiles = media.map { it.first }
-      downloadMedia()
+      downloadMedia(asks = false)
     }
   }
 

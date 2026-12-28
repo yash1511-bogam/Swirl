@@ -109,24 +109,15 @@ private struct MediaRow: View {
   let lines: Int
   @Environment(\.dynamicTypeSize) private var typeSize
 
-  private static let picture: CGFloat = 116
-  /// What's in a card apart from its words: margins, the picture and what's between them.
-  static let besideTitle: CGFloat = 12 + picture + 12 + 12
+  private static let picture: CGFloat = 100
+  /// What's in a card apart from its words: margins, the picture, the buttons and what's between them.
+  static let besideTitle: CGFloat = 12 + picture + 12 + 8 + Metrics.touch + 8
 
   var body: some View {
     SwipeRow(id: item.id, openRow: $openRow, leading: leading, trailing: trailing) {
       Button(action: tap) {
         HStack(spacing: 12) {
           MediaThumbnail(address: item.thumbnail, file: item.fileURL, isAudio: item.options.kind == .audio, width: Self.picture)
-            .overlay {
-              if canPlay {
-                Image(systemName: "play.fill")
-                  .font(.system(size: 15, weight: .bold))
-                  .foregroundStyle(.white)
-                  .frame(width: 36, height: 36)
-                  .background(.black.opacity(0.45), in: .circle)
-              }
-            }
           VStack(alignment: .leading, spacing: 4) {
             Text(item.title.keepingUnits)
               .font(.subheadline.weight(.semibold))
@@ -140,10 +131,15 @@ private struct MediaRow: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
+        .padding(.vertical, 12)
+        .padding(.leading, 12)
+        // The buttons lie over it, so that each can be touched by itself.
+        .padding(.trailing, 8 + Metrics.touch + 8)
+        .frame(minHeight: 2 * Metrics.touch + 12)
         .card(radius: 22)
       }
       .buttonStyle(.press)
+      .overlay(alignment: .trailing) { buttons.padding(.trailing, 8) }
       .contextMenu { menu }
       .accessibilityElement(children: .combine)
       // All of it, also what there's no room for.
@@ -171,7 +167,42 @@ private struct MediaRow: View {
     }
   }
 
-  private var canPlay: Bool { item.state == .finished || (item.state != .failed && (item.stream != nil || item.lookup == nil)) }
+  /// Play, and below it what fits: the folder once it's there, and pause or resume until then.
+  private var buttons: some View {
+    VStack(spacing: 0) {
+      if item.state != .failed { round("Play", "play.fill", isMain: true, isOn: canPlay, action: play) }
+      switch item.state {
+      case .finished:
+        round(item.cloud == nil ? "Show in Files" : "Show in Cloud Storage", item.cloud == nil ? "folder" : "externaldrive.badge.icloud") { media.reveal(item) }
+      case .paused: round("Resume", "arrow.down", action: resume)
+      case .failed: round("Try Again", "arrow.clockwise", action: resume)
+      default: round("Pause", "pause.fill") { media.pause(item.id) }
+      }
+    }
+  }
+
+  private func round(_ title: LocalizedStringKey, _ symbol: String, isMain: Bool = false, isOn: Bool = true, action: @escaping () -> Void) -> some View {
+    Button {
+      Haptics.play(.tick)
+      action()
+    } label: {
+      Image(systemName: symbol)
+        .font(.system(size: 14, weight: .bold))
+        .foregroundStyle(isMain ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: 34, height: 34)
+        .background(isMain ? AnyShapeStyle(.tint) : AnyShapeStyle(.tint.opacity(0.14)), in: .circle)
+        .frame(width: Metrics.touch, height: Metrics.touch)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.press)
+    .disabled(!isOn)
+    .opacity(isOn ? 1 : 0.35)
+    .animation(Motion.considerate(Motion.light), value: isOn)
+    .accessibilityLabel(title)
+  }
+
+  private var canPlay: Bool { item.canPlay }
 
   private func tap() {
     if openRow != nil { return openRow = nil }

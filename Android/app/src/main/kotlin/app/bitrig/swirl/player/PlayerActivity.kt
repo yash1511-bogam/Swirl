@@ -196,7 +196,8 @@ class PlayerActivity : ComponentActivity() {
   // Leaving
 
   private fun stopStream() {
-    if (request?.cloud != null) address?.let { swirl.cloud.stopPlaying(it.url) }
+    // Whatever the engine gives out, piece by piece.
+    if (request?.cloud != null || request?.media != null) address?.let { if (it.url.startsWith("http://127.0.0.1")) swirl.cloud.stopPlaying(it.url) }
     address = null
   }
 

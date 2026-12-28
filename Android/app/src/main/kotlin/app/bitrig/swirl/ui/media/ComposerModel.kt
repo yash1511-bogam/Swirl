@@ -54,6 +54,8 @@ class ComposerModel : ViewModel() {
   /** The place picked here, or null for the usual one. */
   var place by mutableStateOf<SaveLocation?>(null)
   private var looking: Job? = null
+  /** Whether it was only a song that made it audio. */
+  private var wasVideo = false
 
   val ready by derivedStateOf { links.filter { it.info != null } }
   val isLooking by derivedStateOf { links.any { it.isLooking } }
@@ -69,9 +71,9 @@ class ComposerModel : ViewModel() {
       app.mediaDraft = ""
       receive(files)
     } else if (app.mediaDraft.isNotEmpty()) {
-      text = app.mediaDraft
+      val draft = app.mediaDraft
       app.mediaDraft = ""
-      lookUp()
+      use(draft)
     }
   }
 
@@ -105,6 +107,8 @@ class ComposerModel : ViewModel() {
       note = ComposerNote(if (found.magnets.isNotEmpty()) R.string.thats_a_magnet else if (found.hasOtherText) R.string.no_web_links else R.string.nothing_to_paste, true)
       return
     }
+    // What was there before makes room for them.
+    reset()
     text = found.links.joinToString("\n")
     note = if (found.hasOtherText) ComposerNote(R.string.only_links_used, false) else null
     looking?.cancel()
@@ -161,7 +165,14 @@ class ComposerModel : ViewModel() {
   /** Keeps the last choice where these have it, or the closest smaller one. */
   private fun adapt() {
     val shown = info ?: return
-    if (!shown.hasVideo) options = options.copy(kind = MediaKind.audio)
+    // A song has no choice, and the film after it has its own again.
+    if (!shown.hasVideo && options.kind == MediaKind.video) {
+      options = options.copy(kind = MediaKind.audio)
+      wasVideo = true
+    } else if (shown.hasVideo && wasVideo) {
+      options = options.copy(kind = MediaKind.video)
+      wasVideo = false
+    }
     val height = options.maxHeight
     if (height != null && shown.choices.none { it.height == height }) options = options.copy(maxHeight = shown.choices.firstOrNull { it.height <= height }?.height)
   }

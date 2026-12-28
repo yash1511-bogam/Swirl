@@ -11,6 +11,7 @@ struct MediaThumbnail: View {
   let width: CGFloat
   var radius: CGFloat = 12
   @State private var image: CGImage?
+  @State private var shown: [String?] = []
 
   var body: some View {
     ZStack {
@@ -26,6 +27,9 @@ struct MediaThumbnail: View {
     .accessibilityHidden(true)
     .animation(.easeOut(duration: 0.25), value: image != nil)
     .task(id: [address, file?.path]) {
+      // Of something else than before, such as the next link.
+      if shown != [address, file?.path] { image = nil }
+      shown = [address, file?.path]
       guard image == nil else { return }
       if let address { image = await ThumbnailLoader.load(address) }
       if image == nil, let file { image = await ThumbnailLoader.preview(of: file) }

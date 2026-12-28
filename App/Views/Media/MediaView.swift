@@ -102,9 +102,10 @@ private struct MediaRow: View {
       // Round like the ones beside it, and as wide.
       revealButton("folder.circle").help(item.cloud == nil ? "Show in Finder" : "Show in Cloud Storage")
     case .paused, .failed:
+      if item.canPlay { playButton }
       resumeButton.help(item.state == .failed ? "Try Again" : "Resume")
     default:
-      if canStream { playButton }
+      if item.canPlay { playButton }
       Button("Pause", systemImage: "pause.circle") { media.pause(item.id) }.help("Pause")
     }
     Button("Remove from List", systemImage: "xmark.circle") { media.remove(item.id) }.help("Remove from List")
@@ -119,7 +120,7 @@ private struct MediaRow: View {
         Button("Play", systemImage: "play", action: play)
       }
       revealButton("folder")
-    } else if canStream {
+    } else if item.canPlay {
       Button("Play Now", systemImage: "play", action: play)
     }
     if item.isActive { Button("Pause", systemImage: "pause") { media.pause(item.id) } }
@@ -136,9 +137,6 @@ private struct MediaRow: View {
     Button("Remove from List", systemImage: "xmark", role: .destructive) { media.remove(item.id) }
   }
 
-  /// Whether it can probably be played already. Whether the site really allows it shows when it's tried.
-  private var canStream: Bool { item.state != .failed && (item.stream != nil || item.lookup == nil) }
-
   private var playButton: some View {
     Button("Play", systemImage: "play.circle.fill", action: play)
       .foregroundStyle(.tint)
@@ -147,7 +145,7 @@ private struct MediaRow: View {
 
   /// A finished file opens in the person's own player. Before that, Swirl plays it from the site.
   private func play() {
-    if item.state == .finished, item.cloud == nil { media.open(item) } else if canStream || item.state == .finished { openWindow(id: "player", value: StreamRequest(media: item)) }
+    if item.state == .finished, item.cloud == nil { media.open(item) } else if item.canPlay { openWindow(id: "player", value: StreamRequest(media: item)) }
   }
 
   private func revealButton(_ symbol: String) -> some View {
@@ -159,7 +157,7 @@ private struct MediaRow: View {
   }
 
   private var resumeButton: some View {
-    Button(item.state == .failed ? "Try Again" : "Resume", systemImage: item.state == .failed ? "arrow.clockwise.circle" : "play.circle") {
+    Button(item.state == .failed ? "Try Again" : "Resume", systemImage: item.state == .failed ? "arrow.clockwise.circle" : "arrow.down.circle") {
       media.resume(item.id)
     }
   }

@@ -38,6 +38,8 @@ final class LinkLookup {
   var isAsking = false
   @ObservationIgnored private var lookup: Task<Void, Never>?
   @ObservationIgnored private weak var media: MediaStore?
+  /// Whether it was only a song that made it audio.
+  @ObservationIgnored private var wasVideo = false
 
   var ready: [(link: String, info: MediaInfo)] { links.compactMap { entry in entry.info.map { (entry.link, $0) } } }
   var isLooking: Bool { links.contains { $0.state == .looking } }
@@ -68,6 +70,8 @@ final class LinkLookup {
             : String(localized: "There’s nothing to paste. Copy a web link first."))
       return
     }
+    // What was there before makes room for them.
+    reset()
     text = found.links.joined(separator: "\n")
     start(found.links, on: media)
     notice = found.hasOtherText ? .note(String(localized: "Only the links were used. Other text was left out.")) : nil
@@ -123,7 +127,14 @@ final class LinkLookup {
         }
       }
       guard !Task.isCancelled, let info else { return }
-      if !info.hasVideo { options.kind = .audio }
+      // A song has no choice, and the film after it has its own again.
+      if !info.hasVideo, options.kind == .video {
+        options.kind = .audio
+        wasVideo = true
+      } else if info.hasVideo, wasVideo {
+        options.kind = .video
+        wasVideo = false
+      }
       // Keep the last choice where these links have it, or the closest smaller one.
       if let height = options.maxHeight, !info.choices.contains(where: { $0.height == height }) {
         options.maxHeight = info.choices.first { $0.height <= height }?.height

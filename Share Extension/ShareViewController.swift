@@ -56,6 +56,7 @@ private struct ShareView: View {
   }
 }
 
+@MainActor
 private enum ShareTypes {
   private static let torrent = UTType(importedAs: "org.bittorrent.torrent", conformingTo: .data)
 

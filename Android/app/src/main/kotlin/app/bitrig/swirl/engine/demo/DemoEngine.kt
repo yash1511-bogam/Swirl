@@ -71,7 +71,9 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
   }
 
   private fun <T> emit(name: String, type: KSerializer<T>, value: T) = send(name, json.encodeToString(type, value))
-  private fun sendMedia() = emit("media", MediaList.serializer(), MediaList(media))
+  private fun sendMedia() = emit("media", MediaList.serializer(), MediaList(media.map {
+    it.copy(canPlay = it.state == MediaItem.State.finished || it.state != MediaItem.State.failed && (it.fraction ?: 0.0) >= 0.1)
+  }))
   private fun sendFeeds() = emit("feeds", FeedState.serializer(), feeds)
   private fun sendCloud() = emit("cloud", CloudState.serializer(), CloudState(accounts))
   private fun sendUploads() = emit("uploads", UploadList.serializer(), UploadList(uploads, finishedUploads))

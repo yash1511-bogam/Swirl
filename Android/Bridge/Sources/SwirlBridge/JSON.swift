@@ -103,6 +103,7 @@ enum JSON {
     result["bytesPerSecond"] = item.bytesPerSecond.isFinite ? item.bytesPerSecond : 0
     if let eta = item.eta, eta.isFinite { result["eta"] = eta }
     if let stream = item.stream { result["stream"] = stream }
+    result["canPlay"] = item.canPlay
     if let lookup = item.lookup { result["lookup"] = lookup }
     if let error = item.error { result["errorMessage"] = error.message }
     return result

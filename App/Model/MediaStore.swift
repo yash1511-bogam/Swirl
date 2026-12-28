@@ -36,6 +36,8 @@ struct MediaItem: Codable, Identifiable, Equatable {
   // Only meaningful for a while, so these aren't saved.
   /// Where it can be played before it's downloaded.
   var stream: String?
+  /// Whether what has arrived can be played from here. Nil until enough of it is there to find out.
+  var isPartPlayable: Bool?
   var bytesPerSecond: Double = 0
   var eta: Double?
 
@@ -47,6 +49,16 @@ struct MediaItem: Codable, Identifiable, Equatable {
   var isActive: Bool { state == .waiting || state == .downloading || state == .converting }
   var isRunning: Bool { state == .downloading || state == .converting }
   var fileURL: URL? { file.map { URL(filePath: $0) } }
+
+  /// Whether it can be played now. It arrives from its start to its end, so a tenth of it is enough to begin with.
+  var canPlay: Bool {
+    switch state {
+    case .finished: true
+    case .failed: false
+    default: SharedMedia.isShared(url) || isPartPlayable == true || (fraction ?? 0) >= Self.enough && (stream != nil || lookup == nil)
+    }
+  }
+  static let enough = 0.1
 }
 
 /// Videos and audio downloaded from web pages with yt-dlp and FFmpeg.
@@ -301,12 +313,20 @@ final class MediaStore {
         for: CloudItem(path: location.path, isFolder: false, size: item.totalBytes), on: drive)
     }
     if let stream = item.stream, let url = URL(string: stream) { return url }
+    // What has arrived already, and the rest as it comes.
+    if let size = item.totalBytes, let part = await client.partial(id) {
+      let growing = GrowingFile(part.file, named: part.name, size: size)
+      return try await cloud.playback.address(for: growing.item, on: growing, isForPlayer: false, type: SharedMedia.type(of: part.name))
+    }
     let info = try await info(for: item.url)
     let stream = item.options.kind == .audio ? info.audioStream : info.videoStream
     if let index = index(of: id) { items[index].stream = stream }
     guard let stream, let url = URL(string: stream) else { throw MediaError.notStreamable }
     return url
   }
+
+  /// Called once nobody plays from an address any more.
+  func stopStream(_ address: URL) { if address.host() == "127.0.0.1" { stopServing(address) } }
 
   /// Forgets an address the site no longer accepts.
   func forgetStream(for id: String) { if let index = index(of: id) { items[index].stream = nil } }
@@ -452,6 +472,17 @@ final class MediaStore {
     changed()
   }
 
+  /// Asked once, when a tenth of it is there. What goes to the cloud passes through without being kept.
+  private func findOutWhetherItPlays(_ index: Int) {
+    let item = items[index]
+    guard item.isPartPlayable == nil, item.stream == nil, item.cloud == nil, item.totalBytes != nil, (item.fraction ?? 0) >= MediaItem.enough else { return }
+    items[index].isPartPlayable = false
+    Task {
+      let isPlayable = await client.partial(item.id) != nil
+      if isPlayable, let index = self.index(of: item.id) { items[index].isPartPlayable = true }
+    }
+  }
+
   private func settle(_ index: Int) {
     items[index].bytesPerSecond = 0
     items[index].eta = nil
@@ -467,6 +498,7 @@ final class MediaStore {
       items[index].totalBytes = progress.totalBytes
       items[index].bytesPerSecond = progress.bytesPerSecond
       items[index].eta = progress.eta
+      findOutWhetherItPlays(index)
       onChange?()
     case .converting(let id):
       guard let index = index(of: id), items[index].isRunning, items[index].state != .converting else { return }

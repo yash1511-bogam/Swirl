@@ -94,6 +94,17 @@ final class MediaServiceClient {
     }
   }
 
+  /// What has arrived of a download, if it can be played already.
+  func partial(_ id: String) async -> (file: FileHandle, name: String)? {
+    guard connection != nil else { return nil }
+    return await withCheckedContinuation { (continuation: CheckedContinuation<(file: FileHandle, name: String)?, Never>) in
+      guard let service = service(onFailure: { _ in continuation.resume(returning: nil) }) else { return continuation.resume(returning: nil) }
+      service.partial(id) { file, name in
+        if let file, let name { continuation.resume(returning: (file, name)) } else { continuation.resume(returning: nil) }
+      }
+    }
+  }
+
   func cancelLookups() { if connection != nil { service { _ in }?.cancelLookups() } }
   func cancel(_ id: String) { if connection != nil { service { _ in }?.cancel(id) } }
   func discard(_ id: String) { service { _ in }?.discard(id) }

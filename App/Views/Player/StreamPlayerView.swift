@@ -92,6 +92,7 @@ struct MediaPlayerView: View {
   let id: String
   let name: String
   @State private var player: AVPlayer?
+  @State private var address: URL?
   @State private var problem: String?
   @State private var isBuffering = true
 
@@ -135,6 +136,7 @@ struct MediaPlayerView: View {
       player?.pause()
       player?.replaceCurrentItem(with: nil)
       player = nil
+      if let address { media.stopStream(address) }
     }
   }
 
@@ -142,7 +144,9 @@ struct MediaPlayerView: View {
     // An address from an earlier lookup may have expired, so the second try asks for a new one.
     for isRetry in [false, true] {
       do {
-        let asset = AVURLAsset(url: try await media.stream(for: id))
+        let address = try await media.stream(for: id)
+        self.address = address
+        let asset = AVURLAsset(url: address)
         guard try await asset.load(.isPlayable) else { throw MediaError.notStreamable }
         let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         self.player = player

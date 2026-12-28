@@ -18,6 +18,8 @@ import Foundation
   /// Once a stream has ended, replies with nil if it was the whole file, or an encoded `MediaError`.
   func finishStream(_ id: String, reply: @escaping @Sendable (Data?) -> Void)
   func cancel(_ id: String)
+  /// Replies with what has arrived of a download and the name it will have, if it can be played already.
+  func partial(_ id: String, reply: @escaping @Sendable (FileHandle?, String?) -> Void)
   /// Deletes a job's files, once the app has saved them or when it's removed.
   func discard(_ id: String)
 }
@@ -101,6 +103,14 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
       } catch {
         reply(nil, nil, Self.encode(error))
       }
+    }
+  }
+
+  func partial(_ id: String, reply: @escaping @Sendable (FileHandle?, String?) -> Void) {
+    Task {
+      let part = await runner.partial(id)
+      reply(part?.file, part?.name)
+      try? part?.file.close()
     }
   }
 
