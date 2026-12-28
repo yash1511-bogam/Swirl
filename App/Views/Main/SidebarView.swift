@@ -90,6 +90,7 @@ struct SidebarPanel: View {
         }
         Divider()
           .padding(.horizontal, 14)
+        ConnectedDrives()
         HStack(spacing: 10) {
           StorageFooter()
             .frame(maxWidth: .infinity)
@@ -142,7 +143,6 @@ private struct UpdateNotice: View {
 /// Free space on the download volume, like Finder's status bar.
 private struct StorageFooter: View {
   @Environment(AppSettings.self) private var settings
-  private let drives = Drives.shared
   @State private var volume: (name: String, available: Int64, total: Int64)?
 
   /// The Mac's own page about what takes how much.
@@ -152,20 +152,14 @@ private struct StorageFooter: View {
 
   var body: some View {
     // A stack rather than a `Group`: an empty group has no view for `task` to run on.
-    VStack(spacing: 12) {
+    VStack(spacing: 0) {
       if let volume, volume.total > 0 {
-        Button(action: openStorage) { bar(volume.name, "internaldrive", volume.available, of: volume.total) }
+        Button(action: openStorage) { StorageLine(name: volume.name, symbol: "internaldrive", available: volume.available, total: volume.total) }
           .buttonStyle(.plain)
           .accessibilityElement(children: .combine)
           .accessibilityLabel("\(volume.name), \(Format.bytes(volume.available)) available")
           .accessibilityHint("Open Storage Settings")
           .help("Free space where new downloads are saved")
-      }
-      ForEach(drives.all.filter { $0.name != volume?.name }) { drive in
-        Button { NSWorkspace.shared.open(drive.url) } label: { bar(drive.name, "externaldrive", drive.available, of: drive.total) }
-          .buttonStyle(.plain)
-          .accessibilityElement(children: .combine)
-          .accessibilityLabel("\(drive.name), \(Format.bytes(drive.available)) available")
       }
     }
     .task(id: settings.downloadFolderPath) {
@@ -182,13 +176,48 @@ private struct StorageFooter: View {
           let important = values.volumeAvailableCapacityForImportantUsage ?? 0
           volume = (values.volumeName ?? String(localized: "Disk"), important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0), Int64(total))
         }
-        drives.refresh()
         try? await Task.sleep(for: .seconds(60))
       }
     }
   }
+}
 
-  private func bar(_ name: String, _ symbol: String, _ available: Int64, of total: Int64) -> some View {
+/// What's connected to the Mac besides the disk that downloads go to. Each one opens in the Finder.
+private struct ConnectedDrives: View {
+  @Environment(AppSettings.self) private var settings
+  private let drives = Drives.shared
+
+  var body: some View {
+    let used = (try? settings.downloadFolder.resourceValues(forKeys: [.volumeURLKey]))?.volume
+    let others = drives.all.filter { $0.url.standardizedFileURL != used?.standardizedFileURL }
+    if !others.isEmpty {
+      VStack(spacing: 12) {
+        ForEach(others) { drive in
+          Button { NSWorkspace.shared.open(drive.url) } label: { StorageLine(name: drive.name, symbol: "externaldrive", available: drive.available, total: drive.total) }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(drive.name), \(Format.bytes(drive.available)) available")
+        }
+      }
+      .padding(.horizontal, 16)
+      .padding(.top, 14)
+      .task {
+        while !Task.isCancelled {
+          drives.refresh()
+          try? await Task.sleep(for: .seconds(60))
+        }
+      }
+    }
+  }
+}
+
+private struct StorageLine: View {
+  let name: String
+  let symbol: String
+  let available: Int64
+  let total: Int64
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 5) {
         Image(systemName: symbol)

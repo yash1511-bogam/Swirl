@@ -24,6 +24,16 @@ final class Drives {
   }
 
   func refresh() {
+    #if DEBUG
+    // Pictures for the stores don't show what's connected to the Mac they're taken on.
+    if SampleDrive.isForStores { return }
+    if CommandLine.arguments.contains("-drives") {
+      return all = [
+        Drive(url: URL(filePath: "/Volumes/Portable SSD"), name: "Portable SSD", available: 612_000_000_000, total: 1_000_000_000_000),
+        Drive(url: URL(filePath: "/Volumes/USB Stick"), name: "USB Stick", available: 9_400_000_000, total: 64_000_000_000),
+      ]
+    }
+    #endif
     let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeIsInternalKey, .volumeIsLocalKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
     let found = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: .skipHiddenVolumes) ?? []
     all = found.compactMap { url in
