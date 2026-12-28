@@ -541,8 +541,8 @@ private struct Scrubber: View {
     VStack(spacing: 8) {
       // What's filled lies on top. Beside the line it would have a say in how wide that is, and never let it get narrower again.
       Capsule().fill(.white.opacity(0.22))
-        .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.3)).frame(width: width * min(model.loaded / length, 1)) }
-        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(width * min(time / length, 1), isHeld ? 16 : 8)) }
+        .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.3)).frame(width: width * part(model.loaded, of: length)) }
+        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(width * part(time, of: length), isHeld ? 16 : 8)) }
       .frame(height: isHeld ? 16 : 8)
       .frame(height: 30)
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -586,6 +586,12 @@ private struct Scrubber: View {
     .accessibilityLabel("Position")
     .accessibilityValue(MediaFormat.duration(time))
     .accessibilityAdjustableAction { model.skip($0 == .increment ? 10 : -10) }
+  }
+
+  /// Between 0 and 1, also while the player doesn't know yet how long the film is.
+  private func part(_ time: Double, of length: Double) -> CGFloat {
+    let part = time / length
+    return part.isFinite ? min(max(part, 0), 1) : 0
   }
 }
 

@@ -4,6 +4,25 @@ import MediaKit
 // Names and wording for formats, qualities and states, the same as on the Mac.
 
 enum MediaStatus {
+  /// The same as `describe`, and shorter ones for where that doesn't fit into a line: first without the sizes, then without words.
+  static func choices(_ item: MediaItem) -> [String] {
+    var all = [[describe(item)]]
+    let percent = item.fraction.map { Format.percent($0) }
+    switch item.state {
+    case .downloading where item.receivedBytes > 0:
+      let rate = item.bytesPerSecond >= 1 ? Format.rate(item.bytesPerSecond) : nil, eta = item.eta.flatMap { $0 >= 1 ? $0 : nil }
+      let time = eta.map { String(localized: "\(Format.eta($0)) remaining") }
+      all += [[percent, rate, time], [percent, rate, eta.map { Format.eta($0) }], [percent, rate], [percent]].map { $0.compactMap(\.self) }
+    case .finished:
+      let duration = item.duration.map { MediaFormat.duration($0) }, size = item.totalBytes.map { Format.bytes($0) }
+      all += [[duration, MediaFormat.summary(item.options), size], [duration, size], [size ?? duration]].map { $0.compactMap(\.self) }
+    case .converting: all += [[String(localized: "Converting…")]]
+    case .paused: all += [[String(localized: "Paused"), percent].compactMap(\.self), [String(localized: "Paused")]]
+    default: break
+    }
+    return all.map { $0.joined(separator: " · ") }.reduce(into: []) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+  }
+
   static func describe(_ item: MediaItem) -> String {
     var parts: [String] = []
     switch item.state {
@@ -27,6 +46,13 @@ enum MediaStatus {
     parts.append(MediaFormat.summary(item.options))
     if item.state == .finished, let bytes = item.totalBytes { parts.append(Format.bytes(bytes)) }
     return parts.joined(separator: " · ")
+  }
+}
+
+extension String {
+  /// A number stays on the same line as its unit, and a dash on that of the words before it.
+  var keepingUnits: String {
+    replacing(/(\d) (?=\p{L}|%)/) { "\($0.output.1)\u{A0}" }.replacing(" –", with: "\u{A0}–")
   }
 }
 

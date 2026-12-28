@@ -25,7 +25,7 @@ final class FoldTests: XCTestCase {
 
   /// See `Scripts/store/listing.json`.
   private let storeScreens: [(name: String, pose: Pose, arguments: [String])] = [
-    ("transfers", .open, ["-screen", "detail"]), ("video", .open, ["-tab", "media"]), ("cloud", .open, ["-screen", "browser"]),
+    ("transfers", .open, ["-screen", "detail"]), ("video", .open, ["-screen", "media-choices"]), ("cloud", .open, ["-screen", "browser"]),
     ("overview", .open, ["-screen", "overview"]), ("feeds", .open, ["-tab", "feeds"]), ("details", .open, ["-screen", "detail", "-section", "pieces"]),
     ("light", .open, ["-screen", "detail", "-light"]), ("cover-transfers", .closed, []), ("cover-details", .closed, ["-screen", "detail", "-section", "pieces"]),
     ("cover-overview", .closed, ["-screen", "overview"]), ("half-transfers", .book, ["-screen", "detail"]),
@@ -124,29 +124,102 @@ final class FoldTests: XCTestCase {
     }
   }
 
-  /// Thumbs rest at the lower outer corners, so that's where the main things are, and nothing to tap is in the fold.
+  /// Thumbs rest at the lower outer corners, so that's where the main things are, in one row, or on the outer display upright in the
+  /// strip. Nothing to tap is in the fold, and Remove isn't under a thumb.
   func testThumbsReach() throws {
     try XCTSkipIf(store != nil, "Only the pictures for the App Store")
     let app = launch(["-screen", "detail"])
-    for pose in [Pose.closed, .open, .book] {
+    for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop] {
       guard take(pose, app) else { continue }
-      let whole = app.windows.firstMatch.frame, pause = app.buttons["Pause"].firstMatch, remove = app.buttons["Remove"].firstMatch
-      XCTAssertTrue(pause.waitForExistence(timeout: 12), "No Pause: \(pose.rawValue)")
-      XCTAssertGreaterThan(pause.frame.minX, remove.frame.maxX, "Remove is where the thumb rests: \(pose.rawValue)")
-      var shown = [pause, remove, app.buttons["Verify Local Data"].firstMatch, app.buttons["Share…"].firstMatch]
-      if pose != .closed {
-        let add = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add Transfer'")).firstMatch
-        XCTAssertLessThan(add.frame.maxX, whole.width / 4, "The add button isn't in the outer corner: \(pose.rawValue)")
-        shown.append(add)
+      let whole = app.windows.firstMatch.frame, measures = Measures(app: app, place: "duo-\(pose.rawValue)-detail")
+      XCTAssertTrue(app.buttons["Share…"].firstMatch.waitForExistence(timeout: 12), "No buttons: \(pose.rawValue)")
+      let bar = app.descendants(matching: .any).matching(identifier: "actions").firstMatch
+      let names = ["Remove", "Share…", "Verify Local Data", "Show in Files", "Pause"]
+      let buttons = try names.map { try XCTUnwrap(measures.frame($0, bar.buttons[$0].firstMatch), "No \($0): \(pose.rawValue)") }, pause = buttons[4]
+      var row = buttons
+      if pose.isInside {
+        XCTAssertTrue((111.4...180.5).contains(pause.width), "Pause is \(pause.width) wide: \(pose.rawValue)")
+        for button in buttons.dropLast() { measures.same(button.width, 52, "A button isn't round") }
+        for (one, next) in zip(buttons, buttons.dropFirst()).prefix(3) { measures.same(next.minX - one.maxX, 8, "Uneven gaps") }
+        let sections = try XCTUnwrap(measures.frame("sections", app.descendants(matching: .any).matching(identifier: "sections").firstMatch))
+        measures.same(sections.minX, buttons[0].minX, "The buttons begin elsewhere than what's above them")
+        measures.same(sections.maxX, pause.maxX, "The buttons end elsewhere than what's above them")
+      } else {
+        for (one, next) in zip(buttons, buttons.dropFirst()) {
+          measures.same(one.midX, next.midX, "Not on one line")
+          XCTAssertGreaterThanOrEqual(next.minY - one.maxY, -0.5, "Two buttons overlap: \(pose.rawValue)")
+        }
+        XCTAssertGreaterThan(pause.midY, whole.height * 0.75, "Pause is out of reach: \(pose.rawValue)")
       }
-      for (index, one) in shown.enumerated() {
-        let frame = one.frame
-        XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 44, "\(one.label) is too small: \(pose.rawValue)")
-        XCTAssertLessThan(frame.maxY, whole.maxY - 20, "\(one.label) is under the home indicator: \(pose.rawValue)")
-        if pose != .closed { XCTAssertFalse(frame.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX, y: frame.midY)), "\(one.label) is at the fold: \(pose.rawValue)") }
-        for other in shown[(index + 1)...] { XCTAssertFalse(frame.insetBy(dx: -7.5, dy: -7.5).intersects(other.frame), "\(one.label) and \(other.label) are too close") }
+      if pose == .open || pose == .book {
+        let overview = try XCTUnwrap(measures.frame("overview", measures.overview)), add = try XCTUnwrap(measures.frame("add", measures.add))
+        let card = try XCTUnwrap(measures.frame("card", measures.card)), settings = try XCTUnwrap(measures.frame("Settings", app.buttons["Settings"].firstMatch))
+        row += [overview, add]
+        XCTAssertTrue((279.5...440.5).contains(overview.width), "The overview is \(overview.width) wide: \(pose.rawValue)")
+        XCTAssertLessThan(add.maxX, whole.width / 4, "The add button isn't in the outer corner: \(pose.rawValue)")
+        measures.same(card.minX, add.minX, "The row begins elsewhere than the cards")
+        measures.same(card.maxX, overview.maxX, "The row ends elsewhere than the cards")
+        // The tabs have 2 points of glass around them.
+        measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs")
+      }
+      if pose.isInside { measures.checkRow(row) }
+      for one in row {
+        XCTAssertGreaterThanOrEqual(min(one.width, one.height), 43.9, "Too small: \(pose.rawValue) \(one)")
+        XCTAssertGreaterThan(one.midY, whole.midY, "In the upper half: \(pose.rawValue) \(one)")
+        XCTAssertLessThan(one.maxY, whole.maxY - 20, "Under the home indicator: \(pose.rawValue) \(one)")
+        if pose == .open || pose == .book { XCTAssertFalse(one.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX, y: one.midY)), "At the fold: \(pose.rawValue) \(one)") }
       }
       try picture("\(pose.rawValue)-thumbs", pose)
+    }
+  }
+
+  /// The row is in the same place on every tab, and in a strip, the tabs and a transfer's buttons end on the same line.
+  func testRow() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    // Every measure that's off, rather than the first.
+    continueAfterFailure = true
+    var lowest: [Pose: CGFloat] = [:]
+    let titles = ["transfers": "Transfers", "media": "Video & Audio", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
+    for look in [["-screen", "transfers"], ["-tab", "media"], ["-tab", "cloud"], ["-tab", "feeds"], ["-tab", "settings"]] {
+      let app = launch(look)
+      for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop, .closed] {
+        guard take(pose, app) else { continue }
+        let whole = app.windows.firstMatch.frame, measures = Measures(app: app, place: "duo-\(pose.rawValue)-\(look[1])")
+        XCTAssertTrue(measures.overview.waitForExistence(timeout: 12), "No row: \(measures.place)")
+        let overview = try XCTUnwrap(measures.frame("overview", measures.overview)), add = measures.frame("add", measures.add)
+        let settings = try XCTUnwrap(measures.frame("Settings", app.buttons["Settings"].firstMatch))
+        measures.checkRow([overview] + (add.map { [$0] } ?? []))
+        XCTAssertTrue((279.5...440.5).contains(overview.width), "The overview is \(overview.width) wide: \(measures.place)")
+        measures.checkEdges(title: titles[look[1]] ?? "")
+        if pose != .openUpright && pose != .laptop { measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs") }
+        let below = whole.maxY - overview.maxY
+        measures.same(below, lowest[pose] ?? below, "The row is higher or lower than on other pages")
+        lowest[pose] = below
+        // One below the other, transfers and feeds are as high as what's in them.
+        measures.checkCards(isList: pose != .open && pose != .book && ["transfers", "feeds"].contains(look[1]))
+        try picture("\(pose.rawValue)-row-\(look[1])", pose)
+      }
+      bend(to: 0)
+    }
+  }
+
+  /// name|poses|arguments, one in each line.
+  func testScenes() throws {
+    let folder = root.appending(path: "helpers/ios/scenes")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for line in try String(contentsOf: root.appending(path: "helpers/ios/scenes.txt"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+      let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+      bend(to: 0)
+      let app = launch(["-survey", folder.appending(path: "survey.txt").path] + parts[2].split(separator: " ").map(String.init))
+      for pose in parts[1].split(separator: " ").compactMap({ Pose(rawValue: String($0)) }) {
+        guard take(pose, app) else { continue }
+        sleep(3)
+        let name = "\(parts[0])-\(pose.rawValue)"
+        try? picture(name, pose, in: folder)
+        try? app.debugDescription.write(to: folder.appending(path: name + ".tree.txt"), atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: folder.appending(path: name + ".views.txt"))
+        try? FileManager.default.copyItem(at: folder.appending(path: "survey.txt"), to: folder.appending(path: name + ".views.txt"))
+      }
     }
   }
 
@@ -184,8 +257,7 @@ final class FoldTests: XCTestCase {
     if pose.isBent { bend(to: 120) }
     for side in [nil, UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
       if let side {
-        XCUIDevice.shared.orientation = side
-        sleep(2)
+        turn(to: side)
       }
       // The app itself always says it's upright.
       let window = app.windows.firstMatch
@@ -200,12 +272,25 @@ final class FoldTests: XCTestCase {
     return false
   }
 
+  /// A simulator on a slow Mac can confirm too late that it was turned. Only the third time that counts as a failure.
+  private func turn(to side: UIDeviceOrientation) {
+    for _ in 0..<2 {
+      let often = XCTExpectedFailure.Options()
+      often.isStrict = false
+      XCTExpectFailure("The simulator didn't confirm in time that it was turned", options: often) { XCUIDevice.shared.orientation = side }
+      sleep(2)
+      if XCUIDevice.shared.orientation == side { return }
+    }
+    XCUIDevice.shared.orientation = side
+    sleep(2)
+  }
+
   // MARK: The app
 
   /// The app says when it shows the sample. The first start after it was installed can be one of the system's, without the arguments.
   private func launch(_ arguments: [String]) -> XCUIApplication {
     let app = XCUIApplication(), ready = root.appending(path: "screens/ios/duo-ready")
-    app.launchArguments = ["-demo", "-ready", ready.path, "-AppleLanguages", "(en)", "-haptics", "NO"] + (store == nil ? [] : ["-store"]) + arguments
+    app.launchArguments = ["-demo", "-ready", ready.path, "-haptics", "NO"] + (arguments.contains("(de)") ? [] : ["-AppleLanguages", "(en)"]) + (store == nil ? [] : ["-store"]) + arguments
     for _ in 0..<3 {
       try? FileManager.default.removeItem(at: ready)
       let often = XCTExpectedFailure.Options()
@@ -225,8 +310,8 @@ final class FoldTests: XCTestCase {
   }
 
   /// Takes the picture of the display that's in use. After a start, simulators give black ones for a while.
-  private func picture(_ name: String, _ pose: Pose) throws {
-    let folder = root.appending(path: store.map { "store/\($0)" } ?? "screens/ios/duo")
+  private func picture(_ name: String, _ pose: Pose, in place: URL? = nil) throws {
+    let folder = place ?? root.appending(path: store.map { "store/\($0)" } ?? "screens/ios/duo")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let short: CGFloat = pose.isInside ? 2007 : 1398
     for _ in 0..<40 {

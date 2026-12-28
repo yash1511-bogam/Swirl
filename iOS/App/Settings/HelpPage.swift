@@ -29,8 +29,6 @@ struct HelpPage: View {
     }
     .softBottomEdge()
     .canvasForm()
-    .navigationTitle("Swirl Help")
-    .navigationBarTitleDisplayMode(.inline)
     .toolbar { if isSheet { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } } }
     .barsOnTop(isSheet)
   }
@@ -126,8 +124,7 @@ private struct LicensePage: View {
     }
     .softBottomEdge()
     .onCanvas()
-    .navigationTitle(Text(verbatim: name))
-    .navigationBarTitleDisplayMode(.inline)
+    .pageTitle(name)
     .toolbar { if let url = URL(string: website) { ToolbarItem(placement: .topBarTrailing) { Link(destination: url) { Label("Open Website", systemImage: "safari") } } } }
     .task {
       guard let url = Bundle.main.url(forResource: file, withExtension: "txt") else { return }

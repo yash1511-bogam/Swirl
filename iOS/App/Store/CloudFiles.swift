@@ -49,15 +49,13 @@ final class CloudFolder {
 extension CloudItem {
   var symbol: String {
     if isFolder { return "folder.fill" }
-    guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else { return "document" }
-    return type.symbol
+    return MediaKinds.symbol(of: name)
   }
 
   /// Video and sound, including kinds only other apps can play.
   var isPlayable: Bool {
     guard !isFolder, (size ?? 0) > 0 else { return false }
-    let ext = (name as NSString).pathExtension.lowercased()
-    return UTType(filenameExtension: ext)?.conforms(to: .audiovisualContent) == true || ["mkv", "webm", "flv", "ogg", "opus", "avi", "ts", "m2ts"].contains(ext)
+    return MediaKinds.isPlayable(name)
   }
 }
 

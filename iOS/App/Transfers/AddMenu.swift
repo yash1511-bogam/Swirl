@@ -1,14 +1,16 @@
 import SwiftUI
 
 /// The round + button. It opens into its choices as one piece of glass. It works like a key on a keyboard, too:
-/// press, slide to a choice and let go. It floats in the corner that a thumb rests on. On a phone that folds, that's an outer one:
-/// opened, the one across from the tabs, also when details beside the list have the other half. Closed, the one away from the hinge.
+/// press, slide to a choice and let go. It's in the corner that a thumb rests on.
 struct AddMenu: View {
+  var size = Metrics.addButton
+  /// Up to the safe area.
+  var below: CGFloat = 12
+  /// In the first of two columns on a phone that's opened: the outer corner.
+  var isLeading = false
   @Environment(AppModel.self) private var app
   @Environment(TorrentStore.self) private var store
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.isUnfolded) private var isUnfolded
-  @Environment(\.rail) private var rail
   @State private var highlighted: Int?
   @State private var pressed = false
   @State private var openedByHolding = false
@@ -17,7 +19,6 @@ struct AddMenu: View {
   /// How far the bend of a half-open phone reaches into this page from its trailing edge.
   @State private var bend: CGFloat = 0
   @ScaledMetric(relativeTo: .body) private var row: CGFloat = 52
-  private let size = Metrics.addButton
   private let width: CGFloat = 288
 
   private struct Choice {
@@ -39,8 +40,6 @@ struct AddMenu: View {
     ]
   }
 
-  /// The left one of two apps has its rail, and with it its outer edge, on the leading side.
-  private var isLeading: Bool { isUnfolded || rail == .leading }
   private var corner: Alignment { isLeading ? .bottomLeading : .bottomTrailing }
   private var isOpen: Bool { app.navigator.isAdding }
   private var height: CGFloat { row * CGFloat(choices.count) + size + 12 }
@@ -55,7 +54,7 @@ struct AddMenu: View {
           .transition(.opacity)
           .accessibilityHidden(true)
       }
-      glass.padding(.horizontal, Metrics.margin).padding(.trailing, isLeading || bend == 0 ? 0 : bend + 8).padding(.bottom, 12)
+      glass.padding(.horizontal, Metrics.margin).padding(.trailing, isLeading || bend == 0 ? 0 : bend + 8).padding(.bottom, below)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
     .onGeometryChange(for: CGFloat.self) { $0.clearance(.bottom).trailing } action: { bend = $0 }
@@ -66,7 +65,7 @@ struct AddMenu: View {
     ZStack(alignment: corner) {
       if isOpen { list.transition(.opacity.combined(with: .scale(scale: 0.6, anchor: isLeading ? .bottomLeading : .bottomTrailing))) }
       Image(systemName: "plus")
-        .font(.system(size: 24, weight: .semibold))
+        .font(.system(size: size * 0.4, weight: .semibold))
         .rotationEffect(.degrees(isOpen ? 135 : 0))
         .frame(width: size, height: size)
     }

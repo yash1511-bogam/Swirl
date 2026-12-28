@@ -114,6 +114,8 @@ struct SettingsScreen: View {
       .tabTitle(AppTab.settings.title)
       .navigationDestination(for: SettingsPage.self) { SettingsDetail(page: $0) }
     }
+    .bottomRow()
+    .asColumn()
   }
 
   private func section(_ title: LocalizedStringKey, _ pages: [SettingsPage]) -> some View {
@@ -160,8 +162,7 @@ struct SettingsDetail: View {
       case .openSource: OpenSourcePage()
       }
     }
-    .navigationTitle(page.title)
-    .navigationBarTitleDisplayMode(.inline)
+    .pageTitle(page.title)
   }
 }
 

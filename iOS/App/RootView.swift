@@ -14,6 +14,7 @@ struct RootView: View {
   @Environment(\.isUnfolded) private var isUnfolded
   @Environment(\.hasTwoSides) private var hasTwoSides
   @Environment(\.rail) private var rail
+  @Environment(\.hasRow) private var hasRow
   @Namespace private var glass
   @State private var arranging: Task<Void, Never>?
 
@@ -21,7 +22,12 @@ struct RootView: View {
   /// the outer one, and its rail has room for the tabs only.
   private var hasLists: Bool { sizeClass == .regular && !isUnfolded && rail == nil }
   /// A transfer's page has a bar of its own in that place.
-  private var showsCapsule: Bool { navigator.isSelecting || (!app.active.isEmpty && navigator.transfers.isEmpty) }
+  private var showsCapsule: Bool { navigator.isSelecting || (!app.active.isEmpty && navigator.transfers.isEmpty && !(navigator.isComposing && navigator.place == .tab(.media))) }
+
+  /// The capsule that the overview grows out of: that of a page's row, or the system's.
+  private var overviewSource: AnyHashable {
+    if let source = navigator.overviewSource { AnyHashable(source) } else { AnyHashable("overview") }
+  }
 
   var body: some View {
     @Bindable var navigator = navigator
@@ -38,11 +44,12 @@ struct RootView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
-    .modifier(BottomCapsule(app: app, isShown: showsCapsule, glass: glass))
+    .modifier(BottomCapsule(app: app, isShown: showsCapsule && !hasRow, isSystem: !hasRow, glass: glass))
+    .environment(\.overviewZoom, glass)
     .tabViewSidebarFooter { StorageBar().shares(app) }
     .overlay(alignment: .top) { ToastView(toast: navigator.toast).besideTheFold(.top, alignment: .top).allowsHitTesting(false) }
     .fullScreenCover(isPresented: $navigator.showsOverview) {
-      SessionOverview().navigationTransition(.zoom(sourceID: "overview", in: glass))
+      SessionOverview().navigationTransition(.zoom(sourceID: overviewSource, in: glass))
     }
     .modifier(Sheets())
     .dropDestination(for: URL.self) { urls, _ in
@@ -180,15 +187,18 @@ extension CloudLocation {
   }
 }
 
-/// The capsule above the tab bar, while there's something to show in it.
+/// The capsule above the tab bar, while there's something to show in it. Where the row at the bottom is ours, it's in there.
 private struct BottomCapsule: ViewModifier {
   let app: AppModel
   let isShown: Bool
+  let isSystem: Bool
   let glass: Namespace.ID
 
   func body(content: Content) -> some View {
     if #available(iOS 26.1, *) {
       content.tabViewBottomAccessory(isEnabled: isShown) { capsule }
+    } else if !isSystem {
+      content
     } else {
       content.tabViewBottomAccessory { capsule }
     }
@@ -240,7 +250,7 @@ private struct Sheets: ViewModifier {
       .sheet(isPresented: $store.isAddingMagnet) { AddMagnetSheet() }
       .sheet(isPresented: $store.isCreatingTorrent) { CreateTorrentSheet() }
       .sheet(isPresented: $navigator.showsFilters) { FilterSheet() }
-      .sheet(isPresented: $navigator.showsHelp) { NavigationStack { HelpPage(isSheet: true) } }
+      .sheet(isPresented: $navigator.showsHelp) { NavigationStack { HelpPage(isSheet: true).navigationTitle("Swirl Help").navigationBarTitleDisplayMode(.inline) } }
       .fullScreenCover(item: $navigator.player) { PlayerScreen(request: $0) }
       #if DEBUG
       .fullScreenCover(isPresented: $navigator.showsWidgetGallery) { WidgetGallery() }

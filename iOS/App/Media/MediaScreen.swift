@@ -9,10 +9,17 @@ struct MediaScreen: View {
   @State private var search = ""
   @State private var openRow: String?
   @State private var wide: Halves?
+  /// How wide the downloads are.
+  @State private var room: CGFloat = 0
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.hasRow) private var hasRow
+
+  /// While there are choices to make, everything else is out of the way.
+  private var isComposing: Bool { !lookup.links.isEmpty }
 
   var body: some View {
     // Where the display is wide and folds, the links are on one side and what came of them is on the other.
-    let halves = search.isEmpty && !media.items.isEmpty ? wide : nil
+    let halves = (search.isEmpty || isComposing) && !media.items.isEmpty ? wide : nil
     let sides = halves.map { AnyLayout(HStackLayout(alignment: .top, spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: Metrics.cardSpacing))
     // What's found takes both sides.
     let found = search.isEmpty ? nil : wide?.columns()
@@ -37,35 +44,48 @@ struct MediaScreen: View {
                   .fixedSize()
                 }
               }
-              .padding(.trailing, 4)
-              .frame(minHeight: 32)
+              .padding(.trailing, hasRow ? 0 : 4)
+              // On a line with the field for links, where that's beside it.
+              .frame(minHeight: halves == nil ? 32 : 60)
               if items.isEmpty { ContentUnavailableView.search(text: search) }
+              let column = found.map { _ in min(wide?.leading ?? 0, wide?.trailing ?? 0) } ?? GridItem.column(in: room, minimum: 320)
+              let lines = TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title.keepingUnits), width: column - MediaRow.besideTitle, most: typeSize.isAccessibilitySize ? 4 : 2)
               // As many beside each other as fit: one on a phone, two or three on an iPad.
               LazyVGrid(columns: found ?? [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
                 ForEach(items) { item in
-                  MediaRow(item: item, openRow: $openRow)
+                  MediaRow(item: item, openRow: $openRow, lines: lines)
                     .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
                 }
               }
+              .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             }
             .frame(width: halves?.trailing)
           }
         }
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, lookup.links.isEmpty ? Metrics.addButtonRoom : Metrics.margin)
+        .endOfList(adds: !isComposing)
         .frame(maxWidth: .infinity)
         .moves(with: items.map(\.id))
       }
       .scrollDismissesKeyboard(.interactively)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
-      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { wide = $0 }
+      .measuresHalves { wide = $0 }
       .softBottomEdge()
       .onCanvas()
-      // Out of the way while there are choices to make.
-      .overlay { if lookup.links.isEmpty { AddMenu() } }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if isComposing, !hasRow {
+          DownloadBar(lookup: lookup).padding(.horizontal, Metrics.margin).padding(.vertical, Metrics.gap).background { BarBackdrop() }
+        }
+      }
+      .floatingAdd(!isComposing)
       .tabTitle(AppTab.media.title)
-      .searchField($search, prompt: "Search", isShown: !media.items.isEmpty)
+      .searchField($search, prompt: "Search", isShown: !media.items.isEmpty && !isComposing)
     }
+    .bottomRow(adds: !isComposing, bar: isComposing ? DownloadBar(lookup: lookup) : nil)
+    .asColumn()
+    .onChange(of: isComposing) { navigator.isComposing = isComposing }
+    .onAppear { navigator.isComposing = isComposing }
+    .onDisappear { navigator.isComposing = false }
   }
 }
 
@@ -74,13 +94,19 @@ private struct MediaRow: View {
   @Environment(Navigator.self) private var navigator
   let item: MediaItem
   @Binding var openRow: String?
+  /// Every card has the same room for its title.
+  let lines: Int
   @Environment(\.dynamicTypeSize) private var typeSize
+
+  private static let picture: CGFloat = 116
+  /// What's in a card apart from its words: margins, the picture and what's between them.
+  static let besideTitle: CGFloat = 12 + picture + 12 + 12
 
   var body: some View {
     SwipeRow(id: item.id, openRow: $openRow, leading: leading, trailing: trailing) {
       Button(action: tap) {
         HStack(spacing: 12) {
-          MediaThumbnail(address: item.thumbnail, file: item.fileURL, isAudio: item.options.kind == .audio, width: 116)
+          MediaThumbnail(address: item.thumbnail, file: item.fileURL, isAudio: item.options.kind == .audio, width: Self.picture)
             .overlay {
               if canPlay {
                 Image(systemName: "play.fill")
@@ -91,19 +117,17 @@ private struct MediaRow: View {
               }
             }
           VStack(alignment: .leading, spacing: 4) {
-            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading)
-            if item.isActive || item.state == .paused {
-              ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : item.state == .converting ? .checking : .download, height: 5)
-                .animation(Motion.isReduced ? nil : .smooth(duration: 0.6), value: item.fraction)
-            }
-            Text(MediaStatus.describe(item))
-              .font(.caption)
-              .foregroundStyle(item.state == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-              .monospacedDigit()
-              .lineLimit(typeSize.isAccessibilitySize ? 6 : item.state == .failed ? 3 : 2)
+            Text(item.title.keepingUnits)
+              .font(.subheadline.weight(.semibold))
+              .lineLimit(lines, reservesSpace: true)
               .multilineTextAlignment(.leading)
+            // Kept when a download is done, so that nothing jumps.
+            ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : item.state == .converting ? .checking : .download, height: 5)
+              .animation(Motion.isReduced ? nil : .smooth(duration: 0.6), value: item.fraction)
+              .opacity(item.isActive || item.state == .paused ? 1 : 0)
+            details
           }
-          Spacer(minLength: 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .card(radius: 22)
@@ -111,6 +135,28 @@ private struct MediaRow: View {
       .buttonStyle(.press)
       .contextMenu { menu }
       .accessibilityElement(children: .combine)
+      // All of it, also what there's no room for.
+      .accessibilityLabel(item.title + ", " + MediaStatus.describe(item))
+      .accessibilityIdentifier("card")
+    }
+  }
+
+  /// One line, which leaves out what matters least before anything would be cut. A problem has the room of the bar as well.
+  @ViewBuilder private var details: some View {
+    let texts = MediaStatus.choices(item).map(\.keepingUnits)
+    if item.state == .failed {
+      Text(verbatim: " ").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topLeading) {
+          Text(texts[0]).font(.caption).foregroundStyle(.red).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .offset(y: -6)
+        }
+    } else {
+      ViewThatFits(in: .horizontal) { ForEach(texts, id: \.self) { Text($0) } }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.6 : 1)
     }
   }
 

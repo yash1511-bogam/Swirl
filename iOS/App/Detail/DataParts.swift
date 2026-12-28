@@ -94,10 +94,10 @@ private struct PieceMap: View {
     let perTile = Double(pieces.pieceCount) / Double(count), most = Double(max(pieces.availability.max() ?? 1, 1))
     for index in 0..<count {
       let start = Int(Double(index) * perTile), end = min(max(Int(Double(index + 1) * perTile), start + 1), pieces.pieceCount)
-      var have = 0, downloading = 0.0, available = 0.0
+      var have = 0, isDownloading = false, available = 0.0
       for piece in start..<end {
         if pieces.have[piece] { have += 1 }
-        downloading += pieces.downloading[piece] ?? 0
+        isDownloading = isDownloading || pieces.downloading[piece] != nil
         available += Double(pieces.availability[piece])
       }
       let number = Double(end - start), fraction = Double(have) / number
@@ -107,10 +107,16 @@ private struct PieceMap: View {
       let path = Path(roundedRect: rect, cornerRadius: isTouched ? 5 : 3, style: .continuous)
       if fraction >= 1 {
         context.fill(path, with: .color(.accentColor))
-      } else if downloading > 0 || fraction > 0 {
-        context.fill(path, with: .color(.accentColor.opacity(0.3 + 0.5 * max(fraction, downloading / number))))
+      } else if isDownloading {
+        context.fill(path, with: .color(.accentColor.opacity(0.45)))
       } else {
         context.fill(path, with: .color(.secondary.opacity(0.12 + 0.18 * min(available / number / most, 1))))
+        if fraction > 0 {
+          // Of the pieces in this tile some are there, so that much of it is filled.
+          var part = context
+          part.clip(to: path)
+          part.fill(Path(CGRect(x: rect.minX, y: rect.maxY - rect.height * fraction, width: rect.width, height: rect.height * fraction)), with: .color(.accentColor))
+        }
       }
       if isTouched { context.stroke(path, with: .color(.primary), lineWidth: 2) }
     }

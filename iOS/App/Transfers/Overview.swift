@@ -26,31 +26,36 @@ private struct SpeedSummary: View {
   @Environment(AppSettings.self) private var settings
   @Environment(Navigator.self) private var navigator
   @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+  @Environment(\.overviewSource) private var source
+  @Environment(\.hasRow) private var hasRow
 
   var body: some View {
     let active = app.active, isInline = placement == .inline
-    HStack(spacing: 12) {
+    HStack(spacing: hasRow ? 4 : 12) {
       Button {
+        navigator.overviewSource = source
         navigator.showsOverview = true
       } label: {
         HStack(spacing: 12) {
           FillingAppIcon(progress: active.progress, size: 30)
           VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-              SpeedLabel(direction: .down, rate: store.downloadRate)
-              if !isInline {
-                SpeedLabel(direction: .up, rate: store.statistics.uploadRate)
-                if settings.alternativeSpeedsEnabled {
-                  Image(systemName: "tortoise.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Alternative speed limits are on")
-                }
-              }
+            ViewThatFits(in: .horizontal) {
+              speeds(both: !isInline)
+              speeds(both: false)
             }
             .font(.subheadline.weight(.semibold))
             if !isInline {
-              Text(caption(active)).font(.caption).foregroundStyle(.secondary).lineLimit(1).contentTransition(.numericText())
+              // Rather less than half a word.
+              ViewThatFits(in: .horizontal) {
+                ForEach(captions(active), id: \.self) { Text($0) }
+              }
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              .contentTransition(.numericText())
             }
           }
-          Spacer(minLength: 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(.rect)
       }
@@ -68,15 +73,28 @@ private struct SpeedSummary: View {
       .contentTransition(.symbolEffect(.replace))
       .buttonStyle(.pressSmall)
     }
-    .padding(.leading, 16)
+    .padding(.leading, hasRow ? 12 : 16)
     .padding(.trailing, 4)
   }
 
-  private func caption(_ active: ActiveTransfers) -> String {
-    var parts = [String(localized: "\(active.items.count) transfers")]
-    if let progress = active.progress { parts.append(Format.percent(progress)) }
-    if let eta = active.eta { parts.append(String(localized: "\(Format.eta(eta)) remaining")) }
-    return parts.joined(separator: " · ")
+  private func speeds(both: Bool) -> some View {
+    HStack(spacing: 8) {
+      SpeedLabel(direction: .down, rate: store.downloadRate)
+      if both {
+        SpeedLabel(direction: .up, rate: store.statistics.uploadRate)
+        if settings.alternativeSpeedsEnabled {
+          Image(systemName: "tortoise.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Alternative speed limits are on")
+        }
+      }
+    }
+  }
+
+  /// Everything, and shorter ones for where that doesn't fit: how many there are matters least.
+  private func captions(_ active: ActiveTransfers) -> [String] {
+    let count = String(localized: "\(active.items.count) transfers"), progress = active.isDownloading ? active.progress.map { Format.percent($0) } : nil
+    let time = active.eta.map { String(localized: "\(Format.eta($0)) remaining") }
+    let choices = [[count, progress, time], [progress, time], [time ?? progress ?? count]].map { $0.compactMap(\.self).joined(separator: " · ") }
+    return choices.filter { !$0.isEmpty }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
   }
 }
 
@@ -85,44 +103,30 @@ private struct SelectionActions: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
   let ids: [TorrentID]
-  /// Where the display folds, if the capsule lies across it.
-  @State private var crease: CGRect?
 
   var body: some View {
     let chosen = store.torrents.filter { ids.contains($0.id) }
-    let isSplit = crease.map { $0.height > $0.width } ?? false
     HStack(spacing: 0) {
-      HStack(spacing: 0) {
-        if chosen.contains(where: \.canResume) {
-          button("Resume", "play.fill") { store.resume(ids) }
-        } else {
-          button("Pause", "pause.fill") { store.pause(ids) }
-        }
-        button("Force Start", "forward.end.fill") { store.forceStart(ids) }
-        button("Copy Magnet Link", "link") {
-          store.copyMagnetLinks(ids)
-          Haptics.play(.success)
-          navigator.say(String(localized: "Magnet link copied"), symbol: "link")
-        }
+      if chosen.contains(where: \.canResume) {
+        button("Resume", "play.fill") { store.resume(ids) }
+      } else {
+        button("Pause", "pause.fill") { store.pause(ids) }
       }
-      // Three on either side of the fold, and nothing in it. Remove is next to it, away from both thumbs.
-      .frame(width: isSplit ? crease.map { max($0.midX - 24 - 8, 0) } : nil)
-      if isSplit { Color.clear.frame(width: 48, height: 1) }
-      HStack(spacing: 0) {
-        if !isSplit { share }
-        button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }
-        if isSplit { share }
-        more
+      button("Force Start", "forward.end.fill") { store.forceStart(ids) }
+      button("Copy Magnet Link", "link") {
+        store.copyMagnetLinks(ids)
+        Haptics.play(.success)
+        navigator.say(String(localized: "Magnet link copied"), symbol: "link")
       }
+      button("Share…", "square.and.arrow.up") { app.share(ids) }
+      button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }
+      more
     }
     .tint(.primary)
     .padding(.horizontal, 8)
     .disabled(ids.isEmpty)
     .opacity(ids.isEmpty ? 0.4 : 1)
-    .onGeometryChange(for: CGRect?.self) { $0.crease } action: { crease = $0 }
   }
-
-  private var share: some View { button("Share…", "square.and.arrow.up") { app.share(ids) } }
 
   private var more: some View {
     Menu {
@@ -188,8 +192,8 @@ struct SessionOverview: View {
             .card()
 
             SideBySide(spacing: 8) {
-              bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
               bigButton("Pause All", "pause.fill", isOn: store.canPauseAny) { app.pauseAll() }
+              bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
             }
           }
           .frame(width: halves?.leading)
@@ -233,7 +237,7 @@ struct SessionOverview: View {
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
       }
-      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+      .measuresHalves { halves = $0 }
       .onCanvas()
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
     }
@@ -260,17 +264,29 @@ struct SessionOverview: View {
 /// One thing that's moving, with its own filling arrow.
 private struct MovingRow: View {
   let item: ActiveTransfers.Item
+  @Environment(MediaStore.self) private var media
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
+    let isConverting = media.items.contains { $0.id == item.id && $0.state == .converting }
     HStack(spacing: 12) {
       FillingAppIcon(progress: item.progress, size: 30)
       VStack(alignment: .leading, spacing: 2) {
         Text(item.name).font(.subheadline.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
-        SpeedLabel(direction: item.direction == .upload ? .up : .down, rate: item.rate).font(.caption).foregroundStyle(.secondary)
+        Group {
+          if isConverting { Text("Converting…") } else { SpeedLabel(direction: item.direction == .upload ? .up : .down, rate: item.rate) }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
-      Text(item.progress.map { Format.percent($0) } ?? "—").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+      // An upload has no end, so it says how much was shared.
+      if let ratio = item.ratio {
+        Label(Format.ratio(ratio), systemImage: "arrow.up.arrow.down").labelStyle(TightLabelStyle()).accessibilityLabel("Ratio").accessibilityValue(Format.ratio(ratio))
+          .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+      } else if !isConverting {
+        Text(item.progress.map { Format.percent($0) } ?? "—").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+      }
     }
     .accessibilityElement(children: .combine)
   }

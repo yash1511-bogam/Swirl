@@ -19,7 +19,7 @@ struct TransfersProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
     let state = SharedTransferState.read()?.current()
     // The app reloads timelines when transfers change; this is only for when it can't.
-    let isActive = (state?.activeCount ?? 0) > 0 && state?.appIsRunning == true
+    let isActive = state.map { $0.appIsRunning && ($0.activeCount > 0 || $0.downloadRate >= 1) } ?? false
     completion(Timeline(entries: [TransfersEntry(date: .now, state: state)], policy: .after(.now + (isActive ? 5 * 60 : 30 * 60))))
   }
 }
@@ -139,13 +139,14 @@ private struct Mark: View {
 private struct Line: View {
   let value: Double
   let isPaused: Bool
+  var isUpload = false
 
   var body: some View {
     GeometryReader { geometry in
       ZStack(alignment: .leading) {
         Capsule().fill(.quaternary)
         Capsule()
-          .fill(isPaused ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+          .fill(isPaused ? AnyShapeStyle(.secondary) : AnyShapeStyle(isUpload ? Color.green : .accentColor))
           .frame(width: max(geometry.size.width * min(max(value, 0), 1), value > 0 ? 6 : 0))
           .widgetAccentable()
       }
@@ -170,8 +171,12 @@ private struct RoundButton<Action: AppIntent>: View {
         .frame(width: size, height: size)
         .background(isOn ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.accentColor.opacity(0.16)), in: .circle)
         .contentTransition(.symbolEffect(.replace))
+        // It can be touched up to halfway to its neighbour, without taking more room.
+        .padding(4)
+        .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .padding(-4)
     .widgetAccentable()
     .accessibilityLabel(title)
     .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -192,7 +197,7 @@ private struct Row: View {
             Spacer(minLength: 2)
             Text(detail).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1).fixedSize()
           }
-          Line(value: transfer.progress, isPaused: transfer.isPaused)
+          Line(value: transfer.progress, isPaused: transfer.isPaused, isUpload: transfer.isComplete)
         }
       }
       if !transfer.isComplete {
@@ -208,6 +213,8 @@ private struct Row: View {
   private var detail: String {
     if transfer.isPaused { return String(localized: "Paused") }
     if transfer.isComplete { return transfer.uploadRate >= 1 ? "↑ \(Format.rate(transfer.uploadRate))" : String(localized: "Done") }
+    // Nothing is known about it yet.
+    if transfer.activity == "fetchingMetadata" { return "—" }
     if let eta = transfer.eta, !isNarrow { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
     return Format.percent(transfer.progress)
   }
@@ -238,7 +245,8 @@ private struct SmallView: View {
       HStack(alignment: .top) {
         Mark(progress: state.overallProgress, size: 44)
         Spacer(minLength: 0)
-        if state.downloadingCount > 0 || state.pausedCount == 0 {
+        // A video that's being downloaded isn't in the count.
+        if state.downloadingCount > 0 || state.downloadRate >= 1 || state.pausedCount == 0 {
           RoundButton(title: "Pause All", symbol: "pause.fill", action: PauseAllTransfersIntent())
         } else {
           RoundButton(title: "Resume All", symbol: "play.fill", action: ResumeAllTransfersIntent())
@@ -320,14 +328,14 @@ private struct LargeView: View {
   }
 
   private func list(_ transfers: ArraySlice<SharedTransferState.Transfer>, completed: Int) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
+    let finished = state.finished(besides: transfers)
+    return VStack(alignment: .leading, spacing: 0) {
       if transfers.isEmpty {
         Text("No active transfers").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        ForEach(transfers) { Row(transfer: $0).frame(minHeight: 36, maxHeight: 52) }
+        ForEach(transfers) { Row(transfer: $0).frame(minHeight: 36, maxHeight: .infinity) }
       }
-      if completed > 0, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(completed)).padding(.top, 8) }
-      Spacer(minLength: 0)
+      if completed > 0, !finished.isEmpty { Completed(transfers: finished.prefix(completed)).padding(.top, 8) }
     }
   }
 }
@@ -336,7 +344,7 @@ private struct ExtraLargeView: View {
   let state: SharedTransferState
 
   var body: some View {
-    let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
+    let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }, finished = state.finished(besides: transfers)
     HStack(alignment: .top, spacing: 24) {
       VStack(alignment: .leading, spacing: 12) {
         Mark(progress: state.overallProgress, size: 92)
@@ -356,12 +364,25 @@ private struct ExtraLargeView: View {
           Count(title: "Queued", value: state.queuedCount)
           Count(title: "Paused", value: state.pausedCount)
         }
-        if transfers.isEmpty { Text("No active transfers").foregroundStyle(.secondary) }
-        ForEach(transfers.prefix(6)) { Row(transfer: $0) }
-        if transfers.count < 5, !state.recentlyCompleted.isEmpty { Completed(transfers: state.recentlyCompleted.prefix(3)) }
-        Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 0) {
+          if transfers.isEmpty {
+            Text("No active transfers").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else {
+            // The rows share the whole height.
+            ForEach(transfers.prefix(6)) { Row(transfer: $0).frame(maxHeight: .infinity) }
+          }
+          if transfers.count < 5, !finished.isEmpty { Completed(transfers: finished.prefix(3)) }
+        }
       }
     }
+  }
+}
+
+extension SharedTransferState {
+  /// What finished lately and isn't in the list above already, because it's being shared.
+  fileprivate func finished(besides shown: some Sequence<Transfer>) -> [Transfer] {
+    let ids = Set(shown.map(\.id))
+    return recentlyCompleted.filter { !ids.contains($0.id) }
   }
 }
 
@@ -433,10 +454,11 @@ struct AccessoryView: View {
         LayeredArrow(size: 15, isPlain: true).widgetAccentable()
         Text(verbatim: first?.name ?? "Swirl").font(.headline).lineLimit(1).widgetAccentable()
       }
-      if let state, let first {
+      if let first {
         ProgressView(value: first.progress).progressViewStyle(.linear).widgetAccentable()
         HStack(spacing: 8) {
-          Text(verbatim: "↓ " + Format.rate(state.downloadRate, idle: Format.zeroRate))
+          // Its own speed, like the name above it and the time beside it.
+          Text(verbatim: "↓ " + Format.rate(first.downloadRate, idle: Format.zeroRate))
           if let eta = first.eta { Text(verbatim: Format.eta(eta)).foregroundStyle(.secondary) }
         }
         .font(.caption)

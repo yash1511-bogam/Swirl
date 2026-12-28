@@ -136,6 +136,12 @@ struct Tag: View {
   }
 }
 
+private struct BesideCards: ViewModifier {
+  @Environment(\.hasRow) private var hasRow
+
+  func body(content: Content) -> some View { content.padding(.horizontal, hasRow ? 0 : 4) }
+}
+
 /// The title above a group of cards.
 struct GroupTitle: View {
   let title: LocalizedStringKey
@@ -145,7 +151,7 @@ struct GroupTitle: View {
     Text(title)
       .font(.headline)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 4)
+      .besideCards()
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -153,8 +159,11 @@ struct GroupTitle: View {
 extension View {
   /// The line above a list on a transfer's page. Its buttons can be hit well above and below it.
   func partHeader() -> some View {
-    font(.subheadline).frame(minHeight: 24).padding(.horizontal, 4).contentShape(.rect.inset(by: -12))
+    font(.subheadline).frame(minHeight: 24).besideCards().contentShape(.rect.inset(by: -12))
   }
+
+  /// Words above or below cards begin a little further in than those, except where everything on a page begins on one line.
+  func besideCards() -> some View { modifier(BesideCards()) }
 }
 
 /// One of a few choices, all of which can be seen at once.

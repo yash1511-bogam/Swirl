@@ -43,12 +43,11 @@ struct CloudScreen: View {
                 } label: {
                   HStack(spacing: 8) {
                     CloudIcon(provider: provider, size: 36)
-                    Text(provider.title)
-                      .font(.subheadline.weight(.semibold))
-                      .lineLimit(2)
-                      .minimumScaleFactor(0.85)
-                      .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
+                    // Every card has room for two lines.
+                    Text(verbatim: "\n").font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity)
+                      .overlay(alignment: .leading) {
+                        Text(provider.title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+                      }
                   }
                   .padding(12)
                   .frame(maxWidth: .infinity, minHeight: 60)
@@ -56,13 +55,14 @@ struct CloudScreen: View {
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel("Add \(provider.title)")
+                .accessibilityIdentifier("storage")
               }
             }
           }
           Label("Your keys are saved on this device only, protected by post-quantum encryption and its Secure Enclave.", systemImage: "lock.shield")
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
+            .besideCards()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Metrics.margin)
@@ -70,12 +70,14 @@ struct CloudScreen: View {
         .frame(maxWidth: .infinity)
         .moves(with: cloud.accounts.map(\.id))
       }
-      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+      .measuresHalves { halves = $0 }
       .softBottomEdge()
       .onCanvas()
       .tabTitle(AppTab.cloud.title)
       .navigationDestination(for: CloudLocation.self) { CloudBrowser(location: $0) { editing = $0 } }
     }
+    .bottomRow()
+    .asColumn()
     #if DEBUG
     .onAppear {
       if Demo.value("-screen") == "connect" { adding = Demo.value("-provider").flatMap(CloudProvider.init) ?? .backblaze }
@@ -135,9 +137,11 @@ private struct ConnectionCard: View {
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.trailing, 40)
       }
       .padding(16)
+      .frame(maxHeight: .infinity)
       .card(radius: 22)
     }
     .buttonStyle(.press)
+    .accessibilityIdentifier("connection")
     .overlay(alignment: .trailing) { ConnectionMenu(account: account, edit: edit).frame(width: 52).padding(.trailing, 4) }
   }
 }

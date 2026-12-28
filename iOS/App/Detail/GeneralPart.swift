@@ -50,10 +50,15 @@ struct GeneralPart: View {
       HStack {
         Text("Priority")
         Spacer()
-        Picker("Priority", selection: Binding(get: { torrent.priority }, set: { store.setPriority([torrent.id], $0) })) {
-          ForEach(TransferPriority.ordered) { Label($0.title, systemImage: $0.symbol).tag($0) }
+        Menu {
+          Picker("Priority", selection: Binding(get: { torrent.priority }, set: { store.setPriority([torrent.id], $0) })) {
+            ForEach(TransferPriority.ordered) { Label($0.title, systemImage: $0.symbol).tag($0) }
+          }
+        } label: {
+          choice(torrent.priority.title)
         }
-        .labelsHidden()
+        .accessibilityLabel("Priority")
+        .accessibilityValue(torrent.priority.title)
       }
       HStack {
         Text("Labels")
@@ -61,22 +66,32 @@ struct GeneralPart: View {
         Menu {
           LabelChoices(ids: [torrent.id])
         } label: {
-          Text(torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", ")).lineLimit(1)
-          Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+          choice(torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", "))
         }
+        .accessibilityLabel("Labels")
+        .accessibilityValue(torrent.labels.joined(separator: ", "))
       }
       Toggle("Download Sequentially", isOn: Binding(get: { torrent.isSequential }, set: { store.setSequential([torrent.id], $0) }))
       Toggle("Limit Download Speed", isOn: $limitsDownload.animation(Motion.considerate(Motion.regular)))
       if limitsDownload { KilobyteRow(title: "Download Limit", value: $downloadKB) }
       Toggle("Limit Upload Speed", isOn: $limitsUpload.animation(Motion.considerate(Motion.regular)))
       if limitsUpload { KilobyteRow(title: "Upload Limit", value: $uploadKB) }
-      Toggle("Stop seeding at ratio", isOn: $stopsAtRatio.animation(Motion.considerate(Motion.regular)))
+      Toggle("Stop Seeding at Ratio", isOn: $stopsAtRatio.animation(Motion.considerate(Motion.regular)))
       if stopsAtRatio {
         Stepper(value: $ratio.felt, in: 0.1...20, step: 0.1) { InfoRow("Ratio", ratio.formatted(.number.precision(.fractionLength(1)))) }
       }
-      Toggle("Stop seeding after a time", isOn: $stopsAfterTime.animation(Motion.considerate(Motion.regular)))
+      Toggle("Stop Seeding After a Time", isOn: $stopsAfterTime.animation(Motion.considerate(Motion.regular)))
       if stopsAfterTime { Stepper("\(hours) hours", value: $hours.felt, in: 1...720) }
     }
+  }
+
+  /// What's chosen in a menu. It can be hit in all of its row's height.
+  private func choice(_ text: String) -> some View {
+    HStack(spacing: 4) {
+      Text(text).lineLimit(1)
+      Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+    }
+    .contentShape(.rect.inset(by: -12))
   }
 
   private var location: some View {

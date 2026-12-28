@@ -11,6 +11,14 @@ struct TransferCard: View {
   var isChosen: Bool?
   var isInspected = false
   var isLifted = false
+  /// In two columns every card is equally high: with room for this many lines in its name and below it, and for labels if any of them
+  /// has some.
+  var room: Room?
+  struct Room {
+    var name: Int, status: Int, labels: Bool
+  }
+  /// What's beside the name: margins, the dial, and what's between them.
+  static let besideName: CGFloat = 16 + 50 + 12 + 16
   /// The place in the queue, while its order is being changed.
   var position: Int?
 
@@ -24,7 +32,7 @@ struct TransferCard: View {
       VStack(alignment: .leading, spacing: isCompact ? 2 : 4) {
         Text(torrent.name)
           .font(isCompact ? .subheadline.weight(.medium) : .headline)
-          .lineLimit(typeSize.isAccessibilitySize ? 4 : isCompact ? 1 : 2)
+          .lineLimit(room?.name ?? (typeSize.isAccessibilitySize ? 4 : isCompact ? 1 : 2), reservesSpace: room != nil)
           .truncationMode(.middle)
           .fixedSize(horizontal: false, vertical: true)
         status
@@ -35,6 +43,8 @@ struct TransferCard: View {
     .padding(isCompact ? 12 : 16)
     // Room for the handle.
     .padding(.trailing, position == nil ? 0 : 40)
+    // As tall as the one beside it.
+    .frame(maxHeight: .infinity, alignment: isCompact ? .center : .top)
     .card(radius: isCompact ? 18 : Metrics.cardRadius, isLifted: isLifted)
     .overlay {
       if isChosen == true || isInspected {
@@ -46,6 +56,7 @@ struct TransferCard: View {
     .accessibilityLabel(torrent.name)
     .accessibilityValue(spoken)
     .accessibilityAddTraits(isChosen == true ? [.isButton, .isSelected] : .isButton)
+    .accessibilityIdentifier("card")
   }
 
   // MARK: Left
@@ -104,7 +115,7 @@ struct TransferCard: View {
       } else {
         Text(status(torrent))
           .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-          .lineLimit(typeSize.isAccessibilitySize || torrent.activity == .error ? 3 : 1)
+          .lineLimit(room?.status ?? (typeSize.isAccessibilitySize || torrent.activity == .error ? 3 : 1), reservesSpace: room != nil)
       }
       if torrent.priority > .normal {
         Image(systemName: torrent.priority.symbol).imageScale(.small).foregroundStyle(.tint)
@@ -145,6 +156,8 @@ struct TransferCard: View {
       .lineLimit(1)
       if !torrent.labels.isEmpty {
         HStack(spacing: 8) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
+      } else if room?.labels == true {
+        Tag(title: " ").hidden()
       }
     }
   }

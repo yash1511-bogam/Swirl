@@ -12,7 +12,9 @@ final class WidgetBridge {
   private var lastWrite = Date.distantPast
   private var lastReload = Date.distantPast
 
-  func publish(_ update: SessionUpdate, alternativeSpeeds: Bool, includeCompleted: Bool) {
+  /// What the widgets show, with the same numbers as the app's overview.
+  /// - Parameter active: What's moving, with videos and music. Its speed has every download once, so the engine's own total isn't added to it.
+  static func state(for update: SessionUpdate, active: ActiveTransfers, alternativeSpeeds: Bool, includeCompleted: Bool) -> SharedTransferState {
     let torrents = update.torrents
     func transfer(_ t: TorrentSnapshot) -> SharedTransferState.Transfer {
       SharedTransferState.Transfer(
@@ -21,12 +23,15 @@ final class WidgetBridge {
     }
     func rank(_ t: TorrentSnapshot) -> Int { t.activity == .downloading ? 0 : t.activity.isActive ? 1 : 2 }
     let downloading = torrents.filter { $0.activity == .downloading || $0.activity == .fetchingMetadata }
-    let wanted = downloading.reduce(Int64(0)) { $0 + $1.wantedSize }
-    let ordered = torrents.sorted {
-      rank($0) != rank($1) ? rank($0) < rank($1) : $0.downloadRate + $0.uploadRate > $1.downloadRate + $1.uploadRate
-    }
+    // Those that are equally fast stay in the order of the queue.
+    let ordered = torrents.enumerated().sorted {
+      let (a, b) = ($0.element, $1.element)
+      if rank(a) != rank(b) { return rank(a) < rank(b) }
+      let (first, second) = (a.downloadRate + a.uploadRate, b.downloadRate + b.uploadRate)
+      return first != second ? first > second : $0.offset < $1.offset
+    }.map(\.element)
     var state = SharedTransferState()
-    state.downloadRate = update.statistics.downloadRate
+    state.downloadRate = active.downloadRate
     state.uploadRate = update.statistics.uploadRate
     state.activeCount = torrents.count { $0.activity.isActive }
     state.downloadingCount = downloading.count
@@ -35,7 +40,7 @@ final class WidgetBridge {
     state.pausedCount = torrents.count { $0.activity == .paused || $0.activity == .stopped }
     state.completedCount = torrents.count(where: \.isComplete)
     state.totalCount = torrents.count
-    state.overallProgress = wanted > 0 ? Double(downloading.reduce(Int64(0)) { $0 + $1.completedSize }) / Double(wanted) : nil
+    state.overallProgress = active.isDownloading ? active.progress : nil
     state.alternativeSpeeds = alternativeSpeeds
     state.sessionDownloaded = update.statistics.sessionDownloaded
     state.sessionUploaded = update.statistics.sessionUploaded
@@ -45,15 +50,21 @@ final class WidgetBridge {
       state.recentlyCompleted = torrents.filter { $0.completedDate != nil }
         .sorted { ($0.completedDate ?? .distantPast) > ($1.completedDate ?? .distantPast) }.prefix(4).map(transfer)
     }
+    return state
+  }
 
-    let signature = torrents.map { "\($0.id.rawValue):\($0.activity.rawValue):\($0.isComplete)" }.joined(separator: ",")
-      + "|\(alternativeSpeeds)|\(includeCompleted)|\(state.downloadRate >= 1)|\(state.uploadRate >= 1)"
+  func publish(_ update: SessionUpdate, active: ActiveTransfers, alternativeSpeeds: Bool, includeCompleted: Bool) {
+    let state = Self.state(for: update, active: active, alternativeSpeeds: alternativeSpeeds, includeCompleted: includeCompleted)
+    // A video that starts or ends changes the numbers as much as a torrent does.
+    let downloads = active.items.filter { $0.direction == .download }.map(\.id).joined(separator: ",")
+    let signature = update.torrents.map { "\($0.id.rawValue):\($0.activity.rawValue):\($0.isComplete)" }.joined(separator: ",")
+      + "|\(downloads)|\(alternativeSpeeds)|\(includeCompleted)|\(state.downloadRate >= 1)|\(state.uploadRate >= 1)"
     let now = Date.now, isMeaningful = signature != lastSignature
     if isMeaningful || now.timeIntervalSince(lastWrite) > 10 {
       state.write()
       lastWrite = now
     }
-    if isMeaningful || (state.activeCount > 0 && now.timeIntervalSince(lastReload) > 60) {
+    if isMeaningful || ((state.activeCount > 0 || !active.isEmpty) && now.timeIntervalSince(lastReload) > 60) {
       lastSignature = signature
       lastReload = now
       reload()

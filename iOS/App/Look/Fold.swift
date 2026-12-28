@@ -20,6 +20,14 @@ struct KnowsTheDisplay: ViewModifier {
   }
   @State private var display = Display()
   @State private var folds = false
+  @Environment(\.verticalSizeClass) private var height
+
+  /// Before iOS 26.1 the system's capsule can't be taken away, so a phone keeps it.
+  private var hasRow: Bool {
+    if folds || UIDevice.current.userInterfaceIdiom == .pad { return true }
+    if #available(iOS 26.1, *) { return height == .compact }
+    return false
+  }
 
   func body(content: Content) -> some View {
     content
@@ -36,6 +44,7 @@ struct KnowsTheDisplay: ViewModifier {
       .environment(\.hasTwoSides, display.hasTwoSides)
       .environment(\.rail, display.rail)
       .environment(\.folds, folds)
+      .environment(\.hasRow, hasRow)
   }
 }
 
@@ -93,11 +102,13 @@ extension GeometryProxy {
   }
 
   /// Two columns, one on either side of the fold, where a single one would be too wide. Nil on every other device. They're about the
-  /// same whether it's flat or bent, so hardly anything moves, and what's in a card is at least 24 points away from the middle.
+  /// same whether it's flat or bent, so hardly anything moves, and nothing is nearer to the middle than 24 points.
   func halves(margin: CGFloat = Metrics.margin) -> Halves? {
     guard isUnfolded, size.width >= 760, let crease, crease.height > crease.width else { return nil }
-    let gap = max(crease.width, 32)
-    return Halves(leading: crease.midX - gap / 2 - margin, gap: gap, trailing: size.width - margin - crease.midX - gap / 2)
+    let gap = max(crease.width, 48)
+    let halves = Halves(leading: crease.midX - gap / 2 - margin, gap: gap, trailing: size.width - margin - crease.midX - gap / 2)
+    // While the window is on its way to another size, the fold can still be where it was.
+    return min(halves.leading, halves.trailing) > 160 ? halves : nil
   }
 }
 
@@ -167,21 +178,23 @@ private struct FingerSized: ViewModifier {
 }
 
 private struct EndsBeforeRail: ViewModifier {
+  let fades: Bool
   @Environment(\.rail) private var rail
-
-  func body(content: Content) -> some View { content.padding(rail == .leading ? .leading : .trailing, rail == nil ? 0 : 1) }
-}
-
-private struct ReadableForm: ViewModifier {
-  @State private var margin: CGFloat = 0
+  @Environment(\.folds) private var folds
 
   func body(content: Content) -> some View {
+    let isLeading = rail == .leading, fade = fades && folds ? Metrics.margin : 0
     content
-      .safeAreaPadding(.horizontal, margin)
-      .onGeometryChange(for: CGFloat.self) { place in
-        // The rows have a margin of their own.
-        place.isUnfolded ? max((place.size.width - Metrics.readable) / 2 - Metrics.margin, 0) : 0
-      } action: { margin = $0 }
+      .padding(isLeading ? .leading : .trailing, rail == nil ? 0 : 1)
+      // A word that goes on beneath an edge that can't be seen would look cut off.
+      .mask {
+        HStack(spacing: 0) {
+          if isLeading { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: fade) }
+          Color.black
+          if !isLeading { LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fade) }
+        }
+        .padding(.vertical, -40)
+      }
   }
 }
 
@@ -220,14 +233,17 @@ extension View {
     modifier(BesideTheFold(half: half, alignment: alignment, flat: flat, isSplit: isSplit))
   }
 
+  /// Says how wide the columns beside the fold are, if there are two. A page that scrolls gets as wide as what's in it, and that's as wide as
+  /// was measured last: without a frame of its own around it, a page would stay too wide when the display got narrower.
+  func measuresHalves(_ action: @escaping (Halves?) -> Void) -> some View {
+    frame(minWidth: 0, maxWidth: .infinity).onGeometryChange(for: Halves?.self) { $0.halves() } action: { action($0) }
+  }
+
   /// The place of a small button's label, all of which can be tapped. On a phone that folds, where thumbs come from the sides, it's never smaller than a finger.
   func fingerSized(width: CGFloat? = nil, height: CGFloat? = nil) -> some View { modifier(FingerSized(width: width, height: height)) }
 
   /// For what scrolls sideways. If it touched the rail, it would carry on beneath the clock and the tabs, so it ends just before it.
-  func endsBeforeRail() -> some View { modifier(EndsBeforeRail()) }
-
-  /// Rows no wider than can be read comfortably, on a display that folds.
-  func readableForm() -> some View { modifier(ReadableForm()) }
+  func endsBeforeRail(fades: Bool = false) -> some View { modifier(EndsBeforeRail(fades: fades)) }
 
   /// For sheets with a single button, which isn't worth a rail that takes a fifth of the width.
   func barsOnTop(_ isOn: Bool = true) -> some View { modifier(BarsOnTop(isOn: isOn)) }

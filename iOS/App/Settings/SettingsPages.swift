@@ -252,13 +252,13 @@ struct QueueSettings: View {
         Text("Transfers beyond these limits wait in the queue. Force Start bypasses the queue.")
       }
       Section("Seeding Goals") {
-        Toggle("Stop seeding at ratio", isOn: $settings.ratioLimitEnabled.animation())
+        Toggle("Stop Seeding at Ratio", isOn: $settings.ratioLimitEnabled.animation())
         if settings.ratioLimitEnabled {
           Stepper(value: $settings.ratioLimit.felt, in: 0.1...20, step: 0.1) {
             LabeledContent("Ratio", value: settings.ratioLimit.formatted(.number.precision(.fractionLength(1...2))))
           }
         }
-        Toggle("Stop seeding after a time", isOn: $settings.seedTimeLimitEnabled.animation())
+        Toggle("Stop Seeding After a Time", isOn: $settings.seedTimeLimitEnabled.animation())
         if settings.seedTimeLimitEnabled {
           Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes.felt, in: 60...(24 * 60 * 30), step: 60)
         }

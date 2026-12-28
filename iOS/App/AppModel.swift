@@ -166,14 +166,15 @@ final class AppModel {
   }
 
   private func refreshStatus() {
-    let update = lastUpdate ?? SessionUpdate(torrents: [], statistics: SessionStatistics())
-    let active = activeTransfers(in: update.torrents)
+    let active = activeTransfers(in: lastUpdate?.torrents ?? [])
     if active != self.active { self.active = active }
+    // Until the engine has said what there is, widgets and the Live Activity keep what they had, rather than show that nothing's left.
+    guard let update = lastUpdate else { return }
     if !active.isEmpty { wasPausedByPerson = false }
     liveActivity.update(active, uploadRate: update.statistics.uploadRate, isEnabled: settings.showLiveActivity, wasPaused: wasPausedByPerson)
     if active.isDownloading, phone.continuesInBackground { background.begin(active) }
     background.update(active.isDownloading ? active : ActiveTransfers([]))
-    widgets.publish(update, alternativeSpeeds: settings.alternativeSpeedsEnabled, includeCompleted: settings.widgetsIncludeCompleted)
+    widgets.publish(update, active: active, alternativeSpeeds: settings.alternativeSpeedsEnabled, includeCompleted: settings.widgetsIncludeCompleted)
   }
 
   /// What's transferring now. Uploads come and go as peers ask for pieces, so one that just went quiet still
@@ -352,7 +353,7 @@ final class AppModel {
   }
 
   func play(_ file: FileSnapshot, of id: TorrentID) {
-    navigator.player = StreamRequest(torrentID: id.rawValue, fileIndex: file.index, name: file.name, isAudio: file.type?.conforms(to: .audio) == true)
+    navigator.player = StreamRequest(torrentID: id.rawValue, fileIndex: file.index, name: file.name, isAudio: MediaKinds.isMusic(file.name))
   }
 }
 

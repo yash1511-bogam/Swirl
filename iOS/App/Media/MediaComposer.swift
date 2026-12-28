@@ -9,8 +9,6 @@ struct MediaComposer: View {
   @Environment(TorrentStore.self) private var store
   @Environment(MediaStore.self) private var media
   @Environment(AppSettings.self) private var settings
-  @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
-  @State private var isAsking = false
   @FocusState private var isTyping: Bool
 
   var body: some View {
@@ -31,14 +29,17 @@ struct MediaComposer: View {
     }
     .moves(with: lookup.links)
     .moves(with: lookup.notice)
-    .fileImporter(isPresented: $isAsking, allowedContentTypes: [.folder]) { result in
+    .fileImporter(isPresented: $lookup.isAsking, allowedContentTypes: [.folder]) { result in
       guard case .success(let url) = result else { return }
       FolderAccess.remember(url)
-      download(to: .folder(url))
+      lookup.download(to: .folder(url), with: media)
     }
     .onAppear {
-      location = settings.downloadLocation
-      lookup.options = media.options
+      // The page may come back, or be made again, in the middle of choosing.
+      if lookup.links.isEmpty {
+        lookup.location = settings.downloadLocation
+        lookup.options = media.options
+      }
       #if DEBUG
       if let screen = Demo.value("-screen"), ["media-choices", "media-links"].contains(screen) { lookup.showSamples(several: screen == "media-links") }
       #endif
@@ -247,33 +248,50 @@ struct MediaComposer: View {
       }
     }
     Divider()
-    DestinationRow(location: $location)
-    Button {
-      if settings.asks(for: location) { isAsking = true } else { download(to: location) }
-    } label: {
-      VStack(spacing: 2) {
-        Label(lookup.ready.count == 1 && info.entries.isEmpty ? "Download File" : "Download All", systemImage: "arrow.down").font(.headline)
-        if let size = lookup.estimatedSize(info) { Text("About \(Format.bytes(size))").font(.caption).monospacedDigit().opacity(0.85) }
-      }
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity, minHeight: 54)
-      .background(Color.accentColor.gradient, in: .capsule)
-    }
-    .buttonStyle(.press)
-    .disabled(lookup.isLooking)
-    .opacity(lookup.isLooking ? 0.5 : 1)
+    DestinationRow(location: $lookup.location)
   }
+}
 
-  private func download(to location: SaveLocation) {
-    guard !lookup.isLooking, !lookup.ready.isEmpty else { return }
+extension LinkLookup {
+  /// The links that were found, with the choices for all of them.
+  func download(to location: SaveLocation, with media: MediaStore) {
+    guard !isLooking, !ready.isEmpty else { return }
     Haptics.play(.success)
     Motion.run {
-      for (link, info) in lookup.ready {
-        var options = lookup.options
+      for (link, info) in ready {
+        var options = options
         if !info.hasVideo { options.kind = .audio }
         media.add(link, info: info, options: options, location: location)
       }
-      lookup.keepFailures()
+      keepFailures()
+    }
+  }
+}
+
+/// Always in sight while there's something to choose, however long the choices are.
+struct DownloadBar: View {
+  let lookup: LinkLookup
+  @Environment(MediaStore.self) private var media
+  @Environment(AppSettings.self) private var settings
+
+  var body: some View {
+    if let info = lookup.info {
+      Button {
+        if settings.asks(for: lookup.location) { lookup.isAsking = true } else { lookup.download(to: lookup.location, with: media) }
+      } label: {
+        VStack(spacing: 0) {
+          Label(lookup.ready.count == 1 && info.entries.isEmpty ? "Download File" : "Download All", systemImage: "arrow.down").font(.headline)
+          if let size = lookup.estimatedSize(info) { Text("About \(Format.bytes(size))").font(.caption).monospacedDigit().opacity(0.85) }
+        }
+        .foregroundStyle(.white)
+        .barText()
+        .frame(maxWidth: .infinity, minHeight: Metrics.row, maxHeight: Metrics.row)
+        .contentShape(.capsule)
+      }
+      .buttonStyle(.plain)
+      .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+      .disabled(lookup.isLooking)
+      .opacity(lookup.isLooking ? 0.5 : 1)
     }
   }
 }

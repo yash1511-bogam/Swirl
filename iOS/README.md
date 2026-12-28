@@ -25,6 +25,11 @@ xcrun simctl launch booted app.bitrig.swirl.ios -demo -screen detail -section fi
 columns fit. `FoldTests` opens, bends and closes the simulator on every main screen. It needs Xcode 27.3, the first one that can move
 the hinge, and an iPhone Duo.
 
+**The row at the bottom.** Except on a phone that's held upright, everything at the bottom of a page is one row, 52 points high
+(`App/Look/BottomRow.swift`): what's moving, the +, and under an open transfer its buttons. On a closed iPhone that folds, those stand
+in the strip beside the page. `LandscapeTests.testRow` and `FoldTests` read the frames, compare them, and write them to
+`build/screens/ios/measures.txt`.
+
 **Words.** After adding text, build once and run `Scripts/strings.py <derived data>`. It fills the catalogs from the Mac
 app's translations and lists what's missing. Add that to `Scripts/new-strings.json` and run it again.
 

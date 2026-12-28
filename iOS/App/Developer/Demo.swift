@@ -42,8 +42,39 @@ enum Demo {
     }
   }
 
+  // SURVEY BEGIN
+  private static func walk(_ view: UIView, _ depth: Int, _ text: inout String) {
+    let name = String(describing: type(of: view)).prefix(70), frame = view.convert(view.bounds, to: nil), safe = view.safeAreaInsets, room = view.directionalLayoutMargins
+    if depth < 60, frame.width > 0 {
+      let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { String(format: "%.1f", $0) }.joined(separator: " ")
+      text += String(repeating: " ", count: depth) + name + " " + numbers
+      text += " safe \(safe.top),\(safe.left),\(safe.bottom),\(safe.right) m \(room.leading),\(room.trailing)" + (view.isHidden ? " hidden" : "") + "\n"
+    }
+    for next in view.subviews { walk(next, depth + 1, &text) }
+  }
+
+  static func survey() {
+    guard let path = value("-survey") else { return }
+    Task {
+      while true {
+        try? await Task.sleep(for: .seconds(2))
+        var text = ""
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+          text += "status \(scene.statusBarManager?.statusBarFrame ?? .zero)\n"
+          for window in scene.windows {
+            text += "window \(window.frame) safe \(window.safeAreaInsets)\n"
+            walk(window, 0, &text)
+          }
+        }
+        try? text.write(toFile: path, atomically: true, encoding: .utf8)
+      }
+    }
+  }
+  // SURVEY END
+
   /// Fills the app with samples instead of starting the engine.
   static func prepare(_ app: AppModel) {
+    survey()
     UserDefaults.standard.set(value("-screen") != "welcome", forKey: "hasCompletedOnboarding")
     app.settings.compactRows = has("-compact")
     app.settings.alternativeSpeedsEnabled = has("-slow")
@@ -74,6 +105,7 @@ enum Demo {
         app.tick()
       }
     }
+    if UIDevice.current.userInterfaceIdiom == .pad { calmSidebar() }
     let navigator = app.navigator, store = app.store
     if let tab = value("-tab").flatMap(AppTab.init) { navigator.open(tab) }
     if let filter = value("-filter").flatMap(TransferFilter.init) { store.sidebarSelection = .filter(filter) }
@@ -144,6 +176,20 @@ enum Demo {
     }
   }
 
+  /// With a keyboard, as simulators have one, the sidebar's chosen row is blue as long as the arrow keys would move it, and grey on pages
+  /// that have something for them. In pictures it's always the same.
+  private static func calmSidebar() {
+    func calm(_ view: UIView) {
+      if let list = view as? UICollectionView { list.allowsFocus = false } else { view.subviews.forEach(calm) }
+    }
+    Task {
+      while true {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { scene.windows.forEach(calm) }
+        try? await Task.sleep(for: .milliseconds(500))
+      }
+    }
+  }
+
   private static func rotate() {
     Task {
       try? await Task.sleep(for: .milliseconds(300))
@@ -156,7 +202,7 @@ enum Demo {
   /// What a link leads to, for looking at the choices.
   static let link: MediaInfo = {
     var info = MediaInfo(title: "Big Buck Bunny – 60 fps 4K")
-    info.author = "Blender"
+    info.author = "Blender Studio"
     info.duration = 635
     if SampleDrive.isForStores { info.thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg" }
     info.qualities = [

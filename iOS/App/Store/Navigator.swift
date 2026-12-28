@@ -46,6 +46,8 @@ final class Navigator {
   var hasSidebar = false
   /// On the inner display of a phone that folds: a transfer opens beside the list there. Closed, it has a page of its own.
   var opensBeside = false
+  /// A link's format and quality are being chosen on the video page.
+  var isComposing = false
   /// The queue is being put in order.
   var isReordering = false
 
@@ -62,6 +64,8 @@ final class Navigator {
 
   var isAdding = false
   var showsOverview = false
+  /// The capsule it was opened from.
+  @ObservationIgnored var overviewSource: UUID?
   var showsFilters = false
   var showsHelp = false
   #if DEBUG

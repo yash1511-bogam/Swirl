@@ -14,7 +14,7 @@ struct Greeting: View {
         Text(news(finished))
           .font(.subheadline)
           .foregroundStyle(.secondary)
-          .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+          .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
           .minimumScaleFactor(0.8)
           .truncationMode(.middle)
       }
@@ -31,7 +31,7 @@ struct Greeting: View {
         .buttonStyle(.pressSmall)
       }
     }
-    .padding(.horizontal, 4)
+    .besideCards()
     .accessibilityElement(children: .contain)
   }
 

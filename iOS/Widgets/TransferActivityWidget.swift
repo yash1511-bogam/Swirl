@@ -100,7 +100,7 @@ struct RoundStatus: View {
     .frame(width: 24, height: 24)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(state.isPaused ? "Paused" : state.isUploading ? "Uploading" : "Downloading")
-    .accessibilityValue(state.progress.map { Format.percent($0) } ?? "")
+    .accessibilityValue(state.isUploading ? "" : state.progress.map { Format.percent($0) } ?? "")
   }
 }
 
@@ -183,7 +183,7 @@ private struct ActivityBody: View {
           speed("arrow.down", state.downloadRate)
           speed("arrow.up", state.uploadRate)
           Spacer(minLength: 0)
-          if let progress = state.progress { Text(Format.percent(progress)).contentTransition(.numericText()) }
+          if let progress = state.progress, !state.isUploading { Text(Format.percent(progress)).contentTransition(.numericText()) }
         }
         .font(.subheadline.weight(.medium))
         .monospacedDigit()
@@ -198,7 +198,8 @@ private struct ActivityBody: View {
       Text(item.name).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 4)
       speed(item.isUpload ? "arrow.up" : "arrow.down", item.rate).foregroundStyle(.white.opacity(0.65))
-      Text(item.progress.map { Format.percent($0) } ?? "—").frame(minWidth: 38, alignment: .trailing)
+      // An upload has no end that a percentage could lead to. Its place stays free, so that the speeds are below each other.
+      Text(item.isUpload ? "" : item.progress.map { Format.percent($0) } ?? "—").frame(minWidth: 38, alignment: .trailing)
     }
     .font(.footnote.weight(.medium))
     .monospacedDigit()
@@ -242,7 +243,7 @@ private enum ActivityWords {
     if state.isPaused { return String(localized: "Paused") }
     if isStale { return String(localized: "Open Swirl to update") }
     var parts: [String] = []
-    if let progress = state.progress, state.count > 1 { parts.append(Format.percent(progress)) }
+    if let progress = state.progress, state.count > 1, !state.isUploading { parts.append(Format.percent(progress)) }
     if state.isUploading {
       parts.append(String(localized: "Uploading"))
     } else if state.progress == nil {

@@ -43,8 +43,8 @@ struct FilterBar: View {
           .padding(.horizontal, Metrics.margin)
         }
         .scrollIndicators(.hidden)
+        .endsBeforeRail(fades: true)
         .padding(.horizontal, -Metrics.margin)
-        .endsBeforeRail()
         .onChange(of: store.sidebarSelection, initial: true) { _, new in if let new { withAnimation(Motion.considerate(Motion.regular)) { scroll.scrollTo(new, anchor: .center) } } }
       }
     }

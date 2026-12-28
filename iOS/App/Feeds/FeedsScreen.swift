@@ -9,6 +9,7 @@ struct FeedsScreen: View {
   @State private var openRow: String?
   @State private var editing: Feed?
   @State private var halves: Halves?
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     @Bindable var store = store
@@ -18,8 +19,8 @@ struct FeedsScreen: View {
         if feeds.feeds.isEmpty { nothing } else { list(items).softBottomEdge() }
       }
       .onCanvas()
-      .overlay { if !feeds.feeds.isEmpty { AddMenu() } }
-      .tabTitle(AppTab.feeds.title)
+      .floatingAdd(!feeds.feeds.isEmpty)
+      .tabTitle(AppTab.feeds.title, hasButtons: !feeds.feeds.isEmpty)
       .searchField($search, prompt: "Search Feeds", isShown: !feeds.feeds.isEmpty)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
@@ -30,6 +31,8 @@ struct FeedsScreen: View {
         }
       }
     }
+    .bottomRow(adds: !feeds.feeds.isEmpty)
+    .asColumn()
     #if DEBUG
     .onAppear {
       if Demo.value("-screen") == "feed" { chosen = feeds.feeds.first?.id }
@@ -85,8 +88,8 @@ struct FeedsScreen: View {
           .padding(.horizontal, Metrics.margin)
         }
         .scrollIndicators(.hidden)
+        .endsBeforeRail(fades: true)
         .padding(.horizontal, -Metrics.margin)
-        .endsBeforeRail()
         if let feed = chosen.flatMap(feeds.feed) { rule(feed) }
         if items.isEmpty {
           if search.isEmpty {
@@ -96,16 +99,19 @@ struct FeedsScreen: View {
           }
         }
         CardColumns(halves: halves) {
-          ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
+          let lines = halves.map { sides in
+            TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title), width: min(sides.leading, sides.trailing) - FeedCard.besideTitle, most: typeSize.isAccessibilitySize ? 6 : 3)
+          }
+          ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow, lines: lines) }
         }
       }
       .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, Metrics.addButtonRoom)
+      .endOfList(adds: true)
       .frame(maxWidth: .infinity)
       .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
-    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+    .measuresHalves { halves = $0 }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 
@@ -132,6 +138,10 @@ private struct FeedCard: View {
   let item: FeedItem
   let feedTitle: String
   @Binding var openRow: String?
+  /// In two columns, every card has the same room for its title.
+  let lines: Int?
+  /// Margins, the dot, the button, and what's between them.
+  static let besideTitle: CGFloat = 16 + 9 + 12 + 12 + Metrics.touch + 16
 
   private var canDownload: Bool { !item.isDownloaded && (item.torrentURL != nil || item.link != nil) }
 
@@ -151,7 +161,7 @@ private struct FeedCard: View {
           .frame(width: 9, height: 9)
           .accessibilityLabel(item.isRead ? "" : "Unread")
         VStack(alignment: .leading, spacing: 4) {
-          Text(item.title).font(.subheadline.weight(item.isRead ? .regular : .semibold)).lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
+          Text(item.title).font(.subheadline.weight(item.isRead ? .regular : .semibold)).lineLimit(lines ?? (typeSize.isAccessibilitySize ? 6 : 3), reservesSpace: lines != nil)
           Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         }
         Spacer(minLength: 0)
@@ -168,6 +178,7 @@ private struct FeedCard: View {
         }
       }
       .padding(16)
+      .frame(maxHeight: .infinity)
       .card(radius: 20)
       .contentShape(.rect)
       .onTapGesture {
@@ -179,6 +190,7 @@ private struct FeedCard: View {
         if let link = item.link { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(link) } }
       }
       .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("card")
     }
   }
 

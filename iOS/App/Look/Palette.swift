@@ -66,19 +66,14 @@ struct CardBackground: ViewModifier {
 
 private struct SoftBottomEdge: ViewModifier {
   private let fade: CGFloat = 24
+  @Environment(\.rowRoom) private var room
 
   func body(content: Content) -> some View {
-    content.overlay {
+    content.safeAreaPadding(.bottom, room).overlay {
       GeometryReader { page in
-        let bars = page.safeAreaInsets.bottom
-        LinearGradient(
-          stops: [
-            .init(color: .canvas.opacity(0), location: 0), .init(color: .canvas.opacity(0.78), location: fade / (bars + fade)),
-            .init(color: .canvas.opacity(0.94), location: 1),
-          ], startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: bars + fade)
-        .offset(y: page.size.height - fade)
+        let bars = max(page.safeAreaInsets.bottom + room, 0)
+        // The room for the row includes a gap above it.
+        EdgeFade(height: room > 0 ? fade + Metrics.gap : fade).frame(height: bars + fade).offset(y: page.size.height - room - fade)
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
@@ -86,16 +81,101 @@ private struct SoftBottomEdge: ViewModifier {
   }
 }
 
+/// What scrolls down here fades out, and from the bars' upper edge on it's gone. Words would shine through glass, and between it.
+private struct EdgeFade: View {
+  let height: CGFloat
+
+  var body: some View {
+    VStack(spacing: 0) {
+      LinearGradient(
+        stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas.opacity(0.6), location: 0.5), .init(color: .canvas, location: 1)],
+        startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: height)
+      Color.canvas
+    }
+  }
+}
+
 /// The same behind a bar that a page or sheet brings itself.
 struct BarBackdrop: View {
   var body: some View {
-    LinearGradient(
-      stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas.opacity(0.85), location: 0.35), .init(color: .canvas, location: 1)],
-      startPoint: .top, endPoint: .bottom
-    )
-    .padding(.top, -24)
+    EdgeFade(height: 32).padding(.top, -24)
     .ignoresSafeArea()
     .allowsHitTesting(false)
+  }
+}
+
+/// The system's title and search field have margins of their own, and none at all beside a strip. This gives the field those of the cards
+/// below it, and begins the title where the words in a card's title above a list do.
+private struct BarEdges: UIViewControllerRepresentable {
+  let rail: HorizontalEdge?
+
+  func makeUIViewController(context: Context) -> Finder { Finder() }
+  func updateUIViewController(_ finder: Finder, context: Context) {
+    finder.view.setNeedsLayout()
+  }
+
+  final class Finder: UIViewController {
+    override func loadView() {
+      view = UIView()
+      view.isUserInteractionEnabled = false
+    }
+
+    override func viewDidLayoutSubviews() {
+      super.viewDidLayoutSubviews()
+      align()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+      super.viewSafeAreaInsetsDidChange()
+      align()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+      super.viewDidAppear(animated)
+      align()
+    }
+
+    private func align() {
+      guard let bar = navigationController?.navigationBar else { return }
+      let isMirrored = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft, safe = bar.safeAreaInsets
+      let leading = isMirrored ? safe.right : safe.left, trailing = isMirrored ? safe.left : safe.right
+      for view in [bar, bar.topItem?.searchController?.searchBar].compactMap(\.self) {
+        var edges = view.directionalLayoutMargins
+        edges.leading = Metrics.margin + leading
+        edges.trailing = Metrics.margin + trailing
+        guard view.directionalLayoutMargins != edges else { continue }
+        // Otherwise they'd be added to those of the display, and never be smaller than the system's own.
+        view.insetsLayoutMarginsFromSafeArea = false
+        view.preservesSuperviewLayoutMargins = false
+        view.directionalLayoutMargins = edges
+        view.setNeedsLayout()
+      }
+      // Beside a strip on its leading side, the title begins right at it.
+      let indent = leading > 40 ? Metrics.margin : 0, item = bar.topItem
+      if item?.standardAppearance?.largeTitleTextAttributes[.paragraphStyle] == nil, indent > 0 {
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = indent
+        let look = UINavigationBarAppearance()
+        look.configureWithTransparentBackground()
+        look.largeTitleTextAttributes[.paragraphStyle] = style
+        item?.standardAppearance = look
+        item?.scrollEdgeAppearance = look
+      } else if indent == 0, item?.standardAppearance != nil {
+        item?.standardAppearance = nil
+        item?.scrollEdgeAppearance = nil
+      }
+    }
+  }
+}
+
+private struct AlignsBar: ViewModifier {
+  @Environment(\.folds) private var folds
+  @Environment(\.rail) private var rail
+
+  func body(content: Content) -> some View {
+    content.background { if folds || UIDevice.current.userInterfaceIdiom == .pad { BarEdges(rail: rail) } }
   }
 }
 
@@ -106,25 +186,81 @@ private struct SearchField: ViewModifier {
   @Environment(\.dynamicTypeSize) private var typeSize
 
   func body(content: Content) -> some View {
-    if isShown {
-      // With very large text iOS makes room for a field of the usual height, which hides the words in it. One that always
-      // stays there gets all it needs.
-      content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: typeSize.isAccessibilitySize ? .always : .automatic), prompt: prompt)
-    } else {
-      content
+    // Behind the page rather than around it, so that the page stays the same one when the field comes and goes.
+    content.background {
+      if isShown {
+        // With very large text iOS makes room for a field of the usual height, which hides the words in it. One that always
+        // stays there gets all it needs.
+        Color.clear.searchable(text: $text, placement: .navigationBarDrawer(displayMode: typeSize.isAccessibilitySize ? .always : .automatic), prompt: prompt)
+      }
     }
   }
 }
 
 private struct TabTitle: ViewModifier {
   let title: String
-  let isColumn: Bool
-  @Environment(\.horizontalSizeClass) private var sizeClass
-  @Environment(\.isUnfolded) private var isUnfolded
+  let hasButtons: Bool
 
   func body(content: Content) -> some View {
-    // The iPad's tab bar leaves no room for a title beside it. A phone's inner display has the tabs elsewhere.
-    content.navigationTitle(title).toolbarTitleDisplayMode(sizeClass == .regular && !isColumn && !isUnfolded ? .large : .inlineLarge)
+    content.navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge).toolbar {
+      // Below its tabs, an iPad only makes a row for a title if there's a button in it, too.
+      if !hasButtons, UIDevice.current.userInterfaceIdiom == .pad {
+        ToolbarItem(placement: .topBarTrailing) { Color.clear.frame(width: 1, height: Metrics.touch).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
+      }
+    }
+    .modifier(AlignsBar())
+  }
+}
+
+private struct PageTitle: ViewModifier {
+  let title: String
+  @Environment(\.hasRow) private var hasRow
+  @Environment(\.verticalSizeClass) private var height
+
+  func body(content: Content) -> some View {
+    // Where there's room, pages that were opened from a tab have the same title as the tab itself, on the same line. Beside the button
+    // that leads back, the system only has a small one, and puts a large one below it.
+    let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    content
+      .navigationTitle(title)
+      .toolbarTitleDisplayMode(hasRow && height != .compact && !isPad ? .inlineLarge : .inline)
+      .toolbar(removing: isPad ? .title : nil)
+      .toolbar {
+        if isPad {
+          ToolbarItem(placement: .topBarLeading) {
+            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.middle).frame(maxWidth: 420, alignment: .leading).accessibilityAddTraits(.isHeader)
+          }
+          .sharedBackgroundVisibility(.hidden)
+        }
+      }
+      .modifier(AlignsBar())
+  }
+}
+
+/// On an iPad with its tabs at the top, a page that could have a column beside it has a row of its own for title and buttons, and any other
+/// shares that of the tabs, which leaves its title out. So that they're all the same, they all could.
+private struct AsColumn: ViewModifier {
+  func body(content: Content) -> some View {
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      content.inspector(isPresented: .constant(false)) { EmptyView() }.onCanvas()
+    } else {
+      content
+    }
+  }
+}
+
+private struct CanvasForm: ViewModifier {
+  @Environment(\.hasRow) private var hasRow
+
+  func body(content: Content) -> some View {
+    content
+      // The system leaves a wide band above the first group, and wide ones between them.
+      .contentMargins(.top, 8, for: .scrollContent)
+      // Its margins at the sides are wider than those of the cards on other pages.
+      .contentMargins(.horizontal, hasRow ? Metrics.margin : nil, for: .scrollContent)
+      .listSectionSpacing(16)
+      .scrollContentBackground(.hidden)
+      .onCanvas()
   }
 }
 
@@ -180,16 +316,18 @@ extension View {
   /// Content fades into the canvas under the glass bars at the bottom, so that their words don't mix with its own.
   func softBottomEdge() -> some View { scrollEdgeEffectStyle(.soft, for: .bottom).modifier(SoftBottomEdge()) }
 
-  /// The large title of a tab, in the same row as its buttons, so that no row above it stays empty. On an iPad that row is
-  /// usually the tab bar's, unless the page is a column of its own.
-  func tabTitle(_ title: String, isColumn: Bool = false) -> some View { modifier(TabTitle(title: title, isColumn: isColumn)) }
+  /// The large title of a tab, in the same row as its buttons, so that no row above it stays empty.
+  func tabTitle(_ title: String, hasButtons: Bool = false) -> some View { modifier(TabTitle(title: title, hasButtons: hasButtons)) }
+
+  /// With title and buttons in the same place as beside the transfers' details.
+  func asColumn() -> some View { modifier(AsColumn()) }
+
+  /// The title of a page that was opened from a tab.
+  func pageTitle(_ title: String) -> some View { modifier(PageTitle(title: title)) }
 
   /// For bars whose place doesn't grow with the text, like the system's own.
   func barText() -> some View { dynamicTypeSize(...DynamicTypeSize.xLarge) }
 
   /// Forms and lists that lie on the canvas instead of the system's grey.
-  func canvasForm() -> some View {
-    // The system leaves a wide band above the first group, and wide ones between them.
-    contentMargins(.top, 8, for: .scrollContent).listSectionSpacing(16).scrollContentBackground(.hidden).readableForm().onCanvas()
-  }
+  func canvasForm() -> some View { modifier(CanvasForm()) }
 }

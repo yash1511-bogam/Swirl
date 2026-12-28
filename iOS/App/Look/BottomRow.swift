@@ -1,0 +1,131 @@
+import SwiftUI
+
+extension EnvironmentValues {
+  /// Whether everything at the bottom is one row of ours: on an iPad, on a phone that folds, and on any phone that lies on its side.
+  /// A phone that's held upright has the system's capsule there instead, with the + above it.
+  @Entry var hasRow = false
+  /// What pages leave free at their end for that row.
+  @Entry var rowRoom: CGFloat = 0
+  /// What the session overview grows out of.
+  @Entry var overviewZoom: Namespace.ID?
+  /// Which of the overviews it was, since every tab has one.
+  @Entry var overviewSource: UUID?
+}
+
+extension Metrics {
+  /// Everything in the row at the bottom is this high.
+  static let row: CGFloat = 52
+  /// Between neighbours in it.
+  static let gap: CGFloat = 8
+  static let widestOverview: CGFloat = 440
+
+  /// What's between the row and the safe area, so that it's as far from the display's edge on every page. Above a tab bar it's a gap.
+  /// Beside the strip of an iPhone that folds, the row ends on a line with the tabs in there. They reach into the safe area, and are a
+  /// little narrower and higher up where the display is low, since it's closed and on its side. `FoldTests` compares them.
+  static func belowRow(_ safeArea: CGFloat, rail: HorizontalEdge?, isLow: Bool = false) -> CGFloat {
+    if rail != nil { return (isLow ? 26 : 24) - safeArea }
+    return safeArea > 48 ? gap : max(margin - safeArea, 0)
+  }
+}
+
+private struct RowPlace: Equatable, Sendable {
+  var safeArea: CGFloat = 0
+  var isLow = false
+  /// The column in front of the fold, where there are two.
+  var column: CGFloat?
+}
+
+/// What's moving, all together, and the + in one row, over the end of the page: the overview begins with the cards, and the + ends with
+/// them. In the first of two columns, the + is in the outer corner, and the overview beside it.
+private struct BottomRow<Bar: View>: ViewModifier {
+  let adds: Bool
+  let isShown: Bool
+  /// In the place of the overview.
+  let bar: Bar?
+  @Environment(AppModel.self) private var app
+  @Environment(Navigator.self) private var navigator
+  @Environment(\.hasRow) private var hasRow
+  @Environment(\.hasTwoSides) private var hasTwoSides
+  @Environment(\.rail) private var rail
+  @Environment(\.overviewZoom) private var zoom
+  @State private var place = RowPlace()
+  @State private var id = UUID()
+
+  func body(content: Content) -> some View {
+    let hasBar = bar != nil || navigator.isSelecting || !app.active.isEmpty
+    let isOn = hasRow && isShown && (adds || hasBar), below = Metrics.belowRow(place.safeArea, rail: rail, isLow: place.isLow)
+    content
+      .environment(\.rowRoom, isOn ? Metrics.row + below + Metrics.gap : 0)
+      .overlay {
+        ZStack(alignment: .bottomLeading) {
+          if isOn, hasBar { wide.padding(.bottom, below).transition(.opacity) }
+          if isOn, adds { AddMenu(size: Metrics.row, below: below, isLeading: hasTwoSides).transition(.opacity) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .moves(with: isOn)
+      }
+      .onGeometryChange(for: RowPlace.self) { RowPlace(safeArea: $0.safeAreaInsets.bottom, isLow: $0.size.height + $0.safeAreaInsets.bottom < 560, column: $0.halves()?.leading) } action: { new in
+        // A keyboard counts as well, but the row stays below it.
+        if new.safeArea < 160 { place = new }
+      }
+  }
+
+  private var wide: some View {
+    let room = adds ? Metrics.row + Metrics.gap : 0
+    return Group { if let bar { bar } else { overview } }
+      // A page's own bar is as wide as the card above it.
+      .frame(maxWidth: min(bar == nil ? Metrics.widestOverview : .infinity, place.column.map { max($0 - room, 0) } ?? .infinity))
+      // The choices of the + open over it.
+      .opacity(navigator.isAdding ? 0 : 1)
+      .padding(.leading, Metrics.margin + (hasTwoSides ? room : 0))
+      .padding(.trailing, Metrics.margin + (hasTwoSides ? 0 : room))
+  }
+
+  private var overview: some View {
+    OverviewCapsule()
+      .frame(height: Metrics.row)
+      .glassEffect(.regular, in: .capsule)
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("overview")
+      .modifier(ZoomSource(id: id, zoom: zoom))
+      .environment(\.overviewSource, id)
+  }
+}
+
+private struct ZoomSource: ViewModifier {
+  let id: UUID
+  let zoom: Namespace.ID?
+
+  func body(content: Content) -> some View {
+    if let zoom { content.matchedTransitionSource(id: id, in: zoom) } else { content }
+  }
+}
+
+extension View {
+  /// The row at the bottom of a tab's pages, where there is one: what's moving, and the + where something can be added.
+  func bottomRow(adds: Bool = false, isShown: Bool = true) -> some View { bottomRow(adds: adds, isShown: isShown, bar: EmptyView?.none) }
+
+  /// With a bar of the page's own in the place of what's moving.
+  func bottomRow<Bar: View>(adds: Bool = false, isShown: Bool = true, bar: Bar?) -> some View { modifier(BottomRow(adds: adds, isShown: isShown, bar: bar)) }
+
+  /// The + floating over a page, where it isn't in the row.
+  func floatingAdd(_ isShown: Bool) -> some View { modifier(FloatingAdd(isShown: isShown)) }
+
+  /// What a list leaves free after its last card.
+  func endOfList(adds: Bool) -> some View { modifier(EndOfList(adds: adds)) }
+}
+
+private struct FloatingAdd: ViewModifier {
+  let isShown: Bool
+  @Environment(\.hasRow) private var hasRow
+
+  func body(content: Content) -> some View { content.overlay { if isShown, !hasRow { AddMenu() } } }
+}
+
+private struct EndOfList: ViewModifier {
+  let adds: Bool
+  @Environment(\.hasRow) private var hasRow
+
+  func body(content: Content) -> some View { content.padding(.bottom, adds && !hasRow ? Metrics.addButtonRoom : Metrics.margin) }
+}

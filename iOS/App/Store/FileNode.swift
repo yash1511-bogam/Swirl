@@ -61,9 +61,29 @@ struct FileNode: Identifiable, Hashable {
 }
 
 extension FileSnapshot {
-  var type: UTType? { UTType(filenameExtension: (name as NSString).pathExtension) }
-  var isPlayable: Bool { type?.conforms(to: .audiovisualContent) ?? false }
-  var symbol: String { type?.symbol ?? "document" }
+  var isPlayable: Bool { MediaKinds.isPlayable(name) }
+  var symbol: String { MediaKinds.symbol(of: name) }
+}
+
+/// Films and music by their names, including kinds that only other apps know.
+enum MediaKinds {
+  private static let films: Set = ["mkv", "webm", "flv", "avi", "ts", "m2ts"], music: Set = ["ogg", "opus"]
+
+  static func isPlayable(_ name: String) -> Bool {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return films.contains(ext) || music.contains(ext) || UTType(filenameExtension: ext)?.conforms(to: .audiovisualContent) == true
+  }
+
+  static func isMusic(_ name: String) -> Bool {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return music.contains(ext) || UTType(filenameExtension: ext)?.conforms(to: .audio) == true
+  }
+
+  static func symbol(of name: String) -> String {
+    let ext = (name as NSString).pathExtension.lowercased()
+    if films.contains(ext) { return "film" }
+    return isMusic(name) ? "music.note" : UTType(filenameExtension: ext)?.symbol ?? "document"
+  }
 }
 
 extension UTType {

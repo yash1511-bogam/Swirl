@@ -1,10 +1,22 @@
 #if DEBUG
 import SwiftUI
+import TorrentEngine
 import WidgetKit
 
 /// Every widget at the size iOS gives it, drawn inside the app: `-screen widgets -page 1…3`.
 struct WidgetGallery: View {
-  private let state = SharedTransferState.preview
+  /// The app's samples, made into what the widgets read the same way as real transfers: 34.1 and 4.1 MB/s.
+  private static let samples: (update: SessionUpdate, active: ActiveTransfers) = {
+    let torrents = TorrentSnapshot.samples.filter { $0.activity != .error }
+    var statistics = SessionStatistics()
+    statistics.downloadRate = torrents.reduce(0) { $0 + $1.downloadRate }
+    statistics.uploadRate = torrents.reduce(0) { $0 + $1.uploadRate }
+    let video = ActiveTransfers.Item(
+      id: "video", name: "Big Buck Bunny – 60 fps 4K", direction: .download, progress: 0.58, rate: 9_400_000, goal: 312_976_000)
+    let song = ActiveTransfers.Item(id: "song", name: "Sprite Fright – Soundtrack", direction: .download, progress: 1, rate: 0, goal: 8_100_000)
+    return (SessionUpdate(torrents: torrents, statistics: statistics), ActiveTransfers(torrents, others: [video, song]))
+  }()
+  private let state = WidgetBridge.state(for: Self.samples.update, active: Self.samples.active, alternativeSpeeds: false, includeCompleted: true)
   private var entry: TransfersEntry { TransfersEntry(date: .now, state: state) }
 
   var body: some View {
@@ -72,14 +84,15 @@ struct WidgetGallery: View {
       title: "Ubuntu 26.04 LTS Desktop (arm64)", isUploading: false, progress: 0.72,
       items: [.init(name: "Ubuntu 26.04 LTS Desktop (arm64)", isUpload: false, progress: 0.72, rate: 18_400_000)], count: 1, downloadRate: 18_400_000,
       uploadRate: 1_240_000, eta: 96)
+    let all = Self.samples.active
     var several = one
-    several.title = "3 downloads"
-    several.count = 3
-    several.items = [
-      .init(name: "Ubuntu 26.04 LTS Desktop (arm64)", isUpload: false, progress: 0.72, rate: 18_400_000),
-      .init(name: "Blender Studio – Open Movie Collection", isUpload: false, progress: 0.41, rate: 6_300_000),
-      .init(name: "Fedora Workstation 44 Live", isUpload: true, progress: 0.62, rate: 2_100_000),
-    ]
+    several.title = "\(all.items.count) transfers"
+    several.count = all.items.count
+    several.progress = all.progress
+    several.items = all.items.prefix(3).map { .init(name: $0.name, isUpload: $0.direction == .upload, progress: $0.progress, rate: $0.rate) }
+    several.downloadRate = all.downloadRate
+    several.uploadRate = state.uploadRate
+    several.eta = all.eta
     var paused = one, sharing = one
     paused.isPaused = true
     sharing.isUploading = true

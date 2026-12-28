@@ -31,6 +31,9 @@ final class LinkLookup {
   private(set) var links: [LinkEntry] = []
   var notice: Notice?
   var options = MediaOptions()
+  var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
+  /// For the folder to save to.
+  var isAsking = false
   @ObservationIgnored private var lookup: Task<Void, Never>?
 
   var ready: [(link: String, info: MediaInfo)] { links.compactMap { entry in entry.info.map { (entry.link, $0) } } }
@@ -126,7 +129,7 @@ final class LinkLookup {
   #if DEBUG
   /// Links that have been looked up already, for reviewing the interface.
   func showSamples(several: Bool) {
-    links = [LinkEntry(link: SampleDrive.isForStores ? "https://archive.org/details/BigBuckBunny" : "https://example.org/1", state: .ready(Demo.link))]
+    links = [LinkEntry(link: "https://example.org/big-buck-bunny", state: .ready(Demo.link))]
     if several {
       links.append(LinkEntry(link: "https://example.org/2", state: .looking))
       links.append(LinkEntry(link: "https://example.org/3", state: .failed(MediaError.needsSignIn.message)))

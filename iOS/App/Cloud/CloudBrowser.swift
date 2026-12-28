@@ -26,6 +26,7 @@ struct CloudBrowser: View {
   @State private var isDeleting = false
   @State private var problem: PresentedError?
   @State private var halves: Halves?
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   private var account: CloudAccount? { cloud.account(location.account) }
   private var drive: (any CloudDrive)? { cloud.drive(location.account) }
@@ -36,8 +37,7 @@ struct CloudBrowser: View {
       if let text = folder.problem { trouble(text) } else { list.softBottomEdge() }
     }
     .onCanvas()
-    .navigationTitle(location.path.isEmpty ? account?.name ?? "" : CloudPath.name(location.path))
-    .navigationBarTitleDisplayMode(.inline)
+    .pageTitle(location.path.isEmpty ? account?.name ?? "" : CloudPath.name(location.path))
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
     .toolbar { toolbar }
     .keepsButtons(isSelecting)
@@ -87,7 +87,12 @@ struct CloudBrowser: View {
       LazyVStack(spacing: 8) {
         UploadList(account: location.account)
         if isUploading { nothing.padding(.top, 24) }
-        CardColumns(halves: halves, spacing: 8) { ForEach(shown) { row($0) } }
+        // In two columns, every card has the same room for its name.
+        let lines = halves.map { sides in
+          TextRoom(typeSize: typeSize, style: .subheadline, weight: .medium)
+            .lines(for: shown.map(\.name), width: min(sides.leading, sides.trailing) - (12 + 42 + 12 + 24 + 12) - (isSelecting ? 34 : 0), most: 2)
+        }
+        CardColumns(halves: halves, spacing: 8) { ForEach(shown) { row($0, lines: lines) } }
       }
       .padding(.horizontal, Metrics.margin)
       .padding(.bottom, Metrics.margin)
@@ -97,7 +102,7 @@ struct CloudBrowser: View {
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
     // In the middle of the page, unless uploads are in the list.
     .overlay { if !isUploading { nothing.besideTheFold(.top) } }
-    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+    .measuresHalves { halves = $0 }
   }
 
   private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }
@@ -115,7 +120,7 @@ struct CloudBrowser: View {
     }
   }
 
-  private func row(_ item: CloudItem) -> some View {
+  private func row(_ item: CloudItem, lines: Int?) -> some View {
     SwipeRow(
       id: item.id, openRow: $openRow, isEnabled: !isSelecting, radius: 18,
       leading: item.isPlayable ? [SwipeAction(id: "play", title: String(localized: "Play"), symbol: "play", tint: .download) { play(item) }] : [],
@@ -136,7 +141,7 @@ struct CloudBrowser: View {
             .frame(width: 42, height: 42)
             .background(Color.well, in: .rect(cornerRadius: 12, style: .continuous))
           VStack(alignment: .leading, spacing: 2) {
-            Text(item.name).font(.subheadline.weight(.medium)).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+            Text(item.name).font(.subheadline.weight(.medium)).lineLimit(lines ?? 2, reservesSpace: lines != nil && !item.isFolder).truncationMode(.middle).multilineTextAlignment(.leading)
             if !item.isFolder { Text(caption(item)).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
           }
           Spacer(minLength: 0)
@@ -147,6 +152,7 @@ struct CloudBrowser: View {
           }
         }
         .padding(12)
+        .frame(maxHeight: .infinity)
         .card(radius: 18)
       }
       .buttonStyle(.press)

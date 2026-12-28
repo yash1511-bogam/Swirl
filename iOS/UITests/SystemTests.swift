@@ -33,7 +33,8 @@ final class SystemTests: XCTestCase {
 
   func testLiveActivity() {
     let app = launch()
-    XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 20))
+    // The first start after it was installed takes much longer.
+    XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 90))
     sleep(3)
     XCUIDevice.shared.press(.home)
     sleep(3)
@@ -74,9 +75,12 @@ final class SystemTests: XCTestCase {
     }
   }
 
-  /// Adds the widgets in the sizes of TEST_RUNNER_SWIRL_WIDGETS, the last one on top, and takes a picture of the Home Screen.
+  /// Adds the widgets in the sizes of TEST_RUNNER_SWIRL_WIDGETS, the last one on top, and takes a picture of the Home Screen. Those for
+  /// the stores (`small,medium,large`) are dark, like the pages beside them.
   func testWidgets() {
-    let sizes = (ProcessInfo.processInfo.environment["SWIRL_WIDGETS"] ?? "large").split(separator: ",").map(String.init)
+    let chosen = ProcessInfo.processInfo.environment["SWIRL_WIDGETS"]
+    if chosen != nil { XCUIDevice.shared.appearance = .dark }
+    let sizes = (chosen ?? "large").split(separator: ",").map(String.init)
     _ = launch()
     sleep(3)
     XCUIDevice.shared.press(.home)
@@ -108,6 +112,13 @@ final class SystemTests: XCTestCase {
     sleep(2)
   }
 
+  /// Which size the widget picker shows, from 1, by the dots right above its button. The Home Screen behind it has dots of its own.
+  private func shownSize(above button: XCUIElement) -> Int? {
+    let top = button.frame.minY
+    let dots = springboard.pageIndicators.allElementsBoundByIndex.filter { $0.frame.maxY <= top + 4 }.max { $0.frame.maxY < $1.frame.maxY }
+    return (dots?.value as? String)?.split(whereSeparator: { !$0.isNumber }).first.flatMap { Int($0) }
+  }
+
   private func addWidget(_ size: String) {
     point(0.5, UIDevice.current.userInterfaceIdiom == .pad ? 0.62 : 0.72).press(forDuration: 1.8)
     let edit = springboard.buttons["Edit"].firstMatch
@@ -124,14 +135,18 @@ final class SystemTests: XCTestCase {
     picture("widget-search")
     springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Swirl'")).allElementsBoundByIndex.last?.tap()
     sleep(3)
-    for page in ["small", "medium", "large"] {
-      picture("widget-\(page)")
-      if page == size { break }
-      point(0.8, 0.62).press(forDuration: 0.02, thenDragTo: point(0.05, 0.62), withVelocity: 1600, thenHoldForDuration: 0)
-      sleep(2)
-    }
     let place = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
     XCTAssertTrue(place.waitForExistence(timeout: 8))
+    guard let wanted = ["small", "medium", "large", "extra"].firstIndex(of: size).map({ $0 + 1 }) else { return XCTFail("There's no widget called \(size)") }
+    // While the sizes are still being drawn, a swipe can get lost. The dots say which one is there.
+    for _ in 0..<8 {
+      guard let page = shownSize(above: place), page != wanted else { break }
+      let start = point(page < wanted ? 0.8 : 0.2, 0.62), end = point(page < wanted ? 0.05 : 0.95, 0.62)
+      start.press(forDuration: 0.02, thenDragTo: end, withVelocity: 1600, thenHoldForDuration: 0)
+      sleep(2)
+    }
+    picture("widget-\(size)")
+    XCTAssertEqual(shownSize(above: place), wanted, "The \(size) widget isn't the one that's shown")
     place.tap()
     sleep(2)
     let done = springboard.buttons["Done"].firstMatch

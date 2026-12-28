@@ -12,6 +12,7 @@ struct TransfersScreen: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.folds) private var folds
   @Environment(\.isUnfolded) private var isUnfolded
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Namespace private var zoom
 
   @State private var openRow: TorrentID?
@@ -34,11 +35,10 @@ struct TransfersScreen: View {
         if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers() } else { list(rows).softBottomEdge() }
       }
       .onCanvas()
-      // An empty page has the same choices in the middle already.
-      .overlay { if !navigator.isSelecting, !isReordering, !store.torrents.isEmpty { AddMenu() } }
+      .floatingAdd(adds)
       // The system leaves room for its rail in here, though that's on the other side of the panel.
       .ignoresSafeArea(.container, edges: folds && wantsPanel ? .trailing : [])
-      .tabTitle(title, isColumn: true)
+      .tabTitle(title, hasButtons: true)
       .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
       .toolbar { toolbar }
@@ -47,6 +47,7 @@ struct TransfersScreen: View {
         TransferPage(id: id).navigationTransition(.zoom(sourceID: id, in: zoom))
       }
     }
+    .bottomRow(adds: adds, isShown: navigator.opensBeside || navigator.transfers.isEmpty)
     .modifier(Panel(isShown: wantsPanel) { store.selection = [] })
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .onChange(of: isReordering) { navigator.isReordering = isReordering }
@@ -65,6 +66,9 @@ struct TransfersScreen: View {
 
   /// The iPad shows details beside the list instead of on a page of their own.
   private var wantsPanel: Bool { isWide && store.singleSelection != nil && !navigator.isSelecting && !isReordering }
+
+  /// An empty page has the same choices in the middle already.
+  private var adds: Bool { !navigator.isSelecting && !isReordering && !store.torrents.isEmpty }
 
   // MARK: The list
 
@@ -85,11 +89,15 @@ struct TransfersScreen: View {
             // The handles stay near what they move.
             ReorderableQueue(rows: rows).frame(maxWidth: halves == nil ? nil : Metrics.readable)
           } else {
-            CardColumns(halves: folds && wantsPanel ? nil : halves, spacing: spacing) { ForEach(rows) { row($0, rows) } }
+            let sides = folds && wantsPanel ? nil : halves
+            CardColumns(halves: sides, spacing: spacing) {
+              let room = sides.flatMap { settings.compactRows ? nil : room(for: rows, in: $0) }
+              ForEach(rows) { row($0, rows, room: room) }
+            }
           }
         }
         .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, navigator.isSelecting || isReordering ? Metrics.margin : Metrics.addButtonRoom)
+        .endOfList(adds: adds)
         .moves(with: rows.map(\.id))
         .moves(with: conditions.reason == nil)
         .coordinateSpace(.named("list"))
@@ -98,7 +106,7 @@ struct TransfersScreen: View {
       }
       .scrollDismissesKeyboard(.immediately)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
-      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+      .measuresHalves { halves = $0 }
       // With details beside it, the list has one column instead of two. The chosen card stays in sight.
       .onChange(of: halves) { if let id = store.singleSelection?.id { Task { page.scrollTo(id) } } }
     }
@@ -115,7 +123,16 @@ struct TransfersScreen: View {
     }
   }
 
-  private func row(_ torrent: TorrentSnapshot, _ rows: [TorrentSnapshot]) -> some View {
+  private func room(for rows: [TorrentSnapshot], in sides: Halves) -> TransferCard.Room {
+    let width = min(sides.leading, sides.trailing) - TransferCard.besideName
+    let lines = TextRoom(typeSize: typeSize, style: .headline).lines(for: rows.map(\.name), width: width, most: typeSize.isAccessibilitySize ? 4 : 2)
+    // Only a problem needs more than a line, and has to be read to its end.
+    let problems = rows.filter { typeSize.isAccessibilitySize || $0.activity == .error }.map { TransferStatusText.describe($0) }
+    let status = TextRoom(typeSize: typeSize, style: .subheadline, weight: .regular).lines(for: problems, width: width, most: 3)
+    return TransferCard.Room(name: lines, status: status, labels: rows.contains { !$0.labels.isEmpty })
+  }
+
+  private func row(_ torrent: TorrentSnapshot, _ rows: [TorrentSnapshot], room: TransferCard.Room?) -> some View {
     let isChosen = navigator.selected.contains(torrent.id)
     return SwipeRow(
       id: torrent.id, openRow: $openRow, isEnabled: !navigator.isSelecting, radius: settings.compactRows ? 18 : Metrics.cardRadius,
@@ -123,7 +140,7 @@ struct TransfersScreen: View {
     ) {
       TransferCard(
         torrent: torrent, isCompact: settings.compactRows, isChosen: navigator.isSelecting ? isChosen : nil,
-        isInspected: isWide && store.selection == [torrent.id]
+        isInspected: isWide && store.selection == [torrent.id], room: room
       )
       .contextMenu { TransferMenu(ids: [torrent.id]) } preview: { TransferPreview(torrent: torrent) }
       .matchedTransitionSource(id: torrent.id, in: zoom) { $0.clipShape(.rect(cornerRadius: Metrics.cardRadius)) }
@@ -279,8 +296,8 @@ struct TransfersScreen: View {
     @Bindable var settings = settings
     @Bindable var phone = phone
     ControlGroup {
-      Button("Resume All", systemImage: "play.fill") { app.resumeAll() }.disabled(!store.canResumeAny)
       Button("Pause All", systemImage: "pause.fill") { app.pauseAll() }.disabled(!store.canPauseAny)
+      Button("Resume All", systemImage: "play.fill") { app.resumeAll() }.disabled(!store.canResumeAny)
     }
     Section {
       Button("Select", systemImage: "checkmark.circle") { navigator.startSelecting() }
@@ -340,6 +357,7 @@ private struct Panel: ViewModifier {
   @Environment(AppModel.self) private var app
   @Environment(TorrentStore.self) private var store
   @Environment(\.folds) private var folds
+  @Environment(\.hasRow) private var hasRow
   @State private var width: CGFloat?
 
   func body(content: Content) -> some View {
@@ -352,12 +370,14 @@ private struct Panel: ViewModifier {
       .onCanvas()
       .onGeometryChange(for: CGFloat?.self) { $0.halves().map { $0.trailing + $0.gap / 2 + Metrics.margin } } action: { width = $0 }
     } else {
-      content.inspector(isPresented: Binding(get: { isShown }, set: { if !$0, isShown { close() } })) { page.inspectorColumnWidth(min: 340, ideal: 390, max: 480) }
+      content.inspector(isPresented: Binding(get: { isShown }, set: { if !$0, isShown { close() } })) { page.inspectorColumnWidth(min: 340, ideal: 390, max: 480) }.onCanvas()
     }
   }
 
   @ViewBuilder private var page: some View {
-    if let torrent = store.singleSelection { TransferPage(id: torrent.id, isInspector: true).shares(app).id(torrent.id) }
+    if let torrent = store.singleSelection {
+      TransferPage(id: torrent.id, isInspector: true).shares(app).environment(\.hasRow, hasRow).id(torrent.id)
+    }
   }
 }
 
@@ -394,7 +414,7 @@ struct EmptyTransfers: View {
       .containerRelativeFrame(.vertical) { height, _ in height * 0.86 }
     }
     .scrollBounceBehavior(.basedOnSize)
-    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+    .measuresHalves { halves = $0 }
     .besideTheFold(.bottom, isSplit: true)
   }
 
