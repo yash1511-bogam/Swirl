@@ -121,6 +121,8 @@ struct MediaComposer: View {
     .padding(.vertical, 8)
     .frame(minHeight: 60)
     .card(radius: 30)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("links")
   }
 
   /// Below the bar while there's only one link. Several get a row each instead.

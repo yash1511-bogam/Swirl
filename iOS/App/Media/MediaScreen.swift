@@ -69,7 +69,6 @@ struct MediaScreen: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
-      .measuresHalves { wide = $0 }
       .softBottomEdge()
       .onCanvas()
       .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -81,7 +80,7 @@ struct MediaScreen: View {
       .tabTitle(AppTab.media.title)
       .searchField($search, prompt: "Search", isShown: !media.items.isEmpty && !isComposing)
     }
-    .bottomRow(adds: !isComposing, bar: isComposing ? DownloadBar(lookup: lookup) : nil)
+    .bottomRow(adds: !isComposing, halves: $wide, bar: isComposing ? DownloadBar(lookup: lookup) : nil)
     .asColumn()
     .onChange(of: isComposing) { navigator.isComposing = isComposing }
     .onAppear { navigator.isComposing = isComposing }

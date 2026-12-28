@@ -70,13 +70,12 @@ struct CloudScreen: View {
         .frame(maxWidth: .infinity)
         .moves(with: cloud.accounts.map(\.id))
       }
-      .measuresHalves { halves = $0 }
       .softBottomEdge()
       .onCanvas()
       .tabTitle(AppTab.cloud.title)
       .navigationDestination(for: CloudLocation.self) { CloudBrowser(location: $0) { editing = $0 } }
     }
-    .bottomRow()
+    .bottomRow(halves: $halves)
     .asColumn()
     #if DEBUG
     .onAppear {

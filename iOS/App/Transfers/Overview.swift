@@ -237,10 +237,10 @@ struct SessionOverview: View {
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
       }
-      .measuresHalves { halves = $0 }
       .onCanvas()
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
     }
+    .measuresHalves { halves = $0 }
   }
 
   private func bigButton(_ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {

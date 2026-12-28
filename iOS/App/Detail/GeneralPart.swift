@@ -66,10 +66,10 @@ struct GeneralPart: View {
         Menu {
           LabelChoices(ids: [torrent.id])
         } label: {
-          choice(torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", "))
+          choice(labels)
         }
         .accessibilityLabel("Labels")
-        .accessibilityValue(torrent.labels.joined(separator: ", "))
+        .accessibilityValue(labels)
       }
       Toggle("Download Sequentially", isOn: Binding(get: { torrent.isSequential }, set: { store.setSequential([torrent.id], $0) }))
       Toggle("Limit Download Speed", isOn: $limitsDownload.animation(Motion.considerate(Motion.regular)))
@@ -84,6 +84,8 @@ struct GeneralPart: View {
       if stopsAfterTime { Stepper("\(hours) hours", value: $hours.felt, in: 1...720) }
     }
   }
+
+  private var labels: String { torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", ") }
 
   /// What's chosen in a menu. It can be hit in all of its row's height.
   private func choice(_ text: String) -> some View {

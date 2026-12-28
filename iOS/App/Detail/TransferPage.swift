@@ -405,7 +405,7 @@ private struct DetailActions: View {
           round(others.reversed(), height)
           Spacer(minLength: Metrics.gap)
         }
-        pause(height).frame(minWidth: 112, maxWidth: place == .phone ? .infinity : 180).layoutPriority(1)
+        pause(height).frame(minWidth: 112, maxWidth: place == .phone ? .infinity : 210).layoutPriority(1)
         if isPhone {
           Spacer(minLength: Metrics.gap)
           round(others, height)

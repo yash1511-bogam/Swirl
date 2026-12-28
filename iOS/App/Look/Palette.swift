@@ -106,15 +106,12 @@ struct BarBackdrop: View {
   }
 }
 
-/// The system's title and search field have margins of their own, and none at all beside a strip. This gives the field those of the cards
-/// below it, and begins the title where the words in a card's title above a list do.
+/// The system's search field has margins of its own, and none at all beside a strip. This gives it those of the cards below it.
 private struct BarEdges: UIViewControllerRepresentable {
   let rail: HorizontalEdge?
 
   func makeUIViewController(context: Context) -> Finder { Finder() }
-  func updateUIViewController(_ finder: Finder, context: Context) {
-    finder.view.setNeedsLayout()
-  }
+  func updateUIViewController(_ finder: Finder, context: Context) { finder.view.setNeedsLayout() }
 
   final class Finder: UIViewController {
     override func loadView() {
@@ -139,32 +136,14 @@ private struct BarEdges: UIViewControllerRepresentable {
 
     private func align() {
       guard let bar = navigationController?.navigationBar else { return }
-      let isMirrored = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft, safe = bar.safeAreaInsets
-      let leading = isMirrored ? safe.right : safe.left, trailing = isMirrored ? safe.left : safe.right
       for view in [bar, bar.topItem?.searchController?.searchBar].compactMap(\.self) {
-        var edges = view.directionalLayoutMargins
-        edges.leading = Metrics.margin + leading
-        edges.trailing = Metrics.margin + trailing
-        guard view.directionalLayoutMargins != edges else { continue }
-        // Otherwise they'd be added to those of the display, and never be smaller than the system's own.
-        view.insetsLayoutMarginsFromSafeArea = false
+        // They'd never be smaller than the system's own otherwise. What the display or a strip takes is added to them, also when it changes.
         view.preservesSuperviewLayoutMargins = false
-        view.directionalLayoutMargins = edges
+        let isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft, safe = view.safeAreaInsets, now = view.directionalLayoutMargins
+        let leading = Metrics.margin + (isMirrored ? safe.right : safe.left), trailing = Metrics.margin + (isMirrored ? safe.left : safe.right)
+        guard abs(now.leading - leading) > 0.5 || abs(now.trailing - trailing) > 0.5 else { continue }
+        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: Metrics.margin, bottom: now.bottom, trailing: Metrics.margin)
         view.setNeedsLayout()
-      }
-      // Beside a strip on its leading side, the title begins right at it.
-      let indent = leading > 40 ? Metrics.margin : 0, item = bar.topItem
-      if item?.standardAppearance?.largeTitleTextAttributes[.paragraphStyle] == nil, indent > 0 {
-        let style = NSMutableParagraphStyle()
-        style.firstLineHeadIndent = indent
-        let look = UINavigationBarAppearance()
-        look.configureWithTransparentBackground()
-        look.largeTitleTextAttributes[.paragraphStyle] = style
-        item?.standardAppearance = look
-        item?.scrollEdgeAppearance = look
-      } else if indent == 0, item?.standardAppearance != nil {
-        item?.standardAppearance = nil
-        item?.scrollEdgeAppearance = nil
       }
     }
   }
@@ -176,24 +155,6 @@ private struct AlignsBar: ViewModifier {
 
   func body(content: Content) -> some View {
     content.background { if folds || UIDevice.current.userInterfaceIdiom == .pad { BarEdges(rail: rail) } }
-  }
-}
-
-private struct SearchField: ViewModifier {
-  @Binding var text: String
-  let prompt: LocalizedStringKey
-  let isShown: Bool
-  @Environment(\.dynamicTypeSize) private var typeSize
-
-  func body(content: Content) -> some View {
-    // Behind the page rather than around it, so that the page stays the same one when the field comes and goes.
-    content.background {
-      if isShown {
-        // With very large text iOS makes room for a field of the usual height, which hides the words in it. One that always
-        // stays there gets all it needs.
-        Color.clear.searchable(text: $text, placement: .navigationBarDrawer(displayMode: typeSize.isAccessibilitySize ? .always : .automatic), prompt: prompt)
-      }
-    }
   }
 }
 
@@ -219,7 +180,7 @@ private struct PageTitle: ViewModifier {
 
   func body(content: Content) -> some View {
     // Where there's room, pages that were opened from a tab have the same title as the tab itself, on the same line. Beside the button
-    // that leads back, the system only has a small one, and puts a large one below it.
+    // that leads back, the iPad only has a small one, and puts a large one below it.
     let isPad = UIDevice.current.userInterfaceIdiom == .pad
     content
       .navigationTitle(title)
@@ -228,12 +189,31 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if isPad {
           ToolbarItem(placement: .topBarLeading) {
-            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.middle).frame(maxWidth: 420, alignment: .leading).accessibilityAddTraits(.isHeader)
+            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.middle).frame(maxWidth: 420, alignment: .leading)
+              .accessibilityAddTraits(.isHeader)
           }
           .sharedBackgroundVisibility(.hidden)
         }
       }
       .modifier(AlignsBar())
+  }
+}
+
+private struct SearchField: ViewModifier {
+  @Binding var text: String
+  let prompt: LocalizedStringKey
+  let isShown: Bool
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  func body(content: Content) -> some View {
+    // Behind the page rather than around it, so that the page stays the same one when the field comes and goes.
+    content.background {
+      if isShown {
+        // With very large text iOS makes room for a field of the usual height, which hides the words in it. One that always
+        // stays there gets all it needs.
+        Color.clear.searchable(text: $text, placement: .navigationBarDrawer(displayMode: typeSize.isAccessibilitySize ? .always : .automatic), prompt: prompt)
+      }
+    }
   }
 }
 
@@ -251,13 +231,16 @@ private struct AsColumn: ViewModifier {
 
 private struct CanvasForm: ViewModifier {
   @Environment(\.hasRow) private var hasRow
+  @State private var safeArea = EdgeInsets()
 
   func body(content: Content) -> some View {
     content
       // The system leaves a wide band above the first group, and wide ones between them.
       .contentMargins(.top, 8, for: .scrollContent)
-      // Its margins at the sides are wider than those of the cards on other pages.
-      .contentMargins(.horizontal, hasRow ? Metrics.margin : nil, for: .scrollContent)
+      // Its margins at the sides are wider than those of the cards on other pages. These count from the display's edge, also beside a strip.
+      .contentMargins(.leading, hasRow ? Metrics.margin + safeArea.leading : nil, for: .scrollContent)
+      .contentMargins(.trailing, hasRow ? Metrics.margin + safeArea.trailing : nil, for: .scrollContent)
+      .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
       .listSectionSpacing(16)
       .scrollContentBackground(.hidden)
       .onCanvas()

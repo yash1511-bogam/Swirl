@@ -26,6 +26,13 @@ struct TextRoom {
     return longest
   }
 
+  /// The same for cards that lie in two columns in turn.
+  func lines(for texts: [String], in sides: Halves, beside: CGFloat, most: Int) -> Int {
+    let (first, second) = (texts.indices.filter { $0.isMultiple(of: 2) }, texts.indices.filter { !$0.isMultiple(of: 2) })
+    let one = lines(for: first.map { texts[$0] }, width: sides.leading - beside, most: most)
+    return one == most ? one : max(one, lines(for: second.map { texts[$0] }, width: sides.trailing - beside, most: most))
+  }
+
   private struct Key: Hashable {
     let text: String
     let width: Int

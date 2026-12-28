@@ -11,11 +11,10 @@ struct TransferCard: View {
   var isChosen: Bool?
   var isInspected = false
   var isLifted = false
-  /// In two columns every card is equally high: with room for this many lines in its name and below it, and for labels if any of them
-  /// has some.
+  /// In two columns every card is equally high: with room for this many lines in its name, and for labels if any of them has some.
   var room: Room?
   struct Room {
-    var name: Int, status: Int, labels: Bool
+    var name: Int, labels: Bool
   }
   /// What's beside the name: margins, the dial, and what's between them.
   static let besideName: CGFloat = 16 + 50 + 12 + 16
@@ -108,14 +107,23 @@ struct TransferCard: View {
 
   // MARK: Words and numbers
 
+  /// What went wrong has to be read to its end. Where every card is equally high, it takes the place of the bar and the numbers.
+  private var isProblem: Bool { torrent.activity == .error && room != nil }
+
   private var status: some View {
-    HStack(spacing: 8) {
+    HStack(alignment: room == nil ? .center : .firstTextBaseline, spacing: 8) {
       if isCompact {
         Text(compactStatus).monospacedDigit()
       } else {
-        Text(status(torrent))
-          .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-          .lineLimit(room?.status ?? (typeSize.isAccessibilitySize || torrent.activity == .error ? 3 : 1), reservesSpace: room != nil)
+        if isProblem {
+          Text(verbatim: " ").frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .topLeading) {
+            Text(status(torrent)).foregroundStyle(.red).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+          }
+        } else {
+          Text(status(torrent))
+            .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .lineLimit(typeSize.isAccessibilitySize ? room == nil ? 3 : 2 : torrent.activity == .error ? 3 : 1, reservesSpace: typeSize.isAccessibilitySize && room != nil)
+        }
       }
       if torrent.priority > .normal {
         Image(systemName: torrent.priority.symbol).imageScale(.small).foregroundStyle(.tint)
@@ -142,6 +150,7 @@ struct TransferCard: View {
     return VStack(alignment: .leading, spacing: 8) {
       ProgressBar(value: progress, tint: tint, height: 6)
         .animation(Motion.isReduced ? nil : .smooth(duration: 0.7), value: progress)
+        .opacity(isProblem ? 0 : 1)
       layout {
         if torrent.downloadRate >= 1 { SpeedLabel(direction: .down, rate: torrent.downloadRate) }
         if torrent.uploadRate >= 1 { SpeedLabel(direction: .up, rate: torrent.uploadRate) }
@@ -154,6 +163,7 @@ struct TransferCard: View {
       .font(.footnote.weight(.medium))
       .monospacedDigit()
       .lineLimit(1)
+      .opacity(isProblem ? 0 : 1)
       if !torrent.labels.isEmpty {
         HStack(spacing: 8) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
       } else if room?.labels == true {

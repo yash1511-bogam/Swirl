@@ -233,10 +233,10 @@ extension View {
     modifier(BesideTheFold(half: half, alignment: alignment, flat: flat, isSplit: isSplit))
   }
 
-  /// Says how wide the columns beside the fold are, if there are two. A page that scrolls gets as wide as what's in it, and that's as wide as
-  /// was measured last: without a frame of its own around it, a page would stay too wide when the display got narrower.
+  /// Says how wide the columns beside the fold are, if there are two. It has to be around a page's navigation, and not in what scrolls: that
+  /// gets as wide as what's in it, which is as wide as was measured last.
   func measuresHalves(_ action: @escaping (Halves?) -> Void) -> some View {
-    frame(minWidth: 0, maxWidth: .infinity).onGeometryChange(for: Halves?.self) { $0.halves() } action: { action($0) }
+    background { Color.clear.onGeometryChange(for: Halves?.self) { $0.halves() } action: { action($0) } }
   }
 
   /// The place of a small button's label, all of which can be tapped. On a phone that folds, where thumbs come from the sides, it's never smaller than a finger.

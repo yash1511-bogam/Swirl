@@ -47,7 +47,7 @@ struct TransfersScreen: View {
         TransferPage(id: id).navigationTransition(.zoom(sourceID: id, in: zoom))
       }
     }
-    .bottomRow(adds: adds, isShown: navigator.opensBeside || navigator.transfers.isEmpty)
+    .bottomRow(adds: adds, isShown: navigator.opensBeside || navigator.transfers.isEmpty, halves: $halves)
     .modifier(Panel(isShown: wantsPanel) { store.selection = [] })
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .onChange(of: isReordering) { navigator.isReordering = isReordering }
@@ -106,7 +106,6 @@ struct TransfersScreen: View {
       }
       .scrollDismissesKeyboard(.immediately)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
-      .measuresHalves { halves = $0 }
       // With details beside it, the list has one column instead of two. The chosen card stays in sight.
       .onChange(of: halves) { if let id = store.singleSelection?.id { Task { page.scrollTo(id) } } }
     }
@@ -124,12 +123,9 @@ struct TransfersScreen: View {
   }
 
   private func room(for rows: [TorrentSnapshot], in sides: Halves) -> TransferCard.Room {
-    let width = min(sides.leading, sides.trailing) - TransferCard.besideName
-    let lines = TextRoom(typeSize: typeSize, style: .headline).lines(for: rows.map(\.name), width: width, most: typeSize.isAccessibilitySize ? 4 : 2)
-    // Only a problem needs more than a line, and has to be read to its end.
-    let problems = rows.filter { typeSize.isAccessibilitySize || $0.activity == .error }.map { TransferStatusText.describe($0) }
-    let status = TextRoom(typeSize: typeSize, style: .subheadline, weight: .regular).lines(for: problems, width: width, most: 3)
-    return TransferCard.Room(name: lines, status: status, labels: rows.contains { !$0.labels.isEmpty })
+    let lines = TextRoom(typeSize: typeSize, style: .headline)
+      .lines(for: rows.map(\.name), in: sides, beside: TransferCard.besideName, most: typeSize.isAccessibilitySize ? 4 : 2)
+    return TransferCard.Room(name: lines, labels: rows.contains { !$0.labels.isEmpty })
   }
 
   private func row(_ torrent: TorrentSnapshot, _ rows: [TorrentSnapshot], room: TransferCard.Room?) -> some View {
@@ -385,7 +381,7 @@ private struct Panel: ViewModifier {
 struct EmptyTransfers: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
-  @State private var halves: Halves?
+  @Environment(\.halves) private var halves
 
   var body: some View {
     // Opened wide, the words are on one side of the fold and the choices on the other, where a thumb is.
@@ -414,7 +410,6 @@ struct EmptyTransfers: View {
       .containerRelativeFrame(.vertical) { height, _ in height * 0.86 }
     }
     .scrollBounceBehavior(.basedOnSize)
-    .measuresHalves { halves = $0 }
     .besideTheFold(.bottom, isSplit: true)
   }
 

@@ -67,7 +67,7 @@ final class LandscapeTests: XCTestCase {
           let names = ["Remove", "Share…", "Verify Local Data", "Show in Files", "Pause"], bar = app.descendants(matching: .any).matching(identifier: "actions").firstMatch
           let buttons = try names.map { try XCTUnwrap(measures.frame($0, bar.buttons[$0].firstMatch), $0) }
           row += buttons
-          XCTAssertTrue((111.5...180.5).contains(buttons[4].width), "Pause is \(buttons[4].width) wide")
+          XCTAssertTrue((111.5...210.5).contains(buttons[4].width), "Pause is \(buttons[4].width) wide")
           for (one, next) in zip(buttons, buttons.dropFirst()).prefix(3) { measures.same(next.minX - one.maxX, 8, "Uneven gaps") }
           let sections = try XCTUnwrap(measures.frame("sections", app.otherElements["sections"].firstMatch))
           measures.same(sections.minX, buttons[0].minX, "The buttons begin elsewhere than what's above them")
@@ -75,7 +75,7 @@ final class LandscapeTests: XCTestCase {
         }
         measures.checkRow(row)
         // A title is as large everywhere, and in the same place.
-        let title = try XCTUnwrap(measures.frame("title", app.staticTexts.matching(NSPredicate(format: "label == %@", titles[look[1]] ?? "")).allElementsBoundByIndex.first { $0.frame.height > 36 } ?? app.staticTexts["none"]), "No large title: \(measures.place)")
+        let title = try XCTUnwrap(measures.titles(titles[look[1]] ?? "").first, "No title: \(measures.place)")
         measures.same(title.midY, line ?? title.midY, "The title is higher or lower than on other pages")
         measures.same(title.minX - overview.minX, start ?? (title.minX - overview.minX), "The title begins elsewhere than on other pages")
         (line, start) = (title.midY, title.minX - overview.minX)

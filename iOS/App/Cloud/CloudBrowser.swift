@@ -25,7 +25,7 @@ struct CloudBrowser: View {
   @State private var deleting: [CloudItem] = []
   @State private var isDeleting = false
   @State private var problem: PresentedError?
-  @State private var halves: Halves?
+  @Environment(\.halves) private var halves
   @Environment(\.dynamicTypeSize) private var typeSize
 
   private var account: CloudAccount? { cloud.account(location.account) }
@@ -90,7 +90,7 @@ struct CloudBrowser: View {
         // In two columns, every card has the same room for its name.
         let lines = halves.map { sides in
           TextRoom(typeSize: typeSize, style: .subheadline, weight: .medium)
-            .lines(for: shown.map(\.name), width: min(sides.leading, sides.trailing) - (12 + 42 + 12 + 24 + 12) - (isSelecting ? 34 : 0), most: 2)
+            .lines(for: shown.map(\.name), in: sides, beside: 12 + 42 + 12 + 24 + 12 + (isSelecting ? 34 : 0), most: 2)
         }
         CardColumns(halves: halves, spacing: 8) { ForEach(shown) { row($0, lines: lines) } }
       }
@@ -102,7 +102,6 @@ struct CloudBrowser: View {
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
     // In the middle of the page, unless uploads are in the list.
     .overlay { if !isUploading { nothing.besideTheFold(.top) } }
-    .measuresHalves { halves = $0 }
   }
 
   private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }

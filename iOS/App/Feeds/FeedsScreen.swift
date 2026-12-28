@@ -31,7 +31,7 @@ struct FeedsScreen: View {
         }
       }
     }
-    .bottomRow(adds: !feeds.feeds.isEmpty)
+    .bottomRow(adds: !feeds.feeds.isEmpty, halves: $halves)
     .asColumn()
     #if DEBUG
     .onAppear {
@@ -100,7 +100,7 @@ struct FeedsScreen: View {
         }
         CardColumns(halves: halves) {
           let lines = halves.map { sides in
-            TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title), width: min(sides.leading, sides.trailing) - FeedCard.besideTitle, most: typeSize.isAccessibilitySize ? 6 : 3)
+            TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title), in: sides, beside: FeedCard.besideTitle, most: typeSize.isAccessibilitySize ? 6 : 3)
           }
           ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow, lines: lines) }
         }
@@ -111,7 +111,6 @@ struct FeedsScreen: View {
       .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
-    .measuresHalves { halves = $0 }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 

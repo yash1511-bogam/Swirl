@@ -138,7 +138,7 @@ final class FoldTests: XCTestCase {
       let buttons = try names.map { try XCTUnwrap(measures.frame($0, bar.buttons[$0].firstMatch), "No \($0): \(pose.rawValue)") }, pause = buttons[4]
       var row = buttons
       if pose.isInside {
-        XCTAssertTrue((111.4...180.5).contains(pause.width), "Pause is \(pause.width) wide: \(pose.rawValue)")
+        XCTAssertTrue((111.4...210.5).contains(pause.width), "Pause is \(pause.width) wide: \(pose.rawValue)")
         for button in buttons.dropLast() { measures.same(button.width, 52, "A button isn't round") }
         for (one, next) in zip(buttons, buttons.dropFirst()).prefix(3) { measures.same(next.minX - one.maxX, 8, "Uneven gaps") }
         let sections = try XCTUnwrap(measures.frame("sections", app.descendants(matching: .any).matching(identifier: "sections").firstMatch))
@@ -229,7 +229,7 @@ final class FoldTests: XCTestCase {
       let app = launch(screen.arguments)
       // Dark ones first of all, and one in light.
       XCUIDevice.shared.appearance = screen.name.contains("light") ? .light : .dark
-      XCTAssertTrue(take(screen.pose, app), "The device can't be turned for \(screen.name)")
+      guard take(screen.pose, app) else { continue }
       sleep(2)
       XCTAssertEqual(app.state, .runningForeground, "\(screen.name) isn't in front")
       try picture(screen.name, screen.pose)
@@ -250,7 +250,7 @@ final class FoldTests: XCTestCase {
     sleep(2)
   }
 
-  /// False if the device can't be turned that way, which older simulators refuse.
+  /// False, and a failure, if the device can't be turned that way, which older simulators refuse.
   private func take(_ pose: Pose, _ app: XCUIApplication) -> Bool {
     // Bent from flat it stays on the inner display. Bent from closed it would only get there late.
     bend(to: pose.isInside ? 180 : 0)
@@ -268,7 +268,8 @@ final class FoldTests: XCTestCase {
         if window.frame == frame, (frame.width > frame.height) == pose.isWide { return true }
       }
     }
-    print("FoldTests: the device didn't turn for \(pose.rawValue)")
+    // A position that's left out would look like one that's fine.
+    XCTFail("The device can't be turned for \(pose.rawValue)")
     return false
   }
 
