@@ -47,8 +47,8 @@ picture() { # <name> <the window's title>
 }
 sleep 8
 tell introskip onboarded dark open samples cloudsample
-# These have less in them, so a smaller window suits them. They come first, while the welcome leaves.
-tell media narrow
+# All windows are the same size, so that their words are, too. These come first, while the welcome leaves.
+tell media storesize
 sleep 3
 tell looksactive
 picture video "Video & Audio"
@@ -56,7 +56,7 @@ tell cloudfiles
 picture cloud "My Storage"
 tell feeds
 picture feeds "Feeds"
-tell all storesize tab.general select looksactive
+tell all tab.general select looksactive
 picture transfers "All Transfers"
 tell tab.pieces
 picture pieces "All Transfers"

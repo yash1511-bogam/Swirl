@@ -71,12 +71,15 @@ struct InspectorPanel: View {
           }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        // What scrolls on fades out above the buttons, instead of being cut through the middle of a line.
+        .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16) } }
         .transition(.opacity)
         .animation(.easeInOut(duration: 0.15), value: tab)
 
         InspectorActions(torrent: torrent)
           .padding(.horizontal, 14)
-          .padding(.bottom, 14)
+          // On the same line as the bar over the list.
+          .padding(.bottom, 12)
           .padding(.top, 6)
           .task(id: torrent.id) {
             // Refresh only while the panel is on screen for this transfer.
@@ -266,6 +269,13 @@ private struct InspectorStat: View {
   }
 }
 
+/// Only the icon, in the same room whatever its shape, so that buttons beside each other are the same size.
+private struct EvenIcon: LabelStyle {
+  static let size: CGFloat = 20
+
+  func makeBody(configuration: Configuration) -> some View { configuration.icon.frame(width: Self.size, height: Self.size) }
+}
+
 /// Primary actions for the inspected transfer, grouped on glass.
 private struct InspectorActions: View {
   @Environment(TorrentStore.self) private var store
@@ -279,22 +289,20 @@ private struct InspectorActions: View {
           if inactive { store.resume([torrent.id]) } else { store.pause([torrent.id]) }
         } label: {
           Label(inactive ? "Resume" : "Pause", systemImage: inactive ? "play.fill" : "pause.fill")
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: EvenIcon.size)
         }
         .buttonStyle(.glassProminent)
-        RevealButton(ids: [torrent.id])
-          .labelStyle(.iconOnly)
-          .buttonStyle(.glass)
-        if torrent.destination == nil {
-          Button("Verify Local Data", systemImage: "checkmark.circle") { store.recheck([torrent.id]) }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.glass)
-            .help("Verify local data")
+        Group {
+          RevealButton(ids: [torrent.id])
+          if torrent.destination == nil {
+            Button("Verify Local Data", systemImage: "checkmark.circle") { store.recheck([torrent.id]) }
+              .help("Verify local data")
+          }
+          Button("Remove", systemImage: "trash", role: .destructive) { store.requestRemoval([torrent.id], deleteData: false) }
+            .help("Remove transfer")
         }
-        Button("Remove", systemImage: "trash", role: .destructive) { store.requestRemoval([torrent.id], deleteData: false) }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.glass)
-          .help("Remove transfer")
+        .labelStyle(EvenIcon())
+        .buttonStyle(.glass)
       }
       .controlSize(.large)
     }

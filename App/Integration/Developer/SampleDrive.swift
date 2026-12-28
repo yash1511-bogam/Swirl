@@ -15,10 +15,10 @@ actor SampleDrive: CloudDrive {
   private var files: [String: Data] = [:]
   private var items: [CloudItem] = [
     CloudItem(path: "Films", isFolder: true), CloudItem(path: "Music", isFolder: true), CloudItem(path: "Linux Images", isFolder: true),
-    CloudItem(path: "Sintel.mp4", isFolder: false, size: 129_241_752, modified: .now.addingTimeInterval(-90_000)),
-    CloudItem(path: "Big Buck Bunny.mkv", isFolder: false, size: 276_134_947, modified: .now.addingTimeInterval(-600_000)),
-    CloudItem(path: "Spring – Soundtrack.flac", isFolder: false, size: 48_312_004, modified: .now.addingTimeInterval(-3_000_000)),
-    CloudItem(path: "readme.txt", isFolder: false, size: 1_204, modified: .now.addingTimeInterval(-9_000_000)),
+    CloudItem(path: "Sintel.mp4", isFolder: false, size: 129_241_752, modified: TorrentSnapshot.sampleDate.addingTimeInterval(-90_000)),
+    CloudItem(path: "Big Buck Bunny.mkv", isFolder: false, size: 276_134_947, modified: TorrentSnapshot.sampleDate.addingTimeInterval(-600_000)),
+    CloudItem(path: "Spring – Soundtrack.flac", isFolder: false, size: 48_312_004, modified: TorrentSnapshot.sampleDate.addingTimeInterval(-3_000_000)),
+    CloudItem(path: "readme.txt", isFolder: false, size: 1_204, modified: TorrentSnapshot.sampleDate.addingTimeInterval(-9_000_000)),
     CloudItem(path: "Films/Open Movies", isFolder: true),
   ]
 

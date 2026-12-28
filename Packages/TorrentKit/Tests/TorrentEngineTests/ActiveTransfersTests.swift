@@ -64,6 +64,31 @@ struct ActiveTransfersTests {
     #expect(ActiveTransfers([paused], recentUploads: [paused.id]).isEmpty)
   }
 
+  @Test func theTotalIsNeverDoneBeforeTheSlowest() {
+    let fast = ActiveTransfers.Item(id: "f", name: "Fast", direction: .download, progress: 0.5, rate: 1_000, goal: 10_000)
+    let slow = ActiveTransfers.Item(id: "s", name: "Slow", direction: .download, progress: 0, rate: 10, goal: 10_000)
+    #expect(ActiveTransfers([], others: [fast, slow]).eta == 1_000)
+    let stalled = ActiveTransfers.Item(id: "t", name: "Stalled", direction: .download, progress: 0, rate: 0, goal: 5_000)
+    // One that stands still can't be waited for, but what it still needs counts.
+    #expect(ActiveTransfers([], others: [fast, stalled]).eta == 10)
+  }
+
+  @Test func uploadsKnowTheirRatio() {
+    let seed = transfer(.seeding, progress: 1, ratio: 0.62, up: 5_000)
+    #expect(ActiveTransfers([seed]).items.first?.ratio == 0.62)
+    #expect(ActiveTransfers([transfer(.downloading, progress: 0.5)]).items.first?.ratio == nil)
+  }
+
+  @Test func samplesAgreeWithThemselves() {
+    for sample in TorrentSnapshot.samples where sample.hasMetadata {
+      guard let pieces = TorrentDetails.sample(for: sample).pieces else { continue }
+      let size = Int64(pieces.pieceCount) * Int64(pieces.pieceLength)
+      #expect(size >= sample.wantedSize && size - sample.wantedSize < Int64(pieces.pieceLength))
+      #expect(pieces.verifiedCount == Int(Double(pieces.pieceCount) * sample.progress))
+      #expect(pieces.downloading.keys.allSatisfy { !pieces.have[$0] })
+    }
+  }
+
   @Test func otherDownloadsJoinTheTotal() {
     let video = ActiveTransfers.Item(id: "v", name: "Video", direction: .download, progress: 0.5, rate: 100, goal: 1_000)
     let active = ActiveTransfers(

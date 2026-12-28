@@ -180,7 +180,7 @@ final class FeedStore {
     items = [
       linux.id: [
         item(linux, "Ubuntu 26.04.1 LTS Desktop (arm64)", hours: 2, size: 6_420_000_000, isDownloaded: true),
-        item(linux, "Fedora Workstation 44 Live", hours: 20, size: 2_340_000_000),
+        item(linux, "Fedora Workstation 44 Live", hours: 20, size: 2_340_000_000, isDownloaded: true),
         item(linux, "Debian 13.3 netinst", hours: 70, size: 784_000_000, isRead: true),
       ],
       films.id: [

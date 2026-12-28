@@ -427,29 +427,37 @@ struct TrackersTab: View {
 struct PiecesTab: View {
   let pieces: PieceMapSnapshot?
   let torrent: TorrentSnapshot
+  @State private var width: CGFloat = 280
 
   var body: some View {
     if let pieces, pieces.pieceCount > 0 {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          PieceMap(pieces: pieces)
-            .frame(height: 220)
-            .accessibilityLabel("Piece map")
-            .accessibilityValue("\(pieces.verifiedCount) of \(pieces.pieceCount) pieces verified")
-          HStack(spacing: 14) {
-            LegendSwatch(color: .accentColor, title: "Verified")
-            LegendSwatch(color: .accentColor.opacity(0.45), title: "Downloading")
-            LegendSwatch(color: .secondary.opacity(0.25), title: "Missing")
+      Form {
+        Section {
+          VStack(alignment: .leading, spacing: 12) {
+            PieceMap(pieces: pieces)
+              .frame(height: PieceMap.Grid(count: pieces.pieceCount, width: width).height)
+              .frame(maxWidth: .infinity)
+              .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+              .accessibilityLabel("Piece map")
+              .accessibilityValue("\(pieces.verifiedCount) of \(pieces.pieceCount) pieces verified")
+            HStack(spacing: 14) {
+              LegendSwatch(color: .accentColor, title: "Verified")
+              LegendSwatch(color: .accentColor.opacity(0.45), title: "Downloading")
+              LegendSwatch(color: .secondary.opacity(0.25), title: "Missing")
+            }
+            .font(.caption)
           }
-          .font(.caption)
+          .padding(.vertical, 4)
+        }
+        Section {
           LabeledContent("Verified", value: "\(pieces.verifiedCount.formatted()) of \(pieces.pieceCount.formatted())")
           LabeledContent("Piece Size", value: Format.bytes(Int64(pieces.pieceLength)))
           LabeledContent("In Progress", value: pieces.downloading.count.formatted())
           LabeledContent("Availability", value: torrent.availability.formatted(.number.precision(.fractionLength(2))))
         }
-        .font(.callout)
-        .padding(16)
       }
+      .formStyle(.grouped)
+      .scrollContentBackground(.hidden)
     } else {
       ContentUnavailableView("No Pieces Yet", systemImage: "square.grid.3x3.fill")
     }
@@ -460,12 +468,23 @@ struct PiecesTab: View {
 private struct PieceMap: View {
   let pieces: PieceMapSnapshot
 
+  /// Cells as large as they can be for a map about as tall as it's wide enough for, from one edge to the other.
+  struct Grid {
+    let cells: Int, columns: Int, cell: CGFloat, height: CGFloat
+
+    init(count: Int, width: CGFloat) {
+      cells = min(count, 1_200)
+      let side = min(max((max(width, 1) * 200 / CGFloat(max(cells, 1))).squareRoot(), 7), 14)
+      columns = max(Int((width / side).rounded()), 1)
+      cell = width / CGFloat(columns)
+      height = (CGFloat(cells) / CGFloat(columns)).rounded(.up) * cell
+    }
+  }
+
   var body: some View {
     Canvas { context, size in
-      let cellCount = min(pieces.pieceCount, 1_200)
-      let columns = max(Int((size.width / 9).rounded(.down)), 1)
-      let rows = Int(ceil(Double(cellCount) / Double(columns)))
-      let cell = min(size.width / CGFloat(columns), size.height / CGFloat(max(rows, 1)))
+      let grid = Grid(count: pieces.pieceCount, width: size.width)
+      let (cellCount, columns, cell) = (grid.cells, grid.columns, grid.cell)
       let perCell = Double(pieces.pieceCount) / Double(cellCount)
       let maxAvailability = Double(max(pieces.availability.max() ?? 1, 1))
       for index in 0..<cellCount {
@@ -486,11 +505,17 @@ private struct PieceMap: View {
         let path = Path(roundedRect: rect, cornerRadius: 1.5)
         if fraction >= 1 {
           context.fill(path, with: .color(.accentColor))
-        } else if downloading > 0 || fraction > 0 {
-          context.fill(path, with: .color(.accentColor.opacity(0.3 + 0.5 * max(fraction, downloading / count))))
+        } else if downloading > 0 {
+          context.fill(path, with: .color(.accentColor.opacity(0.35 + 0.25 * downloading / count)))
         } else {
           let shade = 0.12 + 0.18 * min(available / count / maxAvailability, 1)
           context.fill(path, with: .color(.secondary.opacity(shade)))
+          // Several pieces share a cell: what's there of them fills it that far, in the colour of what's there.
+          if fraction > 0 {
+            var part = context
+            part.clip(to: path)
+            part.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height)), with: .color(.accentColor))
+          }
         }
       }
     }

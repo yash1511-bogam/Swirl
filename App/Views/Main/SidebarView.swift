@@ -98,7 +98,8 @@ struct SidebarPanel: View {
             .help("Swirl Help")
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        // Its middle is on the line of the bar over the list.
+        .frame(height: 2 * (PanelMetrics.barMargin + PanelMetrics.barHeight / 2 - PanelMetrics.margin))
       }
       .animation(.smooth, value: updates.available)
     }
@@ -227,12 +228,12 @@ extension TorrentTable {
   @TableColumnBuilder<TorrentSnapshot, Comparator>
   var primaryColumns: some TableColumnContent<TorrentSnapshot, Comparator> {
     TableColumn("Name", value: \.name) { NameCell(torrent: $0, compact: settings.compactRows) }
-      .width(min: 180, ideal: 260)
+      .width(min: 230, ideal: 270)
       .customizationID("name")
       .disabledCustomizationBehavior(.visibility)
 
     TableColumn("Progress", value: \.progress) { ProgressCell(torrent: $0) }
-      .width(min: 100, ideal: 132)
+      .width(min: 92, ideal: 104)
       .customizationID("progress")
 
     TableColumn("Priority", value: \.priority) { PriorityBadge(priority: $0.priority) }
@@ -245,7 +246,7 @@ extension TorrentTable {
       .defaultVisibility(.hidden)
 
     TableColumn("Size", value: \.wantedSize) { BytesCell(value: $0.wantedSize, known: $0.hasMetadata) }
-      .width(min: 72, ideal: 76)
+      .width(min: 62, ideal: 72)
       .customizationID("size")
 
     TableColumn("Downloaded", value: \.completedSize) { BytesCell(value: $0.completedSize) }
@@ -254,11 +255,11 @@ extension TorrentTable {
       .defaultVisibility(.hidden)
 
     TableColumn("Download", value: \.downloadRate) { RateCell(rate: $0.downloadRate) }
-      .width(min: 64, ideal: 78)
+      .width(min: 64, ideal: 74)
       .customizationID("downloadRate")
 
     TableColumn("Upload", value: \.uploadRate) { RateCell(rate: $0.uploadRate) }
-      .width(min: 64, ideal: 78)
+      .width(min: 64, ideal: 74)
       .customizationID("uploadRate")
   }
 
@@ -270,16 +271,18 @@ extension TorrentTable {
       .defaultVisibility(.hidden)
 
     TableColumn("Seeds", value: \.connectedSeeds) { SwarmCount(connected: $0.connectedSeeds, total: $0.swarmSeeds) }
-      .width(min: 56, ideal: 78)
+      .width(min: 60, ideal: 76)
       .customizationID("seeds")
 
     TableColumn("Peers", value: \.connectedPeers) { SwarmCount(connected: $0.connectedPeers, total: $0.swarmLeechers) }
-      .width(min: 56, ideal: 78)
+      .width(min: 56, ideal: 66)
       .customizationID("peers")
 
     TableColumn("Ratio", value: \.ratio) { Text(Format.ratio($0.ratio)).monospacedDigit() }
-      .width(min: 44, ideal: 56)
+      .width(min: 42, ideal: 48)
       .customizationID("ratio")
+      // The inspector shows it. Names need the room more.
+      .defaultVisibility(.hidden)
 
     TableColumn("Uploaded", value: \.uploadedTotal) { BytesCell(value: $0.uploadedTotal) }
       .width(min: 60, ideal: 90)

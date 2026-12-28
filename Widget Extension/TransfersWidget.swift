@@ -80,7 +80,7 @@ private struct WidgetSpeed: View {
     HStack(spacing: 4) {
       Image(systemName: symbol)
         .font(.caption.weight(.bold))
-        .foregroundStyle(.tint)
+        .foregroundStyle(symbol == "arrow.up" ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
         .widgetAccentable()
       Text(Format.rate(rate, idle: Format.zeroRate))
         .font(font.weight(.semibold))
@@ -134,7 +134,7 @@ private struct WidgetTransferRow: View {
         }
         ProgressView(value: transfer.progress)
           .progressViewStyle(.linear)
-          .tint(transfer.isPaused ? .secondary : .accentColor)
+          .tint(transfer.isPaused ? .secondary : transfer.isComplete ? .green : .accentColor)
           .widgetAccentable()
       }
       if showsControls, !transfer.isComplete {
@@ -287,9 +287,10 @@ struct LargeTransfersView: View {
       Spacer(minLength: 0)
       // Only the tortoise, as in the app's toolbar; its name is too long for the space that's left.
       Button(intent: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds)) {
-        Label("Alternative Speeds", systemImage: state.alternativeSpeeds ? "tortoise.fill" : "tortoise")
-          .labelStyle(.iconOnly)
+        // As tall as the words beside it.
+        Text(verbatim: " ").hidden().overlay { Image(systemName: state.alternativeSpeeds ? "tortoise.fill" : "tortoise") }.frame(minWidth: 20)
       }
+      .accessibilityLabel("Alternative Speeds")
       .accessibilityAddTraits(state.alternativeSpeeds ? .isSelected : [])
     }
     .font(.caption)

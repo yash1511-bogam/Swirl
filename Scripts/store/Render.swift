@@ -22,6 +22,8 @@ struct Listing: Decodable {
     let image: String
     /// Where its display is in that picture, and how round its corners are.
     let x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, corner: CGFloat
+    /// If those on the trailing side are rounder, as on the outside of a foldable.
+    let trailingCorner: CGFloat?
     /// What covers the display, such as a camera, if that isn't in the picture itself.
     let mask: String?
     /// Where the device itself begins in its artwork, from the left.
@@ -174,10 +176,23 @@ struct Picture: View {
     return (size.width - screen.size.width * fit) / 2 + (group.device?.edge ?? 0) * fit
   }
 
+  /// On a wide picture there's room for all of it on one line.
+  private var title: String { isWide ? shot.title.replacing("\n", with: " ") : shot.title }
+  private var points: CGFloat { unit * 0.102 }
+
+  /// Whether every line ends as far from the edge as the longest ones begin.
+  var fits: Bool {
+    func width(_ line: some StringProtocol, _ points: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+      let font = group.font == "system" ? NSFont.systemFont(ofSize: points, weight: weight) : NSFontManager.shared.font(withFamily: group.font, traits: [], weight: weight == .semibold ? 8 : 5, size: points)
+      return NSAttributedString(string: String(line), attributes: [.font: font ?? .systemFont(ofSize: points, weight: weight)]).size().width
+    }
+    let edge = size.height * (isWide ? 0.050 : 0.042)
+    let room = CGSize(width: size.width - 2 * margin * (isWide ? 1 : 0.9), height: size.height * (1 - caption) - edge)
+    let longest = max(title.split(separator: "\n").map { width($0, points, .semibold) * 0.978 }.max() ?? 0, width(shot.detail, unit * 0.041, .regular))
+    return start(room) + longest <= size.width - margin * 0.75
+  }
+
   private func text(from start: CGFloat) -> some View {
-    // On a wide picture there's room for all of it on one line.
-    let title = isWide ? shot.title.replacing("\n", with: " ") : shot.title
-    let points = unit * 0.102
     return VStack(alignment: .leading, spacing: unit * 0.024) {
       Text(title).font(font(points, .semibold)).tracking(-points * 0.022).lineSpacing(-points * 0.06).foregroundStyle(Self.words.color)
       Text(shot.detail).font(font(unit * 0.041, .regular)).tracking(-unit * 0.0002).foregroundStyle(Self.quiet.color)
@@ -219,8 +234,10 @@ struct Picture: View {
   }
 
   private func device(_ shown: Shown, in room: CGSize) -> some View {
-    let whole = shown.size, frame = shown.frame, mask = shown.mask, corner = shown.device?.corner ?? 0
+    let whole = shown.size, frame = shown.frame, mask = shown.mask
     let fit = min(room.width / whole.width, room.height / whole.height)
+    let corner = (shown.device?.corner ?? 0) * fit, trailing = (shown.device?.trailingCorner ?? shown.device?.corner ?? 0) * fit
+    let glass = UnevenRoundedRectangle(topLeadingRadius: corner, bottomLeadingRadius: corner, bottomTrailingRadius: trailing, topTrailingRadius: trailing, style: .continuous)
     // Where the display is on the picture.
     let display = shown.device.map { device in
       CGRect(x: device.x, y: device.y, width: device.width, height: device.height)
@@ -228,7 +245,7 @@ struct Picture: View {
     return ZStack(alignment: .topLeading) {
       if frame != nil {
         // The glass goes on under the frame, or the background would shine through between the two.
-        RoundedRectangle(cornerRadius: corner * fit, style: .continuous).fill(.black)
+        glass.fill(.black)
           .frame(width: display.width * fit + 4, height: display.height * fit + 4)
           .offset(x: display.minX * fit - 2, y: display.minY * fit - 2)
       }
@@ -237,7 +254,7 @@ struct Picture: View {
         if let mask { Image(nsImage: mask).resizable().interpolation(.high) }
       }
       .frame(width: display.width * fit, height: display.height * fit)
-      .clipShape(.rect(cornerRadius: corner * fit, style: .continuous))
+      .clipShape(glass)
       .offset(x: display.minX * fit, y: display.minY * fit)
       if let frame { Image(nsImage: frame).resizable().interpolation(.high).frame(width: whole.width * fit, height: whole.height * fit) }
     }
@@ -253,13 +270,18 @@ struct Banner: View {
 
   var body: some View {
     ZStack {
-      Panorama(size: CGSize(width: 1024, height: 500), index: 0, count: 1, top: 0.10, endsLight: false)
-      VStack(spacing: 14) {
-        Text(title).font(.custom(font, fixedSize: 60).weight(.semibold)).tracking(-1.2).lineSpacing(-3).foregroundStyle(Shade(0.972, 0.955, 0.925).color)
-        Text(detail).font(.custom(font, fixedSize: 25)).foregroundStyle(Shade(0.905, 0.870, 0.820).color)
+      Panorama(size: CGSize(width: 1024, height: 500), index: 0, count: 1, top: 0.70, endsLight: false)
+      VStack(spacing: 0) {
+        HStack(spacing: 16) {
+          PlayIcon().scaleEffect(64 / 512).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 15, style: .continuous))
+          Text("Swirl").font(.custom(font, fixedSize: 40).weight(.semibold)).foregroundStyle(Shade(0.972, 0.955, 0.925).color)
+        }
+        Text(title).font(.custom(font, fixedSize: 56).weight(.semibold)).tracking(-1.2).lineSpacing(-3).foregroundStyle(Shade(0.972, 0.955, 0.925).color).padding(.top, 22)
+        Text(detail).font(.custom(font, fixedSize: 25)).foregroundStyle(Shade(0.905, 0.870, 0.820).color).padding(.top, 12)
       }
       .multilineTextAlignment(.center)
       .frame(width: 660)
+      .padding(.bottom, 70)
     }
     .frame(width: 1024, height: 500)
   }
@@ -369,6 +391,7 @@ struct Render {
             group: group, shot: shot, size: size, index: index, screen: screen(shot.screen, on: group.device), behind: shot.behind.map { screen($0, on: group.device) },
             closed: shot.closed.map { screen($0, on: group.closed) })
           guard picture.contrast >= 4.5 else { fail("the words on \(group.name)/\(shot.file) have a contrast of only \(picture.contrast.formatted(.number.precision(.fractionLength(1))))") }
+          guard picture.fits else { fail("a line on \(group.name)/\(shot.file) comes too close to the edge") }
           let url = root.appending(path: "\(size.folder)/\(size.prefix)\(index + 1)_\(shot.file).png")
           try save(picture, width: Int(size.width), height: Int(size.height), to: url)
         }

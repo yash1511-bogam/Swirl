@@ -43,7 +43,6 @@ struct FeedsView: View {
     }
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Add Feed", systemImage: "plus") { store.isAddingFeed = true }
         Button("Refresh Feeds", systemImage: "arrow.clockwise") { Task { await feeds.refreshAll() } }
           .disabled(feeds.isRefreshing)
         Button("Mark All as Read", systemImage: "checkmark") { feeds.markAllRead(selectedFeedID) }

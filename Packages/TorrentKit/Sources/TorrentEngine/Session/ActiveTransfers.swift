@@ -16,14 +16,23 @@ public struct ActiveTransfers: Sendable, Equatable {
     public var rate: Double
     /// Bytes this transfer adds to the combined progress, or 0 if that isn't known.
     public var goal: Double
+    /// How much of an upload was shared so far. Its progress is on the way to a goal, which would be mistaken for the download's.
+    public var ratio: Double?
 
-    public init(id: String, name: String, direction: Direction, progress: Double?, rate: Double, goal: Double) {
+    public init(id: String, name: String, direction: Direction, progress: Double?, rate: Double, goal: Double, ratio: Double? = nil) {
       self.id = id
       self.name = name
       self.direction = direction
       self.progress = progress.map(ActiveTransfers.clamp)
       self.rate = rate
       self.goal = max(goal, 0)
+      self.ratio = ratio
+    }
+
+    /// Seconds until it's done at its own speed, or nil if that can't be said.
+    var eta: Double? {
+      guard direction == .download, let progress, goal > 0, rate >= 1 else { return nil }
+      return goal * (1 - progress) / rate
     }
   }
 
@@ -46,7 +55,7 @@ public struct ActiveTransfers: Sendable, Equatable {
       let goalRatio = $0.ratioLimit.flatMap { $0 > 0 ? $0 : nil } ?? 1
       return Item(
         id: $0.id.rawValue, name: $0.name, direction: .upload, progress: $0.ratio / goalRatio, rate: $0.uploadRate,
-        goal: Double($0.completedSize) * goalRatio)
+        goal: Double($0.completedSize) * goalRatio, ratio: $0.ratio)
     }
     items = downloads + others + uploads
   }
@@ -71,12 +80,14 @@ public struct ActiveTransfers: Sendable, Equatable {
   /// Combined speed of the downloads.
   public var downloadRate: Double { items.filter { $0.direction == .download }.reduce(0) { $0 + $1.rate } }
 
-  /// Seconds until every download whose size is known is done, or nil if nothing is arriving.
+  /// Seconds until every download whose size is known is done, or nil if nothing is arriving. That's never before the slowest of them:
+  /// what another one frees doesn't have to go to it.
   public var eta: Double? {
     let sized = items.filter { $0.direction == .download && $0.progress != nil && $0.goal > 0 }
     let remaining = sized.reduce(0) { $0 + $1.goal * (1 - ($1.progress ?? 0)) }
     let rate = sized.reduce(0) { $0 + $1.rate }
-    return rate >= 1 && remaining >= 1 ? remaining / rate : nil
+    guard rate >= 1, remaining >= 1 else { return nil }
+    return max(remaining / rate, sized.compactMap(\.eta).max() ?? 0)
   }
 
   private static func clamp(_ value: Double) -> Double { value.isFinite ? min(max(value, 0), 1) : 0 }

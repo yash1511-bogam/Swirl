@@ -45,7 +45,7 @@ enum TransferFilter: String, CaseIterable, Identifiable, Hashable, Codable {
   func matches(_ t: TorrentSnapshot) -> Bool {
     switch self {
     case .all: true
-    case .downloading: t.activity == .downloading || t.activity == .fetchingMetadata || t.activity == .queuedForDownload
+    case .downloading: t.activity == .downloading || t.activity == .fetchingMetadata
     case .seeding: t.activity == .seeding
     case .completed: t.isComplete
     case .active: t.downloadRate >= 1 || t.uploadRate >= 1 || t.activity == .checking || t.activity == .fetchingMetadata

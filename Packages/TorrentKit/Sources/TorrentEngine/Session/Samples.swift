@@ -2,8 +2,14 @@ import Foundation
 
 /// Realistic sample data for SwiftUI previews and interface review. Never used by the engine.
 extension TorrentSnapshot {
+  /// When the samples were taken. Pictures for the stores all show the same moment, the one in their status bar.
+  public static let sampleDate: Date = {
+    guard ProcessInfo.processInfo.arguments.contains("-store") else { return Date() }
+    return Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 9, minute: 41)) ?? Date()
+  }()
+
   public static let samples: [TorrentSnapshot] = {
-    let now = Date()
+    let now = sampleDate
     func make(
       _ index: Int, _ name: String, _ activity: TorrentActivity, progress: Double, size: Int64, down: Double = 0,
       up: Double = 0, seeds: Int = 0, peers: Int = 0, swarm: (Int, Int)? = nil, ratio: Double = 0, labels: [String] = [],
@@ -85,12 +91,16 @@ extension TorrentDetails {
     trackers[1].state = .failed
     trackers[1].message = "Connection timed out"
 
-    let pieceCount = 1_200
+    // Few enough pieces that the map has a tile for each, and as many of them as the progress says.
+    var pieceLength = 1 << 20
+    while Int(snapshot.wantedSize) / pieceLength > 600 { pieceLength *= 2 }
+    let pieceCount = max((Int(snapshot.wantedSize) + pieceLength - 1) / pieceLength, 1)
     var have = Bitfield(count: pieceCount)
-    var generator = SystemRandomNumberGenerator()
-    for piece in 0..<pieceCount where Double.random(in: 0...1, using: &generator) < snapshot.progress { have[piece] = true }
+    var generator = SampleGenerator(state: 26)
+    let order = (0..<pieceCount).shuffled(using: &generator), done = Int(Double(pieceCount) * snapshot.progress)
+    for piece in order.prefix(done) { have[piece] = true }
     var downloading: [Int: Double] = [:]
-    for piece in (0..<pieceCount).filter({ !have[$0] }).prefix(14) { downloading[piece] = Double.random(in: 0.1...0.9, using: &generator) }
+    if snapshot.activity == .downloading { for piece in order.dropFirst(done).prefix(14) { downloading[piece] = Double.random(in: 0.1...0.9, using: &generator) } }
     let availability = (0..<pieceCount).map { _ in UInt16.random(in: 1...40, using: &generator) }
 
     let history = (0..<120).map { i -> SpeedSample in
@@ -100,16 +110,29 @@ extension TorrentDetails {
         upload: snapshot.uploadRate * (0.8 + 0.2 * cos(Double(i) / 7)))
     }
     let events = [
-      ActivityEvent(date: Date().addingTimeInterval(-40), kind: .info, message: "Piece 812 verified"),
+      ActivityEvent(date: Date().addingTimeInterval(-40), kind: .info, message: "Piece 212 verified"),
       ActivityEvent(date: Date().addingTimeInterval(-300), kind: .warning, message: "Tracker torrent.example.org timed out"),
       ActivityEvent(date: Date().addingTimeInterval(-900), kind: .info, message: "Started"),
       ActivityEvent(date: Date().addingTimeInterval(-960), kind: .info, message: "Added"),
     ]
     return TorrentDetails(
       snapshot: snapshot, files: files, peers: peers, trackers: trackers,
-      pieces: PieceMapSnapshot(pieceCount: pieceCount, pieceLength: 4_194_304, have: have, downloading: downloading, availability: availability),
+      pieces: PieceMapSnapshot(pieceCount: pieceCount, pieceLength: pieceLength, have: have, downloading: downloading, availability: availability),
       events: events, speedHistory: history, comment: "Official release image.", createdBy: "mktorrent 1.1",
-      creationDate: Date().addingTimeInterval(-86_400 * 12), pieceLength: 4_194_304,
+      creationDate: Date().addingTimeInterval(-86_400 * 12), pieceLength: pieceLength,
       contentURL: URL(filePath: snapshot.savePath).appending(path: snapshot.name), wastedBytes: 0, hashFailures: 0)
+  }
+}
+
+/// The same numbers every time, so that two pictures of a sample don't contradict each other.
+private struct SampleGenerator: RandomNumberGenerator {
+  var state: UInt64
+
+  mutating func next() -> UInt64 {
+    state &+= 0x9E37_79B9_7F4A_7C15
+    var value = state
+    value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+    return value ^ (value >> 31)
   }
 }

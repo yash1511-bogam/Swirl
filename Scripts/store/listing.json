@@ -65,7 +65,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour Home Screen",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {
@@ -178,7 +178,8 @@
         "y": 80,
         "width": 1398,
         "height": 2034,
-        "corner": 24
+        "corner": 24,
+        "trailingCorner": 165
       },
       "shots": [
         {
@@ -256,7 +257,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour Home Screen",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {
@@ -330,7 +331,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour desktop",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {
@@ -402,7 +403,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour home screen",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {
@@ -488,7 +489,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour home screen",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {
@@ -574,7 +575,7 @@
           "file": "widgets",
           "screen": "widgets",
           "title": "Widgets for\nyour home screen",
-          "detail": "Speeds, progress and a pause button within reach",
+          "detail": "Speeds, progress and a pause button",
           "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
         },
         {

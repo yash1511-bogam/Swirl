@@ -12,6 +12,8 @@ enum PanelMetrics {
   static let margin: CGFloat = 6
   /// Between the bar that floats over the list and the window's edges.
   static let barMargin: CGFloat = 10
+  /// The capsules in that bar, whatever is in them.
+  static let barHeight: CGFloat = 48
   static let cornerRadius: CGFloat = 22
   /// Panels follow the window's corners, inset by `margin`, so the gap between them stays even.
   static var panelShape: ConcentricRectangle { ConcentricRectangle(corners: .concentric(minimum: 12), isUniform: true) }
@@ -61,6 +63,12 @@ struct MainWindow: View {
   @State private var isDropTargeted = false
 
   private var showsTransfers: Bool { store.sidebarSelection?.isTransferList != false }
+  private var isAtFeeds: Bool {
+    switch store.sidebarSelection {
+    case .feeds, .feed: true
+    default: false
+    }
+  }
   private var isShowingCloud: Bool {
     switch store.sidebarSelection {
     case .cloud, .cloudAccount: true
@@ -134,15 +142,19 @@ struct MainWindow: View {
       // whose highlight covers most of its background.
       ToolbarItemGroup(placement: .primaryAction) {
         Button {
-          if store.sidebarSelection == .media { store.downloadMedia() } else { isImporting = true }
+          if store.sidebarSelection == .media { store.downloadMedia() } else if isAtFeeds { store.isAddingFeed = true } else { isImporting = true }
         } label: {
-          Label("Add Transfer", systemImage: "plus")
+          Label(isAtFeeds ? "Add Feed" : "Add Transfer", systemImage: "plus")
         }
-        .help(store.sidebarSelection == .media ? "Download video or audio from a link" : "Add a torrent file or magnet link")
+        .help(store.sidebarSelection == .media ? "Download video or audio from a link" : isAtFeeds ? "Add Feed" : "Add a torrent file or magnet link")
         Menu {
           Button("Open Torrent File…", systemImage: "document.badge.plus") { isImporting = true }
           Button("Add Magnet Link…", systemImage: "link.badge.plus") { store.isAddingMagnet = true }
           Button("Download Video or Audio…", systemImage: "play.rectangle.on.rectangle") { store.downloadMedia() }
+          Button("Add RSS Feed…", systemImage: "dot.radiowaves.up.forward") {
+            store.sidebarSelection = .feeds
+            store.isAddingFeed = true
+          }
           Divider()
           Button("Create Torrent…", systemImage: "square.and.arrow.up") { store.isCreatingTorrent = true }
         } label: {
@@ -507,7 +519,7 @@ struct TransferOverviewBar: View {
       }
     }
     .padding(.horizontal, 20)
-    .padding(.vertical, 9)
+    .frame(height: PanelMetrics.barHeight)
     .fixedSize()
     .raisedGlass(in: .capsule)
     .help(stats.isListening ? "Listening on port \(stats.listenPort.formatted(.number.grouping(.never))) · \(stats.dhtNodes) DHT nodes" : "Not accepting incoming connections")
@@ -574,8 +586,8 @@ private struct SelectionActionBar: View {
       .controlSize(.large)
       .frame(width: 34, height: 34)
     }
-    .padding(.horizontal, 6)
-    .padding(.vertical, 5)
+    .padding(.horizontal, 8)
+    .frame(height: PanelMetrics.barHeight)
     .fixedSize()
     .raisedGlass(in: .capsule, isInteractive: true)
   }

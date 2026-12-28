@@ -50,6 +50,8 @@ for _ in {1..12}; do
     "$adb" start-server > /dev/null 2>&1 || true
     continue
   fi
+  # Its system can still be starting, or start again.
+  if ! "$adb" shell settings get global adb_enabled > /dev/null 2>&1; then continue; fi
   "$adb" shell settings delete secure theme_customization_overlay_packages > /dev/null
   sleep 3
   "$adb" shell < /dev/null "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"C8702F\",\"android.theme.customization.theme_style\":\"TONAL_SPOT\",\"android.theme.customization.color_source\":\"preset\"}'"
