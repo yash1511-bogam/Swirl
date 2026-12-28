@@ -83,13 +83,23 @@ in the units of each system:
 
 On Android (`ui/theme/Folds.kt`, with Jetpack WindowManager):
 - the list and the transfer beside it meet exactly on the fold;
-- what's touched most is where the thumbs of two hands are, in the lower outer corners: the tabs at the end of the first half, and what's moving at the end of
-  the second. Beside a transfer, the button that adds something moves to the outer corner, too, and Pause to the outer edge, with Remove away from it. The
-  player's buttons are low in the second half. Nothing that's touched is on the fold or nearer than 24 dp to it;
+- everything at the bottom is one row, described below: the tabs and the + in the first half, and in the second what's moving or, with a transfer open, its
+  buttons. The player's buttons are low in the second half. Nothing that's touched is on the fold or nearer than 24 dp to it;
 - standing like a laptop, dialogs open below the fold, and the player shows the film above it and everything that's touched below it. Held like a book, dialogs and sheets open on the second page;
 - folding, turning and resizing keep the open page, how far it was scrolled, what was typed, and the film's position, because the activity isn't started
   again for them;
 - everything that's touched is at least 48 dp large (44 pt on the iPhone).
+
+On the iPhone Duo (`iOS/App/Look/Fold.swift`) the same holds. Its open display has a strip beside the camera that keeps only the clock and the tabs; the
+buttons are in the row at the bottom, where the thumbs reach. Closed and on its side, they're a capsule at the lower end of the strip.
+
+### The row at the bottom
+There's only ever one, never a bar above another (`iOS/App/Look/BottomRow.swift`, `ui/shell/BottomRow.kt`):
+- everything in it is 52 high (48 on the Mac), round buttons are 52 wide, with 8 between them and 16 to the edges;
+- under the list are the speeds and the + button; under a transfer beside it are that transfer's buttons;
+- on every wide screen these are, from the inside to the outer edge: remove, share, verify, files, pause. So the thumb finds Pause, and Remove is the furthest
+  away. A transfer's own page on a phone starts with Pause;
+- cards in a grid are all the same size, whatever they say. What doesn't fit on their one line of details is left out, least important first.
 
 ## Navigation
 Tabs: **Transfers · Video & Audio · Cloud · Feeds · Settings**, with a round + button that opens into its choices.
