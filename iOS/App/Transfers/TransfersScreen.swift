@@ -10,6 +10,7 @@ struct TransfersScreen: View {
   @Environment(PhoneSettings.self) private var phone
   @Environment(Conditions.self) private var conditions
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.folds) private var folds
   @Environment(\.isUnfolded) private var isUnfolded
   @Namespace private var zoom
 
@@ -35,6 +36,8 @@ struct TransfersScreen: View {
       .onCanvas()
       // An empty page has the same choices in the middle already.
       .overlay { if !navigator.isSelecting, !isReordering, !store.torrents.isEmpty { AddMenu() } }
+      // The system leaves room for its rail in here, though that's on the other side of the panel.
+      .ignoresSafeArea(.container, edges: folds && wantsPanel ? .trailing : [])
       .tabTitle(title, isColumn: true)
       .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
@@ -82,7 +85,7 @@ struct TransfersScreen: View {
             // The handles stay near what they move.
             ReorderableQueue(rows: rows).frame(maxWidth: halves == nil ? nil : Metrics.readable)
           } else {
-            CardColumns(halves: isUnfolded && wantsPanel ? nil : halves, spacing: spacing) { ForEach(rows) { row($0, rows) } }
+            CardColumns(halves: folds && wantsPanel ? nil : halves, spacing: spacing) { ForEach(rows) { row($0, rows) } }
           }
         }
         .padding(.horizontal, Metrics.margin)

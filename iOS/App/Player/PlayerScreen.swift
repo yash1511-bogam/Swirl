@@ -7,7 +7,6 @@ struct PlayerScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(PhoneSettings.self) private var phone
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.rail) private var rail
   @Environment(\.isUnfolded) private var isUnfolded
   let request: StreamRequest
 
@@ -41,51 +40,57 @@ struct PlayerScreen: View {
 
   var body: some View {
     let away = min(max(pull / 400, 0), 1)
-    ZStack {
-      Color.black.opacity(1 - away * 0.7)
-        .onGeometryChange(for: Stage.Display.self) { Stage.Display($0) } action: { old, new in
-          // Bending it moves things aside. Turning it is the system's to animate.
-          if old.size == new.size { withAnimation(Motion.considerate(Motion.regular)) { stage.display = new } } else { stage.display = new }
-        }
-        .ignoresSafeArea()
-      Group {
-        if let model {
-          content(model)
-          gestures(model)
-          if let skips { skipHint(skips) }
-          if let drag { level(drag).frame(maxWidth: .infinity, maxHeight: .infinity).padding(stage.hints) }
-          if showsControls, model.trouble == nil { controls(model).transition(.opacity) }
-          if let trouble = model.trouble { troubleView(trouble, model) }
-        }
+    // What's measured comes from here, and what's on top can't change it. Otherwise the buttons would move by a size that depends on them.
+    Color.clear
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+      .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { stage.edges = $0 }
+      .background {
+        Color.black.opacity(1 - away * 0.7)
+          .onGeometryChange(for: Stage.Display.self) { Stage.Display($0) } action: { old, new in
+            // Bending it moves things aside. Turning it is the system's to animate.
+            if old.size == new.size { withAnimation(Motion.considerate(Motion.regular)) { stage.display = new } } else { stage.display = new }
+          }
+          .ignoresSafeArea()
       }
-      // The whole thing comes along with the finger, and gets smaller like something moving away.
-      .scaleEffect(Motion.isReduced ? 1 : 1 - away * 0.25)
-      .offset(y: pull)
-      .clipShape(Sheet(radius: pull > 0 ? 36 : 0, overhang: rail != nil || isUnfolded ? stage.edges : EdgeInsets()))
-    }
-    .background { SystemVolume().frame(width: 1, height: 1).opacity(0.01).accessibilityHidden(true) }
-    .presentationBackground(.clear)
-    .environment(\.colorScheme, .dark)
-    .statusBarHidden(!showsControls)
-    .persistentSystemOverlays(showsControls ? .automatic : .hidden)
-    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-    .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { stage.edges = $0 }
-    .onChange(of: stage.isLaptop) { _, isLaptop in
-      // Below the bend they're in nobody's way, so they stay.
-      if isLaptop { withAnimation(.easeInOut(duration: 0.2)) { showsControls = true } }
-      hideSoon()
-    }
-    .task {
-      let model = PlayerModel(request, app: app)
-      self.model = model
-      UIApplication.shared.isIdleTimerDisabled = phone.keepsScreenOn
-      await model.open()
-      hideSoon()
-    }
-    .onDisappear {
-      UIApplication.shared.isIdleTimerDisabled = false
-      model?.close()
-    }
+      .overlay {
+        Group {
+          if let model {
+            ZStack {
+              content(model)
+              gestures(model)
+              if let skips { skipHint(skips) }
+              if let drag { level(drag).frame(maxWidth: .infinity, maxHeight: .infinity).padding(stage.hints) }
+              if showsControls, model.trouble == nil { controls(model).transition(.opacity) }
+              if let trouble = model.trouble { troubleView(trouble, model) }
+            }
+          }
+        }
+        // The whole thing comes along with the finger, and gets smaller like something moving away.
+        .scaleEffect(Motion.isReduced ? 1 : 1 - away * 0.25)
+        .offset(y: pull)
+        .clipShape(Sheet(radius: pull > 0 ? 36 : 0, overhang: stage.edges))
+      }
+      .background { SystemVolume().frame(width: 1, height: 1).opacity(0.01).accessibilityHidden(true) }
+      .presentationBackground(.clear)
+      .environment(\.colorScheme, .dark)
+      .statusBarHidden(!showsControls)
+      .persistentSystemOverlays(showsControls ? .automatic : .hidden)
+      .onChange(of: stage.isLaptop) { _, isLaptop in
+        // Below the bend they're in nobody's way, so they stay.
+        if isLaptop { withAnimation(.easeInOut(duration: 0.2)) { showsControls = true } }
+        hideSoon()
+      }
+      .task {
+        let model = PlayerModel(request, app: app)
+        self.model = model
+        UIApplication.shared.isIdleTimerDisabled = phone.keepsScreenOn
+        await model.open()
+        hideSoon()
+      }
+      .onDisappear {
+        UIApplication.shared.isIdleTimerDisabled = false
+        model?.close()
+      }
   }
 
   // MARK: Picture

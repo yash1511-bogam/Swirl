@@ -224,14 +224,18 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
     Column(GlanceModifier.defaultWeight()) {
       Row(GlanceModifier.fillMaxWidth()) {
         Words(row.name, GlanceModifier.defaultWeight(), 13.sp, FontWeight.Medium)
-        Spacer(GlanceModifier.width(6.dp))
         val detail = when {
+          // The bar says as much, and the name needs what little room there is.
+          !hasButton -> null
           row.isPaused -> word(R.string.paused)
           row.isComplete -> if (row.upload >= 1) "↑ " + Format.rate(row.upload) else word(R.string.done)
           row.eta != null -> Format.percent(row.progress) + " · " + Format.eta(row.eta, 1)
           else -> Format.percent(row.progress)
         }
-        Words(detail, size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+        if (detail != null) {
+          Spacer(GlanceModifier.width(6.dp))
+          Words(detail, size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+        }
       }
       Spacer(GlanceModifier.height(5.dp))
       Line(row.progress, row.isPaused)

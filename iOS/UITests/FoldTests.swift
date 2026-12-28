@@ -75,7 +75,7 @@ final class FoldTests: XCTestCase {
       XCTAssertTrue(take(.open, app))
       try picture("open-panel-\(screen)", .open)
       let whole = app.windows.firstMatch.frame
-      if screen == "empty" { XCTAssertEqual(app.staticTexts["No Transfers"].firstMatch.frame.midX, (whole.width - 84) / 2, accuracy: 60, "There's an empty panel") }
+      if screen == "empty" { XCTAssertGreaterThan(app.buttons["Open Torrent File…"].firstMatch.frame.minX, whole.midX, "There's an empty panel") }
       bend(to: 0)
     }
   }
