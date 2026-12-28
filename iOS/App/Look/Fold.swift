@@ -3,12 +3,19 @@ import SwiftUI
 extension EnvironmentValues {
   /// On the inner display of a phone that folds, with all of it rather than half of it beside another app.
   @Entry var isUnfolded = false
-  /// The same, held so that a list and a page fit beside each other, one on either side of the fold. Upright it's too narrow for both.
+  /// The same, with room for a list and a page, one on either side of the fold. Upright it's too narrow for both beside each other, so
+  /// there they're one above the other, while it stands like a laptop.
   @Entry var hasTwoSides = false
   /// The side where such a phone has its clock, its tabs and a page's buttons below each other, if it has them there now.
   @Entry var rail: HorizontalEdge?
   /// A phone that folds, opened or closed.
   @Entry var folds = false
+  /// The tabs are in our row at the bottom rather than in a bar of their own below it. See `RowTabs`.
+  @Entry var hasTabsInRow = false
+  /// The thumb of the left hand is the one that everything has to be near to.
+  @Entry var isLeftHanded = false
+  /// An ordinary phone that's held upright.
+  @Entry var isPlainPhone = false
 }
 
 /// Tells everything inside it about the display it's on. On other devices there's nothing to tell.
@@ -16,16 +23,22 @@ struct KnowsTheDisplay: ViewModifier {
   private struct Display: Equatable, Sendable {
     var isUnfolded = false
     var hasTwoSides = false
+    var isBent = false
+    var isStacked = false
+    var hasTabsInRow = false
+    /// Closed, or any other phone, and lying on its side.
+    var isLow = false
     var rail: HorizontalEdge?
   }
   @State private var display = Display()
   @State private var folds = false
-  @Environment(\.verticalSizeClass) private var height
+  @Environment(PhoneSettings.self) private var phone
+  private let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
   /// Before iOS 26.1 the system's capsule can't be taken away, so a phone keeps it.
   private var hasRow: Bool {
-    if folds || UIDevice.current.userInterfaceIdiom == .pad { return true }
-    if #available(iOS 26.1, *) { return height == .compact }
+    if folds || isPad { return true }
+    if #available(iOS 26.1, *) { return true }
     return false
   }
 
@@ -34,7 +47,11 @@ struct KnowsTheDisplay: ViewModifier {
       .onGeometryChange(for: Display.self) { place in
         // Only the rail keeps one side free and not the other.
         let sides = place.safeAreaInsets, isLopsided = abs(sides.leading - sides.trailing) > 40
-        return Display(isUnfolded: place.isUnfolded, hasTwoSides: place.isUnfolded && place.size.width >= 760, rail: isLopsided ? (sides.leading > sides.trailing ? .leading : .trailing) : nil)
+        let isUnfolded = place.isUnfolded, isWide = place.size.width >= 760, isStacked = place.stack() != nil
+        let isLow = !isUnfolded && place.size.width > place.size.height && place.size.height + sides.top + sides.bottom < 560
+        return Display(
+          isUnfolded: isUnfolded, hasTwoSides: isUnfolded && (isWide || isStacked), isBent: isUnfolded && place.bend != nil, isStacked: isStacked,
+          hasTabsInRow: (isUnfolded || isLow) && !isLopsided, isLow: isLow, rail: isLopsided ? (sides.leading > sides.trailing ? .leading : .trailing) : nil)
       } action: { new in
         display = new
         // Closed it always has a rail, and opened it's unfolded or, beside another app, has one again. In between there can be neither.
@@ -42,9 +59,17 @@ struct KnowsTheDisplay: ViewModifier {
       }
       .environment(\.isUnfolded, display.isUnfolded)
       .environment(\.hasTwoSides, display.hasTwoSides)
+      .environment(\.isBent, display.isBent)
+      .environment(\.isStacked, display.isStacked)
+      .environment(\.hasTabsInRow, display.hasTabsInRow && hasRow && !isPad)
+      .environment(\.isLeftHanded, phone.hand == .left)
+      .environment(\.isPlainPhone, !folds && !isPad && !display.isLow)
       .environment(\.rail, display.rail)
       .environment(\.folds, folds)
       .environment(\.hasRow, hasRow)
+      // The system puts its strip where the camera is. Closed and on its side that's on the left, and otherwise on the right. Where that's
+      // not the side of the thumb, there's none, and the tabs are in our row.
+      .barsOnTop(folds && (display.isLow || phone.hand == .left))
   }
 }
 

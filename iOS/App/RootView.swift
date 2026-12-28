@@ -13,6 +13,7 @@ struct RootView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.isUnfolded) private var isUnfolded
   @Environment(\.hasTwoSides) private var hasTwoSides
+  @Environment(\.isStacked) private var isStacked
   @Environment(\.rail) private var rail
   @Environment(\.hasRow) private var hasRow
   @Namespace private var glass
@@ -43,7 +44,8 @@ struct RootView: View {
       Tab(AppTab.settings.title, systemImage: AppTab.settings.symbol, value: Place.tab(.settings)) { SettingsScreen() }
     }
     .tabViewStyle(.sidebarAdaptable)
-    .tabBarMinimizeBehavior(.onScrollDown)
+    // Our row stays above the tabs, so they stay, too.
+    .tabBarMinimizeBehavior(hasRow ? .never : .onScrollDown)
     .modifier(BottomCapsule(app: app, isShown: showsCapsule && !hasRow, isSystem: !hasRow, glass: glass))
     .environment(\.overviewZoom, glass)
     .tabViewSidebarFooter { StorageBar().shares(app) }
@@ -67,7 +69,7 @@ struct RootView: View {
       navigator.hasSidebar = hasLists
       if !hasLists, case .list = navigator.place { navigator.place = .tab(.transfers) }
     }
-    .onChange(of: hasTwoSides && sizeClass == .regular, initial: true) { _, hasRoom in
+    .onChange(of: hasTwoSides && (sizeClass == .regular || isStacked), initial: true) { _, hasRoom in
       arranging?.cancel()
       if hasRoom { arrange(beside: true) } else if navigator.opensBeside { arrangeWhenClosed() }
     }

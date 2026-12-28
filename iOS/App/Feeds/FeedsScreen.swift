@@ -9,6 +9,7 @@ struct FeedsScreen: View {
   @State private var openRow: String?
   @State private var editing: Feed?
   @State private var halves: Halves?
+  @Environment(\.isStacked) private var isStacked
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -64,54 +65,80 @@ struct FeedsScreen: View {
     .besideTheFold(.bottom, flat: true)
   }
 
-  private func list(_ items: [FeedItem]) -> some View {
-    ScrollView {
-      LazyVStack(spacing: Metrics.cardSpacing) {
-        ScrollView(.horizontal) {
-          HStack(spacing: 8) {
-            ChoiceChip(title: String(localized: "All Feeds"), symbol: "dot.radiowaves.up.forward", count: feeds.unreadCount, isOn: chosen == nil) {
-              Motion.run { chosen = nil }
-            }
-            ForEach(feeds.feeds) { feed in
-              ChoiceChip(
-                title: feed.title, symbol: "dot.radiowaves.left.and.right", count: feeds.unreadCount(for: feed.id), isOn: chosen == feed.id
-              ) {
-                Motion.run { chosen = feed.id }
-              }
-              .contextMenu {
-                Button("Automatic Downloads…", systemImage: "bolt") { editing = feed }
-                Button("Mark All as Read", systemImage: "checkmark") { feeds.markAllRead(feed.id) }
-                Button("Unsubscribe", systemImage: "trash", role: .destructive) { Motion.run { feeds.remove(feed.id) } }
-              }
-            }
+  @ViewBuilder private func list(_ items: [FeedItem]) -> some View {
+    Group {
+      if isStacked {
+        let above = (items.count + 1) / 2
+        AboveAndBelow {
+          chips
+          notes(items)
+          cards(items.prefix(above), of: items)
+        } below: {
+          cards(items.dropFirst(above), of: items)
+        }
+      } else {
+        ScrollView {
+          LazyVStack(spacing: Metrics.cardSpacing) {
+            chips
+            notes(items)
+            cards(items[...], of: items)
           }
           .padding(.horizontal, Metrics.margin)
-        }
-        .scrollIndicators(.hidden)
-        .endsBeforeRail(fades: true)
-        .padding(.horizontal, -Metrics.margin)
-        if let feed = chosen.flatMap(feeds.feed) { rule(feed) }
-        if items.isEmpty {
-          if search.isEmpty {
-            ContentUnavailableView("No Items", systemImage: "tray", description: Text("New items appear when the feed updates.")).centredInFreeSpace()
-          } else {
-            ContentUnavailableView.search(text: search).centredInFreeSpace()
-          }
-        }
-        CardColumns(halves: halves) {
-          let lines = halves.map { sides in
-            TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title), in: sides, beside: FeedCard.besideTitle, most: typeSize.isAccessibilitySize ? 6 : 3)
-          }
-          ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow, lines: lines) }
+          .endOfList(adds: true)
+          .frame(maxWidth: .infinity)
+          .moves(with: items.map(\.id))
         }
       }
-      .padding(.horizontal, Metrics.margin)
-      .endOfList(adds: true)
-      .frame(maxWidth: .infinity)
-      .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+  }
+
+  private var chips: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) {
+        ChoiceChip(title: String(localized: "All Feeds"), symbol: "dot.radiowaves.up.forward", count: feeds.unreadCount, isOn: chosen == nil) {
+          Motion.run { chosen = nil }
+        }
+        ForEach(feeds.feeds) { feed in
+          ChoiceChip(
+            title: feed.title, symbol: "dot.radiowaves.left.and.right", count: feeds.unreadCount(for: feed.id), isOn: chosen == feed.id
+          ) {
+            Motion.run { chosen = feed.id }
+          }
+          .contextMenu {
+            Button("Automatic Downloads…", systemImage: "bolt") { editing = feed }
+            Button("Mark All as Read", systemImage: "checkmark") { feeds.markAllRead(feed.id) }
+            Button("Unsubscribe", systemImage: "trash", role: .destructive) { Motion.run { feeds.remove(feed.id) } }
+          }
+        }
+      }
+      .padding(.horizontal, Metrics.margin)
+    }
+    .scrollIndicators(.hidden)
+    .endsBeforeRail(fades: true)
+    .padding(.horizontal, -Metrics.margin)
+    .keepsToTheFirstSide()
+  }
+
+  @ViewBuilder private func notes(_ items: [FeedItem]) -> some View {
+    if let feed = chosen.flatMap(feeds.feed) { rule(feed).keepsToTheFirstSide() }
+    if items.isEmpty {
+      if search.isEmpty {
+        ContentUnavailableView("No Items", systemImage: "tray", description: Text("New items appear when the feed updates.")).centredInFreeSpace()
+      } else {
+        ContentUnavailableView.search(text: search).centredInFreeSpace()
+      }
+    }
+  }
+
+  private func cards(_ shown: ArraySlice<FeedItem>, of items: [FeedItem]) -> some View {
+    CardColumns(halves: halves) {
+      let lines = halves.map { sides in
+        TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title), in: sides, beside: FeedCard.besideTitle, most: typeSize.isAccessibilitySize ? 6 : 3)
+      }
+      ForEach(shown) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow, lines: lines) }
+    }
   }
 
   private func rule(_ feed: Feed) -> some View {

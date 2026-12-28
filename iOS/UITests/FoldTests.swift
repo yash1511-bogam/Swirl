@@ -136,14 +136,15 @@ final class FoldTests: XCTestCase {
       let bar = app.descendants(matching: .any).matching(identifier: "actions").firstMatch
       let names = ["Remove", "Share…", "Verify Local Data", "Show in Files", "Pause"]
       let buttons = try names.map { try XCTUnwrap(measures.frame($0, bar.buttons[$0].firstMatch), "No \($0): \(pose.rawValue)") }, pause = buttons[4]
-      var row = buttons
-      if pose.isInside {
-        XCTAssertTrue((111.4...210.5).contains(pause.width), "Pause is \(pause.width) wide: \(pose.rawValue)")
+      let tabs = measures.frame("tabs", measures.tabs)
+      var row = buttons + [tabs].compactMap(\.self)
+      if pose.isInside || tabs != nil {
+        XCTAssertTrue((95.4...210.5).contains(pause.width), "Pause is \(pause.width) wide: \(pose.rawValue)")
         for button in buttons.dropLast() { measures.same(button.width, 52, "A button isn't round") }
         for (one, next) in zip(buttons, buttons.dropFirst()).prefix(3) { measures.same(next.minX - one.maxX, 8, "Uneven gaps") }
         let sections = try XCTUnwrap(measures.frame("sections", app.descendants(matching: .any).matching(identifier: "sections").firstMatch))
         measures.same(sections.minX, buttons[0].minX, "The buttons begin elsewhere than what's above them")
-        measures.same(sections.maxX, pause.maxX, "The buttons end elsewhere than what's above them")
+        measures.same(sections.maxX, (tabs ?? pause).maxX, "The buttons end elsewhere than what's above them")
       } else {
         for (one, next) in zip(buttons, buttons.dropFirst()) {
           measures.same(one.midX, next.midX, "Not on one line")
@@ -162,7 +163,7 @@ final class FoldTests: XCTestCase {
         // The tabs have 2 points of glass around them.
         measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs")
       }
-      if pose.isInside { measures.checkRow(row) }
+      if pose.isInside || tabs != nil { measures.checkRow(row) }
       for one in row {
         XCTAssertGreaterThanOrEqual(min(one.width, one.height), 43.9, "Too small: \(pose.rawValue) \(one)")
         XCTAssertGreaterThan(one.midY, whole.midY, "In the upper half: \(pose.rawValue) \(one)")
@@ -170,6 +171,33 @@ final class FoldTests: XCTestCase {
         if pose == .open || pose == .book { XCTAssertFalse(one.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX, y: one.midY)), "At the fold: \(pose.rawValue) \(one)") }
       }
       try picture("\(pose.rawValue)-thumbs", pose)
+    }
+  }
+
+  /// For the left hand everything is on the other side, and nothing lies over anything else.
+  func testLeftHand() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    continueAfterFailure = true
+    for look in ["transfers", "detail"] {
+      let app = launch(["-hand", "left"] + (look == "detail" ? ["-screen", "detail"] : []))
+      for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop] {
+        guard take(pose, app) else { continue }
+        let whole = app.windows.firstMatch.frame, measures = Measures(app: app, place: "left-\(pose.rawValue)-\(look)")
+        let bar = app.descendants(matching: .any).matching(identifier: "actions").firstMatch
+        if let settings = measures.frame("Settings", app.buttons["Settings"].firstMatch), pose != .closed {
+          XCTAssertLessThan(settings.midX, whole.midX, "The tabs aren't near the left thumb: \(measures.place)")
+          XCTAssertGreaterThan(settings.midY, whole.midY, "The tabs aren't near the left thumb: \(measures.place)")
+        }
+        if bar.exists, let pause = measures.frame("Pause", bar.buttons["Pause"].firstMatch), let remove = measures.frame("Remove", bar.buttons["Remove"].firstMatch) {
+          XCTAssertLessThan(pause.midX, remove.midX, "Remove is nearer to the left thumb than Pause: \(measures.place)")
+        }
+        let all = [("overview", measures.overview), ("add", measures.add), ("tabs", measures.tabs), ("actions", bar)].compactMap { name, one in measures.frame(name, one) }
+        for (index, one) in all.enumerated() {
+          for other in all.dropFirst(index + 1) { XCTAssertFalse(one.insetBy(dx: 1, dy: 1).intersects(other), "Something is covered: \(measures.place) \(one) \(other)") }
+        }
+        try picture("left-\(pose.rawValue)-\(look)", pose)
+      }
+      bend(to: 0)
     }
   }
 
@@ -188,10 +216,14 @@ final class FoldTests: XCTestCase {
         XCTAssertTrue(measures.overview.waitForExistence(timeout: 12), "No row: \(measures.place)")
         let overview = try XCTUnwrap(measures.frame("overview", measures.overview)), add = measures.frame("add", measures.add)
         let settings = try XCTUnwrap(measures.frame("Settings", app.buttons["Settings"].firstMatch))
-        measures.checkRow([overview] + (add.map { [$0] } ?? []))
-        XCTAssertTrue((279.5...440.5).contains(overview.width), "The overview is \(overview.width) wide: \(measures.place)")
+        let tabs = measures.frame("tabs", measures.tabs)
+        measures.checkRow([overview] + [add, tabs].compactMap(\.self))
+        XCTAssertEqual(tabs != nil, [.closedAside, .openUpright, .laptop].contains(pose), "The tabs are elsewhere: \(measures.place)")
+        XCTAssertGreaterThan(settings.midX, whole.midX, "The tabs aren't near the right thumb: \(measures.place)")
+        XCTAssertGreaterThan(settings.midY, whole.midY, "The tabs aren't near the right thumb: \(measures.place)")
+        XCTAssertTrue((229.5...440.5).contains(overview.width), "The overview is \(overview.width) wide: \(measures.place)")
         measures.checkEdges(title: titles[look[1]] ?? "")
-        if pose != .openUpright && pose != .laptop { measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs") }
+        if tabs == nil { measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs") }
         let below = whole.maxY - overview.maxY
         measures.same(below, lowest[pose] ?? below, "The row is higher or lower than on other pages")
         lowest[pose] = below

@@ -109,11 +109,18 @@ struct BarBackdrop: View {
 /// The system's search field has margins of its own, and none at all beside a strip. This gives it those of the cards below it.
 private struct BarEdges: UIViewControllerRepresentable {
   let rail: HorizontalEdge?
+  /// How wide the field gets, if it mustn't run across the bend.
+  let column: CGFloat?
 
   func makeUIViewController(context: Context) -> Finder { Finder() }
-  func updateUIViewController(_ finder: Finder, context: Context) { finder.view.setNeedsLayout() }
+  func updateUIViewController(_ finder: Finder, context: Context) {
+    finder.column = column
+    finder.view.setNeedsLayout()
+  }
 
   final class Finder: UIViewController {
+    var column: CGFloat?
+
     override func loadView() {
       view = UIView()
       view.isUserInteractionEnabled = false
@@ -140,9 +147,10 @@ private struct BarEdges: UIViewControllerRepresentable {
         // They'd never be smaller than the system's own otherwise. What the display or a strip takes is added to them, also when it changes.
         view.preservesSuperviewLayoutMargins = false
         let isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft, safe = view.safeAreaInsets, now = view.directionalLayoutMargins
-        let leading = Metrics.margin + (isMirrored ? safe.right : safe.left), trailing = Metrics.margin + (isMirrored ? safe.left : safe.right)
+        let end = view === bar ? nil : column.map { max(view.bounds.width - safe.left - safe.right - Metrics.margin - $0, Metrics.margin) }
+        let leading = Metrics.margin + (isMirrored ? safe.right : safe.left), trailing = (end ?? Metrics.margin) + (isMirrored ? safe.left : safe.right)
         guard abs(now.leading - leading) > 0.5 || abs(now.trailing - trailing) > 0.5 else { continue }
-        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: Metrics.margin, bottom: now.bottom, trailing: Metrics.margin)
+        view.directionalLayoutMargins = NSDirectionalEdgeInsets(top: now.top, leading: Metrics.margin, bottom: now.bottom, trailing: end ?? Metrics.margin)
         view.setNeedsLayout()
       }
     }
@@ -152,9 +160,11 @@ private struct BarEdges: UIViewControllerRepresentable {
 private struct AlignsBar: ViewModifier {
   @Environment(\.folds) private var folds
   @Environment(\.rail) private var rail
+  @Environment(\.isBent) private var isBent
+  @Environment(\.halves) private var halves
 
   func body(content: Content) -> some View {
-    content.background { if folds || UIDevice.current.userInterfaceIdiom == .pad { BarEdges(rail: rail) } }
+    content.background { if folds || UIDevice.current.userInterfaceIdiom == .pad { BarEdges(rail: rail, column: isBent ? halves?.leading : nil) } }
   }
 }
 
@@ -176,6 +186,7 @@ private struct TabTitle: ViewModifier {
 private struct PageTitle: ViewModifier {
   let title: String
   @Environment(\.hasRow) private var hasRow
+  @Environment(\.isPlainPhone) private var isPlainPhone
   @Environment(\.verticalSizeClass) private var height
 
   func body(content: Content) -> some View {
@@ -184,7 +195,7 @@ private struct PageTitle: ViewModifier {
     let isPad = UIDevice.current.userInterfaceIdiom == .pad
     content
       .navigationTitle(title)
-      .toolbarTitleDisplayMode(hasRow && height != .compact && !isPad ? .inlineLarge : .inline)
+      .toolbarTitleDisplayMode(hasRow && !isPlainPhone && height != .compact && !isPad ? .inlineLarge : .inline)
       .toolbar(removing: isPad ? .title : nil)
       .toolbar {
         if isPad {

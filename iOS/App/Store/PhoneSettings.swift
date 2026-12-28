@@ -81,6 +81,19 @@ enum TransferSort: String, CaseIterable, Identifiable {
   }
 }
 
+/// The hand whose thumb reaches the menu and the buttons that are used most.
+enum Hand: String, CaseIterable, Identifiable {
+  case left, right
+
+  var id: String { rawValue }
+  var title: String {
+    switch self {
+    case .left: String(localized: "Left", comment: "The preferred hand")
+    case .right: String(localized: "Right", comment: "The preferred hand")
+    }
+  }
+}
+
 /// Preferences that only make sense on a phone or iPad. Everything else is in `AppSettings`, as on the Mac.
 @Observable
 @MainActor
@@ -100,6 +113,7 @@ final class PhoneSettings {
   /// What swiping right and left does when the finger goes all the way.
   var swipeRight: SwipeChoice { didSet { defaults.set(swipeRight.rawValue, forKey: "swipeRight") } }
   var swipeLeft: SwipeChoice { didSet { defaults.set(swipeLeft.rawValue, forKey: "swipeLeft") } }
+  var hand: Hand { didSet { defaults.set(hand.rawValue, forKey: "hand") } }
   var firstTab: AppTab { didSet { defaults.set(firstTab.rawValue, forKey: "firstTab") } }
   var greets: Bool { didSet { defaults.set(greets, forKey: "greets") } }
   var sort: TransferSort { didSet { defaults.set(sort.rawValue, forKey: "transferSort") } }
@@ -121,6 +135,7 @@ final class PhoneSettings {
     hapticKinds = defaults.stringArray(forKey: "hapticKinds").map { Set($0.compactMap(HapticKind.init)) } ?? Set(HapticKind.allCases)
     swipeRight = choice("swipeRight", .pauseResume)
     swipeLeft = choice("swipeLeft", .remove)
+    hand = choice("hand", .right)
     firstTab = choice("firstTab", .transfers)
     greets = bool("greets", true)
     sort = choice("transferSort", .queue)

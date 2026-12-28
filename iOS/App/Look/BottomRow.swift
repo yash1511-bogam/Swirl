@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-  /// Whether everything at the bottom is one row of ours: on an iPad, on a phone that folds, and on any phone that lies on its side.
-  /// A phone that's held upright has the system's capsule there instead, with the + above it.
+  /// Whether everything at the bottom is one row of ours, so that nothing lies over the cards. An ordinary phone that's held upright has
+  /// the system's tabs below it. Before iOS 26.1 a phone has the system's capsule there instead, with the + above it.
   @Entry var hasRow = false
   /// What pages leave free at their end for that row.
   @Entry var rowRoom: CGFloat = 0
@@ -33,11 +33,13 @@ extension Metrics {
 private struct RowPlace: Equatable, Sendable {
   var safeArea: CGFloat = 0
   var isLow = false
+  var width: CGFloat = 0
   var halves: Halves?
 }
 
 /// What's moving, all together, and the + in one row, over the end of the page: the overview begins with the cards, and the + ends with
-/// them. In the first of two columns, the + is in the outer corner, and the overview beside it.
+/// them. In the first of two columns, the + is in the outer corner, and the overview beside it. Where the tabs are in the row, too, they're
+/// at the end of it that's near the thumb, and the + is at the other one. All of that is mirrored for the left hand.
 private struct BottomRow<Bar: View>: ViewModifier {
   let adds: Bool
   let isShown: Bool
@@ -49,20 +51,29 @@ private struct BottomRow<Bar: View>: ViewModifier {
   @Environment(\.hasRow) private var hasRow
   @Environment(\.hasTwoSides) private var hasTwoSides
   @Environment(\.rail) private var rail
+  @Environment(\.hasTabsInRow) private var hasTabs
+  @Environment(\.isLeftHanded) private var isLeft
   @Environment(\.overviewZoom) private var zoom
   @State private var place = RowPlace()
   @State private var id = UUID()
 
   func body(content: Content) -> some View {
     let hasBar = bar != nil || navigator.isSelecting || !app.active.isEmpty
-    let isOn = hasRow && isShown && (adds || hasBar), below = Metrics.belowRow(place.safeArea, rail: rail, isLow: place.isLow)
+    let isOn = hasRow && isShown && (adds || hasBar || hasTabs), below = Metrics.belowRow(place.safeArea, rail: rail, isLow: place.isLow)
     content
       .environment(\.halves, place.halves)
       .environment(\.rowRoom, isOn ? Metrics.row + below + Metrics.gap : 0)
       .overlay {
         ZStack(alignment: .bottomLeading) {
-          if isOn, hasBar { wide.padding(.bottom, below).transition(.opacity) }
-          if isOn, adds { AddMenu(size: Metrics.row, below: below, isLeading: hasTwoSides).transition(.opacity) }
+          if isOn, hasBar, fits { wide.padding(.bottom, below).transition(.opacity) }
+          if isOn, hasTabs {
+            RowTabs()
+              .padding(.horizontal, Metrics.margin)
+              .padding(.bottom, below)
+              .frame(maxWidth: .infinity, alignment: isLeft ? .leading : .trailing)
+              .transition(.opacity)
+          }
+          if isOn, adds { AddMenu(size: Metrics.row, below: below, isLeading: isAddLeading).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -75,24 +86,38 @@ private struct BottomRow<Bar: View>: ViewModifier {
         Color.clear
           .onGeometryChange(for: RowPlace.self) { page in
             let safeArea = page.safeAreaInsets.bottom
-            return RowPlace(safeArea: safeArea, isLow: page.size.height + safeArea < 560, halves: page.halves())
+            return RowPlace(safeArea: safeArea, isLow: page.size.height + safeArea < 560, width: page.size.width, halves: page.halves())
           } action: { new in
             place = new
             halves?.wrappedValue = new.halves
           }
           .ignoresSafeArea(.keyboard, edges: .bottom)
       }
+      .toolbar(hasTabs ? .hidden : .automatic, for: .tabBar)
   }
 
+  private var isAddLeading: Bool { isLeft ? !hasTabs : hasTwoSides || hasTabs }
+
+  /// What the others in the row take from either end.
+  private var room: (leading: CGFloat, trailing: CGFloat) {
+    let add = adds ? Metrics.row + Metrics.gap : 0, tabs = hasTabs ? RowTabs.width + Metrics.gap : 0
+    return ((isAddLeading ? add : 0) + (isLeft ? tabs : 0), (isAddLeading ? 0 : add) + (isLeft ? 0 : tabs))
+  }
+
+  /// Beside a transfer there can be too little room for the overview next to the tabs.
+  private var fits: Bool { !hasTabs || bar != nil || navigator.isSelecting || place.width - 2 * Metrics.margin - room.leading - room.trailing >= 200 }
+
   private var wide: some View {
-    let room = adds ? Metrics.row + Metrics.gap : 0
+    // Beside the fold it keeps to one side: that of the +.
+    let side = place.halves.map { isLeft && hasTabs ? $0.trailing - room.trailing : $0.leading - room.leading }
     return Group { if let bar { bar } else { overview } }
       // A page's own bar is as wide as the card above it.
-      .frame(maxWidth: min(bar == nil ? Metrics.widestOverview : .infinity, (place.halves?.leading).map { max($0 - room, 0) } ?? .infinity))
+      .frame(maxWidth: min(bar == nil ? Metrics.widestOverview : .infinity, side.map { max($0, 0) } ?? .infinity))
       // The choices of the + open over it.
       .opacity(navigator.isAdding ? 0 : 1)
-      .padding(.leading, Metrics.margin + (hasTwoSides ? room : 0))
-      .padding(.trailing, Metrics.margin + (hasTwoSides ? 0 : room))
+      .padding(.leading, Metrics.margin + room.leading)
+      .padding(.trailing, Metrics.margin + room.trailing)
+      .frame(maxWidth: .infinity, alignment: isLeft && hasTabs && place.halves != nil ? .trailing : .leading)
   }
 
   private var overview: some View {

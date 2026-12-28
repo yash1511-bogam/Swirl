@@ -80,10 +80,31 @@ struct SettingsScreen: View {
   @Environment(Navigator.self) private var navigator
   @Environment(TorrentStore.self) private var store
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.folds) private var folds
+  @Environment(\.hasTwoSides) private var hasTwoSides
+  @Environment(\.isStacked) private var isStacked
+
+  /// On the inner display of a phone that folds, the chosen page is on the other side of the fold instead of on top.
+  private var isSplit: Bool { hasTwoSides && (sizeClass == .regular || isStacked) }
 
   var body: some View {
-    @Bindable var navigator = navigator
-    NavigationStack(path: $navigator.settings) {
+    Group {
+      if folds {
+        TwoSides(isSplit: isSplit) { pages } second: {
+          let page = navigator.settings.first ?? .general
+          NavigationStack { SettingsDetail(page: page) }.padding(.leading, isStacked ? 0 : 24 - Metrics.margin).id(page)
+        }
+      } else {
+        pages
+      }
+    }
+    .bottomRow()
+    .asColumn()
+  }
+
+  private var pages: some View {
+    NavigationStack(path: Binding(get: { isSplit ? [] : navigator.settings }, set: { if !isSplit { navigator.settings = $0 } })) {
       List {
         Section {
           HStack(spacing: 16) {
@@ -111,31 +132,44 @@ struct SettingsScreen: View {
       }
       .softBottomEdge()
       .canvasForm()
+      .ignoresSafeArea(.container, edges: isSplit && !isStacked ? .trailing : [])
       .tabTitle(AppTab.settings.title)
       .navigationDestination(for: SettingsPage.self) { SettingsDetail(page: $0) }
     }
-    .bottomRow()
-    .asColumn()
   }
 
   private func section(_ title: LocalizedStringKey, _ pages: [SettingsPage]) -> some View {
     Section(title) {
       ForEach(pages) { page in
-        NavigationLink(value: page) {
-          HStack(spacing: 12) {
-            Image(systemName: page.symbol)
-              .symbolVariant(.fill)
-              .font(.system(size: 15, weight: .semibold))
-              .foregroundStyle(.white)
-              .frame(width: 31, height: 31)
-              .background(page.tint.gradient, in: .rect(cornerRadius: 9, style: .continuous))
-            Text(page.title)
+        if isSplit {
+          let isChosen = page == navigator.settings.first ?? .general
+          Button {
+            Haptics.play(.tick)
+            navigator.settings = [page]
+          } label: {
+            label(page).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
           }
-          .padding(.vertical, 2)
+          .foregroundStyle(.primary)
+          .accessibilityAddTraits(isChosen ? .isSelected : [])
+          .listRowBackground(isChosen ? Color.accentColor.opacity(0.18) : Color.cardFill)
+        } else {
+          NavigationLink(value: page) { label(page) }.listRowBackground(Color.cardFill)
         }
       }
     }
-    .listRowBackground(Color.cardFill)
+  }
+
+  private func label(_ page: SettingsPage) -> some View {
+    HStack(spacing: 12) {
+      Image(systemName: page.symbol)
+        .symbolVariant(.fill)
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 31, height: 31)
+        .background(page.tint.gradient, in: .rect(cornerRadius: 9, style: .continuous))
+      Text(page.title)
+    }
+    .padding(.vertical, 2)
   }
 }
 

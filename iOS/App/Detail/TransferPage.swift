@@ -38,8 +38,11 @@ struct TransferPage: View {
   @Environment(Navigator.self) private var navigator
   @Environment(\.dismiss) private var dismiss
   @Environment(\.rail) private var rail
-  @Environment(\.hasRow) private var hasRow
+  @Environment(\.hasRow) private var hasRowOnLists
+  @Environment(\.isPlainPhone) private var isPlainPhone
+  @Environment(\.isLeftHanded) private var isLeft
   @Environment(\.isUnfolded) private var isUnfolded
+  @Environment(\.hasTabsInRow) private var hasTabs
   let id: TorrentID
   /// Beside the list on an iPad, instead of on a page of its own.
   var isInspector = false
@@ -59,6 +62,8 @@ struct TransferPage: View {
     guard #available(iOS 27.1, *) else { return false }
     return rail != nil && !isUnfolded
   }
+  /// On an ordinary phone this page has all of the display, without the tabs below its buttons.
+  private var hasRow: Bool { hasRowOnLists && !isPlainPhone }
   private var below: CGFloat {
     let safeArea = Self.homeIndicator
     if !hasRow { return isInspector ? 8 : max(safeArea - 8, 12) }
@@ -87,7 +92,7 @@ struct TransferPage: View {
       }
     }
     .onCanvas()
-    .toolbar(isInspector ? .automatic : .hidden, for: .tabBar)
+    .toolbar(isInspector && !hasTabs ? .automatic : .hidden, for: .tabBar)
     .task(id: id) {
       if section != navigator.section { section = navigator.section }
       // Only while it's on screen.
@@ -128,13 +133,17 @@ struct TransferPage: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if !hasStrip {
-        DetailActions(torrent: torrent, place: hasRow ? .row : .phone)
-          .padding(.leading, leading)
-          .padding(.trailing, Metrics.margin)
-          .padding(.top, 8)
-          .padding(.bottom, below)
-          .frame(maxWidth: .infinity)
-          .background { BarBackdrop() }
+        HStack(spacing: Metrics.gap) {
+          if hasTabs, isLeft { RowTabs() }
+          DetailActions(torrent: torrent, place: hasRow ? .row : .phone)
+          if hasTabs, !isLeft { RowTabs() }
+        }
+        .padding(.leading, leading)
+        .padding(.trailing, Metrics.margin)
+        .padding(.top, 8)
+        .padding(.bottom, below)
+        .frame(maxWidth: .infinity)
+        .background { BarBackdrop() }
       }
     }
     // The hidden tab bar still claims its place. The bar goes to the very bottom instead.
@@ -339,14 +348,13 @@ private struct TransferAction: Identifiable {
 }
 
 /// The things done most, on glass: in a row at the bottom, or on a closed iPhone that folds, upright at the lower end of the strip beside
-/// the page. What's held at its outer edges has the main one there, nearest to the thumb, and Remove at the other end. On an ordinary
-/// phone's page, the main one is first.
+/// the page. The main one is nearest to the thumb, and Remove at the other end.
 private struct DetailActions: View {
   enum Place { case phone, row, strip }
 
   @Environment(AppModel.self) private var app
   @Environment(TorrentStore.self) private var store
-  @Environment(\.folds) private var folds
+  @Environment(\.isLeftHanded) private var isLeft
   let torrent: TorrentSnapshot
   let place: Place
 
@@ -365,8 +373,7 @@ private struct DetailActions: View {
 
   var body: some View {
     switch place {
-    case .phone: row(height: 50, isPhone: true)
-    case .row: row(height: Metrics.row, isPhone: UIDevice.current.userInterfaceIdiom != .pad && !folds)
+    case .phone, .row: row
     case .strip: strip
     }
   }
@@ -398,15 +405,16 @@ private struct DetailActions: View {
     .padding(.horizontal, -5)
   }
 
-  private func row(height: CGFloat, isPhone: Bool) -> some View {
-    GlassEffectContainer(spacing: Metrics.gap) {
+  private var row: some View {
+    let height = Metrics.row
+    return GlassEffectContainer(spacing: Metrics.gap) {
       HStack(spacing: 0) {
-        if !isPhone {
+        if !isLeft {
           round(others.reversed(), height)
           Spacer(minLength: Metrics.gap)
         }
-        pause(height).frame(minWidth: 112, maxWidth: place == .phone ? .infinity : 210).layoutPriority(1)
-        if isPhone {
+        pause(height).frame(minWidth: 96, maxWidth: place == .phone ? .infinity : 210).layoutPriority(1)
+        if isLeft {
           Spacer(minLength: Metrics.gap)
           round(others, height)
         }

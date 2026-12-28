@@ -28,6 +28,8 @@ struct Measures {
   }
 
   var overview: XCUIElement { app.descendants(matching: .any).matching(identifier: "overview").firstMatch }
+  /// The tabs, where they're in our row.
+  var tabs: XCUIElement { app.descendants(matching: .any).matching(identifier: "tabs").firstMatch }
   var add: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add Transfer'")).firstMatch }
   var card: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ubuntu'")).firstMatch }
 
@@ -85,7 +87,7 @@ struct Measures {
       XCTAssertEqual(search.maxX, end, accuracy: 0.6, "The search field ends elsewhere than the cards: \(place)", file: file, line: line)
     }
     var row = overview.frame
-    if add.exists { row = row.union(add.frame) }
+    for other in [add, tabs] where other.exists { row = row.union(other.frame) }
     XCTAssertEqual(row.minX, start, accuracy: 0.6, "The row begins elsewhere than the cards: \(place)", file: file, line: line)
     if add.exists {
       let isSplit = isFolded && whole.width > 760

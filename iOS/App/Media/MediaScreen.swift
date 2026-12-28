@@ -9,6 +9,7 @@ struct MediaScreen: View {
   @State private var search = ""
   @State private var openRow: String?
   @State private var wide: Halves?
+  @Environment(\.isStacked) private var isStacked
   /// How wide the downloads are.
   @State private var room: CGFloat = 0
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -27,49 +28,29 @@ struct MediaScreen: View {
       search.isEmpty || $0.title.localizedStandardContains(search) || $0.author?.localizedStandardContains(search) == true
     }
     NavigationStack {
-      ScrollView {
-        sides {
-          if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup).frame(width: halves?.leading) }
-          if !media.items.isEmpty {
-            VStack(spacing: Metrics.cardSpacing) {
-              SideBySide(spacing: 4) {
-                GroupTitle("Downloads")
-                if media.items.contains(where: { $0.state == .finished }) {
-                  Button {
-                    Motion.run { media.removeFinished() }
-                  } label: {
-                    Text("Clear Finished").fingerSized()
-                  }
-                  .font(.subheadline)
-                  .fixedSize()
-                }
-              }
-              .padding(.trailing, hasRow ? 0 : 4)
-              // On a line with the field for links, where that's beside it.
-              .frame(minHeight: halves == nil ? 32 : 60)
-              if items.isEmpty { ContentUnavailableView.search(text: search) }
-              let column = found.map { _ in min(wide?.leading ?? 0, wide?.trailing ?? 0) } ?? GridItem.column(in: room, minimum: 320)
-              let lines = TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title.keepingUnits), width: column - MediaRow.besideTitle, most: typeSize.isAccessibilitySize ? 4 : 2)
-              // As many beside each other as fit: one on a phone, two or three on an iPad.
-              LazyVGrid(columns: found ?? [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
-                ForEach(items) { item in
-                  MediaRow(item: item, openRow: $openRow, lines: lines)
-                    .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
-                }
-              }
-              .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
-            }
-            .frame(width: halves?.trailing)
+      Group {
+        if isStacked, search.isEmpty, !media.items.isEmpty {
+          AboveAndBelow {
+            MediaComposer(isWelcoming: false, lookup: lookup)
+          } below: {
+            downloads(items, found: nil, isBesideLinks: false)
           }
+        } else {
+          ScrollView {
+            sides {
+              if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup).frame(width: halves?.leading) }
+              if !media.items.isEmpty { downloads(items, found: found, isBesideLinks: halves != nil).frame(width: halves?.trailing) }
+            }
+            .padding(.horizontal, Metrics.margin)
+            .endOfList(adds: !isComposing)
+            .frame(maxWidth: .infinity)
+            .moves(with: items.map(\.id))
+          }
+          .softBottomEdge()
         }
-        .padding(.horizontal, Metrics.margin)
-        .endOfList(adds: !isComposing)
-        .frame(maxWidth: .infinity)
-        .moves(with: items.map(\.id))
       }
       .scrollDismissesKeyboard(.interactively)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
-      .softBottomEdge()
       .onCanvas()
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if isComposing, !hasRow {
@@ -85,6 +66,37 @@ struct MediaScreen: View {
     .onChange(of: isComposing) { navigator.isComposing = isComposing }
     .onAppear { navigator.isComposing = isComposing }
     .onDisappear { navigator.isComposing = false }
+  }
+
+  private func downloads(_ items: [MediaItem], found: [GridItem]?, isBesideLinks: Bool) -> some View {
+    VStack(spacing: Metrics.cardSpacing) {
+      SideBySide(spacing: 4) {
+        GroupTitle("Downloads")
+        if media.items.contains(where: { $0.state == .finished }) {
+          Button {
+            Motion.run { media.removeFinished() }
+          } label: {
+            Text("Clear Finished").fingerSized()
+          }
+          .font(.subheadline)
+          .fixedSize()
+        }
+      }
+      .padding(.trailing, hasRow ? 0 : 4)
+      // On a line with the field for links, where that's beside it.
+      .frame(minHeight: isBesideLinks ? 60 : 32)
+      if items.isEmpty { ContentUnavailableView.search(text: search) }
+      let column = found.map { _ in min(wide?.leading ?? 0, wide?.trailing ?? 0) } ?? GridItem.column(in: room, minimum: 320)
+      let lines = TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title.keepingUnits), width: column - MediaRow.besideTitle, most: typeSize.isAccessibilitySize ? 4 : 2)
+      // As many beside each other as fit: one on a phone, two or three on an iPad.
+      LazyVGrid(columns: found ?? [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
+        ForEach(items) { item in
+          MediaRow(item: item, openRow: $openRow, lines: lines)
+            .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+        }
+      }
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+    }
   }
 }
 

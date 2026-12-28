@@ -35,6 +35,7 @@ final class SystemTests: XCTestCase {
     let app = launch()
     // The first start after it was installed takes much longer.
     XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 90))
+    turnForStore()
     sleep(3)
     XCUIDevice.shared.press(.home)
     sleep(3)
@@ -65,6 +66,13 @@ final class SystemTests: XCTestCase {
     XCTAssertFalse(always.exists, "iOS still asks about Live Activities")
   }
 
+  /// The iPad lies on its side in its pictures for the App Store.
+  private func turnForStore() {
+    guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+    XCUIDevice.shared.orientation = .landscapeLeft
+    sleep(3)
+  }
+
   /// Older ones would be below the activity. The button asks once more before it does anything.
   private func clearNotifications() {
     for _ in 0..<2 {
@@ -81,15 +89,22 @@ final class SystemTests: XCTestCase {
     let chosen = ProcessInfo.processInfo.environment["SWIRL_WIDGETS"]
     if chosen != nil { XCUIDevice.shared.appearance = .dark }
     let sizes = (chosen ?? "large").split(separator: ",").map(String.init)
-    _ = launch()
+    let app = launch()
+    XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 90))
+    if chosen != nil { turnForStore() }
     sleep(3)
     XCUIDevice.shared.press(.home)
     sleep(2)
     hideRunner()
     // They stay where they are until the app is removed.
     if !springboard.staticTexts["Seeding"].firstMatch.waitForExistence(timeout: 5) { for size in sizes { addWidget(size) } }
-    // They're filled in by the widgets' extension.
-    let shown = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu' OR label CONTAINS 'Download speed'")).firstMatch
+    // They're filled in by the widgets' extension. Ones that were added before the app wrote anything get it when it's in front again.
+    let shown = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu'")).firstMatch
+    if !shown.waitForExistence(timeout: 30) {
+      app.launch()
+      sleep(8)
+      XCUIDevice.shared.press(.home)
+    }
     let isShown = shown.waitForExistence(timeout: 60)
     sleep(3)
     picture("widget-home")

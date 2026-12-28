@@ -11,66 +11,28 @@ struct CloudScreen: View {
   @State private var adding: CloudProvider?
   @State private var editing: CloudAccount?
   @State private var halves: Halves?
+  @Environment(\.isStacked) private var isStacked
 
   var body: some View {
     @Bindable var navigator = navigator
     NavigationStack(path: $navigator.cloud) {
-      ScrollView {
-        VStack(spacing: 24) {
-          if let problem = cloud.vaultProblem {
-            NoticeLabel(text: problem.localizedDescription + " " + String(localized: "Add your connections again to use them."))
-              .padding(16)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .card(radius: 20)
-          }
-          if cloud.accounts.isEmpty {
-            introduction
-          } else {
-            VStack(spacing: 8) {
-              GroupTitle("Connected")
-              LazyVGrid(columns: halves?.columns() ?? [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 8) {
-                ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
-              }
+      Group {
+        if isStacked {
+          AboveAndBelow { connected } below: { addable }
+        } else {
+          ScrollView {
+            VStack(spacing: 24) {
+              connected
+              addable
             }
+            .padding(.horizontal, Metrics.margin)
+            .padding(.bottom, Metrics.margin)
+            .frame(maxWidth: .infinity)
+            .moves(with: cloud.accounts.map(\.id))
           }
-          VStack(spacing: 8) {
-            GroupTitle("Add Storage")
-            let narrowest: CGFloat = typeSize.isAccessibilitySize ? 280 : 150
-            LazyVGrid(columns: halves?.columns(minimum: narrowest) ?? [GridItem(.adaptive(minimum: narrowest), spacing: 12)], spacing: 12) {
-              ForEach(CloudProvider.allCases) { provider in
-                Button {
-                  adding = provider
-                } label: {
-                  HStack(spacing: 8) {
-                    CloudIcon(provider: provider, size: 36)
-                    // Every card has room for two lines.
-                    Text(verbatim: "\n").font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity)
-                      .overlay(alignment: .leading) {
-                        Text(provider.title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
-                      }
-                  }
-                  .padding(12)
-                  .frame(maxWidth: .infinity, minHeight: 60)
-                  .card(radius: 22)
-                }
-                .buttonStyle(.press)
-                .accessibilityLabel("Add \(provider.title)")
-                .accessibilityIdentifier("storage")
-              }
-            }
-          }
-          Label("Your keys are saved on this device only, protected by post-quantum encryption and its Secure Enclave.", systemImage: "lock.shield")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .besideCards()
-            .frame(maxWidth: .infinity, alignment: .leading)
+          .softBottomEdge()
         }
-        .padding(.horizontal, Metrics.margin)
-        .padding(.bottom, Metrics.margin)
-        .frame(maxWidth: .infinity)
-        .moves(with: cloud.accounts.map(\.id))
       }
-      .softBottomEdge()
       .onCanvas()
       .tabTitle(AppTab.cloud.title)
       .navigationDestination(for: CloudLocation.self) { CloudBrowser(location: $0) { editing = $0 } }
@@ -93,6 +55,59 @@ struct CloudScreen: View {
       cloud.openForms = []
       editing = account
     }
+  }
+
+  @ViewBuilder private var connected: some View {
+    if let problem = cloud.vaultProblem {
+      NoticeLabel(text: problem.localizedDescription + " " + String(localized: "Add your connections again to use them."))
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 20)
+    }
+    if cloud.accounts.isEmpty {
+      introduction
+    } else {
+      VStack(spacing: 8) {
+        GroupTitle("Connected")
+        LazyVGrid(columns: halves?.columns() ?? [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 8) {
+          ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var addable: some View {
+    VStack(spacing: 8) {
+      GroupTitle("Add Storage")
+      let narrowest: CGFloat = typeSize.isAccessibilitySize ? 280 : 150
+      LazyVGrid(columns: halves?.columns(minimum: narrowest) ?? [GridItem(.adaptive(minimum: narrowest), spacing: 12)], spacing: 12) {
+        ForEach(CloudProvider.allCases) { provider in
+          Button {
+            adding = provider
+          } label: {
+            HStack(spacing: 8) {
+              CloudIcon(provider: provider, size: 36)
+              // Every card has room for two lines.
+              Text(verbatim: "\n").font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                  Text(provider.title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .card(radius: 22)
+          }
+          .buttonStyle(.press)
+          .accessibilityLabel("Add \(provider.title)")
+          .accessibilityIdentifier("storage")
+        }
+      }
+    }
+    Label("Your keys are saved on this device only, protected by post-quantum encryption and its Secure Enclave.", systemImage: "lock.shield")
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .besideCards()
+      .keepsToTheFirstSide()
   }
 
   private var introduction: some View {

@@ -12,6 +12,10 @@ struct TransfersScreen: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.folds) private var folds
   @Environment(\.isUnfolded) private var isUnfolded
+  @Environment(\.isBent) private var isBent
+  @Environment(\.isStacked) private var isStacked
+  /// Opened because the device was half folded, and not by a finger.
+  @State private var openedByFolding: TorrentID?
   @Environment(\.dynamicTypeSize) private var typeSize
   @Namespace private var zoom
 
@@ -24,7 +28,7 @@ struct TransfersScreen: View {
 
   /// Half of an iPhone's inner display is too narrow for details beside the list, whatever its size class, and so is all of it when it's
   /// held upright.
-  private var isWide: Bool { sizeClass == .regular && width >= (isUnfolded ? 760 : 600) }
+  private var isWide: Bool { isStacked || (sizeClass == .regular && width >= (isUnfolded ? 760 : 600)) }
 
   var body: some View {
     @Bindable var store = store
@@ -37,7 +41,7 @@ struct TransfersScreen: View {
       .onCanvas()
       .floatingAdd(adds)
       // The system leaves room for its rail in here, though that's on the other side of the panel.
-      .ignoresSafeArea(.container, edges: folds && wantsPanel ? .trailing : [])
+      .ignoresSafeArea(.container, edges: folds && wantsPanel && !isStacked ? .trailing : [])
       .tabTitle(title, hasButtons: true)
       .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
@@ -47,11 +51,13 @@ struct TransfersScreen: View {
         TransferPage(id: id).navigationTransition(.zoom(sourceID: id, in: zoom))
       }
     }
-    .bottomRow(adds: adds, isShown: navigator.opensBeside || navigator.transfers.isEmpty, halves: $halves)
+    // Above a transfer, the row at the bottom of the display is that one's.
+    .bottomRow(adds: adds, isShown: navigator.opensBeside ? !(isStacked && wantsPanel) : navigator.transfers.isEmpty, halves: $halves)
     .modifier(Panel(isShown: wantsPanel) { store.selection = [] })
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .onChange(of: isReordering) { navigator.isReordering = isReordering }
     .onChange(of: phone.sort) { stopReordering() }
+    .onChange(of: isBent, initial: true) { _, isBent in if isBent { fillSecondSide(rows) } else { emptySecondSide() } }
     #if DEBUG
     .onAppear { if Demo.value("-screen") == "reorder" { startReordering() } }
     #endif
@@ -67,6 +73,19 @@ struct TransfersScreen: View {
   /// The iPad shows details beside the list instead of on a page of their own.
   private var wantsPanel: Bool { isWide && store.singleSelection != nil && !navigator.isSelecting && !isReordering }
 
+  /// Half folded, there's always something on either side: the first transfer, if none is open.
+  private func fillSecondSide(_ rows: [TorrentSnapshot]) {
+    guard store.selection.isEmpty, navigator.transfers.isEmpty, !navigator.isSelecting, !isReordering, let first = rows.first?.id else { return }
+    openedByFolding = first
+    Motion.run { store.selection = [first] }
+  }
+
+  /// It goes away again, unless it was chosen or another one was meanwhile.
+  private func emptySecondSide() {
+    if let id = openedByFolding, store.selection == [id] { Motion.run { store.selection = [] } }
+    openedByFolding = nil
+  }
+
   /// An empty page has the same choices in the middle already.
   private var adds: Bool { !navigator.isSelecting && !isReordering && !store.torrents.isEmpty }
 
@@ -80,9 +99,9 @@ struct TransfersScreen: View {
           if !isReordering {
             if let reason = conditions.reason { ConditionsNotice(reason: reason).transition(.pop) }
             if phone.greets, store.searchText.isEmpty, !navigator.isSelecting, store.sidebarSelection == .filter(.all) {
-              Greeting().transition(.opacity)
+              Greeting().keepsToTheFirstSide().transition(.opacity)
             }
-            FilterBar()
+            FilterBar().keepsToTheFirstSide()
           }
           if rows.isEmpty, store.hasLoaded { nothingHere }
           if isReordering {
@@ -161,6 +180,7 @@ struct TransfersScreen: View {
       Motion.run(Motion.light) { navigator.selected.formSymmetricDifference([id]) }
     } else if isWide {
       navigator.section = .general
+      openedByFolding = nil
       Motion.run { store.selection = store.selection == [id] ? [] : [id] }
     } else {
       navigator.section = .general
@@ -354,17 +374,10 @@ private struct Panel: ViewModifier {
   @Environment(TorrentStore.self) private var store
   @Environment(\.folds) private var folds
   @Environment(\.hasRow) private var hasRow
-  @State private var width: CGFloat?
 
   func body(content: Content) -> some View {
     if folds {
-      // The cards beside it end as far from the fold as its own words begin.
-      HStack(spacing: 8) {
-        content
-        if isShown, let width { page.frame(width: width).transition(Motion.isReduced ? .opacity : .move(edge: .trailing).combined(with: .opacity)) }
-      }
-      .onCanvas()
-      .onGeometryChange(for: CGFloat?.self) { $0.halves().map { $0.trailing + $0.gap / 2 + Metrics.margin } } action: { width = $0 }
+      TwoSides(isSplit: isShown) { content } second: { page }
     } else {
       content.inspector(isPresented: Binding(get: { isShown }, set: { if !$0, isShown { close() } })) { page.inspectorColumnWidth(min: 340, ideal: 390, max: 480) }.onCanvas()
     }

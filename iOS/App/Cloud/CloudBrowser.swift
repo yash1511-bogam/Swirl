@@ -26,6 +26,7 @@ struct CloudBrowser: View {
   @State private var isDeleting = false
   @State private var problem: PresentedError?
   @Environment(\.halves) private var halves
+  @Environment(\.isStacked) private var isStacked
   @Environment(\.dynamicTypeSize) private var typeSize
 
   private var account: CloudAccount? { cloud.account(location.account) }
@@ -83,25 +84,41 @@ struct CloudBrowser: View {
   }
 
   private var list: some View {
-    ScrollView {
-      LazyVStack(spacing: 8) {
-        UploadList(account: location.account)
-        if isUploading { nothing.padding(.top, 24) }
-        // In two columns, every card has the same room for its name.
-        let lines = halves.map { sides in
-          TextRoom(typeSize: typeSize, style: .subheadline, weight: .medium)
-            .lines(for: shown.map(\.name), in: sides, beside: 12 + 42 + 12 + 24 + 12 + (isSelecting ? 34 : 0), most: 2)
+    Group {
+      if isStacked, !shown.isEmpty {
+        let above = (shown.count + 1) / 2
+        AboveAndBelow {
+          UploadList(account: location.account)
+          cards(shown.prefix(above))
+        } below: {
+          cards(shown.dropFirst(above))
         }
-        CardColumns(halves: halves, spacing: 8) { ForEach(shown) { row($0, lines: lines) } }
+      } else {
+        ScrollView {
+          LazyVStack(spacing: 8) {
+            UploadList(account: location.account)
+            if isUploading { nothing.padding(.top, 24) }
+            cards(shown[...])
+          }
+          .padding(.horizontal, Metrics.margin)
+          .padding(.bottom, Metrics.margin)
+          .frame(maxWidth: .infinity)
+          .moves(with: shown.map(\.id))
+        }
       }
-      .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, Metrics.margin)
-      .frame(maxWidth: .infinity)
-      .moves(with: shown.map(\.id))
     }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
     // In the middle of the page, unless uploads are in the list.
     .overlay { if !isUploading { nothing.besideTheFold(.top) } }
+  }
+
+  private func cards(_ some: ArraySlice<CloudItem>) -> some View {
+    // In two columns, every card has the same room for its name.
+    let lines = halves.map { sides in
+      TextRoom(typeSize: typeSize, style: .subheadline, weight: .medium)
+        .lines(for: shown.map(\.name), in: sides, beside: 12 + 42 + 12 + 24 + 12 + (isSelecting ? 34 : 0), most: 2)
+    }
+    return CardColumns(halves: halves, spacing: 8) { ForEach(some) { row($0, lines: lines) } }
   }
 
   private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }
