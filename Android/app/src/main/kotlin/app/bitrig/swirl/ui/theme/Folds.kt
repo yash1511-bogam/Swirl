@@ -2,6 +2,7 @@ package app.bitrig.swirl.ui.theme
 
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -55,7 +56,7 @@ val isHandAtEnd: Boolean
 val isFoldable: Boolean
   @Composable get() {
     val context = LocalContext.current
-    val hasHinge = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE) }
+    val hasHinge = remember(context) { Build.VERSION.SDK_INT >= 30 && context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE) }
     return hasHinge || LocalFolds.current.isNotEmpty()
   }
 

@@ -1,5 +1,9 @@
 # The pictures of foldables for Google Play, for Scripts/store/render.sh. AVD=<a Pixel 10 Pro Fold> Android/tools/store-shots.sh takes them:
 # first open, and then closed ("cover").
+# Android has a handle above every app there, and a tip about it that lies over the pictures until the handle was used once.
+android-fold/ready           | cmd device_state state 2; wait 3; input keyevent WAKEUP; wm dismiss-keyguard; stop; start --ez store true --es tab transfers; wait 8
+android-fold/ready-menu      | input tap 1038 67; wait 3
+android-fold/ready-after     | input keyevent BACK; wait 1; stop; start --ez store true --es tab transfers; wait 8
 android-fold/transfers       | cmd statusbar send-disable-flag notification-icons; settings put secure icon_blacklist mobile,vpn,location,volume,alarm_clock; cmd device_state state 2; wait 3; cmd uimode night yes; settings put global auto_time 0; su 0 date 122709412026.00; wait 6; settings put global sysui_demo_allowed 1; am broadcast -a com.android.systemui.demo -e command enter; am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941; am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false; am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true; am broadcast -a com.android.systemui.demo -e command network -e mobile show -e datatype none -e level 4 -e fully true; am broadcast -a com.android.systemui.demo -e command notifications -e visible false; stop; start --ez store true --ez material false --es tab transfers --es section 0 --es page transfer/0; wait 6
 android-fold/video           | stop; start --ez store true --es tab media; wait 1; start --ez store true --es media https://example.org/big-buck-bunny; wait 4
 android-fold/details         | stop; start --ez store true --es tab transfers --es section 4 --es page transfer/0; wait 5

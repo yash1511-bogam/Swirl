@@ -107,7 +107,7 @@ fun OpenSourcePage(back: (() -> Unit)?) {
     }
   }
   shown?.let { project ->
-    ModalBottomSheet({ shown = null }, sheetPlace(), sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
+    ModalBottomSheet({ shown = null }, Modifier.sheetPlace(), sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
       val lines by produceState(emptyList<String>(), project) {
         value = withContext(Dispatchers.IO) { context.assets.open("License-${project.file}.txt").bufferedReader().readText().paragraphs() }
       }

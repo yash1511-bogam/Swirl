@@ -112,7 +112,7 @@ final class SystemTests: XCTestCase {
       app.launch()
       sleep(8)
       XCUIDevice.shared.press(.home)
-      sleep(20)
+      sleep(45)
     }
     sleep(3)
     picture("widget-home")

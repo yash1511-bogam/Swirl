@@ -171,7 +171,7 @@ internal fun BoxScope.AppleControls(
             TopRow(name, player, state, fills, fill, { lock(true) }, touched, shrink, close, Modifier.align(Alignment.TopCenter))
             if (player != null) {
               // They make room for the time while the film is dragged, and for how far it skipped.
-              if (table != null || (touch.shown !is FilmTouch.Seek && touch.shown !is FilmTouch.Skip)) PlayButtons(player, state, playPlace(92.dp), touched)
+              if (table != null || (touch.shown !is FilmTouch.Seek && touch.shown !is FilmTouch.Skip)) PlayButtons(player, state, Modifier.align(playAlignment).padding(playRoom(92.dp)), touched)
               Scrubber(player, state, touch, Modifier.align(Alignment.BottomCenter), touched)
             }
           }

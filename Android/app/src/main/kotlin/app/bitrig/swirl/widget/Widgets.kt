@@ -51,8 +51,9 @@ data class WidgetState(
     val isMedia: Boolean = false, val isConverting: Boolean = false, val isMoving: Boolean = false,
   )
 
-  /** Speeds that nothing has updated for a while mean that the app stopped without saying so. */
-  fun now() = if (System.currentTimeMillis() - updated > 150_000) copy(download = 0.0, upload = 0.0) else this
+  /** Speeds that nothing has updated for a while mean that the app stopped without saying so. What doesn't move doesn't arrive, either. */
+  fun now(time: Long = System.currentTimeMillis()) =
+    if (time - updated > 150_000) copy(download = 0.0, upload = 0.0, transfers = transfers.map { it.copy(upload = 0.0, eta = null, isMoving = false) }) else this
 
   companion object {
     /** The same as the Mac widget's, for the widget picker. */

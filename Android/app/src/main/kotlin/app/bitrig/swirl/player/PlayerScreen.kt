@@ -19,9 +19,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -174,7 +174,7 @@ fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: 
         else {
           TopBar(name, player, fills, { fills = !fills; touches++ }, { isLocked = true }, shrink, close, Modifier.align(Alignment.TopCenter))
           if (player != null && problem == null) {
-            MiddleButtons(player, state, playPlace(96.dp)) { touches++ }
+            MiddleButtons(player, state, Modifier.align(playAlignment).padding(playRoom(96.dp))) { touches++ }
             SeekBar(player, state, Modifier.align(Alignment.BottomCenter)) { touches++ }
           }
         }
@@ -191,11 +191,12 @@ internal fun Modifier.belowFold(table: Fold?): Modifier =
 /**
  * Where the main buttons are: in the middle, unless that's the fold of an open foldable. Then they're in the lower outer corner, within reach
  * of the thumb, and mostly below the film.
- * @param room What's below them.
  */
+internal val playAlignment: Alignment @Composable get() = if (LocalFolds.current.any { it.isUpright }) Alignment.BottomEnd else Alignment.Center
+
+/** How far they are from the edges there. @param below What's below them. */
 @Composable
-internal fun BoxScope.playPlace(room: Dp): Modifier =
-  if (LocalFolds.current.any { it.isUpright }) Modifier.align(Alignment.BottomEnd).padding(bottom = room, end = 16.dp) else Modifier.align(Alignment.Center)
+internal fun playRoom(below: Dp): PaddingValues = if (LocalFolds.current.any { it.isUpright }) PaddingValues(end = 16.dp, bottom = below) else PaddingValues()
 
 /** Large screens turn as they're held, whatever an app asks for. */
 internal val canTurn @Composable get() = LocalConfiguration.current.smallestScreenWidthDp < 600

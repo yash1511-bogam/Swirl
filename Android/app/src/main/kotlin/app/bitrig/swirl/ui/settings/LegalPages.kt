@@ -120,7 +120,7 @@ fun Acceptance(modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.t
     }.toAnnotatedString(), modifier, MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = style)
   shown?.let { document ->
     val updated = updated(legal)
-    ModalBottomSheet({ shown = null }, sheetPlace(), sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
+    ModalBottomSheet({ shown = null }, Modifier.sheetPlace(), sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
       Text(document.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized)
       LazyColumn(
         Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp),

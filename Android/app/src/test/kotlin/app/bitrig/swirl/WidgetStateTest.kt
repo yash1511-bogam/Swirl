@@ -48,5 +48,14 @@ class WidgetStateTest {
   }
 
   @Test
+  fun nothingArrivesOnceTheAppHasStopped() {
+    val state = state(listOf(torrent), listOf(video))
+    val later = state.now(state.updated + 300_000)
+    assertEquals(0.0, later.download, 0.0)
+    assertTrue(later.transfers.isNotEmpty() && later.transfers.all { it.eta == null && !it.isMoving })
+    assertEquals(state, state.now(state.updated + 1_000))
+  }
+
+  @Test
   fun finishedVideosAreNoTransfers() = assertTrue(state(emptyList(), listOf(video.copy(state = MediaItem.State.finished))).transfers.isEmpty())
 }

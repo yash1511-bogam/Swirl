@@ -41,17 +41,19 @@ object Format {
   }
 
   private fun bytes(number: Double, unit: SizeUnit): String {
+    // Android 10 has no word for them.
+    val amount = if (unit == SizeUnit.Petabyte && Build.VERSION.SDK_INT < 30) number * 1000 else number
     val measure = when (unit) {
       SizeUnit.Byte -> MeasureUnit.BYTE
       SizeUnit.Kilobyte -> MeasureUnit.KILOBYTE
       SizeUnit.Megabyte -> MeasureUnit.MEGABYTE
       SizeUnit.Gigabyte -> MeasureUnit.GIGABYTE
       SizeUnit.Terabyte -> MeasureUnit.TERABYTE
-      SizeUnit.Petabyte -> MeasureUnit.PETABYTE
+      SizeUnit.Petabyte -> if (Build.VERSION.SDK_INT >= 30) MeasureUnit.PETABYTE else MeasureUnit.TERABYTE
     }
     val numbers = android.icu.text.NumberFormat.getInstance(locale).apply { maximumFractionDigits = unit.digits }
     val width = if (unit == SizeUnit.Byte) MeasureFormat.FormatWidth.WIDE else MeasureFormat.FormatWidth.SHORT
-    return MeasureFormat.getInstance(locale, width, numbers).formatMeasures(Measure(number, measure)).replace(' ', '\u00A0')
+    return MeasureFormat.getInstance(locale, width, numbers).formatMeasures(Measure(amount, measure)).replace(' ', '\u00A0')
   }
   fun bytes(value: Double): String = bytes(value.toLong())
 

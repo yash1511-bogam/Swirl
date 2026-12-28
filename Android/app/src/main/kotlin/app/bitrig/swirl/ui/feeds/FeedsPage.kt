@@ -167,7 +167,7 @@ fun FeedsPage(app: AppModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds), Modifier.readable()) { query = null } } }
-        item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread, choose = { chosen = it }) }
+        item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread, Modifier.readable(), choose = { chosen = it }) }
         if (feed != null) item("rule") { FeedRule(app, feed) { chosen = null } }
         if (items.isEmpty() && fold == null) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { nothing() } }
         items(items.take(half), { it.feedID + it.id }) { item -> card(item, Modifier.readable().animateItem()) }
@@ -332,7 +332,7 @@ private fun AppleItemCard(app: AppModel, item: FeedItem, feedTitle: String, modi
 }
 
 @Composable
-private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> Int, all: Int, modifier: Modifier = Modifier.readable(), choose: (String?) -> Unit, menu: (@Composable (Feed, () -> Unit) -> Unit)? = null) {
+private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> Int, all: Int, modifier: Modifier, choose: (String?) -> Unit, menu: (@Composable (Feed, () -> Unit) -> Unit)? = null) {
   val haptics = LocalHaptics.current
   val isMaterial = isMaterial
   @Composable

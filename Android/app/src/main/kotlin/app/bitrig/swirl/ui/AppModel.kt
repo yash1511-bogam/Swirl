@@ -325,7 +325,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   }
 
   private fun openWeb(link: String) {
-    val isTorrent = Uri.parse(link).path.orEmpty().endsWith(".torrent", true)
+    val isTorrent = link.toUri().path.orEmpty().endsWith(".torrent", true)
     viewModelScope.launch {
       // So that it's seen that something is going on.
       if (!isTorrent) show(Tab.media)

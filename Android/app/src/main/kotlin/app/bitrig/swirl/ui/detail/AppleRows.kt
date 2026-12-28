@@ -79,9 +79,9 @@ internal class InfoScope {
 
 /** A titled card of rows. */
 @Composable
-internal fun InfoCard(title: String? = null, modifier: Modifier = Modifier, rows: InfoScope.() -> Unit) {
+internal fun InfoCard(title: String? = null, rows: InfoScope.() -> Unit) {
   val all = InfoScope().apply(rows).rows
-  Column(modifier.readable(), Arrangement.spacedBy(8.dp)) {
+  Column(Modifier.readable(), Arrangement.spacedBy(8.dp)) {
     if (title != null) GroupTitle(title)
     Column(Modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp))) {
       all.forEachIndexed { index, row ->

@@ -197,10 +197,10 @@ fun Empty(title: String, detail: String, modifier: Modifier = Modifier, @Drawabl
  * fold. The keyboard takes most of that half, so what's typed is above it, over the fold.
  */
 @Composable
-internal fun sheetPlace(): Modifier {
-  val fold = LocalFolds.current.firstOrNull { it.isHalfOpen } ?: return Modifier
-  if (fold.isUpright) return Modifier.padding(start = fold.end)
-  return Modifier.composed {
+internal fun Modifier.sheetPlace(): Modifier {
+  val fold = LocalFolds.current.firstOrNull { it.isHalfOpen } ?: return this
+  if (fold.isUpright) return padding(start = fold.end)
+  return composed {
     // Read in the window of the sheet, which is the one that has the keyboard.
     if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) Modifier else Modifier.padding(top = fold.end + 8.dp)
   }
@@ -214,7 +214,7 @@ fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, sp
   // It has weight, so it's felt when it comes to rest at the top.
   LaunchedEffect(state) { snapshotFlow { state.currentValue }.drop(1).collect { if (it == SheetValue.Expanded) haptics.land(0.5f) } }
   ModalBottomSheet(
-    dismiss, sheetPlace(), sheetState = state, containerColor = canvas, dragHandle = { if (isMaterial) Handle() }, shape = if (isMaterial) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
+    dismiss, Modifier.sheetPlace(), sheetState = state, containerColor = canvas, dragHandle = { if (isMaterial) Handle() }, shape = if (isMaterial) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
     contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
     val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val keyboard = WindowInsets.ime

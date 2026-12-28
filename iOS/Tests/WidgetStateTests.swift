@@ -57,6 +57,15 @@ final class WidgetStateTests: XCTestCase {
     XCTAssertTrue(faster.isFar(from: shown))
   }
 
+  func testNothingArrivesOnceTheAppHasStopped() {
+    var old = state()
+    old.updated = .now - 300
+    XCTAssertEqual(old.current().downloadRate, 0)
+    XCTAssertNil(old.current().transfers.first?.eta)
+    XCTAssertNil(old.current().remaining)
+    XCTAssertNotNil(state().current().remaining)
+  }
+
   func testThePickerShowsAnExampleWhileNothingIsDownloading() {
     var idle = state()
     idle.downloadingCount = 0

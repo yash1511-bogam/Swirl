@@ -139,6 +139,8 @@ struct SharedTransferState: Codable, Sendable, Hashable {
     for i in transfers.indices {
       transfers[i].downloadRate = 0
       transfers[i].uploadRate = 0
+      // What doesn't move doesn't arrive.
+      transfers[i].eta = nil
     }
   }
 
