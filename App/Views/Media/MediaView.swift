@@ -71,7 +71,7 @@ private struct MediaRow: View {
           .lineLimit(1)
           .truncationMode(.middle)
         if item.isActive || item.state == .paused {
-          ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : .download, height: 4)
+          ProgressBar(value: item.fraction ?? 0, tint: item.state == .paused ? .secondary : item.state == .converting ? .checking : .download, height: 4)
         }
         Text(MediaStatus.describe(item))
           .font(.callout)
@@ -99,7 +99,8 @@ private struct MediaRow: View {
     switch item.state {
     case .finished:
       playButton
-      revealButton.help(item.cloud == nil ? "Show in Finder" : "Show in Cloud Storage")
+      // Round like the ones beside it, and as wide.
+      revealButton("folder.circle").help(item.cloud == nil ? "Show in Finder" : "Show in Cloud Storage")
     case .paused, .failed:
       resumeButton.help(item.state == .failed ? "Try Again" : "Resume")
     default:
@@ -117,7 +118,7 @@ private struct MediaRow: View {
       } else {
         Button("Play", systemImage: "play", action: play)
       }
-      revealButton
+      revealButton("folder")
     } else if canStream {
       Button("Play Now", systemImage: "play", action: play)
     }
@@ -149,9 +150,9 @@ private struct MediaRow: View {
     if item.state == .finished, item.cloud == nil { media.open(item) } else if canStream || item.state == .finished { openWindow(id: "player", value: StreamRequest(media: item)) }
   }
 
-  private var revealButton: some View {
+  private func revealButton(_ symbol: String) -> some View {
     Button(
-      item.cloud == nil ? "Show in Finder" : "Show in Cloud Storage", systemImage: item.cloud == nil ? "folder" : "externaldrive.badge.icloud"
+      item.cloud == nil ? "Show in Finder" : "Show in Cloud Storage", systemImage: item.cloud == nil ? symbol : "externaldrive.badge.icloud"
     ) {
       media.reveal(item)
     }
@@ -262,7 +263,7 @@ struct MiniMediaRow: View {
           .foregroundStyle(.secondary)
       }
       .font(.callout)
-      ProgressBar(value: item.fraction ?? 0, tint: .download, height: 4)
+      ProgressBar(value: item.fraction ?? 0, tint: item.state == .converting ? .checking : .download, height: 4)
     }
     .accessibilityElement(children: .combine)
     .accessibilityValue(MediaStatus.describe(item))
