@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "terms": {
     "title": "Conditions générales d’utilisation",
     "intro": "Les présentes Conditions générales d’utilisation régissent votre utilisation de Swirl sur tous les appareils pour lesquels l’application est disponible. Veuillez les lire attentivement avant d’utiliser l’application.",
@@ -39,6 +39,13 @@
         "body": [
           "Les lois relatives au partage de fichiers, au droit d’auteur, au téléchargement, au chiffrement et aux contenus en ligne diffèrent d’un pays à l’autre et, parfois, d’une région à l’autre. Il vous incombe de connaître et de respecter les lois, les réglementations et les politiques en vigueur là où vous résidez et là où vous utilisez l’application, ainsi que les règles de votre fournisseur d’accès à Internet, de votre employeur, de votre établissement scolaire ou de votre opérateur de réseau.",
           "Si l’utilisation d’un tel logiciel, ou d’une partie de celui-ci, est restreinte ou interdite là où vous vous trouvez, vous ne devez pas y utiliser l’application ou la partie concernée. Si vous utilisez Swirl de manière illicite, vous le faites à vos propres risques et en assumez l’entière responsabilité, y compris toute responsabilité civile ou pénale."
+        ]
+      },
+      {
+        "title": "Vous êtes seul responsable",
+        "body": [
+          "Nous tenons à vous le dire personnellement et clairement : ce que vous faites avec Swirl relève de votre propre décision, et vous seul en répondez. Si vous utilisez l’application à des fins illégales ou ne respectez pas les règles de votre pays, et qu’il en résulte quoi que ce soit, le développeur de cette application n’en est aucunement responsable. Vous seul l’êtes.",
+          "Cela vaut pour toutes les conséquences, telles que les avertissements, les demandes de dommages et intérêts, les amendes, la perte de votre accès à internet et les procédures civiles ou pénales. Si vous n’êtes pas certain qu’une chose soit autorisée là où vous vivez, abstenez-vous de la faire."
         ]
       },
       {

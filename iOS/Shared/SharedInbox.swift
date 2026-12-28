@@ -1,11 +1,13 @@
 import Foundation
 
-/// Hands things from the Share sheet to the app. A share extension can't open its app, so it leaves them here,
-/// and the app takes them the next time it's in front, or at once if it's running.
+/// Hands things from the Share sheet to the app. On an iPhone a share extension can't open its app, so it leaves them here,
+/// and the app takes them the next time it's in front, or at once if it's running. The Mac's opens the app right away.
 enum SharedInbox {
   enum Item: Codable, Sendable {
     case torrent(Data, name: String)
     case link(String)
+    /// A film or song, which lies beside this in a folder of its own.
+    case file(folder: String, name: String)
   }
 
   /// Whether adding something may be felt, as chosen in the app.
@@ -19,6 +21,21 @@ enum SharedInbox {
     try JSONEncoder().encode(item).write(to: folder.appending(path: name), options: .atomic)
     SharedCommands.send(.open(nil))
   }
+
+  /// Copies a film or song, which the other app only lends for a moment.
+  static func keep(_ file: URL, named name: String) throws -> Item {
+    let own = UUID().uuidString, place = files.appending(path: own, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+    do { try FileManager.default.copyItem(at: file, to: place.appending(path: name)) } catch {
+      try? FileManager.default.removeItem(at: place)
+      throw error
+    }
+    return .file(folder: own, name: name)
+  }
+
+  static func location(folder: String, name: String) -> URL { files.appending(path: folder, directoryHint: .isDirectory).appending(path: name) }
+
+  private static var files: URL { SharedFolder.url.appending(path: "Shared Files", directoryHint: .isDirectory) }
 
   /// Everything that's waiting, oldest first. It's gone from here afterwards.
   static func take() -> [Item] {

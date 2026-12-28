@@ -328,6 +328,8 @@
   <string name="media_title">비디오 및 오디오 다운로드</string>
   <string name="media_detail">웹의 비디오, 음악, 플레이리스트를 원하는 포맷으로 저장하십시오.</string>
   <string name="paste_links">하나 이상의 링크 붙여넣기</string>
+  <string name="nothing_shared">Swirl이 다운로드할 수 있는 항목이 없습니다</string>
+  <string name="couldnt_read_file">이 파일을 읽을 수 없습니다. 다시 공유하거나 먼저 저장한 후 거기에서 여세요.</string>
   <string name="looking_up">링크 확인 중…</string>
   <string name="media_hint_several">여러 개를 한 번에 다운로드하려면 한 줄에 하나씩 링크를 붙여넣으십시오.</string>
   <string name="media_hint_sites">YouTube, Vimeo, SoundCloud 등 다양한 사이트를 지원합니다. 권한이 있는 콘텐츠만 다운로드하십시오.</string>
@@ -570,7 +572,7 @@
   <string name="include_completed">최근 완료된 전송 포함</string>
   <string name="add_widget">위젯 추가</string>
   <string name="add_tile">빠른 설정에 추가</string>
-  <string name="widgets_note">홈 화면을 길게 눌러 더 추가하십시오. 위젯은 전송이 바뀔 때, 그리고 다운로드 중에는 약 1분마다 새로 고쳐집니다.</string>
+  <string name="widgets_note">홈 화면을 길게 눌러 더 추가하세요. 위젯은 화면에 보이는 동안 진행 상황을 실시간으로 보여 줍니다.</string>
   <string name="quick_settings">빠른 설정</string>
   <string name="quick_settings_note">화면 상단에서 두 번 아래로 쓸어내리면 볼 수 있습니다.</string>
   <string name="tile_added">빠른 설정에 추가됨</string>
@@ -618,6 +620,8 @@
   <string name="help_feeds_detail">+를 탭하고 RSS 피드 추가를 선택하면 새로 올라오는 토렌트를 확인할 수 있습니다.</string>
   <string name="help_media">비디오 및 오디오</string>
   <string name="help_media_detail">링크를 Swirl에 공유하거나 비디오 및 오디오에 붙여넣은 다음 포맷과 품질을 선택하십시오.</string>
+  <string name="help_share">다른 앱에서</string>
+  <string name="help_share_detail">어떤 앱에서든 공유를 선택한 다음 Swirl을 선택하세요. 비디오, 노래, 링크는 비디오 및 오디오로 이동하며, 거기에서 형식을 선택합니다.</string>
   <string name="help_gestures">터치</string>
   <string name="help_swipe">전송 쓸어넘기기</string>
   <string name="help_swipe_detail">일시 정지, 제거 또는 설정 › 터치 및 촉감에서 선택한 동작을 합니다.</string>

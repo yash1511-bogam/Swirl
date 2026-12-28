@@ -226,3 +226,13 @@ What a widget, a notification or the system's own player says has to be true.
   thrown aside. All of them are the same size, and their signs, words and buttons are on the same lines.
 - The terms and the privacy policy are in `App/Resources/Legal`, one file for each language, and all apps read the same ones. After a change, change the date in
   every file. `LegalTest.kt` checks that no language has less than the others.
+
+## Shared from other apps
+
+Swirl is in the share menu for films, songs, web addresses, torrent files and magnet links, on every device.
+
+- A **file** from another app is copied and gets a link of its own kind, `swirl-shared://…` (`SharedMedia.swift`). From then on it's treated like a link from
+  the web: it's looked at, its format can be chosen, and the downloader reads it from a server that only this device can reach (`LocalFile`, `CloudPlayback`). The
+  copy goes once it's saved, or when nobody wanted it. A name alone isn't enough: the file has to begin like audio or video, or an error says why not.
+- **Android** opens the app right away (`AppModel.receive`). The **Mac's** extension does, too. An **iPhone** doesn't let a share extension open its app, so it's added
+  at once, and a tap on a notification goes on with it.

@@ -406,7 +406,7 @@ private fun LinkList(composer: ComposerModel) {
             else Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(22.dp), warning)
           }
           Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(entry.info?.title ?: entry.link, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(entry.info?.title ?: entry.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(
               entry.problem ?: entry.info?.detail(resources) ?: stringResource(R.string.looking_up), color = if (entry.problem != null) warning else colors.onSurfaceVariant, style = captionStyle,
               maxLines = if (entry.problem != null) 3 else 1, overflow = TextOverflow.Ellipsis)

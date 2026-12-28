@@ -221,7 +221,7 @@ struct WidgetSettings: View {
           Haptics.play(.success)
         }
       } footer: {
-        Text("Widgets refresh when transfers change and about once a minute while downloading.")
+        Text("Widgets refresh when transfers change, and their progress moves on in between.")
       }
       Section("Where to Find Them") {
         place("apps.iphone", "Home Screen", "Touch and hold the background, tap Edit, then Add Widget, and search for Swirl.")

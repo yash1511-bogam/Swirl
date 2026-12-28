@@ -9,6 +9,7 @@ struct HelpView: View {
         HelpTopic("Magnet links", "Choose File › Add Magnet Link, or paste a link into the transfer list.")
         HelpTopic("RSS feeds", "Choose File › Add RSS Feed to follow new torrents as they’re published.")
         HelpTopic("Video and audio", "Choose Video & Audio in the sidebar, paste a link, then choose a format and quality.")
+        HelpTopic("From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Video & Audio, where you choose the format.")
       }
       CardSection("Menu Bar") {
         HelpTopic("Click the icon", "See speeds and active transfers, and pause or resume everything.")

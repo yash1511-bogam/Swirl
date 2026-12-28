@@ -234,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func application(_ application: NSApplication, open urls: [URL]) {
     FirstLaunchIntro.shared.close()
+    takeShared()
     store.open(urls)
     router.showMainWindow()
   }
@@ -326,6 +327,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// What the Share menu left for the app: torrent files, links, films and songs.
+  private func takeShared() {
+    var media: [URL] = []
+    for item in SharedInbox.take() {
+      switch item {
+      case .torrent(let data, let name):
+        do { try store.enqueue(data: data, sourceName: name) } catch {
+          store.presentedError = PresentedError(title: String(localized: "Couldn’t Open “\(name)”"), message: error.localizedDescription)
+        }
+      case .link(let link): store.paste(link)
+      case .file(let folder, let name): media.append(SharedInbox.location(folder: folder, name: name))
+      }
+    }
+    if !media.isEmpty { store.share(media, moving: true) }
+  }
+
   private func execute(_ list: [SharedCommand]) {
     for command in list {
       switch command {
@@ -343,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.addMagnet(link, options: options)
       case .open(let id):
         if let id { store.select(TorrentID(rawValue: id)) }
+        takeShared()
         router.showMainWindow()
       }
     }

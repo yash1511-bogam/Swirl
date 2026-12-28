@@ -63,6 +63,20 @@
       ],
     }, {
       "kind": "folder",
+      "path": "Share Extension",
+      "target-membership": [
+        "Swirl Share Extension",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "Swirl Share Extension",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    }, {
+      "kind": "folder",
       "path": "Media Service",
       "target-membership": [
         "Swirl Media Service",
@@ -81,10 +95,37 @@
       "children": [
         { "path": "<PRODUCTS>/Swirl.app", "id": "6FCFE669AD08195F38AEBFAD", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/Swirl Widget Extension.appex", "id": "88802AB7278A74BFA2001BEF", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Swirl/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/Swirl Share Extension.appex", "id": "3E9A51C74B0D4F2C8A61D7F0", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Swirl/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Swirl Media Service.xpc", "id": "4D8E21A7C93B4F60A5D17E02", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Swirl/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
       ],
     },
-    { "kind": "folder", "path": "Shared", "target-membership": [ "Swirl", "Swirl Widget Extension" ] },
+    {
+      "kind": "folder",
+      "path": "Shared",
+      "target-membership": [
+        "Swirl",
+        "Swirl Widget Extension",
+        "Swirl Share Extension",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "Swirl Share Extension",
+          "exclusions": [
+            "AppFolder.swift",
+            "CardStack.swift",
+            "FillingAppIcon.swift",
+            "Formatting.swift",
+            "Legal.swift",
+            "SharedIntents.swift",
+            "Sign.swift",
+            "TransferActivity.swift",
+            "WidgetProcess.swift",
+          ],
+        },
+      ],
+    },
+    // Shared with the iPhone app.
+    { "path": "iOS/Shared/SharedInbox.swift", "target-membership": [ "Swirl/compile-sources", "Swirl Share Extension/compile-sources" ] },
   ],
   "targets": [
     {
@@ -95,6 +136,7 @@
       "legacy-provisioning-style": "automatic",
       "dependencies": [
         "Swirl Widget Extension",
+        "Swirl Share Extension",
         "Swirl Media Service",
       ],
       "build-phases": [
@@ -187,6 +229,40 @@
         "MACOSX_DEPLOYMENT_TARGET": "26.0",
         "MARKETING_VERSION": "0.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.new.4a9493cd-a8ca-4a1b-bc9c-1b0f0facd177.widget-extension",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES",
+        "SUPPORTED_PLATFORMS": "macosx",
+        "SUPPORTS_MACCATALYST": "NO",
+      },
+    }, {
+      "name": "Swirl Share Extension",
+      "id": "5D1F8B3A7C264E09B4A2E6D1",
+      "product": "Products/Swirl Share Extension.appex",
+      "product-type": "app-extension",
+      "legacy-provisioning-style": "automatic",
+      "build-phases": [
+        "compile-sources",
+        "resources",
+        "frameworks",
+      ],
+      "build-settings": {
+        "APPLICATION_EXTENSION_API_ONLY": "YES",
+        "CODE_SIGN_ENTITLEMENTS": "Share Extension/Share Extension.entitlements",
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "-",
+        "CURRENT_PROJECT_VERSION": "1",
+        "ENABLE_APP_SANDBOX": "YES",
+        "ENABLE_HARDENED_RUNTIME": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Share Extension/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Swirl",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks",
+          "@executable_path/../../../../Frameworks",
+        ],
+        "MACOSX_DEPLOYMENT_TARGET": "26.0",
+        "MARKETING_VERSION": "0.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.new.4a9493cd-a8ca-4a1b-bc9c-1b0f0facd177.share-extension",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SKIP_INSTALL": "YES",
         "SUPPORTED_PLATFORMS": "macosx",

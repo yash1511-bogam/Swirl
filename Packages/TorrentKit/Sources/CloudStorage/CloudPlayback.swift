@@ -19,11 +19,13 @@ public actor CloudPlayback {
   }
 
   /// An address for a player. It has a random part, so nobody else on this Mac can guess it.
-  public func address(for item: CloudItem, on drive: any CloudDrive) async throws -> URL {
+  /// - Parameter isForPlayer: Players get a list of an MP4's parts where that helps them. Anything else gets the file as it is.
+  /// - Parameter type: What kind of file it is, if its name doesn't say.
+  public func address(for item: CloudItem, on drive: any CloudDrive, isForPlayer: Bool = true, type: String? = nil) async throws -> URL {
     guard let size = item.size, size > 0 else { throw CloudError.notFound(item.name) }
     try await start()
-    let key = UUID().uuidString, reader = RangeReader(drive, item, size: size)
-    await reader.findIndex()
+    let key = UUID().uuidString, reader = RangeReader(drive, item, size: size, type: type)
+    if isForPlayer { await reader.findIndex() }
     files.readers.withLock { $0[key] = reader }
     let name = await reader.playlist == nil ? CloudPath.escape(item.name, keepingSlashes: false) : "index.m3u8"
     guard let port, let url = URL(string: "http://127.0.0.1:\(port)/\(key)/\(name)") else { throw CloudError.busy }
@@ -84,6 +86,7 @@ actor RangeReader {
 
   nonisolated let size: Int64
   nonisolated let name: String
+  nonisolated let type: String
   private let drive: any CloudDrive
   private let item: CloudItem
   private var chunks: [Int64: Task<Data, any Error>] = [:]
@@ -94,7 +97,8 @@ actor RangeReader {
   private(set) var playlist: Data?
   private var last: Int64 = -1
 
-  init(_ drive: any CloudDrive, _ item: CloudItem, size: Int64) {
+  init(_ drive: any CloudDrive, _ item: CloudItem, size: Int64, type: String? = nil) {
+    self.type = type ?? UTType(filenameExtension: (item.name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
     self.drive = drive
     self.item = item
     self.size = size
@@ -208,8 +212,7 @@ private struct PlaybackConnection {
     guard start <= last else {
       return await send(Data("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\n\r\n".utf8))
     }
-    let type = UTType(filenameExtension: (reader.name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-    var head = "HTTP/1.1 \(isPart ? "206 Partial Content" : "200 OK")\r\nContent-Type: \(type)\r\nAccept-Ranges: bytes\r\n"
+    var head = "HTTP/1.1 \(isPart ? "206 Partial Content" : "200 OK")\r\nContent-Type: \(reader.type)\r\nAccept-Ranges: bytes\r\n"
     head += "Content-Length: \(last - start + 1)\r\nCache-Control: no-store\r\n"
     if isPart { head += "Content-Range: bytes \(start)-\(last)/\(size)\r\n" }
     guard await send(Data((head + "\r\n").utf8)) else { return false }

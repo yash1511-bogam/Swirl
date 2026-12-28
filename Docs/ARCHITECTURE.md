@@ -23,6 +23,7 @@ Swirl.app ─────────────── SwiftUI + AppKit interfa
 | `Media Service/` | XPC service | Runs yt-dlp and FFmpeg for the app |
 | `App/` | Swirl | Interface, models, integrations (Dock, menu bar, notifications, widgets bridge), App Intents |
 | `Widget Extension/` | Widget extension | Small/medium/large widgets, Control Center controls |
+| `Share Extension/` | Share extension | Leaves films, songs, links and torrent files in the shared folder and opens the app with them |
 | `Shared/` | App + extension | Shared folder, transfer snapshot, command queue, shared intents, formatting, brand glyph |
 
 ## Engine

@@ -192,9 +192,12 @@ enum Demo {
 
   private static func rotate() {
     Task {
-      try? await Task.sleep(for: .milliseconds(300))
-      for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+      // Asked too early, before the window is in front, it's forgotten.
+      for _ in 0..<40 {
+        try? await Task.sleep(for: .milliseconds(300))
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if !scenes.isEmpty, scenes.allSatisfy(\.effectiveGeometry.interfaceOrientation.isLandscape) { return }
+        for scene in scenes { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
       }
     }
   }

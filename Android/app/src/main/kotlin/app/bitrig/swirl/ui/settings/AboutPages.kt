@@ -43,7 +43,8 @@ private class Topic(val icon: Int, val title: Int, val detail: Int)
 private val help = listOf(
   R.string.help_adding to listOf(
     Topic(R.drawable.ic_note_add, R.string.help_torrent_files, R.string.help_torrent_files_detail), Topic(R.drawable.ic_link, R.string.help_magnets, R.string.help_magnets_detail),
-    Topic(R.drawable.ic_rss, R.string.help_feeds, R.string.help_feeds_detail), Topic(R.drawable.ic_video_library, R.string.help_media, R.string.help_media_detail)),
+    Topic(R.drawable.ic_rss, R.string.help_feeds, R.string.help_feeds_detail), Topic(R.drawable.ic_video_library, R.string.help_media, R.string.help_media_detail),
+    Topic(R.drawable.ic_share, R.string.help_share, R.string.help_share_detail)),
   R.string.help_gestures to listOf(
     Topic(R.drawable.ic_swipe, R.string.help_swipe, R.string.help_swipe_detail), Topic(R.drawable.ic_sign_touch, R.string.help_hold, R.string.help_hold_detail),
     Topic(R.drawable.ic_search, R.string.help_pull, R.string.help_pull_detail)),

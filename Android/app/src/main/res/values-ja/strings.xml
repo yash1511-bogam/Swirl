@@ -328,6 +328,8 @@
   <string name="media_title">ビデオとオーディオをダウンロード</string>
   <string name="media_detail">Web上のビデオ、音楽、プレイリストを好きなフォーマットで保存できます。</string>
   <string name="paste_links">1つ以上のリンクをペースト</string>
+  <string name="nothing_shared">Swirlでダウンロードできるものがありません</string>
+  <string name="couldnt_read_file">このファイルを読み取れませんでした。もう一度共有するか、先に保存してからそこから開いてください。</string>
   <string name="looking_up">リンクを確認中…</string>
   <string name="media_hint_several">複数を一度にダウンロードするには、1行に1つずつリンクをペーストします。</string>
   <string name="media_hint_sites">YouTube、Vimeo、SoundCloudなど多くのサイトに対応しています。権利のあるものだけをダウンロードしてください。</string>
@@ -570,7 +572,7 @@
   <string name="include_completed">最近完了した転送を含める</string>
   <string name="add_widget">ウィジェットを追加</string>
   <string name="add_tile">クイック設定に追加</string>
-  <string name="widgets_note">ホーム画面を長押しするとさらに追加できます。ウィジェットは転送が変わったとき、およびダウンロード中は約1分ごとに更新されます。</string>
+  <string name="widgets_note">ホーム画面を長押しすると追加できます。ウィジェットは、表示されている間、進捗をリアルタイムで示します。</string>
   <string name="quick_settings">クイック設定</string>
   <string name="quick_settings_note">画面上部から2回下にスワイプすると見つかります。</string>
   <string name="tile_added">クイック設定に追加しました</string>
@@ -618,6 +620,8 @@
   <string name="help_feeds_detail">+をタップして“RSSフィードを追加”を選ぶと、公開された新しいトレントを追えます。</string>
   <string name="help_media">ビデオとオーディオ</string>
   <string name="help_media_detail">リンクをSwirlに共有するか“ビデオとオーディオ”にペーストし、形式と品質を選びます。</string>
+  <string name="help_share">ほかのアプリから</string>
+  <string name="help_share_detail">どのアプリでも「共有」からSwirlを選べます。ビデオ、曲、リンクは「ビデオとオーディオ」に入り、そこで形式を選べます。</string>
   <string name="help_gestures">タッチ</string>
   <string name="help_swipe">転送をスワイプ</string>
   <string name="help_swipe_detail">一時停止、削除、または設定 › タッチと感触で選んだ操作を行います。</string>

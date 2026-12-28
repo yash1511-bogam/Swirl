@@ -8,7 +8,7 @@ import Foundation
 enum SharedFolder {
   #if os(macOS)
   /// Named after the app, whichever of the two is asking.
-  private static let name = (Bundle.main.bundleIdentifier ?? "Swirl").replacing(".widget-extension", with: "")
+  private static let name = (Bundle.main.bundleIdentifier ?? "Swirl").replacing(".widget-extension", with: "").replacing(".share-extension", with: "")
 
   /// Not `URL.applicationSupportDirectory`: in a sandbox that's inside the process's own container.
   static let url: URL = {

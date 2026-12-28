@@ -14,6 +14,8 @@ struct LinkEntry: Identifiable, Equatable {
   var state: State = .looking
   var id: String { link }
 
+  /// A file from another app goes by its name: its link says nothing to anyone.
+  var label: String { SharedMedia.name(of: link) ?? link }
   var info: MediaInfo? { if case .ready(let info) = state { info } else { nil } }
   var message: String? { if case .failed(let message) = state { message } else { nil } }
 }
@@ -35,6 +37,7 @@ final class LinkLookup {
   /// For the folder to save to.
   var isAsking = false
   @ObservationIgnored private var lookup: Task<Void, Never>?
+  @ObservationIgnored private weak var media: MediaStore?
 
   var ready: [(link: String, info: MediaInfo)] { links.compactMap { entry in entry.info.map { (entry.link, $0) } } }
   var isLooking: Bool { links.contains { $0.state == .looking } }
@@ -46,6 +49,14 @@ final class LinkLookup {
 
   /// Takes the links out of some text and leaves everything else.
   func use(_ pasted: String, on media: MediaStore) {
+    self.media = media
+    let files = SharedMedia.links(in: pasted)
+    if !files.isEmpty {
+      reset()
+      start(files, on: media)
+      text = shown
+      return
+    }
     let found = PastedLinks(pasted)
     guard !found.links.isEmpty else {
       reset()
@@ -62,8 +73,13 @@ final class LinkLookup {
     notice = found.hasOtherText ? .note(String(localized: "Only the links were used. Other text was left out.")) : nil
   }
 
+  /// What the field says about the links.
+  private var shown: String { links.map(\.label).joined(separator: "\n") }
+
   func reset() {
     lookup?.cancel()
+    // A file that nothing was chosen for isn't kept.
+    for entry in links where SharedMedia.isShared(entry.link) { media?.forget(entry.link) }
     links = []
     notice = nil
   }
@@ -74,11 +90,12 @@ final class LinkLookup {
   }
 
   /// Different links need looking up again.
-  func textChanged() { if !links.isEmpty, PastedLinks(text).links != links.map(\.link) { reset() } }
+  func textChanged() { if !links.isEmpty, text != shown, PastedLinks(text).links != links.map(\.link) { reset() } }
 
   func remove(_ id: String) {
     links.removeAll { $0.id == id }
-    text = links.map(\.link).joined(separator: "\n")
+    if SharedMedia.isShared(id) { media?.forget(id) }
+    text = shown
   }
 
   func retry(_ id: String, on media: MediaStore) {
@@ -91,7 +108,7 @@ final class LinkLookup {
   /// Links that failed stay, so they can be read, fixed or tried again.
   func keepFailures() {
     links = links.filter { $0.info == nil }
-    text = links.map(\.link).joined(separator: "\n")
+    text = shown
   }
 
   private func start(_ found: [String], on media: MediaStore) {

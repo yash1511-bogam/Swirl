@@ -35,6 +35,7 @@ import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Links
+import app.bitrig.swirl.system.LocalMedia
 import app.bitrig.swirl.system.PastedLinks
 import app.bitrig.swirl.widget.Widgets
 import java.io.File
@@ -221,6 +222,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   /** A link waiting to be looked up in Video & Audio. */
   var mediaDraft by mutableStateOf("")
+  /** Films and songs from another app, waiting for the same. */
+  var mediaFiles by mutableStateOf(emptyList<Uri>())
   /** Goes up to bring the link field into focus. */
   var mediaRequest by mutableIntStateOf(0)
   /** Set while a folder has to be picked before something can start. */
@@ -239,9 +242,10 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
       Intent.ACTION_VIEW -> intent.data?.let(::open)
       Intent.ACTION_SEND -> {
         val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        if (file != null) open(file) else intent.getStringExtra(Intent.EXTRA_TEXT)?.let { openText(it) }
+        if (file != null) receive(listOf(file), intent.type)
+        else if (!openText(listOfNotNull(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT)).joinToString("\n"))) nothingShared()
       }
-      Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.forEach(::open)
+      Intent.ACTION_SEND_MULTIPLE -> receive(IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(), intent.type)
       Actions.SHOW_TRANSFER -> intent.getStringExtra(Actions.ID)?.let { show(Tab.transfers, "transfer/$it") }
       Actions.SHOW_MEDIA -> show(Tab.media)
       Actions.PASTE -> paste()
@@ -267,7 +271,26 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     }
   }
 
-  private suspend fun name(uri: Uri): String = withContext(Dispatchers.IO) {
+  /** Films and songs from another app go to Video & Audio, where their format can be chosen, and everything else is taken for torrents. */
+  private fun receive(files: List<Uri>, type: String?) {
+    if (files.isEmpty()) return nothingShared()
+    viewModelScope.launch {
+      val kinds = files.map { it to withContext(Dispatchers.IO) { runCatching { context.contentResolver.getType(it) }.getOrNull() ?: type } }
+      val (media, others) = kinds.partition { (file, kind) -> LocalMedia.isMedia(kind, name(file)) }
+      others.forEach { open(it.first) }
+      if (media.isEmpty()) return@launch
+      mediaFiles = media.map { it.first }
+      downloadMedia()
+    }
+  }
+
+  /** What another app shared had nothing in it for Swirl. */
+  private fun nothingShared() {
+    felt.tryEmit(Haptic.Failure)
+    news.tryEmit(context.getString(R.string.nothing_shared))
+  }
+
+  suspend fun name(uri: Uri): String = withContext(Dispatchers.IO) {
     runCatching {
       context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull() ?: uri.lastPathSegment.orEmpty()
@@ -298,14 +321,21 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   }
 
   private fun openWeb(link: String) {
+    val isTorrent = Uri.parse(link).path.orEmpty().endsWith(".torrent", true)
     viewModelScope.launch {
+      // So that it's seen that something is going on.
+      if (!isTorrent) show(Tab.media)
       try {
         when (val answer = withContext(Dispatchers.IO) { Links.fetch(link) }) {
           is Links.Answer.Page -> downloadMedia(link)
-          is Links.Answer.Torrent -> if (answer.name == "magnet") openMagnets(listOf(answer.data.decodeToString())) else enqueue(answer.data)
+          is Links.Answer.Torrent -> {
+            if (!isTorrent) show(Tab.transfers)
+            if (answer.name == "magnet") openMagnets(listOf(answer.data.decodeToString())) else enqueue(answer.data)
+          }
         }
       } catch (e: Exception) {
-        report(R.string.couldnt_download_torrent, e)
+        // Many sites turn away whoever they don't know. The downloader does know them, and can say what's wrong.
+        if (isTorrent) report(R.string.couldnt_download_torrent, e) else downloadMedia(link)
       }
     }
   }

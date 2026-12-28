@@ -78,7 +78,21 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.bittorrent.torrent</string>
+				<!-- For "Open With" in the Finder. Their usual app stays what it is. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Video or Audio</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.movie</string>
+				<string>public.audio</string>
 			</array>
+		</dict>
+	</array>
 		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>

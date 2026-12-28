@@ -11,6 +11,7 @@ struct HelpPage: View {
         topic("link.badge.plus", "Magnet links", "Tap a magnet link in Safari, or copy it and choose Paste Link.")
         topic("dot.radiowaves.up.forward", "RSS feeds", "Add a feed to follow new torrents as they’re published, and choose words that download by themselves.")
         topic("play.rectangle.on.rectangle", "Video and audio", "Paste a link in Video & Audio, then choose a format and quality.")
+        topic("square.and.arrow.up", "From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Video & Audio, where you choose the format.")
       }
       section("While You’re Away") {
         topic("lock.iphone", "Lock Screen and Dynamic Island", "An icon fills from bottom to top as transfers download or upload. Touch and hold it to see each one and to pause.")

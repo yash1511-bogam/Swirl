@@ -546,7 +546,7 @@ private struct WidgetSettings: View {
           ControlCenter.shared.reloadAllControls()
         }
       } footer: {
-        Text("To add a widget, Control-click the desktop and choose Edit Widgets, then search for Swirl. Widgets refresh when transfers change and about once a minute while downloading.")
+        Text("To add a widget, Control-click the desktop and choose Edit Widgets, then search for Swirl. Widgets refresh when transfers change, and their progress moves on in between.")
           .foregroundStyle(.secondary)
       }
     }

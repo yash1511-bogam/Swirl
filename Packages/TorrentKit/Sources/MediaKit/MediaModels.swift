@@ -134,6 +134,8 @@ public struct MediaProgress: Codable, Sendable, Equatable {
 public enum MediaError: Error, Codable, Sendable, Equatable {
   case invalidURL
   case unsupportedSite
+  /// A file from another app that nothing can be played from.
+  case notMedia
   case unavailable
   case protected
   case needsSignIn

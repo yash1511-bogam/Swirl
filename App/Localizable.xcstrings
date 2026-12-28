@@ -9395,6 +9395,70 @@
         }
       }
     },
+    "Choose Share in any app, and then Swirl. Videos, songs and links go to Video & Audio, where you choose the format." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle in einer beliebigen App „Teilen“ und dann Swirl. Videos, Lieder und Links kommen zu Video & Audio, wo du das Format wählst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige Compartir en cualquier app y luego Swirl. Los vídeos, las canciones y los enlaces van a Vídeo y audio, donde eliges el formato."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Partager dans n’importe quelle app, puis Swirl. Les vidéos, morceaux et liens arrivent dans Vidéo et audio, où vous choisissez le format."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "किसी भी ऐप में शेयर चुनें और फिर Swirl। वीडियो, गाने और लिंक वीडियो और ऑडियो में जाते हैं, जहाँ आप फ़ॉर्मैट चुनते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli Condividi in qualsiasi app e poi Swirl. Video, brani e link arrivano in Video e audio, dove scegli il formato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのアプリでも「共有」からSwirlを選べます。ビデオ、曲、リンクは「ビデオとオーディオ」に入り、そこで形式を選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어떤 앱에서든 공유를 선택한 다음 Swirl을 선택하세요. 비디오, 노래, 링크는 비디오 및 오디오로 이동하며, 거기에서 형식을 선택합니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha Compartilhar em qualquer app e depois Swirl. Vídeos, músicas e links vão para Vídeo e Áudio, onde você escolhe o formato."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В любом приложении выберите «Поделиться», а затем Swirl. Видео, песни и ссылки попадают в раздел «Видео и аудио», где вы выбираете формат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在任意 App 中选择“分享”，然后选择 Swirl。视频、歌曲和链接会进入“视频与音频”，您可以在那里选择格式。"
+          }
+        }
+      }
+    },
     "Choose Transfers › Priority to give a transfer more of the available bandwidth." : {
       "localizations" : {
         "de" : {
@@ -16870,6 +16934,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从"
+          }
+        }
+      }
+    },
+    "From other apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus anderen Apps"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde otras apps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis d’autres apps"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दूसरे ऐप से"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da altre app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリから"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 앱에서"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De outros apps"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из других приложений"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从其他 App"
           }
         }
       }
@@ -36383,6 +36511,70 @@
         }
       }
     },
+    "Swirl can’t find any video or audio in this file. It may be damaged, or of a kind that Swirl doesn’t know." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl findet in dieser Datei weder Video noch Audio. Sie ist möglicherweise beschädigt oder von einer Art, die Swirl nicht kennt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl no encuentra vídeo ni audio en este archivo. Puede que esté dañado o que sea de un tipo que Swirl no conoce."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl ne trouve ni vidéo ni audio dans ce fichier. Il est peut-être endommagé ou d’un type que Swirl ne connaît pas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl को इस फ़ाइल में कोई वीडियो या ऑडियो नहीं मिला। हो सकता है कि फ़ाइल ख़राब हो या ऐसे प्रकार की हो जिसे Swirl नहीं पहचानता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl non trova video o audio in questo file. Potrebbe essere danneggiato o di un tipo che Swirl non conosce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルにビデオやオーディオが見つかりません。破損しているか、Swirlが対応していない種類の可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일에서 비디오나 오디오를 찾을 수 없습니다. 파일이 손상되었거나 Swirl이 지원하지 않는 종류일 수 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Swirl não encontrou vídeo nem áudio neste arquivo. Ele pode estar danificado ou ser de um tipo que o Swirl não conhece."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl не находит в этом файле ни видео, ни аудио. Возможно, он повреждён или его тип Swirl неизвестен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl 在此文件中找不到视频或音频。文件可能已损坏，或者是 Swirl 无法识别的类型。"
+          }
+        }
+      }
+    },
     "Swirl Help" : {
       "localizations" : {
         "de" : {
@@ -39031,66 +39223,66 @@
         }
       }
     },
-    "To add a widget, Control-click the desktop and choose Edit Widgets, then search for Swirl. Widgets refresh when transfers change and about once a minute while downloading." : {
+    "To add a widget, Control-click the desktop and choose Edit Widgets, then search for Swirl. Widgets refresh when transfers change, and their progress moves on in between." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um ein Widget hinzuzufügen, klicke bei gedrückter Taste „ctrl“ auf den Schreibtisch, wähle „Widgets bearbeiten“ und suche nach Swirl. Widgets werden bei Änderungen an Übertragungen und während des Ladens etwa einmal pro Minute aktualisiert."
+            "value" : "Um ein Widget hinzuzufügen, klicke bei gedrückter Taste „ctrl“ auf den Schreibtisch, wähle „Widgets bearbeiten“ und suche nach Swirl. Widgets werden aktualisiert, wenn sich Transfers ändern, und ihr Fortschritt läuft dazwischen weiter."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para añadir un widget, haz clic con la tecla Control en el escritorio, elige Editar widgets y busca Swirl. Los widgets se actualizan cuando cambian las transferencias y cerca de una vez por minuto durante las descargas."
+            "value" : "Para añadir un widget, haz clic con la tecla Control en el escritorio, elige Editar widgets y busca Swirl. Los widgets se actualizan cuando cambian las transferencias, y su progreso sigue avanzando entre tanto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour ajouter un widget, cliquez sur le bureau en maintenant la touche Contrôle, choisissez Modifier les widgets, puis recherchez Swirl. Les widgets s’actualisent quand les transferts changent et environ une fois par minute pendant un téléchargement."
+            "value" : "Pour ajouter un widget, cliquez sur le bureau en maintenant la touche Contrôle, choisissez Modifier les widgets, puis recherchez Swirl. Les widgets s’actualisent lorsque les transferts changent, et leur progression continue entre-temps."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "विजेट जोड़ने के लिए डेस्कटॉप पर Control-क्लिक करें, विजेट संपादित करें चुनें, फिर Swirl खोजें। ट्रांसफ़र बदलने पर और डाउनलोड के दौरान लगभग हर मिनट विजेट रीफ़्रेश होते हैं।"
+            "value" : "विजेट जोड़ने के लिए डेस्कटॉप पर Control-क्लिक करें, विजेट संपादित करें चुनें, फिर Swirl खोजें। ट्रांसफ़र बदलने पर विजेट अपडेट होते हैं और बीच में भी उनकी प्रगति आगे बढ़ती रहती है।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per aggiungere un widget, fai clic sulla scrivania tenendo premuto Ctrl, scegli Modifica widget e cerca Swirl. I widget si aggiornano quando i trasferimenti cambiano e circa una volta al minuto durante il download."
+            "value" : "Per aggiungere un widget, fai clic sulla scrivania tenendo premuto Ctrl, scegli Modifica widget e cerca Swirl. I widget si aggiornano quando cambiano i trasferimenti e nel frattempo l’avanzamento continua."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ウィジェットを追加するには、デスクトップをControlキーを押しながらクリックして「ウィジェットを編集」を選択し、Swirlを検索します。ウィジェットは転送の変化時と、ダウンロード中は約1分ごとに更新されます。"
+            "value" : "ウィジェットを追加するには、デスクトップをControlキーを押しながらクリックして「ウィジェットを編集」を選択し、Swirlを検索します。ウィジェットは転送に変化があると更新され、その間も進捗が進みます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "위젯을 추가하려면 데스크탑을 Control-클릭하고 ‘위젯 편집’을 선택한 다음 Swirl을 검색하십시오. 위젯은 전송이 변경될 때와 다운로드 중에는 약 1분마다 새로 고쳐집니다."
+            "value" : "위젯을 추가하려면 데스크탑을 Control-클릭하고 ‘위젯 편집’을 선택한 다음 Swirl을 검색하십시오. 위젯은 전송이 변경되면 새로 고쳐지며, 그 사이에도 진행률이 계속 움직입니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para adicionar um widget, clique na mesa com a tecla Control pressionada, escolha Editar Widgets e busque por Swirl. Os widgets são atualizados quando as transferências mudam e cerca de uma vez por minuto durante downloads."
+            "value" : "Para adicionar um widget, clique na mesa com a tecla Control pressionada, escolha Editar Widgets e busque por Swirl. Os widgets são atualizados quando as transferências mudam, e o progresso continua avançando nesse meio-tempo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы добавить виджет, нажмите рабочий стол, удерживая клавишу Control, выберите «Изменить виджеты» и найдите Swirl. Виджеты обновляются при изменении передач и примерно раз в минуту во время загрузки."
+            "value" : "Чтобы добавить виджет, нажмите рабочий стол, удерживая клавишу Control, выберите «Изменить виджеты» и найдите Swirl. Виджеты обновляются при изменении передач, а между обновлениями прогресс продолжает двигаться."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要添加小组件，请按住 Control 键点按桌面，选取“编辑小组件”，然后搜索 Swirl。任务变化时小组件会刷新，下载期间大约每分钟刷新一次。"
+            "value" : "要添加小组件，请按住 Control 键点按桌面，选取“编辑小组件”，然后搜索 Swirl。小组件会在传输发生变化时刷新，其间进度也会继续前进。"
           }
         }
       }

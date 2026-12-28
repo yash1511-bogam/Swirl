@@ -36,7 +36,8 @@ final class SystemTests: XCTestCase {
     // The first start after it was installed takes much longer.
     XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 90))
     turnForStore()
-    sleep(3)
+    // iOS only starts an activity for an app in front, and right after the device was set up it takes its time.
+    sleep(12)
     XCUIDevice.shared.press(.home)
     sleep(3)
     picture("island-compact")

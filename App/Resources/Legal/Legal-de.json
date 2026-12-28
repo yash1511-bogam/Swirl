@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "terms": {
     "title": "Nutzungsbedingungen",
     "intro": "Diese Nutzungsbedingungen regeln die Nutzung von Swirl auf allen Geräten, für die die App verfügbar ist. Bitte lesen Sie sie sorgfältig durch, bevor Sie die App verwenden.",
@@ -39,6 +39,13 @@
         "body": [
           "Die Rechtsvorschriften zu Filesharing, Urheberrecht, Downloads, Verschlüsselung und Online-Inhalten unterscheiden sich von Land zu Land und mancherorts auch von Region zu Region. Es liegt in Ihrer Verantwortung, die Gesetze, Vorschriften und Richtlinien zu kennen und einzuhalten, die an Ihrem Wohnort und am Ort der Nutzung der App gelten. Dasselbe gilt für die Regeln Ihres Internetanbieters, Ihres Arbeitgebers, Ihrer Schule oder Ihres Netzbetreibers.",
           "Ist die Nutzung derartiger Software oder eines Teils davon an Ihrem Aufenthaltsort eingeschränkt oder verboten, dürfen Sie die App beziehungsweise den betreffenden Teil dort nicht nutzen. Wenn Sie Swirl rechtswidrig nutzen, geschieht dies auf Ihr eigenes Risiko und in Ihrer alleinigen Verantwortung, einschließlich einer etwaigen zivil- oder strafrechtlichen Haftung."
+        ]
+      },
+      {
+        "title": "Sie allein sind verantwortlich",
+        "body": [
+          "Wir möchten Ihnen dies persönlich und deutlich sagen: Was Sie mit Swirl tun, ist Ihre eigene Entscheidung, und Sie allein stehen dafür ein. Wenn Sie die App für etwas Illegales verwenden oder die Regeln Ihres Landes nicht einhalten und deshalb etwas geschieht, ist der Entwickler dieser App in keiner Weise verantwortlich. Verantwortlich sind ausschließlich Sie.",
+          "Das gilt für jede Folge, etwa Abmahnungen, Schadensersatzforderungen, Geldbußen, den Verlust Ihres Internetzugangs sowie zivil- oder strafrechtliche Verfahren. Wenn Sie nicht sicher sind, ob etwas an Ihrem Wohnort erlaubt ist, tun Sie es bitte nicht."
         ]
       },
       {

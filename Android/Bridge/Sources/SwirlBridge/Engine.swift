@@ -268,6 +268,11 @@ final class Engine {
       defer { lookups[id] = nil }
       return JSON.encode(try await task.value)
     case "media.cancelLookups": for task in lookups.values { task.cancel() }
+    case "media.share":
+      // A copy that the app made for this.
+      let link = try media.shared.take(URL(filePath: try a.text("path")), moving: true)
+      return ["link": link, "path": media.shared.file(for: link)?.path]
+    case "media.unshare": media.forget(try a.text("url"))
     case "media.add":
       media.add(
         try a.text("url"), info: try JSON.decode(MediaInfo.self, a.values["info"]), options: try JSON.decode(MediaOptions.self, a.values["options"]),

@@ -287,7 +287,9 @@ final class TorrentStore {
   // MARK: Adding
 
   func open(_ urls: [URL]) {
-    for url in urls {
+    let media = urls.filter { $0.isFileURL && SharedMedia.isMedia($0.lastPathComponent) }
+    if !media.isEmpty { share(media) }
+    for url in urls where !media.contains(url) {
       if let scheme = url.scheme?.lowercased(), scheme == "swirl" || scheme == "swifttorrent" {
         continue  // Deep links from widgets only bring the window forward.
       } else if url.scheme?.lowercased() == "magnet" {
@@ -297,6 +299,28 @@ final class TorrentStore {
       } else if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
         Task { await downloadTorrent(from: url) }
       }
+    }
+  }
+
+  /// Films and songs from other apps go to Video & Audio, where their format can be chosen.
+  /// - Parameter moving: For copies that were made for this.
+  func share(_ files: [URL], moving: Bool = false) {
+    guard let shared = media?.shared else { return }
+    // Shows right away where they'll be.
+    downloadMedia()
+    Task {
+      var links: [String] = []
+      for file in files {
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        do {
+          // They can be large, and from another disk.
+          links.append(try await Task.detached { try shared.take(file, moving: moving) }.value)
+        } catch {
+          presentedError = PresentedError(title: String(localized: "Couldn’t Open “\(file.lastPathComponent)”"), message: error.localizedDescription)
+        }
+      }
+      if !links.isEmpty { downloadMedia(from: links.joined(separator: "\n")) }
     }
   }
 
@@ -340,6 +364,8 @@ final class TorrentStore {
       for try await byte in bytes { data.append(byte) }
       try enqueue(data: data, sourceName: url.lastPathComponent, isAutomatic: isAutomatic)
     } catch {
+      // Many sites turn away whoever they don't know. The downloader does know them, and can say what's wrong.
+      if !isAutomatic, url.pathExtension.lowercased() != "torrent" { return downloadMedia(from: url.absoluteString) }
       presentedError = PresentedError(title: String(localized: "Couldn’t Download the Torrent"), message: error.localizedDescription)
     }
   }

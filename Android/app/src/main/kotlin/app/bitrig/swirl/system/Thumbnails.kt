@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import androidx.core.net.toUri
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -26,7 +27,12 @@ object Thumbnails {
 
   suspend fun load(context: Context, address: String?, file: String?): Bitmap? = withContext(Dispatchers.IO) {
     few.withPermit {
-      (if (address?.startsWith("http") == true) fromWeb(context, address) else null) ?: file?.let(::fromFile)
+      when {
+        address?.startsWith("http") == true -> fromWeb(context, address)
+        // One that came from another app has its picture inside.
+        address?.startsWith("file:") == true -> address.toUri().path?.let(::fromFile)
+        else -> null
+      } ?: file?.let(::fromFile)
     }?.also { memory.put(address ?: file, it) }
   }
 

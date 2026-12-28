@@ -66,6 +66,70 @@
       },
       "comment" : "A transfer rate, such as 1.2 MB/s"
     },
+    "%@: tap to choose the format and quality." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Tippe, um Format und Qualität zu wählen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: toca para elegir el formato y la calidad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : touchez pour choisir le format et la qualité."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: फ़ॉर्मैट और क्वालिटी चुनने के लिए टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: tocca per scegliere il formato e la qualità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：タップして形式と品質を選択"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: 탭하여 형식과 품질을 선택하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: toque para escolher o formato e a qualidade."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: коснитесь, чтобы выбрать формат и качество."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：轻点以选择格式和质量。"
+          }
+        }
+      }
+    },
     "Add to Swirl" : {
       "localizations" : {
         "de" : {
@@ -450,66 +514,130 @@
         }
       }
     },
-    "Share a torrent file, a magnet link or a web address." : {
+    "Open Swirl to choose the format and quality." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Teile eine Torrent-Datei, einen Magnet-Link oder eine Webadresse."
+            "value" : "Öffne Swirl, um Format und Qualität zu wählen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comparte un archivo torrent, un enlace magnet o una dirección web."
+            "value" : "Abre Swirl para elegir el formato y la calidad."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partagez un fichier torrent, un lien magnet ou une adresse web."
+            "value" : "Ouvrez Swirl pour choisir le format et la qualité."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "टोरेंट फ़ाइल, मैग्नेट लिंक या वेब पता शेयर करें।"
+            "value" : "फ़ॉर्मैट और क्वालिटी चुनने के लिए Swirl खोलें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Condividi un file torrent, un link magnet o un indirizzo web."
+            "value" : "Apri Swirl per scegliere il formato e la qualità."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Torrentファイル、マグネットリンク、またはWebアドレスを共有してください。"
+            "value" : "Swirlを開いて形式と品質を選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "토렌트 파일, 마그넷 링크 또는 웹 주소를 공유하세요."
+            "value" : "Swirl을 열어 형식과 품질을 선택하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compartilhe um arquivo torrent, um link magnet ou um endereço da web."
+            "value" : "Abra o Swirl para escolher o formato e a qualidade."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поделитесь торрент-файлом, magnet-ссылкой или веб-адресом."
+            "value" : "Откройте Swirl, чтобы выбрать формат и качество."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享种子文件、磁力链接或网址。"
+            "value" : "打开 Swirl 以选择格式和质量。"
+          }
+        }
+      }
+    },
+    "Share a video, a song, a web address, a torrent file or a magnet link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile ein Video, ein Lied, eine Webadresse, eine Torrent-Datei oder einen Magnet-Link."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparte un vídeo, una canción, una dirección web, un archivo torrent o un enlace magnet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partagez une vidéo, un morceau, une adresse web, un fichier torrent ou un lien magnet."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोई वीडियो, गाना, वेब पता, टोरेंट फ़ाइल या मैगनेट लिंक शेयर करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi un video, un brano, un indirizzo web, un file torrent o un link magnet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオ、曲、Webアドレス、Torrentファイル、またはマグネットリンクを共有してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비디오, 노래, 웹 주소, 토렌트 파일 또는 마그넷 링크를 공유하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhe um vídeo, uma música, um endereço da web, um arquivo torrent ou um link magnet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделитесь видео, песней, веб-адресом, торрент-файлом или magnet-ссылкой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请分享视频、歌曲、网址、种子文件或磁力链接。"
           }
         }
       }

@@ -9,7 +9,8 @@
 			<key>NSExtensionActivationRule</key>
 			<string>SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $file,
 				ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "org.bittorrent.torrent"
-				OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+				OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audiovisual-content"
+				OR (ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND NONE $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")
 				OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
 			).@count &gt;= 1).@count &gt;= 1</string>
 		</dict>

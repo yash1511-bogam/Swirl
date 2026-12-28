@@ -37,6 +37,7 @@ inside the app, so there's nothing else to install.
 
 ### Video and audio
 - Paste one or more links, then choose a format and a quality the site offers.
+- Or choose **Share › Swirl** in any other app, for links as well as for video and audio files.
 - **Video** — MP4, MOV, MKV, WebM, AVI and FLV.
 - **Audio** — MP3, M4A, AAC, WAV, FLAC, ALAC, Opus and OGG.
 
@@ -137,6 +138,7 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 | `Packages/TorrentKit` | The torrent engine, media downloads and cloud storage, with their tests |
 | `Media Service` | The separate process that runs yt-dlp and FFmpeg |
 | `Widget Extension` | Widgets, Control Center controls and Live Activities |
+| `Share Extension` | Swirl in the Mac's Share menu |
 | `Shared` | Code used by both the app and its widgets |
 | `Scripts` | Building, packaging and releasing |
 

@@ -221,11 +221,26 @@ private struct TabTitle: ViewModifier {
   }
 }
 
+/// Takes the room that its content needs, up to a limit, whatever it's offered.
+private struct AsWideAsItIs: Layout {
+  let most: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let size = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+    return CGSize(width: min(size.width, most), height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
 private struct PageTitle: ViewModifier {
   let title: String
   @Environment(\.hasRow) private var hasRow
   @Environment(\.isPlainPhone) private var isPlainPhone
   @Environment(\.verticalSizeClass) private var height
+  @Environment(\.horizontalSizeClass) private var width
 
   func body(content: Content) -> some View {
     // Where there's room, pages that were opened from a tab have the same title as the tab itself, on the same line. Beside the button
@@ -238,8 +253,11 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if isPad {
           ToolbarItem(placement: .topBarLeading) {
-            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.middle).frame(maxWidth: 420, alignment: .leading)
-              .accessibilityAddTraits(.isHeader)
+            // As wide as it is. A bar that's asked how much room there is sometimes says none, and nothing would be left of it.
+            AsWideAsItIs(most: width == .compact ? 180 : 420) {
+              Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.middle)
+            }
+            .accessibilityAddTraits(.isHeader)
           }
           .sharedBackgroundVisibility(.hidden)
         }

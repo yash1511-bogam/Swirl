@@ -76,11 +76,14 @@ final class MediaStore {
   @ObservationIgnored private var lookups = 0
   @ObservationIgnored private var idle: Task<Void, Never>?
   @ObservationIgnored private var isShowingSamples = false
+  /// Files that other apps handed over.
+  @ObservationIgnored let shared: SharedMedia
 
   init(settings: AppSettings, cloud: CloudStore, storageURL: URL) {
     self.settings = settings
     self.cloud = cloud
     self.storageURL = storageURL
+    shared = SharedMedia(folder: storageURL.deletingLastPathComponent().appending(path: "Shared", directoryHint: .isDirectory))
     options =
       UserDefaults.standard.data(forKey: "mediaOptions").flatMap { try? JSONDecoder().decode(MediaOptions.self, from: $0) }
       ?? MediaOptions()
@@ -88,6 +91,7 @@ final class MediaStore {
   }
 
   func start() {
+    defer { shared.discardAll(except: items.map(\.url)) }
     guard let data = try? Data(contentsOf: storageURL), let saved = try? JSONDecoder().decode([MediaItem].self, from: data) else { return }
     // Anything that was running when the app quit carries on.
     items = saved.map { item in
@@ -108,6 +112,44 @@ final class MediaStore {
   // MARK: Adding
 
   func info(for link: String) async throws -> MediaInfo {
+    if SharedMedia.isShared(link) { return try await info(ofShared: link) }
+    return try await lookUp(link)
+  }
+
+  /// What's in a file from another app. The system knows more about most of them, and the tools know more kinds.
+  private func info(ofShared link: String) async throws -> MediaInfo {
+    guard let file = shared.file(for: link) else { throw MediaError.unavailable }
+    #if canImport(AVFoundation)
+    if let info = await MediaFile.info(of: file) { return info }
+    #endif
+    guard SharedMedia.beginsLikeMedia(file) else { throw MediaError.notMedia }
+    let source = try await serve(file)
+    defer { stopServing(source) }
+    do {
+      var info = try await lookUp(source.absoluteString)
+      info.title = file.deletingPathExtension().lastPathComponent
+      info.thumbnail = file.absoluteString
+      // The address was only for looking at it.
+      info.lookup = nil
+      info.videoStream = nil
+      info.audioStream = nil
+      return info
+    } catch MediaError.unsupportedSite, MediaError.unavailable {
+      throw MediaError.notMedia
+    }
+  }
+
+  /// Lets go of a file from another app that nothing was chosen for.
+  func forget(_ link: String) { if !items.contains(where: { $0.url == link }) { shared.discard(link) } }
+
+  private func serve(_ file: URL) async throws -> URL {
+    let local = try LocalFile(file)
+    return try await cloud.playback.address(for: local.item, on: local, isForPlayer: false, type: SharedMedia.type(of: file.lastPathComponent))
+  }
+
+  private func stopServing(_ address: URL) { Task { await cloud.playback.stop(address) } }
+
+  private func lookUp(_ link: String) async throws -> MediaInfo {
     lookups += 1
     idle?.cancel()
     defer {
@@ -181,6 +223,7 @@ final class MediaStore {
     guard let index = index(of: id) else { return }
     let item = items.remove(at: index)
     if item.isActive { client.cancel(id) }
+    shared.discard(item.url)
     if item.state != .finished, !isShowingSamples {
       let running = tasks[id]
       Task {
@@ -251,7 +294,7 @@ final class MediaStore {
   /// when the address isn't known, such as after reopening the app.
   func stream(for id: String) async throws -> URL {
     guard let item = items.first(where: { $0.id == id }) else { throw MediaError.unavailable }
-    if let url = item.fileURL { return url }
+    if let url = item.fileURL ?? shared.file(for: item.url) { return url }
     if item.state == .finished, let location = item.cloud {
       guard let drive = cloud.drive(location.account) else { throw MediaError.other(CloudError.connectionRemoved.localizedDescription) }
       return try await cloud.playback.address(
@@ -315,8 +358,28 @@ final class MediaStore {
   }
 
   private func run(_ item: MediaItem) async {
-    let job = MediaJob(
+    var job = MediaJob(
       id: item.id, url: item.url, options: item.options, isCompatible: item.isCompatible, bytesPerSecond: speedLimit, lookup: item.lookup)
+    if SharedMedia.isShared(item.url) {
+      do {
+        guard let file = shared.file(for: item.url) else { throw MediaError.unavailable }
+        let source = try await serve(file)
+        defer { stopServing(source) }
+        job.url = source.absoluteString
+        // It's on this device already.
+        job.bytesPerSecond = nil
+        await run(item, job)
+        if items.first(where: { $0.id == item.id })?.state == .finished { shared.discard(item.url) }
+      } catch {
+        failed(item, error)
+        changed()
+      }
+      return
+    }
+    await run(item, job)
+  }
+
+  private func run(_ item: MediaItem, _ job: MediaJob) async {
     if item.cloud != nil { return await runToCloud(item, job) }
     do {
       let result = try await client.download(job)
@@ -494,6 +557,7 @@ extension MediaError {
     switch self {
     case .invalidURL: String(localized: "That isn’t a web address.")
     case .unsupportedSite: String(localized: "There’s no video or audio that can be downloaded at this address.")
+    case .notMedia: String(localized: "Swirl can’t find any video or audio in this file. It may be damaged, or of a kind that Swirl doesn’t know.")
     case .unavailable: String(localized: "This video isn’t available. It may have been removed or blocked in your region.")
     case .protected: String(localized: "This video is copy-protected and can’t be downloaded.")
     case .needsSignIn: String(localized: "The site only shows this to people who are signed in.")

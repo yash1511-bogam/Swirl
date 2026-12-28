@@ -199,7 +199,7 @@ struct MediaComposer: View {
       }
       .frame(width: 66, height: 38)
       VStack(alignment: .leading, spacing: 2) {
-        Text(entry.info?.title ?? entry.link).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+        Text(entry.info?.title ?? entry.label).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
         Group {
           switch entry.state {
           case .looking: Text("Looking up the link…")

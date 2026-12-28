@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
-/// The Share sheet's "Swirl": takes torrent files, magnet links and web links from other apps.
+/// The Share sheet's "Swirl": takes films, songs, web links, torrent files and magnet links from other apps, and adds them at once.
 final class ShareViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -22,6 +23,8 @@ private struct Shared: Identifiable {
   var item: SharedInbox.Item
   var title: String
   var symbol: String
+  /// Goes to Video & Audio, where its format is chosen.
+  var isMedia = false
 }
 
 private struct ShareView: View {
@@ -41,7 +44,8 @@ private struct ShareView: View {
           if let problem {
             Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
           } else if isAdded {
-            Text("It starts as soon as you open Swirl.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(found.contains(where: \.isMedia) ? "Open Swirl to choose the format and quality." : "It starts as soon as you open Swirl.")
+              .foregroundStyle(.secondary).multilineTextAlignment(.center)
           } else if isLoading {
             ProgressView()
           }
@@ -66,22 +70,14 @@ private struct ShareView: View {
       }
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", action: close) } }
       .modifier(BarOnTop())
-      .safeAreaInset(edge: .bottom) {
-        if !found.isEmpty, !isAdded {
-          Button(action: add) {
-            Label("Add to Swirl", systemImage: "arrow.down").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 56).contentShape(.capsule)
-          }
-          .buttonStyle(.plain)
-          .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
-          .padding(.horizontal, 20)
-          .padding(.bottom, 8)
-        }
-      }
     }
     .sensoryFeedback(trigger: isAdded) { _, isAdded in
       isAdded && UserDefaults(suiteName: SharedFolder.group)?.object(forKey: SharedInbox.hapticsKey) as? Bool ?? true ? .success : nil
     }
-    .task { await load() }
+    .task {
+      await load()
+      if !found.isEmpty { add() }
+    }
   }
 
   private var title: LocalizedStringKey {
@@ -95,16 +91,22 @@ private struct ShareView: View {
         if let (data, name) = await ShareTypes.file(from: provider) {
           found.append(Shared(item: .torrent(data, name: name), title: name, symbol: "document.fill"))
         }
+      } else if let type = ShareTypes.media(in: provider) {
+        // A copy of a long film takes a moment.
+        switch await ShareTypes.keep(type, from: provider) {
+        case .success(let (item, name)): found.append(Shared(item: item, title: name, symbol: type.conforms(to: .audio) ? "music.note" : "film", isMedia: true))
+        case .failure(let error): problem = error.localizedDescription
+        }
       } else if let link = await ShareTypes.link(from: provider) {
         if link.lowercased().hasPrefix("magnet:") {
           found.append(Shared(item: .link(link), title: Self.name(ofMagnet: link) ?? String(localized: "Magnet Link"), symbol: "link"))
         } else {
-          found.append(Shared(item: .link(link), title: link, symbol: link.hasSuffix(".torrent") ? "document.fill" : "play.rectangle"))
+          found.append(Shared(item: .link(link), title: link, symbol: link.hasSuffix(".torrent") ? "document.fill" : "play.rectangle", isMedia: !link.hasSuffix(".torrent")))
         }
       }
     }
     isLoading = false
-    if found.isEmpty { problem = String(localized: "Share a torrent file, a magnet link or a web address.") }
+    if found.isEmpty, problem == nil { problem = String(localized: "Share a video, a song, a web address, a torrent file or a magnet link.") }
   }
 
   private func add() {
@@ -112,12 +114,24 @@ private struct ShareView: View {
       for item in found { try SharedInbox.add(item.item) }
       withAnimation(.spring(duration: 0.4, bounce: 0.3)) { isAdded = true }
       Task {
+        await offerToOpen()
         try? await Task.sleep(for: .seconds(1.6))
         close()
       }
     } catch {
       problem = error.localizedDescription
     }
+  }
+
+  /// iOS doesn't let a share extension open its app. A tap on a notification does.
+  private func offerToOpen() async {
+    let center = UNUserNotificationCenter.current(), status = await center.notificationSettings().authorizationStatus
+    guard status == .authorized || status == .provisional, let first = found.first else { return }
+    let content = UNMutableNotificationContent()
+    content.title = String(localized: "Added to Swirl")
+    content.body = first.isMedia ? String(localized: "\(first.title): tap to choose the format and quality.") : first.title
+    content.threadIdentifier = "shared"
+    try? await center.add(UNNotificationRequest(identifier: "shared", content: content, trigger: nil))
   }
 
   private static func name(ofMagnet link: String) -> String? {
@@ -134,6 +148,25 @@ private enum ShareTypes {
       _ = provider.loadFileRepresentation(forTypeIdentifier: torrent.identifier) { url, _ in
         guard let url, let data = try? Data(contentsOf: url) else { return continuation.resume(returning: nil) }
         continuation.resume(returning: (data, url.lastPathComponent))
+      }
+    }
+  }
+
+  /// The most exact type of film or song it has.
+  static func media(in provider: NSItemProvider) -> UTType? {
+    provider.registeredContentTypes.first { $0.conforms(to: .audiovisualContent) && $0 != .audiovisualContent }
+      ?? provider.registeredContentTypes.first { $0.conforms(to: .audiovisualContent) }
+  }
+
+  static func keep(_ type: UTType, from provider: NSItemProvider) async -> Result<(SharedInbox.Item, String), any Error> {
+    let suggested = provider.suggestedName
+    return await withCheckedContinuation { continuation in
+      _ = provider.loadFileRepresentation(for: type) { url, _, error in
+        guard let url else { return continuation.resume(returning: .failure(error ?? CocoaError(.fileReadUnknown))) }
+        // Photos and others give their copies names that say nothing.
+        let end = url.pathExtension, name = suggested.map { ($0 as NSString).pathExtension.isEmpty && !end.isEmpty ? $0 + "." + end : $0 } ?? url.lastPathComponent
+        // The file is only there until this returns.
+        continuation.resume(returning: Result { (try SharedInbox.keep(url, named: name.replacingOccurrences(of: "/", with: " ")), name) })
       }
     }
   }

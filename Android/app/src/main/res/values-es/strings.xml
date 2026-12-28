@@ -360,6 +360,8 @@
   <string name="media_title">Descargar vídeo y audio</string>
   <string name="media_detail">Guarda vídeos, música y listas de la web en el formato que quieras.</string>
   <string name="paste_links">Pega uno o varios enlaces</string>
+  <string name="nothing_shared">No contiene nada que Swirl pueda descargar</string>
+  <string name="couldnt_read_file">No se ha podido leer este archivo. Compártelo de nuevo, o guárdalo primero y ábrelo desde allí.</string>
   <string name="looking_up">Consultando el enlace…</string>
   <string name="media_hint_several">Para descargar varios a la vez, pega un enlace por línea.</string>
   <string name="media_hint_sites">Funciona con YouTube, Vimeo, SoundCloud y muchos otros sitios. Descarga solo aquello a lo que tengas derecho.</string>
@@ -616,7 +618,7 @@
   <string name="include_completed">Incluir transferencias completadas recientemente</string>
   <string name="add_widget">Añadir widget</string>
   <string name="add_tile">Añadir a Ajustes rápidos</string>
-  <string name="widgets_note">Mantén pulsada la pantalla de inicio para añadir más. Los widgets se actualizan cuando cambian las transferencias y más o menos cada minuto mientras se descarga.</string>
+  <string name="widgets_note">Mantén pulsada la pantalla de inicio para añadir más. Los widgets muestran el progreso en directo siempre que los veas.</string>
   <string name="quick_settings">Ajustes rápidos</string>
   <string name="quick_settings_note">Desliza hacia abajo dos veces desde la parte superior de la pantalla para encontrarlos.</string>
   <string name="tile_added">Añadido a Ajustes rápidos</string>
@@ -664,6 +666,8 @@
   <string name="help_feeds_detail">Toca + y elige Añadir canal RSS para seguir los nuevos torrents en cuanto se publiquen.</string>
   <string name="help_media">Vídeo y audio</string>
   <string name="help_media_detail">Comparte un enlace con Swirl o pégalo en Vídeo y audio, y luego elige formato y calidad.</string>
+  <string name="help_share">Desde otras apps</string>
+  <string name="help_share_detail">Elige Compartir en cualquier app y luego Swirl. Los vídeos, las canciones y los enlaces van a Vídeo y audio, donde eliges el formato.</string>
   <string name="help_gestures">Tocar</string>
   <string name="help_swipe">Desliza una transferencia</string>
   <string name="help_swipe_detail">Para pausar, eliminar o lo que elijas en Ajustes › Toque y tacto.</string>

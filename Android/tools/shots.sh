@@ -11,6 +11,7 @@
 #   down 20 40, move 60 40, up  the same in steps, to take a picture halfway
 #   grab Reorder, drag 0 5      a finger on something, and then on from there
 #   shot name, wait 2, stop     an extra picture, a pause, closing the app
+#   push file /sdcard/file      a file from this computer
 # Everything else is an adb shell command. PREFIX goes before every name. The first run saves a snapshot, so the
 # next ones start in seconds.
 set -uo pipefail
@@ -149,6 +150,7 @@ while IFS='|' read -r scene steps; do
       stop) "$adb" shell am force-stop $app </dev/null; isThere=no ;;
       wait*) sleep "${part#wait }" ;;
       shot*) shot "${part#shot }" ;;
+      push*) "$adb" push ${part#push } >/dev/null </dev/null ;;
       *) "$adb" shell "$part" </dev/null ;;
     esac
   done

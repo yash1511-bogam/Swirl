@@ -345,6 +345,8 @@
   <string name="media_title">Download Video &amp; Audio</string>
   <string name="media_detail">Save videos, music and playlists from the web in the format you want.</string>
   <string name="paste_links">Paste one or more links</string>
+  <string name="nothing_shared">There’s nothing in it that Swirl can download</string>
+  <string name="couldnt_read_file">This file couldn’t be read. Share it again, or save it first and open it from there.</string>
   <string name="looking_up">Looking up the link…</string>
   <string name="media_hint_several">To download several at once, paste one link per line.</string>
   <string name="media_hint_sites">Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.</string>
@@ -594,7 +596,7 @@
   <string name="include_completed">Include recently completed transfers</string>
   <string name="add_widget">Add Widget</string>
   <string name="add_tile">Add to Quick Settings</string>
-  <string name="widgets_note">Touch and hold the home screen to add more. Widgets refresh when transfers change and about once a minute while downloading.</string>
+  <string name="widgets_note">Touch and hold the home screen to add more. Widgets show progress as it happens, whenever you can see them.</string>
   <string name="quick_settings">Quick Settings</string>
   <string name="quick_settings_note">Swipe down twice from the top of the screen to find them.</string>
   <string name="tile_added">Added to Quick Settings</string>
@@ -642,6 +644,8 @@
   <string name="help_feeds_detail">Tap + and choose Add RSS Feed to follow new torrents as they’re published.</string>
   <string name="help_media">Video and audio</string>
   <string name="help_media_detail">Share a link with Swirl or paste it in Video &amp; Audio, then choose a format and quality.</string>
+  <string name="help_share">From other apps</string>
+  <string name="help_share_detail">Choose Share in any app, and then Swirl. Videos, songs and links go to Video &amp; Audio, where you choose the format.</string>
   <string name="help_gestures">Touch</string>
   <string name="help_swipe">Swipe a transfer</string>
   <string name="help_swipe_detail">To pause, remove or do what you choose in Settings › Touch &amp; Feel.</string>

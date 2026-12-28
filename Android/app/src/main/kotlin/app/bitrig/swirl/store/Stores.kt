@@ -186,6 +186,14 @@ class MediaStore(private val context: StoreContext) {
 
   fun cancelLookups() = context.perform { call("media.cancelLookups") }
 
+  /** @property link What a file from another app goes by from now on, and [path] where Swirl keeps it until it's saved. */
+  @kotlinx.serialization.Serializable
+  data class Shared(val link: String, val path: String)
+
+  /** Hands over a copy that was made for this. */
+  suspend fun share(path: String): Shared = context.client.call(Shared.serializer(), "media.share", "path" to path)
+  fun unshare(link: String) = context.perform { call("media.unshare", "url" to link) }
+
   private fun simple(method: String, id: String) = context.perform { call("media.$method", "id" to id) }
   fun pause(id: String) = simple("pause", id)
   fun resume(id: String) = simple("resume", id)

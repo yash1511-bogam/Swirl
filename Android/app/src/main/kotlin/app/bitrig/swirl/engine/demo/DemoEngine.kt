@@ -377,6 +377,8 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
       "cloud.retryUpload" -> { uploads = uploads.map { if (it.id == args.text("id")) it.copy(problem = null, sent = 0) else it }; sendUploads(); JsonNull }
       "cloud.cancelUpload" -> { uploads = uploads.filter { it.id != args.text("id") }; sendUploads(); JsonNull }
 
+      "media.share" -> args.text("path").let { EngineClient.json("link" to "swirl-shared://demo/" + it.substringAfterLast('/'), "path" to it) }
+      "media.unshare" -> JsonNull
       "media.info" -> {
         if ("fail" in args.text("url")) throw EngineException(null, "There’s no video or audio that can be downloaded at this address.", "unsupportedSite")
         json.encodeToJsonElement(MediaInfo.serializer(), DemoData.mediaInfo(args.text("url")))

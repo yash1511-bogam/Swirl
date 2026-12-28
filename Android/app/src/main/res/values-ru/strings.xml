@@ -376,6 +376,8 @@
   <string name="media_title">Загрузка видео и аудио</string>
   <string name="media_detail">Сохраняйте видео, музыку и плейлисты из интернета в нужном формате.</string>
   <string name="paste_links">Вставьте одну или несколько ссылок</string>
+  <string name="nothing_shared">Здесь нет ничего, что Swirl может загрузить</string>
+  <string name="couldnt_read_file">Не удалось прочитать этот файл. Поделитесь им ещё раз или сначала сохраните его и откройте оттуда.</string>
   <string name="looking_up">Проверка ссылки…</string>
   <string name="media_hint_several">Чтобы загрузить сразу несколько, вставьте по одной ссылке в строке.</string>
   <string name="media_hint_sites">Работает с YouTube, Vimeo, SoundCloud и многими другими сайтами. Загружайте только то, на что у Вас есть права.</string>
@@ -639,7 +641,7 @@
   <string name="include_completed">Включать недавно завершённые передачи</string>
   <string name="add_widget">Добавить виджет</string>
   <string name="add_tile">Добавить в быстрые настройки</string>
-  <string name="widgets_note">Нажмите и удерживайте главный экран, чтобы добавить еще. Виджеты обновляются при изменении передач и примерно раз в минуту во время загрузки.</string>
+  <string name="widgets_note">Нажмите и удерживайте главный экран, чтобы добавить ещё. Виджеты показывают прогресс в реальном времени, когда вы их видите.</string>
   <string name="quick_settings">Быстрые настройки</string>
   <string name="quick_settings_note">Дважды смахните вниз от верхнего края экрана, чтобы их найти.</string>
   <string name="tile_added">Добавлено в быстрые настройки</string>
@@ -687,6 +689,8 @@
   <string name="help_feeds_detail">Нажмите + и выберите «Добавить RSS-ленту», чтобы следить за новыми торрентами.</string>
   <string name="help_media">Видео и аудио</string>
   <string name="help_media_detail">Поделитесь ссылкой со Swirl или вставьте ее в «Видео и аудио», затем выберите формат и качество.</string>
+  <string name="help_share">Из других приложений</string>
+  <string name="help_share_detail">В любом приложении выберите «Поделиться», а затем Swirl. Видео, песни и ссылки попадают в раздел «Видео и аудио», где вы выбираете формат.</string>
   <string name="help_gestures">Касания</string>
   <string name="help_swipe">Смахните передачу</string>
   <string name="help_swipe_detail">Пауза, удаление или то, что вы выберете в «Настройки» › «Касания и отклик».</string>

@@ -42,6 +42,8 @@ private enum ThumbnailLoader {
 
   /// Tries the site's picture, then a smaller one that YouTube has for every video.
   static func load(_ address: String) async -> CGImage? {
+    // One that came from another app has its picture inside.
+    if address.hasPrefix("file:"), let file = URL(string: address) { return await preview(of: file) }
     // macOS blocks unencrypted downloads, and nearly every site has both.
     let secure = address.hasPrefix("//") ? "https:" + address : address.replacing(/^http:/, with: "https:")
     guard let url = URL(string: secure), url.scheme == "https" else { return nil }

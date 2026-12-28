@@ -96,7 +96,7 @@ struct MediaComposer: View {
         .focused($isLinkFocused)
         .onSubmit { if info == nil || isLooking { lookUp() } else { download() } }
         // Different links need looking up again.
-        .onChange(of: text) { if !links.isEmpty, PastedLinks(text).links != links.map(\.link) { reset() } }
+        .onChange(of: text) { if !links.isEmpty, text != shown(links), PastedLinks(text).links != links.map(\.link) { reset() } }
       if text.isEmpty {
         PasteLinksButton(paste: paste)
       } else {
@@ -281,7 +281,7 @@ struct MediaComposer: View {
     // Links that failed stay, so they can be read, fixed or tried again.
     let failed = links.filter { $0.info == nil }
     links = failed
-    text = failed.map(\.link).joined(separator: "\n")
+    text = shown(failed)
     if failed.isEmpty { isLinkFocused = true }
   }
 
@@ -291,15 +291,21 @@ struct MediaComposer: View {
     isLinkFocused = true
   }
 
+  /// What the field says about links.
+  private func shown(_ links: [LinkEntry]) -> String { links.map(\.label).joined(separator: "\n") }
+
   private func reset() {
     lookup?.cancel()
+    // A file that nothing was chosen for isn't kept.
+    for entry in links where SharedMedia.isShared(entry.link) { media.forget(entry.link) }
     links = []
     notice = nil
   }
 
   private func remove(_ id: String) {
     links.removeAll { $0.id == id }
-    text = links.map(\.link).joined(separator: "\n")
+    if SharedMedia.isShared(id) { media.forget(id) }
+    text = shown(links)
   }
 
   private func retry(_ id: String) {
@@ -321,6 +327,13 @@ struct MediaComposer: View {
   }
 
   private func use(_ pasted: String) {
+    let files = SharedMedia.links(in: pasted)
+    if !files.isEmpty {
+      reset()
+      startLookingUp(files)
+      text = shown(links)
+      return
+    }
     let found = PastedLinks(pasted)
     guard !found.links.isEmpty else {
       reset()
@@ -388,6 +401,8 @@ private struct LinkEntry: Identifiable, Equatable {
   var state: State = .looking
   var id: String { link }
 
+  /// A file from another app goes by its name: its link says nothing to anyone.
+  var label: String { SharedMedia.name(of: link) ?? link }
   var info: MediaInfo? { if case .ready(let info) = state { info } else { nil } }
   var message: String? { if case .failed(let message) = state { message } else { nil } }
 }
@@ -409,7 +424,7 @@ private struct LinkRow: View {
       }
       .frame(width: 50, height: 28)
       VStack(alignment: .leading, spacing: 1) {
-        Text(entry.info?.title ?? entry.link)
+        Text(entry.info?.title ?? entry.label)
           .lineLimit(1)
           .truncationMode(.middle)
         switch entry.state {

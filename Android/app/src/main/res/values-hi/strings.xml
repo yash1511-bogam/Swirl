@@ -344,6 +344,8 @@
   <string name="media_title">वीडियो और ऑडियो डाउनलोड करें</string>
   <string name="media_detail">वेब से वीडियो, संगीत और प्लेलिस्ट अपने मनचाहे फ़ॉर्मैट में सहेजें।</string>
   <string name="paste_links">एक या अधिक लिंक पेस्ट करें</string>
+  <string name="nothing_shared">इसमें ऐसा कुछ नहीं है जिसे Swirl डाउनलोड कर सके</string>
+  <string name="couldnt_read_file">यह फ़ाइल पढ़ी नहीं जा सकी। इसे फिर से शेयर करें, या पहले सेव करें और वहाँ से खोलें।</string>
   <string name="looking_up">लिंक की जानकारी ली जा रही है…</string>
   <string name="media_hint_several">एक साथ कई डाउनलोड करने के लिए, हर पंक्ति में एक लिंक पेस्ट करें।</string>
   <string name="media_hint_sites">YouTube, Vimeo, SoundCloud और कई अन्य साइटों के साथ काम करता है। केवल वही डाउनलोड करें जिसका आपको अधिकार है।</string>
@@ -593,7 +595,7 @@
   <string name="include_completed">हाल में पूर्ण ट्रांसफ़र शामिल करें</string>
   <string name="add_widget">विजेट जोड़ें</string>
   <string name="add_tile">क्विक सेटिंग्ज़ में जोड़ें</string>
-  <string name="widgets_note">और जोड़ने के लिए होम स्क्रीन को दबाए रखें। ट्रांसफ़र बदलने पर और डाउनलोड के दौरान लगभग हर मिनट विजेट ताज़ा होते हैं।</string>
+  <string name="widgets_note">और जोड़ने के लिए होम स्क्रीन को दबाकर रखें। जब भी आप विजेट देखते हैं, वे प्रगति को लाइव दिखाते हैं।</string>
   <string name="quick_settings">क्विक सेटिंग्ज़</string>
   <string name="quick_settings_note">इन्हें पाने के लिए स्क्रीन के ऊपर से दो बार नीचे स्वाइप करें।</string>
   <string name="tile_added">क्विक सेटिंग्ज़ में जोड़ा गया</string>
@@ -641,6 +643,8 @@
   <string name="help_feeds_detail">नए टोरेंट पर नज़र रखने के लिए + पर टैप करके “RSS फ़ीड जोड़ें” चुनें।</string>
   <string name="help_media">वीडियो और ऑडियो</string>
   <string name="help_media_detail">Swirl के साथ लिंक शेयर करें या उसे “वीडियो और ऑडियो” में पेस्ट करें, फिर फ़ॉर्मैट और क्वॉलिटी चुनें।</string>
+  <string name="help_share">दूसरे ऐप से</string>
+  <string name="help_share_detail">किसी भी ऐप में शेयर चुनें और फिर Swirl। वीडियो, गाने और लिंक वीडियो और ऑडियो में जाते हैं, जहाँ आप फ़ॉर्मैट चुनते हैं।</string>
   <string name="help_gestures">स्पर्श</string>
   <string name="help_swipe">ट्रांसफ़र को स्वाइप करें</string>
   <string name="help_swipe_detail">रोकने, हटाने या सेटिंग्ज़ › स्पर्श और एहसास में चुनी हुई चीज़ करने के लिए।</string>

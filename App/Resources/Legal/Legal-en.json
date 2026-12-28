@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "terms": {
     "title": "Terms and Conditions",
     "intro": "These Terms and Conditions govern your use of Swirl on every device it is available for. Please read them carefully before you use the app.",
@@ -39,6 +39,13 @@
         "body": [
           "Laws on file sharing, copyright, downloading, encryption and online content differ from country to country and, in some places, from region to region. It is your responsibility to know and follow the laws, regulations and policies that apply where you live and where you use the app, as well as the rules of your internet provider, employer, school or network operator.",
           "If using such software, or a part of it, is restricted or prohibited where you are, you must not use the app, or that part of it, there. If you use Swirl unlawfully, you do so at your own risk and bear sole responsibility for it, including any civil or criminal liability."
+        ]
+      },
+      {
+        "title": "You Alone Are Responsible",
+        "body": [
+          "We want to say this to you personally and clearly: what you do with Swirl is your own decision, and you alone answer for it. If you use the app for anything illegal, or do not follow the rules of your country, and something happens because of it, the developer of this app is not responsible in any way. Only you are.",
+          "This applies to every consequence, such as warnings, claims for damages, fines, the loss of your internet access, and civil or criminal proceedings. If you are not sure whether something is allowed where you live, please do not do it."
         ]
       },
       {

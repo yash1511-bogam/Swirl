@@ -332,7 +332,7 @@ private fun ColumnScope.LinkList(composer: ComposerModel) {
           else Icon(painterResource(R.drawable.ic_warning), null, tint = LocalStatusColors.current.warning)
         }
         Column(Modifier.weight(1f)) {
-          Text(entry.info?.title ?: entry.link, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+          Text(entry.info?.title ?: entry.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
           Text(
             entry.problem ?: entry.info?.detail(resources) ?: stringResource(R.string.looking_up), color = if (entry.problem != null) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
