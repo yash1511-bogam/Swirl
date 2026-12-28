@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import TorrentEngine
 import UserNotifications
@@ -36,8 +37,23 @@ struct GeneralSettings: View {
 @MainActor
 func openSystemSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
 
+/// Something here only works once it's allowed in the device's own settings.
+struct DeviceNote: View {
+  let text: LocalizedStringKey
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label { Text(text) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(.orange) }.font(.subheadline)
+      Button("Open Settings") { openSystemSettings() }.font(.subheadline.weight(.medium)).padding(.leading, 30)
+    }
+    .padding(.vertical, 4)
+  }
+}
+
 struct AppearanceSettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(\.scenePhase) private var phase
+  @State private var hasActivities = true
 
   var body: some View {
     @Bindable var settings = settings
@@ -55,10 +71,12 @@ struct AppearanceSettings: View {
       }
       Section {
         Toggle("Show a Live Activity while transferring", isOn: $settings.showLiveActivity)
+        if settings.showLiveActivity, !hasActivities { DeviceNote(text: "Live Activities are off for Swirl.") }
       } footer: {
         Text("Progress on the Lock Screen, in the Dynamic Island and in StandBy.")
       }
     }
+    .onChange(of: phase, initial: true) { hasActivities = ActivityAuthorizationInfo().areActivitiesEnabled }
   }
 
   private static let example: TorrentSnapshot = {
@@ -366,12 +384,15 @@ private struct DayPicker: View {
 
 struct PowerSettings: View {
   @Environment(PhoneSettings.self) private var phone
+  @Environment(\.scenePhase) private var phase
+  @State private var canRefresh = true
 
   var body: some View {
     @Bindable var phone = phone
     SettingsForm {
       Section {
         Toggle("Continue in the background", isOn: $phone.continuesInBackground)
+        if phone.continuesInBackground, !canRefresh { DeviceNote(text: "Background App Refresh is off for Swirl, so downloads stop when you leave.") }
       } footer: {
         Text("Downloads carry on when you leave Swirl, for as long as iOS allows. If it stops them, they continue the next time you open the app. Seeding only happens while Swirl is open.")
       }
@@ -387,6 +408,7 @@ struct PowerSettings: View {
       }
       Section { Toggle("Keep the screen on while playing", isOn: $phone.keepsScreenOn) }
     }
+    .onChange(of: phase, initial: true) { canRefresh = UIApplication.shared.backgroundRefreshStatus == .available }
   }
 }
 

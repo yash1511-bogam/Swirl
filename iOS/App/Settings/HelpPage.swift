@@ -59,6 +59,7 @@ struct OpenSourcePage: View {
     var id: String { name }
   }
 
+  /// Only what's in this app. The Mac's has others.
   private static let projects = [
     Project(
       name: "yt-dlp", purpose: "Finds and downloads video and audio", license: "Unlicense, GPLv3+", symbol: "arrow.down.circle",
@@ -68,6 +69,11 @@ struct OpenSourcePage: View {
     Project(
       name: "QuickJS-ng", purpose: "Runs the scripts some sites need", license: "MIT", symbol: "curlybraces",
       website: "https://github.com/quickjs-ng/quickjs", file: "License-QuickJS"),
+    Project(
+      name: "Python", purpose: "Runs yt-dlp", license: "PSF 2.0", symbol: "chevron.left.forwardslash.chevron.right", website: "https://www.python.org",
+      file: "License-Python"),
+    Project(
+      name: "OpenSSL", purpose: "Keeps connections private", license: "Apache 2.0", symbol: "lock", website: "https://www.openssl.org", file: "License-OpenSSL"),
     Project(
       name: "Borel", purpose: "Shapes the handwritten welcome", license: "OFL 1.1", symbol: "signature",
       website: "https://github.com/RosaWagner/Borel", file: "License-Borel"),
@@ -84,8 +90,7 @@ struct OpenSourcePage: View {
               Image(systemName: project.symbol)
                 .font(.title3)
                 .foregroundStyle(.tint)
-                .frame(width: 40, height: 40)
-                .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 11, style: .continuous))
+                .frame(width: 32, height: 40)
               VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: project.name).fontWeight(.medium)
                 Text(project.purpose).font(.footnote).foregroundStyle(.secondary)

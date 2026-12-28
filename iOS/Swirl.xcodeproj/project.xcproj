@@ -106,7 +106,13 @@
     // Shared with the Mac app.
     { "path": "../App/Views/Components/TransferAppearance.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "kind": "folder", "path": "../App/Model", "target-membership": [ "Swirl" ] },
-    { "kind": "folder", "path": "../App/Resources/Licenses", "target-membership": [ "Swirl" ] },
+    {
+      "kind": "folder",
+      "path": "../App/Resources/Licenses",
+      "target-membership": [ "Swirl" ],
+      // Only the Mac app updates itself with it.
+      "membership-exceptions": [ { "target": "Swirl", "exclusions": [ "License-Sparkle.txt" ] } ],
+    },
     { "path": "../App/Views/Intro/FirstLaunchFilm.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/Views/Intro/Handwriting.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/Views/Cloud/CloudAppearance.swift", "target-membership": [ "Swirl/compile-sources" ] },

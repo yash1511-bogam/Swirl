@@ -65,8 +65,7 @@ private struct OpenSourceRow: View {
       Image(systemName: project.symbol)
         .font(.title3)
         .foregroundStyle(.tint)
-        .frame(width: 34, height: 34)
-        .background(.tint.opacity(0.12), in: .rect(cornerRadius: 8))
+        .frame(width: 28, height: 34)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: project.name)

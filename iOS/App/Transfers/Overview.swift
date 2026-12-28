@@ -319,23 +319,24 @@ struct SpeedChart: View {
   }
 }
 
-/// Free space where downloads are saved.
+/// Free space on the device and on everything that's connected to it.
 struct StorageBar: View {
   @Environment(AppSettings.self) private var settings
+  private let drives = Drives.shared
   @State private var space: (available: Int64, total: Int64)?
 
   var body: some View {
-    VStack(spacing: 0) {
+    VStack(spacing: 8) {
       if let space, space.total > 0 {
-        Button { FilesApp.show(settings.downloadFolder) } label: { bar(space.available, of: space.total) }
-          .buttonStyle(.press)
-          .accessibilityElement(children: .combine)
-          .accessibilityHint("Show in Files")
+        button(UIDevice.current.model, UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone", space.available, of: space.total) {
+          FilesApp.show(settings.downloadFolder)
+        }
       }
+      ForEach(drives.all) { drive in button(drive.name, "externaldrive", drive.available, of: drive.total) { FilesApp.show(settings.downloadFolder) } }
     }
     .task(id: settings.downloadFolderPath) {
       let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
-      if let values = try? settings.downloadFolder.resourceValues(forKeys: keys), let total = values.volumeTotalCapacity {
+      if let values = try? URL.documentsDirectory.resourceValues(forKeys: keys), let total = values.volumeTotalCapacity {
         // Some drives only say how much is free, and nothing for important files.
         let important = values.volumeAvailableCapacityForImportantUsage ?? 0
         space = (important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0), Int64(total))
@@ -343,18 +344,25 @@ struct StorageBar: View {
     }
   }
 
-  private func bar(_ available: Int64, of total: Int64) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Label(UIDevice.current.model, systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
-        Spacer()
-        Text("\(Format.bytes(available)) free").monospacedDigit().foregroundStyle(.secondary)
-        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+  private func button(_ name: String, _ symbol: String, _ available: Int64, of total: Int64, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack {
+          Label(name, systemImage: symbol).lineLimit(1)
+          Spacer()
+          Text("\(Format.bytes(available)) free").monospacedDigit().foregroundStyle(.secondary)
+          Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .font(.subheadline)
+        if total > 0 {
+          ProgressBar(value: Double(total - available) / Double(total), tint: Double(available) / Double(total) < 0.05 ? .orange : .secondary, height: 6)
+        }
       }
-      .font(.subheadline)
-      ProgressBar(value: Double(total - available) / Double(total), tint: Double(available) / Double(total) < 0.05 ? .orange : .secondary, height: 6)
+      .padding(16)
+      .card(radius: 20)
     }
-    .padding(16)
-    .card(radius: 20)
+    .buttonStyle(.press)
+    .accessibilityElement(children: .combine)
+    .accessibilityHint("Show in Files")
   }
 }
