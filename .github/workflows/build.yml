@@ -316,7 +316,9 @@ jobs:
           mv apps/*/Swirl-"$version"-* apps/mac/appcast.xml release/
           cd release
           for sum in ./*.sha256; do sha256sum --check "$sum"; done
-          test "$(ls ./*.dmg ./*.ipa ./*.apk | wc -l)" -eq 3
+          files=(./*.dmg ./*.ipa ./*.apk)
+          test "${#files[@]}" -eq 3
+          for file in "${files[@]}"; do test -s "$file"; done
 
       - name: Publish the release
         env:

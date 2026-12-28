@@ -44,7 +44,7 @@ echo "▸ Testing, checking and building the app…"
 cp "$root/Android/app/build/outputs/apk/release/app-release.apk" "$output/$name"
 
 echo "▸ Checking…"
-tools=$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)
+tools=$(printf '%s\n' "$sdk"/build-tools/*/ | sort -V | tail -1)
 about=$("$tools/aapt2" dump badging "$output/$name")
 grep -q "versionCode='$number' versionName='$version'" <<< "$about"
 grep -q "native-code: 'arm64-v8a'" <<< "$about"
