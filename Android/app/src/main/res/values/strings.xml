@@ -266,8 +266,8 @@
   <string name="upload_limit">Upload Limit</string>
   <string name="kbps_unit">KB/s</string>
   <string name="seeding_goals">Seeding Goals</string>
-  <string name="stop_at_ratio">Stop seeding at ratio</string>
-  <string name="stop_after_time">Stop seeding after a time</string>
+  <string name="stop_at_ratio">Stop Seeding at Ratio</string>
+  <string name="stop_after_time">Stop Seeding After a Time</string>
   <plurals name="hours_count">
     <item quantity="one">%1$d hour</item>
     <item quantity="other">%1$d hours</item>

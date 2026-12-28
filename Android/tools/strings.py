@@ -4,7 +4,7 @@
     python3 Android/tools/strings.py
 
 strings/strings.txt has every key with its English text. Translations come from the Mac app's
-App/Localizable.xcstrings where the English is the same, and otherwise from strings/<language>.txt.
+App/Localizable.xcstrings or the iPhone's where the English is the same, and otherwise from strings/<language>.txt.
 A key that starts with "*" is a plural. Fails when anything is missing or its placeholders differ.
 """
 import json, pathlib, re, sys
@@ -17,7 +17,7 @@ FORMS = {"ja": ["other"], "ko": ["other"], "zh-Hans": ["other"], "ru": ["one", "
          "es": ["one", "many", "other"], "fr": ["one", "many", "other"], "it": ["one", "many", "other"], "pt-BR": ["one", "many", "other"]}
 
 mac = {}
-for catalog in ("Widget Extension", "App"):
+for catalog in ("Widget Extension", "iOS/App", "App"):
     if (file := ROOT / catalog / "Localizable.xcstrings").exists():
         mac |= json.loads(file.read_text())["strings"]
 
