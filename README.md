@@ -63,7 +63,7 @@ inside the app, so there's nothing else to install.
   the list to select.
 - **iPhone and iPad** — Liquid Glass, Live Activities on the Lock Screen and in the Dynamic Island, widgets, Control
   Center controls and Shortcuts.
-- **Android** — Material You colours from your wallpaper, a live update on the lock screen and in the status bar, widgets
+- **Android** — the same look as on the iPhone, or Material You in the colours of your wallpaper if you turn it on, a live update on the lock screen and in the status bar, widgets
   and Quick Settings tiles.
 - **Haptics** that answer your touch, with a strength and kinds you choose.
 

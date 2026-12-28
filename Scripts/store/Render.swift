@@ -13,6 +13,8 @@ struct Listing: Decodable {
     let file: String, screen: String, title: String, detail: String, alt: String
     /// A second device, behind the first.
     let behind: String?
+    /// The same device closed, beside the open one.
+    let closed: String?
   }
   struct Size: Decodable { let width: CGFloat, height: CGFloat, folder: String, prefix: String }
   /// The device around the screens: its maker's own picture of it, from Vendor/Devices.
@@ -22,10 +24,10 @@ struct Listing: Decodable {
     let x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, corner: CGFloat
     /// What covers the display, such as a camera, if that isn't in the picture itself.
     let mask: String?
-    /// The device is held upright, while its picture is on its side.
-    let isTurned: Bool
     /// Where the device itself begins in its artwork, from the left.
     let edge: CGFloat?
+    /// How large a pixel of it is beside those of the open device, if this is the closed one.
+    let scale: CGFloat?
     /// The status bar's clock on an emulator is nearer to the edge than on the device: how large its corner is, and how far it moves.
     struct Clock: Decodable { let width: Int, height: Int, shift: Int }
     let clock: Clock?
@@ -34,6 +36,8 @@ struct Listing: Decodable {
     let name: String, screens: String, font: String
     /// A Mac's window comes without one.
     let device: Device?
+    /// How a foldable looks when it's closed.
+    let closed: Device?
     let sizes: [Size]
     let shots: [Shot]
   }
@@ -120,11 +124,20 @@ struct Panorama: View {
   }
 }
 
-struct Picture: View {
-  let group: Listing.Group, shot: Listing.Shot, size: Listing.Size, index: Int, screen: NSImage, behind: NSImage?, frame: NSImage?, mask: NSImage?
+/// A screen in the device that it's shown on.
+struct Shown {
+  let screen: NSImage, device: Listing.Device?, frame: NSImage?, mask: NSImage?
+  /// `upright` gives every picture its number of pixels as its size.
+  var size: CGSize { frame?.size ?? screen.size }
+}
 
-  private var isWide: Bool { size.width > size.height }
-  private var unit: CGFloat { isWide ? size.height * 0.62 : size.width }
+struct Picture: View {
+  let group: Listing.Group, shot: Listing.Shot, size: Listing.Size, index: Int, screen: Shown, behind: Shown?, closed: Shown?
+
+  /// Words that fit on one line above something wide do so above something square, too.
+  private var isWide: Bool { size.width >= size.height }
+  /// What the words are measured by. On the outer screen of a foldable there's less height for them than on a phone.
+  private var unit: CGFloat { isWide ? size.height * 0.62 : size.width / size.height > 0.6 ? size.height * 0.47 : size.width }
   /// How much of the height is for words.
   private var caption: CGFloat { isWide ? 0.200 : 0.242 }
   /// From the edge of the picture to the words.
@@ -156,8 +169,9 @@ struct Picture: View {
   /// The words start where the device does, if it's a wide one.
   private func start(_ room: CGSize) -> CGFloat {
     guard isWide, behind == nil else { return margin }
-    let whole = frame.map(pixels) ?? pixels(screen), fit = min(room.width / whole.width, room.height / whole.height)
-    return (size.width - whole.width * fit) / 2 + (group.device?.edge ?? 0) * fit
+    if let closed { return (size.width - pair(closed, room).width) / 2 }
+    let fit = min(room.width / screen.size.width, room.height / screen.size.height)
+    return (size.width - screen.size.width * fit) / 2 + (group.device?.edge ?? 0) * fit
   }
 
   private func text(from start: CGFloat) -> some View {
@@ -184,48 +198,52 @@ struct Picture: View {
         device(behind, in: one).frame(width: room.width, height: room.height, alignment: .topTrailing)
         device(screen, in: one).frame(width: room.width, height: room.height, alignment: .bottomLeading)
       }
+    } else if let closed {
+      let pair = pair(closed, room)
+      HStack(alignment: .bottom, spacing: pair.gap) {
+        device(closed, in: pair.closed)
+        device(screen, in: pair.open)
+      }
     } else {
       device(screen, in: room)
     }
   }
 
-  /// `upright` gives every picture its number of pixels as its size.
-  private func pixels(_ image: NSImage) -> CGSize { image.size }
+  /// How large a closed device and the open one beside it are. Both are to the same scale, as they'd be on a table.
+  private func pair(_ closed: Shown, _ room: CGSize) -> (closed: CGSize, open: CGSize, gap: CGFloat, width: CGFloat) {
+    // Its maker's pictures count the pixels of each display, and those aren't equally close together.
+    let scale = (group.closed?.scale ?? 1), gap = unit * 0.09
+    let fit = min((room.width - gap) / (closed.size.width * scale + screen.size.width), room.height / max(closed.size.height * scale, screen.size.height))
+    let small = CGSize(width: closed.size.width * scale * fit, height: closed.size.height * scale * fit), large = CGSize(width: screen.size.width * fit, height: screen.size.height * fit)
+    return (small, large, gap, small.width + gap + large.width)
+  }
 
-  private func device(_ image: NSImage, in room: CGSize) -> some View {
-    let whole = frame.map(pixels) ?? pixels(image), turned = group.device?.isTurned == true
-    let outside = turned ? CGSize(width: whole.height, height: whole.width) : whole
-    let fit = min(room.width / outside.width, room.height / outside.height)
-    // Where the display is on the picture, whichever way the device is held.
-    let display = group.device.map { device in
-      turned ? CGRect(x: whole.height - device.y - device.height, y: device.x, width: device.height, height: device.width) : CGRect(x: device.x, y: device.y, width: device.width, height: device.height)
+  private func device(_ shown: Shown, in room: CGSize) -> some View {
+    let whole = shown.size, frame = shown.frame, mask = shown.mask, corner = shown.device?.corner ?? 0
+    let fit = min(room.width / whole.width, room.height / whole.height)
+    // Where the display is on the picture.
+    let display = shown.device.map { device in
+      CGRect(x: device.x, y: device.y, width: device.width, height: device.height)
     } ?? CGRect(origin: .zero, size: whole)
     return ZStack(alignment: .topLeading) {
       if frame != nil {
         // The glass goes on under the frame, or the background would shine through between the two.
-        RoundedRectangle(cornerRadius: (group.device?.corner ?? 0) * fit, style: .continuous).fill(.black)
+        RoundedRectangle(cornerRadius: corner * fit, style: .continuous).fill(.black)
           .frame(width: display.width * fit + 4, height: display.height * fit + 4)
           .offset(x: display.minX * fit - 2, y: display.minY * fit - 2)
       }
       ZStack(alignment: .topLeading) {
-        Image(nsImage: image).resizable().interpolation(.high)
-        if let mask { turnedPicture(mask, CGSize(width: display.width * fit, height: display.height * fit), turned) }
+        Image(nsImage: shown.screen).resizable().interpolation(.high)
+        if let mask { Image(nsImage: mask).resizable().interpolation(.high) }
       }
       .frame(width: display.width * fit, height: display.height * fit)
-      .clipShape(.rect(cornerRadius: (group.device?.corner ?? 0) * fit, style: .continuous))
+      .clipShape(.rect(cornerRadius: corner * fit, style: .continuous))
       .offset(x: display.minX * fit, y: display.minY * fit)
-      if let frame { turnedPicture(frame, CGSize(width: outside.width * fit, height: outside.height * fit), turned) }
+      if let frame { Image(nsImage: frame).resizable().interpolation(.high).frame(width: whole.width * fit, height: whole.height * fit) }
     }
-    .frame(width: outside.width * fit, height: outside.height * fit)
+    .frame(width: whole.width * fit, height: whole.height * fit)
     // No light edges and no halos: only the short shadow of something that lies on paper.
     .shadow(color: .black.opacity(0.30), radius: unit * 0.014, y: unit * 0.010)
-  }
-
-  private func turnedPicture(_ image: NSImage, _ size: CGSize, _ turned: Bool) -> some View {
-    Image(nsImage: image).resizable().interpolation(.high)
-      .frame(width: turned ? size.height : size.width, height: turned ? size.width : size.height)
-      .rotationEffect(.degrees(turned ? 90 : 0))
-      .frame(width: size.width, height: size.height)
   }
 }
 
@@ -238,7 +256,7 @@ struct Banner: View {
       Panorama(size: CGSize(width: 1024, height: 500), index: 0, count: 1, top: 0.10, endsLight: false)
       VStack(spacing: 14) {
         Text(title).font(.custom(font, fixedSize: 60).weight(.semibold)).tracking(-1.2).lineSpacing(-3).foregroundStyle(Shade(0.972, 0.955, 0.925).color)
-        Text(detail).font(.custom(font, fixedSize: 25)).foregroundStyle(Shade(0.735, 0.700, 0.655).color)
+        Text(detail).font(.custom(font, fixedSize: 25)).foregroundStyle(Shade(0.905, 0.870, 0.820).color)
       }
       .multilineTextAlignment(.center)
       .frame(width: 660)
@@ -329,12 +347,15 @@ struct Render {
           guard let image = upright(root.appending(path: "Vendor/Devices/\(name)")) else { fail("Vendor/Devices/\(name) is missing. Run Scripts/store/devices.sh.") }
           return image
         }
-        func screen(_ name: String) -> NSImage {
+        func screen(_ name: String, on device: Listing.Device?) -> Shown {
+          Shown(screen: picture(name, on: device), device: device, frame: device.map { artwork($0.image) }, mask: device?.mask.map(artwork))
+        }
+        func picture(_ name: String, on device: Listing.Device?) -> NSImage {
           let source = root.appending(path: "build/store/\(group.screens)/\(name).png")
           guard let image = upright(source) else { fail("\(source.path) is missing") }
-          if let device = group.device {
+          if let device {
             // A screen from another device would be stretched.
-            let shape = image.size.width / image.size.height, display = device.isTurned ? device.height / device.width : device.width / device.height
+            let shape = image.size.width / image.size.height, display = device.width / device.height
             guard abs(shape / display - 1) < 0.005 else { fail("\(group.screens)/\(name).png doesn't have the shape of the device's display") }
             // On the lock screen, the name of a mobile network is there instead, which has no place in a picture.
             if let clock = device.clock {
@@ -345,17 +366,17 @@ struct Render {
         }
         for size in group.sizes {
           let picture = Picture(
-            group: group, shot: shot, size: size, index: index, screen: screen(shot.screen), behind: shot.behind.map(screen), frame: group.device.map { artwork($0.image) },
-            mask: group.device?.mask.map(artwork))
+            group: group, shot: shot, size: size, index: index, screen: screen(shot.screen, on: group.device), behind: shot.behind.map { screen($0, on: group.device) },
+            closed: shot.closed.map { screen($0, on: group.closed) })
           guard picture.contrast >= 4.5 else { fail("the words on \(group.name)/\(shot.file) have a contrast of only \(picture.contrast.formatted(.number.precision(.fractionLength(1))))") }
           let url = root.appending(path: "\(size.folder)/\(size.prefix)\(index + 1)_\(shot.file).png")
           try save(picture, width: Int(size.width), height: Int(size.height), to: url)
         }
       }
       if group.name == "android-phone" {
-        let images = root.appending(path: "Android/fastlane/metadata/android/en-US/images")
-        try save(Banner(title: "Torrents, video and\nmusic in one place", detail: "And straight to your own cloud storage", font: group.font), width: 1024, height: 500, to: images.appending(path: "featureGraphic.png"))
-        try save(PlayIcon(), width: 512, height: 512, hasAlpha: true, to: images.appending(path: "icon.png"))
+        let images = root.appending(path: "Store Pictures/Play Store/Banner and Icon")
+        try save(Banner(title: "Torrents, video and\nmusic in one place", detail: "And straight to your own cloud storage", font: group.font), width: 1024, height: 500, to: images.appending(path: "Banner.png"))
+        try save(PlayIcon(), width: 512, height: 512, hasAlpha: true, to: images.appending(path: "Icon.png"))
       }
       print("\(group.name): \(group.shots.count) × \(group.sizes.count)")
     }

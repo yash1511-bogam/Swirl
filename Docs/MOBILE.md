@@ -56,14 +56,40 @@ and a solid tint before that or with reduced transparency.
 Colours: the accent for downloads, green for uploads and seeding, purple for checking, orange for warnings, red for errors.
 The mark is the six layered arrows (`Shared/LayeredArrow.swift`), also as the filling progress icon.
 
-### Material You on Android
-The Android app belongs on Android. Liquid glass is only for what floats: the tab bar, the action and overview capsules, the
-player's controls. Everything else is Material 3 Expressive:
-- colours come from the wallpaper (dynamic colour, light and dark), with Swirl's own palette as a choice in Settings and before Android 12;
-- Material switches, sliders, segmented buttons, chips, menus, dialogs, date and time pickers, snackbars, shape-morphing buttons,
-  wavy progress indicators, settings lists in grouped rounded containers, Roboto Flex/system font;
-- predictive back, edge to edge, per-app language, themed (monochrome) launcher icon, widgets and tiles in system colours,
-  notifications in the system's own templates. Status colours are harmonised with the theme.
+### Two looks on Android
+The app looks the way it does on an iPhone and iPad (`ui/theme/Look.kt`): the same colours, text styles, cards, rows and bars, with Inter in place of the
+iPhone's typeface, which only Apple's devices may use. In Settings › Appearance, and on the last card of the welcome, it can be changed to **Material You**
+on Android 12 and later (`isMaterial`): colours from the wallpaper, Material 3 Expressive controls, and settings in grouped rounded containers.
+
+Pages don't have to know which one it is. They use the controls in `ui/parts`, which have Material's names and both looks: `Controls.kt` (buttons, chips,
+menus, alerts, fields), `Group.kt` (cards and rows) and `Pages.kt` (titles and sheets). In both looks:
+- progress bars and rings are Material's wavy ones, which move while something is being downloaded;
+- predictive back, edge to edge, per-app language, a themed (monochrome) launcher icon, and notifications in the system's own templates. The arrow on a
+  notification's progress points the way the bar goes;
+- widgets follow the look that's chosen in the app.
+
+### Foldables
+Nothing asks which device it is or which way it's turned: only how large the window is, and where a fold runs through it. The shapes it's made for,
+in the units of each system:
+
+| Shape | Such as | Window | What it gets |
+| --- | --- | --- | --- |
+| Tall outside, or an open flip phone | Galaxy Z Fold8 Ultra, Z Flip8, Pixel 11 Pro Fold | 360–446 × 840–1047 | the phone's layout |
+| Wide outside | Galaxy Z Fold8, iPhone Duo | 445–482 × 652–751 | the phone's layout; on its side, low tabs |
+| Nearly square inside | Z Fold8 Ultra, Z Fold7, Pixel 11 Pro Fold, OnePlus and Oppo, Honor, Vivo, Motorola | 744–881 × 827–954 | a transfer beside the list, with the tabs at the end |
+| Wide inside | Galaxy Z Fold8, iPhone Duo | 933 × 704, 951 × 669 | the same; upright, one page at a time |
+| Folds twice | Galaxy Z TriFold | 1080 × 792 | the sidebar, the list and the transfer on a part each |
+| Outside of a flip phone | Z Flip8, Razr | about 350–495 each way | the phone's layout with a low tab bar |
+
+On Android (`ui/theme/Folds.kt`, with Jetpack WindowManager):
+- the list and the transfer beside it meet exactly on the fold;
+- what's touched most is where the thumbs of two hands are, in the lower outer corners: the tabs at the end of the first half, and what's moving at the end of
+  the second. Beside a transfer, the button that adds something moves to the outer corner, too, and Pause to the outer edge, with Remove away from it. The
+  player's buttons are low in the second half. Nothing that's touched is on the fold or nearer than 24 dp to it;
+- standing like a laptop, dialogs open below the fold, and the player shows the film above it and everything that's touched below it. Held like a book, dialogs and sheets open on the second page;
+- folding, turning and resizing keep the open page, how far it was scrolled, what was typed, and the film's position, because the activity isn't started
+  again for them;
+- everything that's touched is at least 48 dp large (44 pt on the iPhone).
 
 ## Navigation
 Tabs: **Transfers · Video & Audio · Cloud · Feeds · Settings**, with a round + button that opens into its choices.

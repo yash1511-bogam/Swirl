@@ -76,8 +76,6 @@ AuthKey_*
 *.hmap
 DerivedData/
 ExportOptions.plist
-fastlane/report.xml
-fastlane/test_output/
 
 # Android builds
 .gradle/

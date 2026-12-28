@@ -8,14 +8,14 @@
         {
           "width": 1320,
           "height": 2868,
-          "folder": "iOS/fastlane/screenshots/en-US",
-          "prefix": "iphone-6.9_"
+          "folder": "Store Pictures/App Store/iPhone/6.9 inch",
+          "prefix": ""
         },
         {
           "width": 1206,
           "height": 2622,
-          "folder": "iOS/fastlane/screenshots/en-US",
-          "prefix": "iphone-6.3_"
+          "folder": "Store Pictures/App Store/iPhone/6.3 inch",
+          "prefix": ""
         }
       ],
       "shots": [
@@ -90,9 +90,119 @@
         "y": 69,
         "width": 1206,
         "height": 2622,
-        "corner": 176,
-        "isTurned": false
+        "corner": 176
       }
+    },
+    {
+      "name": "iphone-duo-open",
+      "screens": "iphone-duo",
+      "font": "system",
+      "sizes": [
+        {
+          "width": 2853,
+          "height": 2007,
+          "folder": "Store Pictures/App Store/iPhone Foldable/Inner Screen",
+          "prefix": ""
+        }
+      ],
+      "device": {
+        "image": "iPhone Duo - Night Sky - Inner Open Landscape.png",
+        "x": 120,
+        "y": 120,
+        "width": 2853,
+        "height": 2007,
+        "corner": 165,
+        "edge": 58
+      },
+      "shots": [
+        {
+          "file": "transfers",
+          "screen": "transfers",
+          "title": "Room for\nevery detail",
+          "detail": "Your transfers, and all about one of them beside the list",
+          "alt": "The list of transfers on one half, and the details of one of them on the other"
+        },
+        {
+          "file": "video",
+          "screen": "video",
+          "title": "Video and audio\nin your format",
+          "detail": "Save as video or music, then play it right away",
+          "alt": "Downloaded videos and music, with a field for links"
+        },
+        {
+          "file": "cloud",
+          "screen": "cloud",
+          "title": "Straight to\nyour own cloud",
+          "detail": "Save to your storage and play from there",
+          "alt": "Folders, films and music in a connected cloud storage"
+        },
+        {
+          "file": "details",
+          "screen": "details",
+          "title": "Watch every\npiece arrive",
+          "detail": "Files, peers, trackers and pieces beside your list",
+          "alt": "A transfer’s page with a map of the pieces that have arrived"
+        },
+        {
+          "file": "feeds",
+          "screen": "feeds",
+          "title": "New releases\ncome to you",
+          "detail": "Follow feeds, and Swirl fetches what matches",
+          "alt": "Items from two feeds, each with a download button"
+        },
+        {
+          "file": "dark",
+          "screen": "light",
+          "title": "Easy on the eyes,\nday and night",
+          "detail": "Light or dark, whichever suits you",
+          "alt": "The app in light colours, and in dark ones behind it",
+          "behind": "transfers"
+        }
+      ]
+    },
+    {
+      "name": "iphone-duo-closed",
+      "screens": "iphone-duo",
+      "font": "system",
+      "sizes": [
+        {
+          "width": 1398,
+          "height": 2034,
+          "folder": "Store Pictures/App Store/iPhone Foldable/Outer Screen",
+          "prefix": ""
+        }
+      ],
+      "device": {
+        "image": "iPhone Duo - Night Sky - Outer Closed Portrait.png",
+        "x": 88,
+        "y": 80,
+        "width": 1398,
+        "height": 2034,
+        "corner": 24
+      },
+      "shots": [
+        {
+          "file": "transfers",
+          "screen": "cover-transfers",
+          "title": "Every download,\nat a glance",
+          "detail": "Speed, progress and time left for each transfer",
+          "alt": "List of transfers with progress rings, speeds and the time that is left"
+        },
+        {
+          "file": "details",
+          "screen": "cover-details",
+          "title": "Watch every\npiece arrive",
+          "detail": "Files, peers, trackers and pieces on one page",
+          "alt": "A transfer’s page with a map of the pieces that have arrived"
+        },
+        {
+          "file": "overview",
+          "screen": "cover-overview",
+          "title": "Everything moving,\nin one place",
+          "detail": "Total speed, progress and limits",
+          "alt": "Overview with total progress, a speed chart and everything that’s moving"
+        }
+      ]
     },
     {
       "name": "ipad",
@@ -102,8 +212,8 @@
         {
           "width": 2752,
           "height": 2064,
-          "folder": "iOS/fastlane/screenshots/en-US",
-          "prefix": "ipad-13_"
+          "folder": "Store Pictures/App Store/iPad",
+          "prefix": ""
         }
       ],
       "shots": [
@@ -172,7 +282,6 @@
         "width": 2752,
         "height": 2064,
         "corner": 50,
-        "isTurned": false,
         "edge": 34
       }
     },
@@ -184,8 +293,8 @@
         {
           "width": 2880,
           "height": 1800,
-          "folder": "fastlane/screenshots/en-US",
-          "prefix": "mac_"
+          "folder": "Store Pictures/App Store/Mac",
+          "prefix": ""
         }
       ],
       "shots": [
@@ -249,7 +358,7 @@
         {
           "width": 1440,
           "height": 2560,
-          "folder": "Android/fastlane/metadata/android/en-US/images/phoneScreenshots",
+          "folder": "Store Pictures/Play Store/Phone",
           "prefix": ""
         }
       ],
@@ -320,7 +429,6 @@
         "height": 2856,
         "corner": 99,
         "mask": "pixel_10_pro-mask.webp",
-        "isTurned": false,
         "clock": {
           "width": 130,
           "height": 150,
@@ -334,96 +442,9 @@
       "font": "Roboto",
       "sizes": [
         {
-          "width": 1440,
-          "height": 2560,
-          "folder": "Android/fastlane/metadata/android/en-US/images/sevenInchScreenshots",
-          "prefix": ""
-        }
-      ],
-      "shots": [
-        {
-          "file": "transfers",
-          "screen": "transfers",
-          "title": "Room for\nevery detail",
-          "detail": "Your transfers and all about them",
-          "alt": "Lists, transfers and the details of one of them beside each other"
-        },
-        {
-          "file": "video",
-          "screen": "video",
-          "title": "Video and audio\nin your format",
-          "detail": "Save as video or music, then play it right away",
-          "alt": "Downloaded videos and music, with a field for links above them"
-        },
-        {
-          "file": "cloud",
-          "screen": "cloud",
-          "title": "Straight to\nyour own cloud",
-          "detail": "Save to your storage and play from there",
-          "alt": "Folders, films and music in a connected cloud storage"
-        },
-        {
-          "file": "details",
-          "screen": "details",
-          "title": "Watch every\npiece arrive",
-          "detail": "Files, peers, trackers and pieces on one page",
-          "alt": "A transfer’s page with a map of the pieces that have arrived"
-        },
-        {
-          "file": "live",
-          "screen": "live",
-          "title": "Right on your\nlock screen",
-          "detail": "Progress and controls without opening the app",
-          "alt": "Lock screen with a download’s progress, speed and buttons"
-        },
-        {
-          "file": "widgets",
-          "screen": "widgets",
-          "title": "Widgets for\nyour home screen",
-          "detail": "Speeds, progress and a pause button within reach",
-          "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
-        },
-        {
-          "file": "feeds",
-          "screen": "feeds",
-          "title": "Releases that\ncome to you",
-          "detail": "Follow feeds, and Swirl fetches what matches",
-          "alt": "Items from two feeds, each with a download button"
-        },
-        {
-          "file": "dark",
-          "screen": "light",
-          "title": "Easy on the eyes,\nday and night",
-          "detail": "Light or dark, whichever suits you",
-          "alt": "The app in light colours, and in dark ones behind it",
-          "behind": "transfers"
-        }
-      ],
-      "device": {
-        "image": "pixel_tablet-back.webp",
-        "x": 119,
-        "y": 117,
-        "width": 2560,
-        "height": 1600,
-        "corner": 28,
-        "mask": "pixel_tablet-mask.webp",
-        "isTurned": true,
-        "clock": {
-          "width": 90,
-          "height": 90,
-          "shift": 34
-        }
-      }
-    },
-    {
-      "name": "android-tablet-10",
-      "screens": "android-tablet-10",
-      "font": "Roboto",
-      "sizes": [
-        {
           "width": 2560,
           "height": 1440,
-          "folder": "Android/fastlane/metadata/android/en-US/images/tenInchScreenshots",
+          "folder": "Store Pictures/Play Store/Tablet/7 inch",
           "prefix": ""
         }
       ],
@@ -494,13 +515,240 @@
         "height": 1600,
         "corner": 28,
         "mask": "pixel_tablet-mask.webp",
-        "isTurned": false,
         "clock": {
           "width": 90,
           "height": 90,
           "shift": 34
         }
       }
+    },
+    {
+      "name": "android-tablet-10",
+      "screens": "android-tablet-10",
+      "font": "Roboto",
+      "sizes": [
+        {
+          "width": 2560,
+          "height": 1440,
+          "folder": "Store Pictures/Play Store/Tablet/10 inch",
+          "prefix": ""
+        }
+      ],
+      "shots": [
+        {
+          "file": "transfers",
+          "screen": "transfers",
+          "title": "Room for\nevery detail",
+          "detail": "Your lists, your transfers and all about them, side by side",
+          "alt": "Lists, transfers and the details of one of them beside each other"
+        },
+        {
+          "file": "video",
+          "screen": "video",
+          "title": "Video and audio\nin your format",
+          "detail": "Save as video or music, then play it right away",
+          "alt": "Downloaded videos and music, with a field for links above them"
+        },
+        {
+          "file": "cloud",
+          "screen": "cloud",
+          "title": "Straight to\nyour own cloud",
+          "detail": "Save to your storage and play from there",
+          "alt": "Folders, films and music in a connected cloud storage"
+        },
+        {
+          "file": "details",
+          "screen": "details",
+          "title": "Watch every\npiece arrive",
+          "detail": "Files, peers, trackers and pieces beside your list",
+          "alt": "A transfer’s page with a map of the pieces that have arrived"
+        },
+        {
+          "file": "live",
+          "screen": "live",
+          "title": "Right on your\nlock screen",
+          "detail": "Progress and controls without opening the app",
+          "alt": "Lock screen with a download’s progress, speed and buttons"
+        },
+        {
+          "file": "widgets",
+          "screen": "widgets",
+          "title": "Widgets for\nyour home screen",
+          "detail": "Speeds, progress and a pause button within reach",
+          "alt": "Swirl’s widgets in several sizes, with speeds, progress and buttons"
+        },
+        {
+          "file": "feeds",
+          "screen": "feeds",
+          "title": "Releases that\ncome to you",
+          "detail": "Follow feeds, and Swirl fetches what matches",
+          "alt": "Items from two feeds, each with a download button"
+        },
+        {
+          "file": "dark",
+          "screen": "light",
+          "title": "Easy on the eyes,\nday and night",
+          "detail": "Light or dark, whichever suits you",
+          "alt": "The app in light colours, and in dark ones behind it",
+          "behind": "transfers"
+        }
+      ],
+      "device": {
+        "image": "pixel_tablet-back.webp",
+        "x": 119,
+        "y": 117,
+        "width": 2560,
+        "height": 1600,
+        "corner": 28,
+        "mask": "pixel_tablet-mask.webp",
+        "clock": {
+          "width": 90,
+          "height": 90,
+          "shift": 34
+        }
+      }
+    },
+    {
+      "name": "android-fold-square",
+      "screens": "android-fold",
+      "font": "Roboto",
+      "sizes": [
+        {
+          "width": 2106,
+          "height": 2106,
+          "folder": "Store Pictures/Play Store/Foldable/Inner Screen",
+          "prefix": ""
+        }
+      ],
+      "device": {
+        "image": "pixel_10_pro_fold-back.webp",
+        "x": 62,
+        "y": 58,
+        "width": 2076,
+        "height": 2152,
+        "corner": 111,
+        "mask": "pixel_10_pro_fold-mask.webp"
+      },
+      "shots": [
+        {
+          "file": "transfers",
+          "screen": "transfers",
+          "title": "Room for\nevery detail",
+          "detail": "Your transfers, and all about one of them beside the list",
+          "alt": "The list of transfers on one half, and the details of one of them on the other"
+        },
+        {
+          "file": "video",
+          "screen": "video",
+          "title": "Save video and audio",
+          "detail": "In your format, and ready to play right away",
+          "alt": "Downloaded videos and music, with a field for links"
+        },
+        {
+          "file": "details",
+          "screen": "details",
+          "title": "Watch every\npiece arrive",
+          "detail": "Files, peers, trackers and pieces beside your list",
+          "alt": "A transfer’s page with a map of the pieces that have arrived"
+        }
+      ]
+    },
+    {
+      "name": "android-fold-wide",
+      "screens": "android-fold",
+      "font": "Roboto",
+      "sizes": [
+        {
+          "width": 2688,
+          "height": 2016,
+          "folder": "Store Pictures/Play Store/Foldable/Both Screens",
+          "prefix": ""
+        }
+      ],
+      "device": {
+        "image": "pixel_10_pro_fold-back.webp",
+        "x": 62,
+        "y": 58,
+        "width": 2076,
+        "height": 2152,
+        "corner": 111,
+        "mask": "pixel_10_pro_fold-mask.webp"
+      },
+      "shots": [
+        {
+          "file": "open",
+          "screen": "transfers",
+          "title": "Carries on\nwhen you open it",
+          "detail": "The same transfers, with room for everything about them",
+          "alt": "The same transfers on a closed foldable and beside it on the open one",
+          "closed": "cover-transfers"
+        },
+        {
+          "file": "feeds",
+          "screen": "feeds",
+          "title": "Releases that\ncome to you",
+          "detail": "Follow feeds, and Swirl fetches what matches",
+          "alt": "Items from two feeds, each with a download button",
+          "closed": "cover-feeds"
+        }
+      ],
+      "closed": {
+        "image": "pixel_10_pro_fold_closed-back.webp",
+        "x": 84,
+        "y": 66,
+        "width": 1080,
+        "height": 2364,
+        "corner": 75,
+        "mask": "pixel_10_pro_fold_closed-mask.webp",
+        "scale": 0.914
+      }
+    },
+    {
+      "name": "android-fold-closed",
+      "screens": "android-fold",
+      "font": "Roboto",
+      "sizes": [
+        {
+          "width": 1260,
+          "height": 2016,
+          "folder": "Store Pictures/Play Store/Foldable/Outer Screen",
+          "prefix": ""
+        }
+      ],
+      "device": {
+        "image": "pixel_10_pro_fold_closed-back.webp",
+        "x": 84,
+        "y": 66,
+        "width": 1080,
+        "height": 2364,
+        "corner": 75,
+        "mask": "pixel_10_pro_fold_closed-mask.webp",
+        "scale": 0.914
+      },
+      "shots": [
+        {
+          "file": "transfers",
+          "screen": "cover-transfers",
+          "title": "Every download,\nat a glance",
+          "detail": "Speed, progress and time left for each transfer",
+          "alt": "List of transfers with progress rings, speeds and the time that is left"
+        },
+        {
+          "file": "details",
+          "screen": "cover-details",
+          "title": "Watch every\npiece arrive",
+          "detail": "Files, peers, trackers and pieces on one page",
+          "alt": "A transfer’s page with a map of the pieces that have arrived"
+        },
+        {
+          "file": "dark",
+          "screen": "cover-light",
+          "title": "Easy on the eyes,\nday and night",
+          "detail": "Light or dark, whichever suits you",
+          "alt": "The app in light colours, and in dark ones behind it",
+          "behind": "cover-transfers"
+        }
+      ]
     }
   ]
 }

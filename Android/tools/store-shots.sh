@@ -44,6 +44,12 @@ colour() { "$adb" shell cmd overlay lookup android android:color/system_accent1_
 isWarm() { local now; now=$(colour) && [ $((16#${now:2:2} - 16#${now:6:2})) -gt 64 ]; }
 for _ in {1..12}; do
   sleep 10
+  # A connection that was lost doesn't always come back by itself.
+  if ! "$adb" shell true > /dev/null 2>&1; then
+    "$adb" kill-server > /dev/null 2>&1 || true
+    "$adb" start-server > /dev/null 2>&1 || true
+    continue
+  fi
   "$adb" shell settings delete secure theme_customization_overlay_packages > /dev/null
   sleep 3
   "$adb" shell < /dev/null "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"C8702F\",\"android.theme.customization.theme_style\":\"TONAL_SPOT\",\"android.theme.customization.color_source\":\"preset\"}'"
