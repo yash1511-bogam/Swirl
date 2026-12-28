@@ -2,7 +2,6 @@ package app.bitrig.swirl.ui.welcome
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -11,9 +10,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import app.bitrig.swirl.feel.mix
 import app.bitrig.swirl.feel.part
 import app.bitrig.swirl.ui.parts.ArrowArtwork
@@ -74,17 +73,27 @@ class WelcomeFilm(isDark: Boolean) {
     translate(-meeting.x, -meeting.y)
   }, draw)
 
-  /** One arrow whose layers would meet at `point`. `scale` is in pixels for each unit of the artwork. */
+  /**
+   * One arrow whose layers would meet at `point`. `scale` is in pixels for each unit of the artwork.
+   * @param isMoving Made of triangles, which is fast enough for as many as there are while everything moves.
+   */
   private fun DrawScope.arrow(
     top: Color, bottom: Color, point: Offset, scale: Float, stretch: Float = 1f, turn: Float = 0f, opacity: Float = 1f, edge: Float = 0.34f, edgeWidth: Float = 1.6f,
-    shade: Float = 0f,
+    shade: Float = 0f, isMoving: Boolean = false,
   ) {
     if (scale <= 0 || opacity <= 0) return
     // A soft shade on whatever is behind it, like cut paper.
     // Around a small one it can't be seen, and a line even less.
     val seen = scale * TALL
     if (shade > 0 && seen > 26 * density) for ((grow, dark) in shades) {
-      placed(Offset(point.x, point.y + scale * 6), scale * grow, scale * grow, turn) { drawPath(ArrowArtwork.outline, Color.Black.copy(alpha = dark * shade)) }
+      placed(Offset(point.x, point.y + scale * 6), scale * grow, scale * grow, turn) {
+        if (isMoving) mesh.fill(drawContext.canvas.nativeCanvas, 1 / scale, Color.Black, Color.Black, dark * shade) else drawPath(ArrowArtwork.outline, Color.Black.copy(alpha = dark * shade))
+      }
+    }
+    if (isMoving) return placed(point, scale, scale, turn) {
+      val canvas = drawContext.canvas.nativeCanvas
+      mesh.fill(canvas, 1 / scale, top, bottom, opacity)
+      if (edge > 0 && seen > 14 * density) mesh.line(canvas, 1 / scale, Color.White.copy(alpha = edge * opacity), min(5f, edgeWidth * density / scale))
     }
     placed(point, scale / sqrt(stretch), scale * stretch, turn) {
       if (scale * TALL > this@arrow.size.height * 4) drawPath(ArrowArtwork.outline, lerp(top, bottom, 0.92f), opacity)
@@ -120,7 +129,7 @@ class WelcomeFilm(isDark: Boolean) {
       val fallen = 1 - (1 - part(time, pours[index], pours[index] + 1)).pow(2.6f)
       arrow(
         layer.top, layer.bottom, Offset(size.width / 2, mix(-size.height * 0.10f, size.height + max(size.height, size.width * 0.62f) * 1.02f, fallen)), scale,
-        turn = sin(index * 2.1f) * 0.05f * (1 - fallen), edge = 0.30f, shade = 1f)
+        turn = sin(index * 2.1f) * 0.05f * (1 - fallen), edge = 0.30f, shade = 1f, isMoving = true)
     }
   }
 
@@ -159,7 +168,7 @@ class WelcomeFilm(isDark: Boolean) {
       if (scale * TALL <= 1.5f) continue
       val opacity = min(1f, (scale * TALL - 1.5f) / 8)
       if (number == -1) {
-        placed(point, scale, scale, turnOf(number)) { drawPath(ArrowArtwork.outline, ground, opacity) }
+        placed(point, scale, scale, turnOf(number)) { mesh.fill(drawContext.canvas.nativeCanvas, 1 / scale, ground, ground, opacity) }
         continue
       }
       val layer = ArrowArtwork.layers[if (number < 0) (number + 1).mod(6) else number]
@@ -167,7 +176,7 @@ class WelcomeFilm(isDark: Boolean) {
       val light = if (number < 0) far else mix(far, 1f, ease(part(time, 6.4f, 7.6f)))
       arrow(
         dim(layer.top, light), dim(layer.bottom, light), point, scale, turn = turnOf(number), opacity = opacity, edge = if (scale * TALL > height * 2.6f) 0f else 0.34f,
-        shade = if (number < 0) 1f else if (number == 0) calm else calm * 0.9f + 0.1f)
+        shade = if (number < 0) 1f else if (number == 0) calm else calm * 0.9f + 0.1f, isMoving = progress < 1 || time < lands + 0.35f)
     }
   }
 
@@ -192,11 +201,8 @@ class WelcomeFilm(isDark: Boolean) {
     val y = mix(TOP - 260, TOP + TALL + 260, ease(progress))
     val clear = Color.White.copy(alpha = 0f)
     placed(iconMeeting, scale, scale, 0f) {
-      clipPath(ArrowArtwork.outline) {
-        drawRect(
-          Brush.linearGradient(listOf(clear, Color.White.copy(alpha = 0.55f), clear), Offset(0f, y - 150), Offset(90f, y + 150)), Offset.Zero, Size(1024f, 1024f),
-          blendMode = BlendMode.Overlay)
-      }
+      drawPath(
+        ArrowArtwork.outline, Brush.linearGradient(listOf(clear, Color.White.copy(alpha = 0.55f), clear), Offset(0f, y - 150), Offset(90f, y + 150)), blendMode = BlendMode.Overlay)
     }
   }
 
@@ -257,9 +263,10 @@ class WelcomeFilm(isDark: Boolean) {
     private val meeting = Offset(512f, 764f)
     private const val TOP = ArrowArtwork.TOP
     private const val TALL = ArrowArtwork.HEIGHT
+    private val mesh by lazy { ArrowMesh(ArrowArtwork.outline, TOP, TALL) }
 
     /** Works out what takes a moment before it's needed, so that no picture has to wait for it. */
-    fun prepare() = edge.isNotEmpty() && Handwriting.strokes.isNotEmpty()
+    fun prepare() = edge.isNotEmpty() && Handwriting.strokes.isNotEmpty() && mesh.isReady
 
     /** Points around the arrow, to find out whether it covers the screen. */
     private val edge: List<Offset> by lazy {

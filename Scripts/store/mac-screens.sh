@@ -50,12 +50,12 @@ tell introskip onboarded dark open samples cloudsample
 # All windows are the same size, so that their words are, too. These come first, while the welcome leaves.
 tell media storesize
 sleep 3
-tell looksactive
+tell looksactive focusside
 picture video "Video & Audio"
 # Drawing it in another appearance in between lets the sidebar forget what was chosen before.
-tell cloudfiles light dark looksactive
+tell cloudfiles light dark looksactive focusside
 picture cloud "My Storage"
-tell feeds light dark looksactive
+tell feeds light dark looksactive focusside
 picture feeds "Feeds"
 tell all tab.general select light dark looksactive focuslist
 picture transfers "All Transfers"

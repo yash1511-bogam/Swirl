@@ -65,6 +65,12 @@ final class DebugAutomation {
         guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), let content = window.contentView else { return }
         window.makeFirstResponder(tables(in: content).max { $0.numberOfColumns < $1.numberOfColumns })
       },
+      // As after a click in the sidebar, which is the table furthest to the left.
+      "focusside": {
+        @MainActor func tables(in view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), let content = window.contentView else { return }
+        window.makeFirstResponder(tables(in: content).min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX })
+      },
       // The size for pictures in the Mac App Store.
       "storesize": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 20, y: 20, width: 1500, height: 900), display: true, animate: false) },
       "narrow": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 80, y: 80, width: 1120, height: 720), display: true, animate: false) },
