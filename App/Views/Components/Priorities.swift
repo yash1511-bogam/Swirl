@@ -41,6 +41,7 @@ extension FilePriority {
 /// A compact priority indicator for lists.
 struct PriorityBadge: View {
   let priority: TransferPriority
+  @Environment(\.backgroundProminence) private var background
 
   /// Wide enough for the longest title in the current language, beside its symbol.
   static let columnWidth: CGFloat = {
@@ -52,7 +53,8 @@ struct PriorityBadge: View {
   var body: some View {
     Label(priority.title, systemImage: priority.symbol)
       .labelStyle(.titleAndIcon)
-      .foregroundStyle(priority > .normal ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      // A selected row has the accent colour itself.
+      .foregroundStyle(priority <= .normal ? AnyShapeStyle(.secondary) : background == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
       .accessibilityLabel("\(priority.title) priority")
   }
 }

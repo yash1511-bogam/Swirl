@@ -57,11 +57,11 @@ tell cloudfiles light dark looksactive
 picture cloud "My Storage"
 tell feeds light dark looksactive
 picture feeds "Feeds"
-tell all tab.general select light dark looksactive
+tell all tab.general select light dark looksactive focuslist
 picture transfers "All Transfers"
-tell tab.pieces
+tell tab.pieces focuslist
 picture pieces "All Transfers"
-tell tab.general light looksactive
+tell tab.general light looksactive focuslist
 picture light "All Transfers"
 
 # The widgets have a program of their own, since only the system can show them where they belong.

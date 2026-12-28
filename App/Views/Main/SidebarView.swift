@@ -309,6 +309,7 @@ extension TorrentTable {
 private struct NameCell: View {
   let torrent: TorrentSnapshot
   let compact: Bool
+  @Environment(\.backgroundProminence) private var background
 
   var body: some View {
     HStack(spacing: 8) {
@@ -321,7 +322,7 @@ private struct NameCell: View {
         if !compact {
           Text(TransferStatusText.describe(torrent))
             .font(.caption)
-            .foregroundStyle(torrent.activity == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .foregroundStyle(torrent.activity == .error && background != .increased ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             .lineLimit(1)
         }
       }
@@ -333,9 +334,10 @@ private struct NameCell: View {
 
 private struct StatusCell: View {
   let torrent: TorrentSnapshot
+  @Environment(\.backgroundProminence) private var background
   var body: some View {
     Text(TransferStatusText.title(torrent.activity))
-      .foregroundStyle(torrent.activity == .error ? .red : .secondary)
+      .foregroundStyle(torrent.activity == .error && background != .increased ? .red : .secondary)
   }
 }
 

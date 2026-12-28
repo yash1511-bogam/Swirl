@@ -583,6 +583,7 @@ private struct SelectionActionBar: View {
       }
       .labelStyle(.iconOnly)
       .buttonStyle(.borderless)
+      .foregroundStyle(.primary)
       .controlSize(.large)
       .frame(width: 34, height: 34)
     }

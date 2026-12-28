@@ -132,6 +132,7 @@ struct CloudBrowser: View {
     HStack(spacing: 10) {
       Button("Back", systemImage: "chevron.left") { open(CloudPath.parent(folder.path)) }
         .disabled(folder.path.isEmpty)
+        .foregroundStyle(folder.path.isEmpty ? .tertiary : .primary)
         .help("Go to the enclosing folder")
       CloudPathBar(root: account.name, path: folder.path, open: open)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,12 +145,14 @@ struct CloudBrowser: View {
       Button("Upload Files…", systemImage: "square.and.arrow.up", action: chooseFiles).help("Upload files from this Mac")
       Button("Delete", systemImage: "trash") { deleting = folder.items.filter { selection.contains($0.id) } }
         .disabled(selection.isEmpty || isDeleting)
+        .foregroundStyle(selection.isEmpty || isDeleting ? .tertiary : .primary)
         .help("Delete")
       Button("Refresh", systemImage: "arrow.clockwise") { folder.reload(on: drive) }.help("Refresh")
       ConnectionMenu(account: account)
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.borderless)
+    .foregroundStyle(.primary)
     .imageScale(.large)
     .padding(.horizontal, 18)
     .padding(.vertical, 8)

@@ -81,11 +81,12 @@ struct ProgressCell: View {
 /// The state symbol beside a transfer's name.
 struct StateSymbol: View {
   let activity: TorrentActivity
+  @Environment(\.backgroundProminence) private var background
 
   var body: some View {
     Image(systemName: TransferStatusText.symbol(activity))
       .symbolRenderingMode(.hierarchical)
-      .foregroundStyle(TransferStatusText.tint(activity))
+      .foregroundStyle(background == .increased ? .white : TransferStatusText.tint(activity))
       .contentTransition(.symbolEffect(.replace))
       .accessibilityLabel(TransferStatusText.title(activity))
   }
@@ -96,13 +97,15 @@ struct ProgressBar: View {
   let value: Double
   let tint: Color
   var height: CGFloat = 5
+  @Environment(\.backgroundProminence) private var background
 
   var body: some View {
     GeometryReader { proxy in
       ZStack(alignment: .leading) {
         Capsule().fill(.quaternary)
         Capsule()
-          .fill(tint)
+          // On a selected row, which has the accent colour itself, it would be hard to see.
+          .fill(background == .increased ? .white : tint)
           .frame(width: max(proxy.size.width * min(max(value, 0), 1), value > 0 ? height : 0))
       }
     }

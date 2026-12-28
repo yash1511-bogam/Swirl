@@ -59,6 +59,12 @@ final class DebugAutomation {
           window.becomeKey()
         }
       },
+      // As after a click on a transfer: the list has the focus, so its chosen row has the accent colour.
+      "focuslist": {
+        @MainActor func tables(in view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), let content = window.contentView else { return }
+        window.makeFirstResponder(tables(in: content).max { $0.numberOfColumns < $1.numberOfColumns })
+      },
       // The size for pictures in the Mac App Store.
       "storesize": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 20, y: 20, width: 1500, height: 900), display: true, animate: false) },
       "narrow": { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.setFrame(NSRect(x: 80, y: 80, width: 1120, height: 720), display: true, animate: false) },
