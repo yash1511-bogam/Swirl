@@ -713,11 +713,6 @@
   <string name="channel_playback">Riproduzione</string>
   <string name="download_complete">Download completato</string>
   <string name="transfer_failed">Trasferimento interrotto</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d download in corso</item>
-    <item quantity="many">%1$d download in corso</item>
-    <item quantity="other">%1$d download in corso</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d upload in corso</item>
     <item quantity="many">%1$d upload in corso</item>

@@ -55,6 +55,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.bitrig.swirl.R
@@ -111,9 +114,10 @@ internal fun lensColor(): Color = if (LocalIsDark.current) Color(0xFF141416) els
  * nearest one when it's let go.
  * @param isLow Puts the names beside the icons, for a phone on its side.
  * @param hasNames Whether there's room for the names. They're read out either way.
+ * @param tall How tall it is. In the row of a wide window it's as tall as everything else there.
  */
 @Composable
-fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Modifier = Modifier, isLow: Boolean = false, hasNames: Boolean = true, choose: (Tab) -> Unit) {
+fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Modifier = Modifier, isLow: Boolean = false, hasNames: Boolean = true, tall: Dp = if (isLow) 48.dp else 62.dp, choose: (Tab) -> Unit) {
   val isMaterial = isMaterial
   val haptics = LocalHaptics.current
   val scope = rememberCoroutineScope()
@@ -128,29 +132,30 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
   val now by rememberUpdatedState(chosen)
   val content = rememberGraphicsLayer()
   val lens = if (isMaterial) MaterialTheme.colorScheme.secondaryContainer else lensColor()
-  val tall = if (isLow) 48.dp else 62.dp
 
   LaunchedEffect(chosen) {
     over = chosen.ordinal
     if (!held) at.animateTo(chosen.ordinal.toFloat(), Springs.medium())
   }
 
+  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
   val bounds: Density.() -> LensBounds = {
     val step = width / tabs.size.toFloat()
     val grow = mix(1f, 1.16f, lift.value)
     // The iPhone's leaves the same room all around it.
-    val size = if (isMaterial) Size((step - 6.dp.toPx()) * grow, 52.dp.toPx() * grow) else Size(step * grow, (tall - 8.dp).toPx() * grow)
-    LensBounds(Offset(at.value * step + step / 2 - size.width / 2, tall.toPx() / 2 - size.height / 2), size, lift.value)
+    val size = if (isMaterial) Size((step - 6.dp.toPx()) * grow, (tall - 10.dp).toPx() * grow) else Size(step * grow, (tall - 8.dp).toPx() * grow)
+    LensBounds(Offset((if (isMirrored) tabs.size - 1 - at.value else at.value) * step + step / 2 - size.width / 2, tall.toPx() / 2 - size.height / 2), size, lift.value)
   }
 
-  Box(modifier.height(tall).lightsUpWhenTouched(glow)) {
+  Box(modifier.height(tall).testTag("tabs").lightsUpWhenTouched(glow)) {
     // Beside the lens rather than around it, so the lens can rise past its edge.
     Box(if (isMaterial) Modifier.matchParentSize().glass(backdrop, glassTint(), glow = glow) else Modifier.matchParentSize().appleGlass(backdrop, glow))
     Box(
       Modifier.fillMaxSize().padding(horizontal = 4.dp)
         .onSizeChanged { width = it.width }
-        .pointerInput(width) {
+        .pointerInput(width, isMirrored) {
           val step = width / tabs.size.toFloat()
+          fun across(x: Float) = if (isMirrored) width - x else x
           awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
@@ -158,11 +163,11 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
             held = true
             haptics.lift()
             scope.launch { lift.animateTo(1f, Springs.light()) }
-            scope.launch { at.animateTo((slop.position.x / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
+            scope.launch { at.animateTo((across(slop.position.x) / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
             val done = horizontalDrag(slop.id) { change ->
               velocity.addPointerInputChange(change)
               if (change.positionChange() != Offset.Zero) change.consume()
-              val place = (change.position.x / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
+              val place = (across(change.position.x) / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
               scope.launch { at.snapTo(place) }
               val nearest = place.roundToInt().coerceIn(tabs.indices)
               if (nearest != over) {
@@ -174,7 +179,7 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
             haptics.land(0.6f)
             scope.launch { lift.animateTo(0f, Springs.medium()) }
             val target = if (done) over else now.ordinal
-            scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step) }
+            scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step * (if (isMirrored) -1 else 1)) }
             if (done) pick(tabs[target]) else over = target
           }
         }
@@ -191,7 +196,7 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
       ) {
         // What's in the bar doesn't follow very large text sizes: five of them have to fit.
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, isLow, hasNames, Modifier.weight(1f)) { pick(tab) } } }
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, isLow, hasNames, if (isMaterial) 24.dp else if (hasNames && tall < 62.dp && !isLow) 26.dp else 30.dp, Modifier.weight(1f)) { pick(tab) } } }
       }
       Box(Modifier.fillMaxSize().magnifies(content, bounds, lens))
     }
@@ -199,7 +204,7 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
 }
 
 @Composable
-private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, isLow: Boolean, hasNames: Boolean, modifier: Modifier, choose: () -> Unit) {
+private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, isLow: Boolean, hasNames: Boolean, iconSize: Dp, modifier: Modifier, choose: () -> Unit) {
   val haptics = LocalHaptics.current
   val colors = MaterialTheme.colorScheme
   val isMaterial = isMaterial
@@ -212,7 +217,7 @@ private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, isLow: Boolean, has
   }.semantics { contentDescription = name }
   val sign = @Composable {
     BadgedBox({ if (badge > 0) TabBadge(badge) }) {
-      Icon(painterResource(tab.icon), null, Modifier.size(if (isMaterial) 24.dp else 30.dp).graphicsLayer {
+      Icon(painterResource(tab.icon), null, Modifier.size(iconSize).graphicsLayer {
         scaleX = if (isChosen && isMaterial) 1.08f else 1f
         scaleY = scaleX
       }, color)

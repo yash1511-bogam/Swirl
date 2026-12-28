@@ -713,11 +713,6 @@
   <string name="channel_playback">Reproducción</string>
   <string name="download_complete">Descarga completada</string>
   <string name="transfer_failed">Transferencia detenida</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d descargando</item>
-    <item quantity="many">%1$d descargando</item>
-    <item quantity="other">%1$d descargando</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d subiendo</item>
     <item quantity="many">%1$d subiendo</item>

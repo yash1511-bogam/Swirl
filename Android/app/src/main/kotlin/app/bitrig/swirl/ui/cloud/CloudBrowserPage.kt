@@ -219,6 +219,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
         ConnectionMenu(app, account, back)
       }
     },
+    isWide = !isMaterial,
   ) { padding ->
     val own = uploads.items.filter { it.accountId == id }
     if (!isMaterial) return@PageFrame Refreshable(
@@ -305,7 +306,7 @@ private fun AppleItems(
   retry: () -> Unit, toggle: (CloudItem) -> Unit, open: (CloudItem) -> Unit, delete: (CloudItem) -> Unit,
 ) {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = room, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (problem == null && (!shown.isNullOrEmpty() || query.isNotEmpty())) item("search") { FindField(query, search, stringResource(R.string.search), Modifier.readable().padding(bottom = 4.dp)) }
+    if (problem == null && (!shown.isNullOrEmpty() || query.isNotEmpty())) item("search") { FindField(query, search, stringResource(R.string.search), Modifier.padding(bottom = 4.dp)) }
     if (uploads.isNotEmpty()) item("uploads") { UploadCard(app, uploads) }
     when {
       problem != null -> item("problem") { Centered { Empty(stringResource(R.string.couldnt_open_folder), problem, icon = R.drawable.ic_cloud_off) { RetryButtons(retry) { app.open("connect/edit/${account.id}") } } } }
@@ -316,7 +317,7 @@ private fun AppleItems(
         val colors = MaterialTheme.colorScheme
         SwipeRow(
           if (isPlayable(item.name) && !item.isFolder) SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary) { open(item) } else null, SwipeOption(R.drawable.ic_delete, colors.error, colors.onError) { delete(item) },
-          RoundedCornerShape(18.dp), Modifier.readable().animateItem(), !isSelecting) { AppleItemCard(item, item.path in selection, isSelecting, { toggle(item) }, { open(item) }) { delete(item) } }
+          RoundedCornerShape(18.dp), Modifier.animateItem(), !isSelecting) { AppleItemCard(item, item.path in selection, isSelecting, { toggle(item) }, { open(item) }) { delete(item) } }
       }
     }
   }
@@ -448,7 +449,7 @@ private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(Modifier.rea
 }
 
 @Composable
-private fun UploadCard(app: AppModel, items: List<Upload>) = Column(Modifier.readable().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+private fun UploadCard(app: AppModel, items: List<Upload>) = Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
   GroupTitle(stringResource(R.string.uploads))
   Card(shape = RoundedCornerShape(20.dp)) {
     items.forEachIndexed { index, item ->

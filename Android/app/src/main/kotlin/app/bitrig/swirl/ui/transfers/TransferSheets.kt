@@ -319,8 +319,8 @@ fun OverviewSheet(app: AppModel, close: () -> Unit) {
       }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      FilledTonalButton({ app.transfers.resumeAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_play, stringResource(R.string.resume_all)) }
       FilledTonalButton({ app.transfers.pauseAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_pause, stringResource(R.string.pause_all)) }
+      FilledTonalButton({ app.transfers.resumeAll() }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_play, stringResource(R.string.resume_all)) }
     }
     Group {
       row {

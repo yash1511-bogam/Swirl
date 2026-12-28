@@ -667,9 +667,6 @@
   <string name="channel_playback">播放</string>
   <string name="download_complete">下载完成</string>
   <string name="transfer_failed">任务已停止</string>
-  <plurals name="downloading_count">
-    <item quantity="other">%1$d 个正在下载</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="other">%1$d 个正在上传</item>
   </plurals>

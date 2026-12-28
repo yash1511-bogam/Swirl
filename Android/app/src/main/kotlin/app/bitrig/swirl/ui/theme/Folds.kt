@@ -118,3 +118,11 @@ val isTinyWindow: Boolean
     val size = LocalWindowInfo.current.containerSize
     return with(LocalDensity.current) { size.width.toDp() < 560.dp && size.height.toDp() < 480.dp }
   }
+
+/** Whether the window is wider than a phone that's held upright. What floats at its end is in one row then. */
+val isBroadWindow: Boolean
+  @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() >= 560.dp }
+
+/** Whether there's little room from top to bottom, as on a phone on its side. */
+val isLowWindow: Boolean
+  @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp }

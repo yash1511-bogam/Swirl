@@ -34,6 +34,7 @@ import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Thumbnails
 import app.bitrig.swirl.ui.Actions
 import app.bitrig.swirl.ui.parts.isPlayable
+import app.bitrig.swirl.ui.transfers.Moving
 import java.io.File
 
 /** Kinds of notifications, which the person can change one by one in Android's settings. */
@@ -137,39 +138,27 @@ object LiveUpdate {
   const val PAUSED = 8
 
   data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null, val isHeld: Boolean = false) {
-    val downloading = torrents.filter { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }
-    val running = media.filter { it.isActive }
-    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || running.isNotEmpty() || isHeld
-
-    /** Everything that's arriving, together. */
-    val progress: Double?
-      get() {
-        val wanted = downloading.sumOf { it.wantedSize } + running.sumOf { it.totalBytes ?: 0 }
-        return if (wanted > 0) (downloading.sumOf { it.completedSize } + running.sumOf { it.receivedBytes }).toDouble() / wanted else null
-      }
-    val eta: Double?
-      get() {
-        val left = downloading.sumOf { it.wantedSize - it.completedSize } + running.sumOf { (it.totalBytes ?: it.receivedBytes) - it.receivedBytes }
-        return if (download >= 1 && left > 0) left / download else null
-      }
+    /** The same as in the app's overview, so that both say the same. */
+    val moving = Moving.of(torrents, media)
+    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || media.any { it.isActive } || isHeld
   }
 
   fun build(context: Context, state: State): Notification {
     val words = Languages.wrap(context)
     val resources = words.resources
-    val count = state.downloading.size + state.running.size
-    val progress = state.progress
-    val name = (state.downloading.map { it.name } + state.running.map { it.title }).singleOrNull()
+    val moving = state.moving
+    val count = moving.items.size
+    val progress = moving.progress.takeIf { moving.isDownloading }
     val title = when {
       state.waiting != null -> words.getString(state.waiting)
-      name != null -> name
-      count > 0 -> resources.getQuantityString(R.plurals.downloading_count, count, count)
+      count == 1 -> moving.items.single().name
+      count > 0 -> listOfNotNull(resources.getQuantityString(R.plurals.transfer_count, count, count), progress?.let { Format.percent(it) }).joinToString(" · ")
       state.upload >= 1 -> resources.getQuantityString(R.plurals.uploading_count, state.torrents.count { it.activity == Activity.seeding }, state.torrents.count { it.activity == Activity.seeding })
       else -> words.getString(R.string.working)
     }
     val speeds = listOfNotNull(
       words.getString(R.string.at_down, Format.rate(state.download)).takeIf { state.download >= 1 }, words.getString(R.string.at_up, Format.rate(state.upload)).takeIf { state.upload >= 1 },
-      state.eta?.let { words.getString(R.string.time_remaining, Format.eta(it)) }).joinToString("  ")
+      moving.eta?.let { words.getString(R.string.time_remaining, Format.eta(it)) }).joinToString("  ")
     val color = context.getColor(R.color.swirl_blue)
     val show = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE)
     val builder = NotificationCompat.Builder(context, Channels.PROGRESS)
@@ -189,14 +178,14 @@ object LiveUpdate {
           .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(1000).setColor(color))))
       // What fits beside the camera.
       builder.setShortCriticalText(Format.percent(progress))
-    } else if (count > 0) {
+    } else if (moving.isDownloading) {
       builder.setProgress(0, 0, true).setStyle(NotificationCompat.ProgressStyle().setProgressIndeterminate(true))
       builder.setShortCriticalText(Format.compactRate(state.download))
     } else {
       builder.setShortCriticalText("↑" + Format.compactRate(state.upload))
     }
     // Only while something is on its way: seeding for days isn't news.
-    builder.setRequestPromotedOngoing(count > 0 && Swirl.get(context).settings.values.showLiveActivity)
+    builder.setRequestPromotedOngoing(moving.isDownloading && Swirl.get(context).settings.values.showLiveActivity)
     return builder.build()
   }
 

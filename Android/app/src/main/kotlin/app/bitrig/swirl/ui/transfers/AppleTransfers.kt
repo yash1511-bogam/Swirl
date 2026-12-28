@@ -361,13 +361,13 @@ private fun More(app: AppModel, state: Transfers, mode: ListMode) {
         }
       } else {
         MenuButtons(
-          MenuButton(R.drawable.ic_play, stringResource(R.string.resume_all), canResumeAny(state, media)) {
-            close()
-            app.transfers.resumeAll()
-          },
           MenuButton(R.drawable.ic_pause, stringResource(R.string.pause_all), canPauseAny(state, media)) {
             close()
             app.transfers.pauseAll()
+          },
+          MenuButton(R.drawable.ic_play, stringResource(R.string.resume_all), canResumeAny(state, media)) {
+            close()
+            app.transfers.resumeAll()
           })
         MenuLine()
         MenuItem(R.drawable.ic_line_check_circle, stringResource(R.string.select), isEnabled = state.torrents.isNotEmpty()) {

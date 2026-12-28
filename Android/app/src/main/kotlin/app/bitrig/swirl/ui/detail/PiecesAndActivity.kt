@@ -74,8 +74,8 @@ fun PiecesSection(torrent: Torrent, pieces: Pieces?) = SectionList {
       Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         val color = LocalStatusColors.current.download
         Legend(color, stringResource(R.string.verified))
-        Legend(color.copy(alpha = 0.45f), stringResource(R.string.downloading))
-        Legend(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), stringResource(R.string.missing))
+        Legend(color.copy(alpha = COMING), stringResource(R.string.downloading))
+        Legend(MaterialTheme.colorScheme.outline.copy(alpha = MISSING), stringResource(R.string.missing))
       }
     }
   }
@@ -108,27 +108,10 @@ private fun PieceMap(pieces: Pieces) {
     var columns = 1
     while (ceil(count / columns.toFloat()) * (size.width / columns) > size.height) columns++
     val cell = size.width / columns
-    val each = pieces.pieceCount.toDouble() / count
-    val most = max(pieces.availability.maxOrNull() ?: 1, 1).toDouble()
     val gap = min(cell * 0.18f, 2.dp.toPx())
     for (index in 0 until count) {
-      val start = (index * each).toInt()
-      val end = min(max(((index + 1) * each).toInt(), start + 1), pieces.pieceCount)
-      var owned = 0
-      var coming = 0.0
-      var available = 0.0
-      for (piece in start until end) {
-        if (piece / 8 < have.size && have[piece / 8].toInt() and (0x80 shr piece % 8) != 0) owned++
-        coming += pieces.downloading[piece] ?: 0.0
-        available += pieces.availability.getOrElse(piece) { 0 }
-      }
-      val share = owned.toDouble() / (end - start)
-      val shade = when {
-        share >= 1 -> color
-        coming > 0 || share > 0 -> color.copy(alpha = (0.3 + 0.5 * max(share, coming / (end - start))).toFloat())
-        else -> empty.copy(alpha = (0.12 + 0.2 * min(available / (end - start) / most, 1.0)).toFloat())
-      }
-      drawRoundRect(shade, Offset(index % columns * cell, index / columns * cell), Size(cell - gap, cell - gap), CornerRadius(cell * 0.22f))
+      val shown = pieces.tile(index, count) { piece -> piece / 8 < have.size && have[piece / 8].toInt() and (0x80 shr piece % 8) != 0 }
+      drawTile(shown, Offset(index % columns * cell, index / columns * cell), Size(cell - gap, cell - gap), CornerRadius(cell * 0.22f), color, empty)
     }
   }
 }

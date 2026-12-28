@@ -12,7 +12,6 @@ import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
 import android.os.Build
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import app.bitrig.swirl.R
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -35,15 +34,32 @@ object Format {
     words = Languages.wrap(app).resources
   }
 
-  /** The number and its unit stay on one line. */
-  fun bytes(value: Long): String = Formatter.formatFileSize(context, max(value, 0)).replace(' ', '\u00A0')
+  /** "18.4 MB", as the iPhone and the Mac write it. The number and its unit stay on one line. */
+  fun bytes(value: Long): String {
+    val amount = Amount.of(value)
+    return bytes(amount.number, amount.unit)
+  }
+
+  private fun bytes(number: Double, unit: SizeUnit): String {
+    val measure = when (unit) {
+      SizeUnit.Byte -> MeasureUnit.BYTE
+      SizeUnit.Kilobyte -> MeasureUnit.KILOBYTE
+      SizeUnit.Megabyte -> MeasureUnit.MEGABYTE
+      SizeUnit.Gigabyte -> MeasureUnit.GIGABYTE
+      SizeUnit.Terabyte -> MeasureUnit.TERABYTE
+      SizeUnit.Petabyte -> MeasureUnit.PETABYTE
+    }
+    val numbers = android.icu.text.NumberFormat.getInstance(locale).apply { maximumFractionDigits = unit.digits }
+    val width = if (unit == SizeUnit.Byte) MeasureFormat.FormatWidth.WIDE else MeasureFormat.FormatWidth.SHORT
+    return MeasureFormat.getInstance(locale, width, numbers).formatMeasures(Measure(number, measure)).replace(' ', '\u00A0')
+  }
   fun bytes(value: Double): String = bytes(value.toLong())
 
   /** A speed, or a dash when there is none. */
   fun rate(bytesPerSecond: Double, idle: String = "—"): String =
     if (bytesPerSecond < 1) idle else words.getString(R.string.per_second, bytes(bytesPerSecond))
 
-  val zeroRate: String get() = words.getString(R.string.per_second, bytes(0L))
+  val zeroRate: String get() = words.getString(R.string.per_second, bytes(0.0, SizeUnit.Kilobyte))
 
   /** For very little room, such as the status bar: "1.2M". */
   fun compactRate(bytesPerSecond: Double): String {

@@ -90,12 +90,30 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
         torrents.flatMap { it.trackerHosts }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { TrackerCount(it.key, it.value) }))
   }
 
+  /** The speeds that something has while it's running, always the same ones. */
+  private fun still(t: Torrent): Torrent = when (t.activity) {
+    Activity.downloading -> {
+      val rate = listOf(18_400_000.0, 6_300_000.0, 4_800_000.0)[t.queuePosition % 3]
+      t.copy(
+        downloadRate = rate, uploadRate = listOf(1_240_000.0, 410_000.0, 320_000.0)[t.queuePosition % 3], eta = (t.wantedSize - t.completedSize) / rate,
+        connectedSeeds = max(t.connectedSeeds, 14), connectedPeers = max(t.connectedPeers, 6))
+    }
+    Activity.seeding -> t.copy(uploadRate = if (t.queuePosition == 2) 2_100_000.0 else 320_000.0, downloadRate = 0.0, connectedPeers = max(t.connectedPeers, 3))
+    else -> t.copy(downloadRate = 0.0, uploadRate = 0.0, eta = null, connectedPeers = if (t.activity.isResting) 0 else t.connectedPeers, connectedSeeds = 0)
+  }
+
+  private fun still(m: MediaItem): MediaItem {
+    val total = m.totalBytes ?: 200_000_000
+    return m.copy(bytesPerSecond = DemoData.MEDIA_RATE, eta = (total - m.receivedBytes) / DemoData.MEDIA_RATE)
+  }
+
   /** One second of downloading, uploading and checking. */
   private fun tick() {
     val slow = settings["alternativeSpeedsEnabled"]?.jsonPrimitive?.booleanOrNull == true
     val at = System.currentTimeMillis() / 1000.0
     val finished = mutableListOf<Torrent>()
-    torrents = torrents.map { t ->
+    // All pictures of a set show the same moment, so nothing goes on in them.
+    torrents = if (Swirl.demoIsForStores) torrents.map(::still) else torrents.map { t ->
       val wave = 0.8 + 0.2 * sin(at / 5 + t.queuePosition) + Random.nextDouble(-0.05, 0.05)
       when (t.activity) {
         Activity.downloading -> {
@@ -126,11 +144,11 @@ class DemoEngine(private val isEmpty: Boolean = false) : SwirlEngine {
     }
     media = media.map { m ->
       when (m.state) {
-        MediaItem.State.downloading -> {
-          val received = m.receivedBytes + (3_400_000 * Random.nextDouble(0.7, 1.2)).toLong()
+        MediaItem.State.downloading -> if (Swirl.demoIsForStores) still(m) else {
+          val received = m.receivedBytes + (DemoData.MEDIA_RATE * Random.nextDouble(0.7, 1.2)).toLong()
           val total = m.totalBytes ?: 200_000_000
           if (received >= total) m.copy(state = MediaItem.State.converting, fraction = 1.0, receivedBytes = total, bytesPerSecond = 0.0, eta = null)
-          else m.copy(fraction = received.toDouble() / total, receivedBytes = received, bytesPerSecond = 3_400_000.0, eta = (total - received) / 3_400_000.0)
+          else m.copy(fraction = received.toDouble() / total, receivedBytes = received, bytesPerSecond = DemoData.MEDIA_RATE, eta = (total - received) / DemoData.MEDIA_RATE)
         }
         MediaItem.State.converting ->
           if (Random.nextInt(14) == 0 && !Swirl.demoIsForStores) m.copy(state = MediaItem.State.finished, file = "${m.folder}/${m.title}.mp4").also {

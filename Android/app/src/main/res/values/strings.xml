@@ -691,10 +691,6 @@
   <string name="channel_playback">Playback</string>
   <string name="download_complete">Download Complete</string>
   <string name="transfer_failed">Transfer Stopped</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d downloading</item>
-    <item quantity="other">%1$d downloading</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d uploading</item>
     <item quantity="other">%1$d uploading</item>

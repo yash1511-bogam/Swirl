@@ -164,8 +164,8 @@ private fun Speed(@DrawableRes icon: Int, label: String, rate: Double, size: Tex
 }
 
 @Composable
-private fun Line(progress: Double, isPaused: Boolean = false) = LinearProgressIndicator(
-  progress.toFloat(), GlanceModifier.fillMaxWidth().height(5.dp).cornerRadius(3.dp), if (isPaused) GlanceTheme.colors.outline else GlanceTheme.colors.primary, GlanceTheme.colors.surfaceVariant)
+private fun Line(progress: Double, isPaused: Boolean = false, isComplete: Boolean = false) = LinearProgressIndicator(
+  progress.toFloat(), GlanceModifier.fillMaxWidth().height(5.dp).cornerRadius(3.dp), if (isPaused) GlanceTheme.colors.outline else if (isComplete) GlanceTheme.colors.tertiary else GlanceTheme.colors.primary, GlanceTheme.colors.surfaceVariant)
 
 @Composable
 private fun Small(state: WidgetState, hasCounts: Boolean) = Column(GlanceModifier.fillMaxSize()) {
@@ -228,6 +228,7 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
           // The bar says as much, and the name needs what little room there is.
           !hasButton -> null
           row.isPaused -> word(R.string.paused)
+          row.isUnknown -> "—"
           row.isComplete -> if (row.upload >= 1) "↑ " + Format.rate(row.upload) else word(R.string.done)
           row.eta != null -> Format.percent(row.progress) + " · " + Format.eta(row.eta, 1)
           else -> Format.percent(row.progress)
@@ -238,7 +239,7 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
         }
       }
       Spacer(GlanceModifier.height(5.dp))
-      Line(row.progress, row.isPaused)
+      Line(row.progress, row.isPaused, row.isComplete)
     }
     if (hasButton && !row.isComplete) {
       Spacer(GlanceModifier.width(8.dp))
@@ -271,10 +272,10 @@ private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMax
   Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
     val rows = state.transfers.filter { !it.isComplete || it.upload >= 1 }.take(room)
     if (rows.isEmpty()) Words(word(R.string.no_active), size = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)
-    rows.forEach {
-      TransferRow(it)
-      // What's left over is shared between them, rather than lying below the last one.
-      Spacer(GlanceModifier.defaultWeight())
+    rows.forEachIndexed { index, row ->
+      // What's left over is shared between them, rather than lying above or below them.
+      if (index > 0) Spacer(GlanceModifier.defaultWeight())
+      TransferRow(row)
     }
     // There's only room for what finished when little else is going on.
     if (rows.size < room - 1) state.finished.take(2).forEach { name ->

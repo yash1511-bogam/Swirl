@@ -667,9 +667,6 @@
   <string name="channel_playback">재생</string>
   <string name="download_complete">다운로드 완료</string>
   <string name="transfer_failed">전송 중단됨</string>
-  <plurals name="downloading_count">
-    <item quantity="other">%1$d개 다운로드 중</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="other">%1$d개 업로드 중</item>
   </plurals>

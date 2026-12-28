@@ -667,9 +667,6 @@
   <string name="channel_playback">再生</string>
   <string name="download_complete">ダウンロード完了</string>
   <string name="transfer_failed">転送が停止しました</string>
-  <plurals name="downloading_count">
-    <item quantity="other">%1$d件をダウンロード中</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="other">%1$d件をアップロード中</item>
   </plurals>

@@ -22,6 +22,7 @@ import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.ui.Actions
+import app.bitrig.swirl.ui.transfers.downloadRate
 import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -48,7 +49,7 @@ object Background {
     val transfers = swirl.transfers.state.value
     val media = swirl.media.items.value
     return LiveUpdate.State(
-      transfers.torrents, media, transfers.statistics.downloadRate + media.sumOf { it.bytesPerSecond }, transfers.statistics.uploadRate, conditions(context).waiting.value,
+      transfers.torrents, media, downloadRate(transfers, media), transfers.statistics.uploadRate, conditions(context).waiting.value,
       swirl.prefs.values.run { held.isNotEmpty() || heldMedia.isNotEmpty() })
   }
 

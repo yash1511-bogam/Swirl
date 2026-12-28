@@ -60,6 +60,8 @@ started
 "$adb" shell settings put global hide_error_dialogs 1
 # Nearly at once, but not turned off: the app shows less when it's told to do without animations.
 "$adb" shell settings put global animator_duration_scale "${ANIMATIONS:-0.05}"
+# A run that was stopped can have left it locked, and then every picture would be of that.
+"$adb" shell locksettings set-disabled true >/dev/null
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard
 if [ -z "${KEEP:-}" ]; then

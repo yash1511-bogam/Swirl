@@ -24,7 +24,7 @@ sealed interface Filter {
 
     override fun matches(torrent: Torrent) = when (this) {
       All -> true
-      Downloading -> torrent.activity == Activity.downloading || torrent.activity == Activity.fetchingMetadata || torrent.activity == Activity.queuedForDownload
+      Downloading -> torrent.activity == Activity.downloading || torrent.activity == Activity.fetchingMetadata
       Seeding -> torrent.activity == Activity.seeding
       Completed -> torrent.isComplete
       Active -> torrent.downloadRate >= 1 || torrent.uploadRate >= 1 || torrent.activity == Activity.checking || torrent.activity == Activity.fetchingMetadata

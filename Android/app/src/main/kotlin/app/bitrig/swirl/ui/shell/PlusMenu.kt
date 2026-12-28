@@ -89,7 +89,7 @@ class PlusChoice(val icon: Int, val title: String, val act: () -> Unit)
 
 /** The round button that adds things. */
 @Composable
-fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifier, toggle: () -> Unit) {
+fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifier, diameter: Dp = 62.dp, toggle: () -> Unit) {
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   val turn = remember { Animatable(0f) }
@@ -97,7 +97,7 @@ fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifie
   val label = stringResource(R.string.add_transfer)
   val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
   Box(
-    modifier.size(62.dp).sinks(interaction, 0.9f).lightsUpWhenTouched(glow)
+    modifier.size(diameter).sinks(interaction, 0.9f).lightsUpWhenTouched(glow)
       .glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), glow = glow)
       .clickable(interaction, null, role = Role.Button, onClick = toggle)
       .semantics { contentDescription = label; stateDescription = state },
@@ -167,10 +167,10 @@ val addGap = 12.dp
  * The + button in Swirl's own look: iOS/App/Transfers/AddMenu.swift. It opens into its choices as one piece of glass. It works like a key
  * on a keyboard, too: press, slide to a choice and let go.
  * @param room The most height it may take up.
- * @param isAtStart Whether it's in the lower corner at the start, and opens towards the end.
+ * @param diameter How large the button is. In the row of a wide window it's as tall as everything else there.
  */
 @Composable
-fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room: Dp, modifier: Modifier = Modifier, isAtStart: Boolean = false, set: (Boolean) -> Unit) {
+fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room: Dp, modifier: Modifier = Modifier, diameter: Dp = addSize, set: (Boolean) -> Unit) {
   val haptics = LocalHaptics.current
   val isDark = LocalIsDark.current
   val shown = remember { Animatable(0f) }
@@ -181,10 +181,10 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
   val interaction = remember { MutableInteractionSource() }
   // While it's closed, everything behind it can be seen through it.
   val tint by animateColorAsState(if (isOpen) glassTint() else if (isDark) Color(0xFF303033).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.34f), label = "tint")
-  val anchor = if (isAtStart) Alignment.BottomStart else Alignment.BottomEnd
+  val anchor = Alignment.BottomEnd
   val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
   val row = 52.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-  val tall = (row * choices.size + addSize + 12.dp).coerceAtMost(room)
+  val tall = (row * choices.size + diameter + 12.dp).coerceAtMost(room)
   val wide = 288.dp
 
   // The finger that opened it, and what it's over
@@ -204,17 +204,17 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
   Box(
     modifier.layout { measurable, _ ->
       val k = shown.value.coerceAtLeast(0f)
-      val width = mix(addSize.toPx(), wide.toPx(), k).roundToInt()
-      val height = mix(addSize.toPx(), tall.toPx(), k).roundToInt()
+      val width = mix(diameter.toPx(), wide.toPx(), k).roundToInt()
+      val height = mix(diameter.toPx(), tall.toPx(), k).roundToInt()
       val placeable = measurable.measure(Constraints.fixed(width, height))
       layout(width, height) { placeable.place(0, 0) }
-    }.sinks(interaction, 0.92f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow, addSize / 2, tint, if (isOpen) 14.dp else 4.dp),
+    }.sinks(interaction, 0.92f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow, diameter / 2, tint, if (isOpen) 14.dp else 4.dp),
   ) {
     if (isOpen || isThere) Column(
-      Modifier.align(anchor).padding(bottom = addSize).wrapContentSize(anchor, unbounded = true).width(wide).height(tall - addSize).graphicsLayer {
+      Modifier.align(anchor).padding(bottom = diameter).wrapContentSize(anchor, unbounded = true).width(wide).height(tall - diameter).graphicsLayer {
         val k = shown.value.coerceIn(0f, 1f)
         alpha = part(k, 0.25f, 0.85f)
-        transformOrigin = TransformOrigin(if (isAtStart != isMirrored) 0f else 1f, 1f)
+        transformOrigin = TransformOrigin(if (isMirrored) 0f else 1f, 1f)
         scaleX = mix(0.6f, 1f, k)
         scaleY = scaleX
       }.verticalScroll(rememberScrollState()).padding(top = 12.dp),
@@ -240,7 +240,7 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
       }
     }
     Box(
-      Modifier.align(anchor).size(addSize).onGloballyPositioned { corner = it.positionInRoot() }
+      Modifier.align(anchor).size(diameter).onGloballyPositioned { corner = it.positionInRoot() }
         .pointerInput(Unit) {
           slides(
             begin = {
@@ -268,7 +268,7 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
         .clickable(interaction, null, role = Role.Button) { change(!isOpenNow) }.semantics { contentDescription = label; stateDescription = state },
       Alignment.Center,
     ) {
-      Icon(painterResource(R.drawable.ic_add), null, Modifier.size(34.dp).graphicsLayer { rotationZ = 135f * shown.value }, MaterialTheme.colorScheme.onSurface)
+      Icon(painterResource(R.drawable.ic_add), null, Modifier.size(if (diameter < addSize) 30.dp else 34.dp).graphicsLayer { rotationZ = 135f * shown.value }, MaterialTheme.colorScheme.onSurface)
     }
   }
 }

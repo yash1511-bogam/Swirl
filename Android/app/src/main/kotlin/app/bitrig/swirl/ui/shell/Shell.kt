@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,22 +67,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.PageStack
 import app.bitrig.swirl.feel.Springs
+import app.bitrig.swirl.glass.Backdrop
 import app.bitrig.swirl.glass.backdropSource
 import app.bitrig.swirl.glass.rememberBackdrop
 import app.bitrig.swirl.store.Tab
+import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.PageContent
@@ -95,6 +103,7 @@ import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.floats
+import app.bitrig.swirl.ui.parts.readableWidth
 import app.bitrig.swirl.ui.settings.SettingsPage
 import app.bitrig.swirl.ui.theme.LocalFolds
 import app.bitrig.swirl.ui.theme.between
@@ -147,7 +156,7 @@ fun Shell(app: AppModel) {
         val beside = if (fold != null) width - fold.start else if (layout == Layout.Rail) 390.dp else 440.dp
         val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
         Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start).clipToBounds()) {
-          if (hasTwoPanes) TwoPanes(app, beside, fold?.hinge ?: 0.dp) { sections(layout, pick) }
+          if (hasTwoPanes) TwoPanes(app, beside, fold?.hinge) { sections(layout, pick) }
           else stack(app.pages.toList(), 0.dp, 0.dp) { sections(layout, pick) }
         }
       }
@@ -170,16 +179,22 @@ private typealias Pages = @Composable (pages: List<String>, room: Dp, top: Dp, b
 /**
  * The list, and the chosen transfer beside it.
  * @param width How much the transfer gets, with what the hinge takes away from it.
+ * @param hinge What that is, if there's a fold between the two.
  */
 @Composable
-private fun TwoPanes(app: AppModel, width: Dp, hinge: Dp, list: @Composable () -> Unit) {
+private fun TwoPanes(app: AppModel, width: Dp, hinge: Dp?, list: @Composable () -> Unit) {
   BackHandler(app.pages.isNotEmpty(), app::back)
   Row(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) { list() }
-    Box(Modifier.width(width).fillMaxHeight().padding(start = hinge).clipToBounds()) {
+    val away = if (hinge != null) foldMargin - pageMargin else 0.dp
+    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = away)) {
+      list()
+      SideFade(Modifier.align(Alignment.CenterEnd))
+    }
+    Box(Modifier.width(width).fillMaxHeight().padding(start = (hinge ?: 0.dp) + away).clipToBounds()) {
       val page = app.pages.lastOrNull()
       AnimatedContent(page, transitionSpec = { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "detail") { name ->
-        if (name != null) PageContent(app, name, app::back)
+        if (name != null && name.startsWith(TRANSFER)) DetailPage(app, name.substringAfter('/'), app::back, isBeside = true)
+        else if (name != null) PageContent(app, name, app::back)
         else Box(Modifier.fillMaxSize().background(canvas), Alignment.Center) {
           Empty(stringResource(R.string.no_selection), stringResource(R.string.no_selection_detail), icon = R.drawable.ic_info)
         }
@@ -208,9 +223,25 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
   val density = LocalDensity.current
   val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
   val isTiny = isTinyWindow
-  val kind = capsule(app, state, media).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
-  val floating = if (isTyping) 0.dp else (if (layout == Layout.Phone) 70.dp else 0.dp) + kind.height
-  Box(Modifier.fillMaxSize()) {
+  val composer = viewModel<ComposerModel>()
+  val kind = capsule(app, state, media).whileComposing(app, composer).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
+  val end = barEnd()
+  val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val choose = { tab: Tab ->
+    isAdding = false
+    app.tab = tab
+  }
+  val badges = mapOf(Tab.feeds to feeds.unread, Tab.media to media.count { it.isActive })
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val direction = LocalLayoutDirection.current
+    val inner = maxWidth - pageMargin * 2 - (if (layout == Layout.Phone) WindowInsets.safeDrawing.asPaddingValues().run { calculateStartPadding(direction) + calculateEndPadding(direction) } else 0.dp)
+    // A wide window has everything in one row, as Swirl's own look does.
+    val isRow = !isTiny && (layout != Layout.Phone || fitsInOneRow(inner + pageMargin * 2))
+    val floating = when {
+      isTyping -> 0.dp
+      isRow -> if (layout == Layout.Phone || kind != Capsule.None) end + rowHeight - inset else 0.dp
+      else -> (if (layout == Layout.Phone) 70.dp else 0.dp) + kind.height
+    }
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
       CompositionLocalProvider(LocalFloatingSpace provides floating) {
         AnimatedContent(
@@ -235,27 +266,52 @@ private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
           }
         }
       }
+      if (floating > 0.dp) SoftEdge(floating + inset, Modifier.align(Alignment.BottomCenter))
     }
     PlusMenu(
       isAdding, choices(app, pick), backdrop,
-      Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 12.dp, bottom = 84.dp, top = 20.dp)) { isAdding = false }
-    Column(
+      Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(if (isRow) Modifier.padding(end = pageMargin + ((inner - readableWidth) / 2).coerceAtLeast(0.dp), bottom = end - inset + rowHeight + 12.dp, top = 20.dp) else Modifier.padding(end = 12.dp, bottom = 84.dp, top = 20.dp))) { isAdding = false }
+    if (isRow) {
+      val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+      val moving = remember(state, media) { Moving.of(state, media) }
+      val overview = @Composable { place: Modifier -> Appearing(kind != Capsule.None && !isAdding, place) { RowBar(app, last(kind), state, media, moving, composer, backdrop, rowHeight) } }
+      Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) } }
+      // The page is as wide as is good to read, and the row as wide as the page.
+      val room = inner.coerceAtMost(readableWidth)
+      if (!isTyping) Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end).width(room)) {
+        if (layout != Layout.Phone) overview(Modifier.width(overviewWidth(room)))
+        else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(rowGap), Alignment.CenterVertically) {
+          TabBar(app.tab, badges, backdrop, if (kind == Capsule.None) Modifier.weight(1f) else Modifier.width(tabsWidth(room - rowHeight - rowGap)), tall = rowHeight, choose = choose)
+          if (kind != Capsule.None) overview(Modifier.weight(1f))
+          PlusButton(isAdding, backdrop, diameter = rowHeight) { isAdding = !isAdding }
+        }
+      }
+    } else Column(
       Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) }
-      if (!isAdding && !isTyping && (!isTiny || kind == Capsule.Actions)) FloatingCapsule(app, state, media, settings.alternativeSpeedsEnabled, backdrop)
+      if (!isAdding && !isTyping && (!isTiny || kind == Capsule.Actions)) FloatingCapsule(app, kind, state, media, composer, settings.alternativeSpeedsEnabled, backdrop)
       if (layout == Layout.Phone && !isTyping) {
         Row(Modifier.widthIn(max = 520.dp).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-          TabBar(app.tab, mapOf(Tab.feeds to feeds.unread, Tab.media to media.count { it.isActive }), backdrop, Modifier.weight(1f)) {
-            isAdding = false
-            app.tab = it
-          }
+          TabBar(app.tab, badges, backdrop, Modifier.weight(1f), choose = choose)
           PlusButton(isAdding, backdrop) { isAdding = !isAdding }
         }
       }
     }
   }
+}
+
+@Composable
+private fun RowBar(app: AppModel, kind: Capsule, state: Transfers, media: List<MediaItem>, moving: Moving, composer: ComposerModel, backdrop: Backdrop, tall: Dp) =
+  if (kind == Capsule.Download) DownloadBar(composer, backdrop, tall = tall) else OverviewBar(app, kind, state, media, moving, backdrop, tall = tall)
+
+/** The last that was there, for what shouldn't change while it leaves. */
+@Composable
+private fun last(kind: Capsule): Capsule {
+  var last by remember { mutableStateOf(kind) }
+  if (kind != Capsule.None) last = kind
+  return last
 }
 
 // Swirl's own look
@@ -273,6 +329,9 @@ private fun AppleShell(app: AppModel, stack: Pages, width: Dp, height: Dp, pick:
   // On a device that folds twice, the sidebar, the list and the transfer have a part each.
   val side = folds.firstOrNull { it.isUpright && it.start in 260.dp..400.dp }?.start ?: sidebarWidth
   val taken = if (hasRoom && hasSidebar) side else 0.dp
+  // Where the sidebar ends at a fold, both sides keep away from it.
+  val isSideOnFold = taken > 0.dp && folds.any { it.isUpright && it.start == side }
+  val origin = if (isSideOnFold) taken + foldMargin - pageMargin else taken
   val fold = folds.between(taken)
   val panel = if (fold != null) Panel(width - fold.start, fold.hinge, true) else Panel(390.dp, 0.dp, false)
   val hasPanes = isWide && app.tab == Tab.transfers && (fold != null || width - taken >= 740.dp)
@@ -283,10 +342,11 @@ private fun AppleShell(app: AppModel, stack: Pages, width: Dp, height: Dp, pick:
   val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
   Row(Modifier.fillMaxSize()) {
     AnimatedVisibility(hasRoom && hasSidebar, enter = expandHorizontally(Springs.medium()) + fadeIn(), exit = shrinkHorizontally(Springs.medium()) + fadeOut()) {
-      AppleSidebar(app, { hasSidebar = false }, side)
+      AppleSidebar(app, { hasSidebar = false }, side, if (isSideOnFold) foldMargin else pageMargin)
     }
-    Box(Modifier.weight(1f).fillMaxHeight().then(if (hasRoom && hasSidebar) Modifier.consumeWindowInsets(start) else Modifier).clipToBounds()) {
-      AppleSections(app, stack, height, isWide, isLow, panel.takeIf { hasPanes }, halves, hasTabsBelow, !hasTabsBelow && taken == 0.dp, pick) { hasSidebar = true }
+    Box(Modifier.weight(1f).fillMaxHeight().then(if (hasRoom && hasSidebar) Modifier.consumeWindowInsets(start).padding(start = origin - taken) else Modifier).clipToBounds()) {
+      val crease = folds.firstOrNull { it.isUpright && it.start > origin }?.let { it.start - origin }
+      AppleSections(app, stack, width - origin, height, isWide, isLow, panel.takeIf { hasPanes }, halves, crease, hasTabsBelow, !hasTabsBelow && taken == 0.dp, pick) { hasSidebar = true }
     }
   }
   if (!hasTabsBelow && !hasRoom) SidebarOver(app, hasSidebar, side) { hasSidebar = false }
@@ -316,13 +376,15 @@ private data class Halves(val start: Dp, val end: Dp)
 
 /**
  * The current section with its open pages, and the bars and buttons that float over them.
+ * @param wide How wide all of that is.
  * @param panel What a transfer's page has beside the list, if there's room for that.
  * @param halves The parts that the bars keep to, so that nothing that's touched is on the fold.
+ * @param crease Where the first fold runs through it.
  */
 @Composable
 private fun AppleSections(
-  app: AppModel, stack: Pages, tall: Dp, isWide: Boolean, isLow: Boolean, panel: Panel?, halves: Halves?, hasTabsBelow: Boolean, hasTabsAtTop: Boolean, pick: () -> Unit,
-  openSidebar: () -> Unit,
+  app: AppModel, stack: Pages, wide: Dp, tall: Dp, isWide: Boolean, isLow: Boolean, panel: Panel?, halves: Halves?, crease: Dp?, hasTabsBelow: Boolean, hasTabsAtTop: Boolean,
+  pick: () -> Unit, openSidebar: () -> Unit,
 ) {
   val hasPanes = panel != null
   val backdrop = rememberBackdrop()
@@ -348,7 +410,7 @@ private fun AppleSections(
   }
   // On the outside of a flip phone there's one row of bars, so that there's a page to see. The page itself says how it's going.
   val isTiny = isTinyWindow
-  val kind = capsule(app, moving).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
+  val kind = capsule(app, moving).whileComposing(app, composer).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
 
   // Nothing floats over the keyboard, so there's room for what's being searched.
   val density = LocalDensity.current
@@ -356,62 +418,106 @@ private fun AppleSections(
   val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
   val end = barEnd()
   val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val direction = LocalLayoutDirection.current
+  val safe = WindowInsets.safeDrawing.asPaddingValues()
+  // The sidebar has the one at the start, if it's there.
+  val startInset = if (hasTabsBelow || hasTabsAtTop) safe.calculateStartPadding(direction) else 0.dp
+  val endInset = safe.calculateEndPadding(direction)
+  // A wide window has everything in one row: the sections, what's moving and the + button, or a transfer's own buttons below it.
+  val isRow = !isTiny && (halves != null || !hasTabsBelow || fitsInOneRow(wide - startInset - endInset))
+  // An open transfer says itself how fast it is, and has its buttons where the speeds are otherwise.
+  val hasOverview = kind != Capsule.None && !(isRow && hasTabsBelow && beside != null)
   val tabs = if (!hasTabsBelow) 0.dp else if (isLow) 48.dp else 62.dp
-  val bars = end + if (halves != null) tabs else tabs + (if (tabs > 0.dp && kind != Capsule.None) 8.dp else 0.dp) + if (kind != Capsule.None) overviewHeight else 0.dp
+  val bars = end + when {
+    !isRow -> tabs + (if (tabs > 0.dp && hasOverview) 8.dp else 0.dp) + if (hasOverview) overviewHeight else 0.dp
+    hasTabsBelow || hasOverview || hasAddButton -> rowHeight
+    else -> 0.dp
+  }
   // Lists leave 16 at their end by themselves.
   val roomOnPages = if (isTyping) 0.dp else bars - inset
-  val room = if (isTyping) 0.dp else roomOnPages + if (hasAddButton && !isTiny) addSize + addGap - 8.dp else 0.dp
+  val room = if (isTyping) 0.dp else roomOnPages + if (hasAddButton && !isTiny && !isRow) addSize + addGap - 8.dp else 0.dp
   val top = if (hasTabsAtTop) topTabsRoom else 0.dp
   val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
   val hasBars = !isTyping && !isCovered
   // What's above the bars follows them when one comes or goes.
   val reach by animateDpAsState(bars, Springs.medium(), label = "bars")
   val taken by animateDpAsState(if (beside != null && panel != null) panel.width else 0.dp, Springs.medium(), label = "beside")
-  // Beside a transfer, the end of the list is at the fold, where no thumb gets to. Its other corner is under one.
-  val isAddAtStart = beside != null && panel?.isOnFold == true
+  // Everything keeps away from the fold that a transfer's page begins at.
+  val listEnd = if (beside != null && panel?.isOnFold == true) foldMargin else pageMargin
+  val listEdge by animateDpAsState(listEnd, Springs.medium(), label = "fold")
+
+  // The row
+  val addRoom = if (hasAddButton) rowHeight + rowGap else 0.dp
+  val inner = wide - startInset - (if (beside != null && panel != null) panel.width else endInset) - pageMargin - listEnd
+  // Opened pages and the settings are as wide as is good to read, in the middle. The row begins where they do.
+  val isNarrow = pages.lastOrNull()?.let { !it.startsWith("cloud/") } ?: (app.tab == Tab.settings)
+  val narrowed = if (!hasTabsBelow && isNarrow) ((inner - readableWidth) / 2).coerceAtLeast(0.dp) else 0.dp
+  val tabsRoom = when {
+    halves != null -> halves.start - startInset - pageMargin - foldMargin - addRoom
+    hasOverview -> tabsWidth(inner - addRoom)
+    else -> inner - addRoom
+  }
+  val overviewStart = pageMargin + when {
+    halves != null -> wide - halves.end - startInset + foldMargin - pageMargin
+    hasTabsBelow -> tabsRoom + rowGap
+    else -> narrowed
+  }
+  val overviewRoom = when {
+    halves != null -> halves.end - foldMargin - pageMargin - endInset
+    hasTabsBelow -> inner - addRoom - tabsRoom - rowGap
+    else -> (inner - addRoom - narrowed * 2).coerceAtMost(crease?.let { it - pageMargin - foldMargin }?.takeIf { it >= 240.dp } ?: Dp.Infinity)
+  }
+  val rowTabs by animateDpAsState(tabsRoom.coerceAtLeast(0.dp), Springs.medium(), label = "row tabs")
+  val rowOverviewStart by animateDpAsState(overviewStart.coerceAtLeast(0.dp), Springs.medium(), label = "row start")
+  val rowOverview by animateDpAsState(overviewWidth(overviewRoom), Springs.medium(), label = "row overview")
   // Beside the sections, with its middle on theirs.
   val addEnd = if (isTiny) end - (addSize - 48.dp) / 2 else reach + addGap
-  val besideTabs by animateDpAsState(if (isTiny && hasAddButton) 16.dp + addSize + 8.dp else 20.dp, Springs.medium(), label = "tabs")
+  val besideTabs by animateDpAsState(if (isTiny && hasAddButton) 16.dp + addSize + 8.dp else pageMargin, Springs.medium(), label = "tabs")
 
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
       stack(pages, roomOnPages, top) {
         Row(Modifier.fillMaxSize().background(canvas).padding(top = top)) {
-          Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { CompositionLocalProvider(LocalFloatingSpace provides room) { TabPages(app, mode, isWide && !hasTabsBelow, hasPanes, pick) } }
-          CompositionLocalProvider(LocalFloatingSpace provides roomOnPages) { Beside(app, beside, panel) }
+          Box(Modifier.weight(1f).fillMaxHeight().padding(end = (listEdge - pageMargin).coerceAtLeast(0.dp)).clipToBounds()) { CompositionLocalProvider(LocalFloatingSpace provides room) { TabPages(app, mode, isWide && !hasTabsBelow, hasPanes, pick) }
+            if (beside != null) SideFade(Modifier.align(Alignment.CenterEnd))
+          }
+          Beside(app, beside, panel)
         }
       }
       // What scrolls under the bars fades, so that its words don't mix with theirs.
-      Appearing(hasBars, Modifier.align(Alignment.BottomCenter)) { SoftEdge(reach) }
+      // The page beside the list has the same above its own buttons.
+      Appearing(hasBars, Modifier.align(Alignment.BottomStart).padding(end = taken.coerceAtLeast(0.dp))) { SoftEdge(reach) }
       Appearing(isAdding && hasAddButton && hasBars) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)).pointerInput(Unit) { detectTapGestures { isAdding = false } }) }
     }
     val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
     Kept(
       hasAddButton && hasBars,
-      if (isAddAtStart) Modifier.align(Alignment.BottomStart).then(sides).padding(start = 16.dp, bottom = addEnd)
-      else Modifier.align(Alignment.BottomEnd).then(sides).padding(end = 16.dp + taken.coerceAtLeast(0.dp), bottom = addEnd),
+      when {
+        !isRow -> Modifier.align(Alignment.BottomEnd).then(sides).padding(end = 16.dp, bottom = addEnd)
+        // Beside the sections, on this side of the fold.
+        halves != null -> Modifier.align(Alignment.BottomStart).padding(bottom = end).width(halves.start).padding(end = foldMargin)
+        else -> Modifier.align(Alignment.BottomEnd).then(sides).padding(end = listEdge.coerceAtLeast(0.dp) + (taken - endInset).coerceAtLeast(0.dp), bottom = end)
+        // Opened it lies over the bars beside it.
+      }.zIndex(1f),
     ) {
-      AddMenu(isAdding, ways(app, pick), backdrop, tall - topInset - top - 8.dp - if (isTiny) addEnd else bars + addGap, isAtStart = isAddAtStart) { isAdding = it }
+      Box(if (isRow && halves != null) Modifier.fillMaxWidth() else Modifier, Alignment.BottomEnd) {
+        val above = if (isTiny) addEnd else if (isRow) end else bars + addGap
+        AddMenu(isAdding, ways(app, pick), backdrop, tall - topInset - top - 8.dp - above, diameter = if (isRow) rowHeight else addSize) { isAdding = it }
+      }
     }
-    // Remembered, so that it doesn't change while it leaves.
-    var last by remember { mutableStateOf(kind) }
-    if (kind != Capsule.None) last = kind
-    val overview = @Composable { Appearing(kind != Capsule.None) { OverviewBar(app, last, state, media, moving, backdrop) } }
+    val overview = @Composable { Appearing(hasOverview) { RowBar(app, last(kind), state, media, moving, composer, backdrop, if (isRow) rowHeight else overviewHeight) } }
     val sections = @Composable {
-      TabBar(app.tab, badges, backdrop, Modifier.fillMaxWidth(), isLow, !isTiny) {
+      TabBar(app.tab, badges, backdrop, Modifier.fillMaxWidth(), isLow && !isRow, !isTiny, if (isRow) rowHeight else tabs) {
         isAdding = false
         // Touching the section that's open goes back to its start.
         if (it != app.tab || app.pages.isNotEmpty()) app.show(it)
       }
     }
-    if (halves != null) {
-      // The fold runs between the two.
-      Kept(hasBars, Modifier.align(Alignment.BottomStart).padding(bottom = end)) { Box(Modifier.width(halves.start).then(sides).padding(start = 16.dp, end = 24.dp)) { sections() } }
-      Kept(hasBars, Modifier.align(Alignment.BottomEnd).padding(bottom = end)) {
-        Box(Modifier.width(halves.end).height(tabs).then(sides).padding(start = 24.dp, end = 16.dp), Alignment.Center) { overview() }
-      }
+    if (isRow) {
+      if (hasTabsBelow) Kept(hasBars, Modifier.align(Alignment.BottomStart).then(sides).padding(start = pageMargin, bottom = end).width(rowTabs.coerceAtLeast(0.dp))) { sections() }
+      Kept(hasBars, Modifier.align(Alignment.BottomStart).then(sides).padding(start = rowOverviewStart.coerceAtLeast(0.dp), bottom = end).width(rowOverview.coerceAtLeast(0.dp))) { overview() }
     } else Kept(hasBars, Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end)) {
-      Column(Modifier.widthIn(max = if (hasTabsBelow) 680.dp else Dp.Infinity).padding(start = 20.dp, end = besideTabs.coerceAtLeast(20.dp)), Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.widthIn(max = if (hasTabsBelow) 680.dp else Dp.Infinity).padding(start = pageMargin, end = besideTabs.coerceAtLeast(pageMargin)), Arrangement.spacedBy(8.dp)) {
         overview()
         if (hasTabsBelow) sections()
       }
@@ -428,6 +534,7 @@ private fun AppleSections(
 }
 
 private const val TRANSFER = "transfer/"
+
 /** How far the lowest bar is from the edge of the screen. It's as close as on an iPhone, where the mark for the home gesture is under it, too. */
 @Composable
 internal fun barEnd(): Dp {
@@ -452,12 +559,23 @@ private fun Kept(isThere: Boolean, modifier: Modifier, content: @Composable () -
   }) { content() }
 }
 
-/** @param bars How far up from the edge of the screen the bars reach. */
+/**
+ * What scrolls under the bars fades above them and is gone from their upper edge on, so that no words shine through the glass or between it.
+ * @param bars How far up from the edge of the screen they reach.
+ */
 @Composable
-private fun SoftEdge(bars: Dp) {
+internal fun SoftEdge(bars: Dp, modifier: Modifier = Modifier) {
   val color = canvas
   val fade = 24.dp
-  Box(Modifier.fillMaxWidth().height(bars + fade).background(Brush.verticalGradient(0f to color.copy(alpha = 0f), fade / (bars + fade) to color.copy(alpha = 0.78f), 1f to color.copy(alpha = 0.94f))))
+  Box(modifier.fillMaxWidth().height(bars + fade).background(Brush.verticalGradient(0f to color.copy(alpha = 0f), fade / 2 / (bars + fade) to color.copy(alpha = 0.6f), fade / (bars + fade) to color, 1f to color)))
+}
+
+/** What scrolls sideways fades at the end of its column, rather than being cut in the middle of the display. It's as wide as the margin, so nothing else is under it. */
+@Composable
+private fun SideFade(modifier: Modifier) {
+  val color = canvas
+  val ends = listOf(color.copy(alpha = 0f), color)
+  Box(modifier.width(pageMargin).fillMaxHeight().background(Brush.horizontalGradient(if (LocalLayoutDirection.current == LayoutDirection.Rtl) ends.reversed() else ends)))
 }
 
 /** The page of the current section. Where each one was scrolled to is remembered. */
@@ -498,8 +616,8 @@ private fun RowScope.Beside(app: AppModel, page: String?, panel: Panel?) {
   var room by remember { mutableStateOf(panel ?: Panel(390.dp, 0.dp, false)) }
   if (panel != null) room = panel
   AnimatedVisibility(page != null, enter = expandHorizontally(Springs.medium(), Alignment.Start) + fadeIn(), exit = shrinkHorizontally(Springs.medium(), Alignment.Start) + fadeOut()) {
-    AnimatedContent(last, Modifier.width(room.width).fillMaxHeight().padding(start = room.hinge).clipToBounds(), { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "beside") { name ->
-      if (name != null) DetailPage(app, name.substringAfter('/'), app::back, isBeside = true, isOnFold = room.isOnFold)
+    AnimatedContent(last, Modifier.width(room.width).fillMaxHeight().padding(start = room.hinge + if (room.isOnFold) foldMargin - pageMargin else 0.dp).clipToBounds(), { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "beside") { name ->
+      if (name != null) DetailPage(app, name.substringAfter('/'), app::back, isBeside = true)
     }
   }
 }

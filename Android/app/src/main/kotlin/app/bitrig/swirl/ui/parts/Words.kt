@@ -160,33 +160,31 @@ fun MediaOptions.summary(resources: Resources): String = when (kind) {
 fun MediaInfo.detail(resources: Resources): String = listOfNotNull(
   author, entries.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.items_count, it, it) }, duration?.let(Format::duration)).joinToString(" · ")
 
-fun MediaItem.status(resources: Resources): String {
-  val parts = mutableListOf<String>()
-  when (state) {
-    MediaItem.State.waiting -> parts += resources.getString(R.string.waiting)
+/** How it's going, in fewer and fewer words for less and less room: what's left out first matters least. */
+fun MediaItem.details(resources: Resources): List<String> {
+  val part = fraction?.let { Format.percent(it) }
+  val summary = options.summary(resources)
+  return when (state) {
+    MediaItem.State.waiting -> shorter(listOf(resources.getString(R.string.waiting), summary), listOf(1))
+    MediaItem.State.converting -> shorter(listOf(resources.getString(R.string.converting), summary), listOf(1))
+    MediaItem.State.paused -> shorter(listOf(resources.getString(R.string.paused), part, summary), listOf(2, 1))
+    MediaItem.State.failed -> listOf(problem() ?: resources.getString(R.string.error))
+    MediaItem.State.finished -> shorter(listOf(author, duration?.let(Format::duration), summary, totalBytes?.let(Format::bytes)), listOf(2, 0, 3))
     MediaItem.State.downloading -> {
-      if (receivedBytes <= 0) return resources.getString(R.string.preparing)
-      fraction?.let { parts += Format.percent(it) }
-      parts += totalBytes?.let { resources.getString(R.string.of_amount, Format.bytes(receivedBytes), Format.bytes(it)) } ?: Format.bytes(receivedBytes)
-      if (bytesPerSecond >= 1) parts += Format.rate(bytesPerSecond)
-      eta?.takeIf { it >= 1 }?.let { parts += resources.getString(R.string.time_remaining, Format.eta(it)) }
-      return parts.joinToString(" · ")
+      if (receivedBytes <= 0) return listOf(resources.getString(R.string.preparing))
+      val amount = totalBytes?.let { resources.getString(R.string.of_amount, Format.bytes(receivedBytes), Format.bytes(it)) } ?: Format.bytes(receivedBytes)
+      val rate = if (bytesPerSecond >= 1) Format.rate(bytesPerSecond) else null
+      val time = eta?.takeIf { it >= 1 }?.let { Format.eta(it) }
+      val long = shorter(listOf(part, amount, rate, time?.let { resources.getString(R.string.time_remaining, it) }), listOf(1))
+      // The word "remaining" goes before the time does.
+      long + shorter(listOf(part, rate, time), listOf(2, 1))
     }
-    MediaItem.State.converting -> parts += resources.getString(R.string.converting)
-    MediaItem.State.paused -> {
-      parts += resources.getString(R.string.paused)
-      fraction?.let { parts += Format.percent(it) }
-    }
-    MediaItem.State.failed -> return problem() ?: resources.getString(R.string.error)
-    MediaItem.State.finished -> {
-      author?.let { parts += it }
-      duration?.let { parts += Format.duration(it) }
-    }
-  }
-  parts += options.summary(resources)
-  if (state == MediaItem.State.finished) totalBytes?.let { parts += Format.bytes(it) }
-  return parts.joinToString(" · ")
+  }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(summary) }
 }
+
+/** The parts in one line, and then without one more of them each time, in this order. */
+internal fun shorter(parts: List<String?>, leaves: List<Int>): List<String> =
+  (0..leaves.size).map { count -> parts.filterIndexed { index, _ -> index !in leaves.take(count) }.filterNotNull().joinToString(" · ") }
 
 // Files
 

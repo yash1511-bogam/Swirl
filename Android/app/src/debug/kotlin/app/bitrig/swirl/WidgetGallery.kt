@@ -36,16 +36,17 @@ class WidgetGallery : Activity() {
     when (page) {
       0 -> column.fill(listOf(170 to 110, 80 to 90), listOf(170 to 160), listOf(360 to 110), listOf(360 to 200))
       1 -> column.fill(listOf(360 to 250), listOf(360 to 330))
-      // For Google Play: all of them, below each other on a phone and in two columns on a tablet.
+      // For Google Play: all of them once, below each other on a phone and in two columns on a tablet, which they fill as far as it goes.
       else -> {
-        val first = listOf(listOf(376 to 330), listOf(280 to 110, 80 to 110))
-        val second = listOf(listOf(376 to 200), listOf(376 to 240))
-        if (resources.configuration.smallestScreenWidthDp < 600) {
-          column.fill(*first.toTypedArray(), second[0])
-        } else {
+        val room = resources.configuration.smallestScreenWidthDp
+        if (room < 600) column.fill(listOf(376 to 330), listOf(240 to 144, 120 to 144), listOf(376 to 200))
+        else {
           val columns = LinearLayout(this).apply { gravity = Gravity.CENTER }
           column.addView(columns)
-          listOf(first, second).forEach { rows ->
+          val halves =
+            if (room < 800) listOf(listOf(listOf(470 to 354), listOf(354 to 150, 100 to 150)), listOf(listOf(470 to 200), listOf(470 to 304)))
+            else listOf(listOf(listOf(600 to 440), listOf(420 to 176, 164 to 176)), listOf(listOf(600 to 210), listOf(600 to 110), listOf(600 to 280)))
+          halves.forEach { rows ->
             val half = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             columns.addView(half)
             half.fill(*rows.toTypedArray())
@@ -70,7 +71,7 @@ class WidgetGallery : Activity() {
   private fun widget(width: Int, height: Int): android.view.View {
     val manager = AppWidgetManager.getInstance(this)
     val id = host.allocateAppWidgetId()
-    val provider = ComponentName(this, if (width < 100) SlowWidgetReceiver::class.java else TransfersWidgetReceiver::class.java)
+    val provider = ComponentName(this, if (width < 170) SlowWidgetReceiver::class.java else TransfersWidgetReceiver::class.java)
     if (!manager.bindAppWidgetIdIfAllowed(id, provider)) return FrameLayout(this)
     return host.createView(applicationContext, id, manager.getAppWidgetInfo(id)).apply {
       setPadding(0, 0, 0, 0)

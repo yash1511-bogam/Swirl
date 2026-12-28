@@ -690,10 +690,6 @@
   <string name="channel_playback">प्लेबैक</string>
   <string name="download_complete">डाउनलोड पूरा हुआ</string>
   <string name="transfer_failed">ट्रांसफ़र रुक गया</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d डाउनलोड हो रहा है</item>
-    <item quantity="other">%1$d डाउनलोड हो रहे हैं</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d अपलोड हो रहा है</item>
     <item quantity="other">%1$d अपलोड हो रहे हैं</item>

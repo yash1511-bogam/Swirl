@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -80,6 +81,9 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
   val holder = rememberSaveableStateHolder()
   val back by rememberUpdatedState(onBack)
   val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+  // A window that unfolds may show the page beside its card, which has to be there again then.
+  DisposableEffect(origins) { onDispose { pages.forEach { origins.open.remove(it.name) } } }
 
   // Adds what's new right away, so there's no frame without it.
   names.forEach { name ->

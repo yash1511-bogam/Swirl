@@ -11,6 +11,8 @@ import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.system.trace
+import app.bitrig.swirl.ui.transfers.Moving
+import app.bitrig.swirl.ui.transfers.downloadRate
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -31,8 +33,9 @@ data class WidgetState(
   val transfers: List<Row> = emptyList(),
   val finished: List<String> = emptyList(),
 ) {
+  /** @property isUnknown Whether it isn't known yet how large it is. */
   @Serializable
-  data class Row(val id: String, val name: String, val progress: Double, val upload: Double, val eta: Double?, val isPaused: Boolean, val isComplete: Boolean)
+  data class Row(val id: String, val name: String, val progress: Double, val upload: Double, val eta: Double?, val isPaused: Boolean, val isComplete: Boolean, val isUnknown: Boolean = false)
 
   /** Speeds that nothing has updated for a while mean that the app stopped without saying so. */
   fun now() = if (System.currentTimeMillis() - updated > 150_000) copy(download = 0.0, upload = 0.0) else this
@@ -42,8 +45,8 @@ data class WidgetState(
     val sample = WidgetState(
       Long.MAX_VALUE, 8_400_000.0, 1_250_000.0, 3, 2, 1, 1, 1, 12, 0.62, false,
       listOf(
-        Row("a", "Ubuntu 26.04 Desktop (arm64)", 0.72, 640_000.0, 412.0, false, false), Row("b", "Blender Open Movie Collection", 0.41, 220_000.0, 1_830.0, false, false),
-        Row("c", "Fedora Workstation Live", 1.0, 390_000.0, null, false, true), Row("d", "Big Buck Bunny 4K", 0.18, 0.0, null, true, false)),
+        Row("a", "Ubuntu 26.04 LTS Desktop (arm64)", 0.72, 640_000.0, 412.0, false, false), Row("b", "Blender Studio – Open Movie Collection", 0.41, 220_000.0, 1_830.0, false, false),
+        Row("c", "Fedora Workstation 44 Live", 1.0, 390_000.0, null, false, true), Row("d", "Big Buck Bunny (4K, 60 fps)", 0.18, 0.0, null, true, false)),
       listOf("Debian 13 netinst", "Sintel (2010) 1080p"))
   }
 }
@@ -95,14 +98,15 @@ object Widgets {
   private fun state(swirl: Swirl): WidgetState {
     val state = swirl.transfers.state.value
     val media = swirl.media.items.value
+    val moving = Moving.of(state, media)
     val order = compareBy<Torrent>({ if (it.activity == Activity.downloading) 0 else if (it.activity.isActive) 1 else 2 }, { -(it.downloadRate + it.uploadRate) })
     fun count(test: (Torrent) -> Boolean) = state.torrents.count(test)
     return WidgetState(
-      System.currentTimeMillis(), state.statistics.downloadRate + media.sumOf { it.bytesPerSecond }, state.statistics.uploadRate, count { it.activity.isActive },
+      System.currentTimeMillis(), downloadRate(state, media), state.statistics.uploadRate, count { it.activity.isActive },
       count { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }, count { it.activity == Activity.seeding }, count { it.activity.isQueued },
-      count { it.activity == Activity.paused || it.activity == Activity.stopped }, count { it.isComplete }, state.overallProgress, swirl.settings.values.alternativeSpeedsEnabled,
+      count { it.activity == Activity.paused || it.activity == Activity.stopped }, count { it.isComplete }, moving.progress.takeIf { moving.isDownloading }, swirl.settings.values.alternativeSpeedsEnabled,
       state.torrents.filter { !it.isComplete || it.activity.isActive }.sortedWith(order).take(8)
-        .map { WidgetState.Row(it.id, it.name, it.progress, it.uploadRate, it.eta, it.activity.isResting, it.isComplete) },
+        .map { WidgetState.Row(it.id, it.name, it.progress, it.uploadRate, it.eta, it.activity.isResting, it.isComplete, !it.hasMetadata) },
       if (!swirl.settings.values.widgetsIncludeCompleted) emptyList() else state.torrents.filter { it.completedDate != null }.sortedByDescending { it.completedDate }.take(4).map { it.name })
   }
 }

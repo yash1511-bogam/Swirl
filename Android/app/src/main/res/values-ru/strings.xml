@@ -736,12 +736,6 @@
   <string name="channel_playback">Воспроизведение</string>
   <string name="download_complete">Загрузка завершена</string>
   <string name="transfer_failed">Передача остановлена</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d загружается</item>
-    <item quantity="few">%1$d загружаются</item>
-    <item quantity="many">%1$d загружаются</item>
-    <item quantity="other">%1$d загружается</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d раздается</item>
     <item quantity="few">%1$d раздаются</item>

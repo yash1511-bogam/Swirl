@@ -86,6 +86,7 @@ import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.TriStateCheckbox
+import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.fileIcon
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.isPlayable
@@ -562,8 +563,8 @@ private fun PieceCard(pieces: Pieces) {
     PieceMap(pieces, ::has, touched, color, rest) { touched = it }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
       Swatch(color, stringResource(R.string.verified))
-      Swatch(color.copy(alpha = 0.45f), stringResource(R.string.downloading))
-      Swatch(rest.copy(alpha = 0.15f), stringResource(R.string.missing))
+      Swatch(color.copy(alpha = COMING), stringResource(R.string.downloading))
+      Swatch(rest.copy(alpha = MISSING), stringResource(R.string.missing))
     }
   }
 }
@@ -581,6 +582,7 @@ private const val MOST_TILES = 600
 private fun PieceMap(pieces: Pieces, has: (Int) -> Boolean, touched: Int?, color: Color, rest: Color, touch: (Int?) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
   val haptics = LocalHaptics.current
   val ink = MaterialTheme.colorScheme.onSurface
+  val back = card
   val count = min(pieces.pieceCount, MOST_TILES)
   val columns = max((maxWidth / 12.dp).toInt(), 1)
   val tile: Dp = maxWidth / columns
@@ -600,36 +602,20 @@ private fun PieceMap(pieces: Pieces, has: (Int) -> Boolean, touched: Int?, color
       }
     },
   ) {
-    val each = pieces.pieceCount.toDouble() / count
-    val most = max(pieces.availability.maxOrNull() ?: 1, 1).toDouble()
     val gap = 2.dp.toPx()
     // The one under the finger comes last, because it's larger than its place.
-    var raised: Pair<Offset, Color>? = null
+    var raised: Pair<Offset, Tile>? = null
     for (index in 0 until count) {
-      val start = (index * each).toInt()
-      val end = min(max(((index + 1) * each).toInt(), start + 1), pieces.pieceCount)
-      var owned = 0
-      var coming = 0.0
-      var available = 0.0
-      for (piece in start until end) {
-        if (has(piece)) owned++
-        coming += pieces.downloading[piece] ?: 0.0
-        available += pieces.availability.getOrElse(piece) { 0 }
-      }
-      val share = owned.toDouble() / (end - start)
-      val shade = when {
-        share >= 1 -> color
-        coming > 0 || share > 0 -> color.copy(alpha = (0.3 + 0.5 * max(share, coming / (end - start))).toFloat().coerceAtMost(1f))
-        else -> rest.copy(alpha = (0.08 + 0.12 * min(available / (end - start) / most, 1.0)).toFloat())
-      }
+      val shown = pieces.tile(index, count, has)
       val place = Offset(index % columns * side, index / columns * side)
-      if (touched != null && touched in start until end) raised = place to shade
-      else drawRoundRect(shade, place, Size(side - gap, side - gap), CornerRadius(3.dp.toPx()))
+      if (touched != null && touched in pieces.piecesOf(index, count)) raised = place to shown
+      else drawTile(shown, place, Size(side - gap, side - gap), CornerRadius(3.dp.toPx()), color, rest)
     }
-    raised?.let { (place, shade) ->
+    raised?.let { (place, shown) ->
       val more = 4.dp.toPx()
       val size = Size(side - gap + more * 2, side - gap + more * 2)
-      drawRoundRect(shade.copy(alpha = 1f), place - Offset(more, more), size, CornerRadius(5.dp.toPx()))
+      drawRoundRect(back, place - Offset(more, more), size, CornerRadius(5.dp.toPx()))
+      drawTile(shown, place - Offset(more, more), size, CornerRadius(5.dp.toPx()), color, rest)
       drawRoundRect(ink, place - Offset(more, more), size, CornerRadius(5.dp.toPx()), Stroke(2.dp.toPx()))
     }
   }

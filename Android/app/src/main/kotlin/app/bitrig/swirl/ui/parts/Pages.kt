@@ -102,9 +102,12 @@ val LocalPageSide = compositionLocalOf { 0.dp }
 /** Whether words need so much room that what's beside each other should go below each other. */
 val hasLargeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.35f
 
-/** A page with its title beside its buttons, so that nothing above the content is empty. */
+/**
+ * A page with its title beside its buttons, so that nothing above the content is empty.
+ * @param isWide Whether it uses all the width there is, as the sections do.
+ */
 @Composable
-fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, isWide: Boolean = false, content: @Composable (PaddingValues) -> Unit) {
   val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
   val isMaterial = isMaterial
   // The iPhone has the title of a page that was opened in the middle, between its round buttons.
@@ -116,7 +119,7 @@ fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
   val height = with(LocalDensity.current) { titleStyle.lineHeight.toDp() + (if (subtitle != null) subtitleStyle.lineHeight.toDp() * lines else 0.dp) + 12.dp }.coerceAtLeast(60.dp)
   BoxWithConstraints(Modifier.background(canvas)) {
     // The title begins where the content does.
-    val side = ((maxWidth - readableWidth - 32.dp) / 2).coerceAtLeast(0.dp)
+    val side = if (isWide) 0.dp else ((maxWidth - readableWidth - 32.dp) / 2).coerceAtLeast(0.dp)
     Scaffold(
       Modifier.nestedScroll(scroll.nestedScrollConnection),
       topBar = {
@@ -140,7 +143,7 @@ fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
 private fun MiddleTitle(title: String, subtitle: String?, back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit, modifier: Modifier) {
   // The title keeps clear of the buttons on both sides, however many there are, so that it stays in the middle.
   var side by remember { mutableIntStateOf(0) }
-  Box(modifier.background(canvas).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
+  Box(modifier.background(canvas).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp)) {
     Column(Modifier.align(Alignment.Center).padding(horizontal = with(LocalDensity.current) { side.toDp() }.coerceAtLeast(56.dp) + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = if (hasLargeText) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
       if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

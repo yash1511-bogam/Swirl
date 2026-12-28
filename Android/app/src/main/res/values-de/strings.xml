@@ -690,10 +690,6 @@
   <string name="channel_playback">Wiedergabe</string>
   <string name="download_complete">Download abgeschlossen</string>
   <string name="transfer_failed">Übertragung gestoppt</string>
-  <plurals name="downloading_count">
-    <item quantity="one">%1$d Download läuft</item>
-    <item quantity="other">%1$d Downloads laufen</item>
-  </plurals>
   <plurals name="uploading_count">
     <item quantity="one">%1$d Upload läuft</item>
     <item quantity="other">%1$d Uploads laufen</item>

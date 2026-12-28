@@ -110,11 +110,11 @@ internal fun AppleOverview(app: AppModel, close: () -> Unit) {
       }
     }
     if (hasLargeText) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      resume(Modifier.fillMaxWidth())
       pause(Modifier.fillMaxWidth())
+      resume(Modifier.fillMaxWidth())
     } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      resume(Modifier.weight(1f))
       pause(Modifier.weight(1f))
+      resume(Modifier.weight(1f))
     }
     val isSlow = settings.alternativeSpeedsEnabled
     Row(
@@ -187,11 +187,13 @@ private fun MovingRow(item: Moving.Item) {
       Text(
         item.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = if (hasLargeText) 3 else 1,
         overflow = if (hasLargeText) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
-      Speed(
+      if (item.isConverting) Text(stringResource(R.string.converting), color = MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
+      else Speed(
         if (item.isUpload) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down, item.rate, if (item.isUpload) status.upload else status.download,
         stringResource(if (item.isUpload) R.string.upload_speed else R.string.download_speed), style = captionStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
     }
-    Text(item.progress?.let { Format.percent(it) } ?: "—", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+    val ratio = item.ratio
+    if (!item.isConverting) Text(if (ratio != null) stringResource(R.string.ratio) + " " + Format.ratio(ratio) else item.progress?.let { Format.percent(it) } ?: "—", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
   }
 }
 

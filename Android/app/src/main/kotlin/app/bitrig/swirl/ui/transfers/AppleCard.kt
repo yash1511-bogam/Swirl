@@ -15,9 +15,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,6 +65,7 @@ import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.FittingText
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.color
@@ -128,7 +129,7 @@ fun AppleCard(
         else {
           // While it's moving, the line of speeds has no room for the size.
           val isMoving = torrent.isMoving && torrent.hasMetadata && !torrent.isComplete
-          Status(torrent, if (isMoving) "$status · ${Format.bytes(torrent.wantedSize)}" else status, MaterialTheme.typography.bodyMedium, 18.dp)
+          Status(torrent, status, MaterialTheme.typography.bodyMedium, 18.dp, if (isMoving) "$status · ${Format.bytes(torrent.wantedSize)}" else null)
           Numbers(torrent)
         }
       }
@@ -139,15 +140,19 @@ fun AppleCard(
 
 private val Torrent.isMoving get() = downloadRate >= 1 || uploadRate >= 1
 
-/** The words, and small signs for what's special about it. */
+/**
+ * The words, and small signs for what's special about it.
+ * @param more The same with the size after it, where that fits.
+ */
 @Composable
-private fun Status(torrent: Torrent, text: String, style: TextStyle, sign: Dp) {
+private fun Status(torrent: Torrent, text: String, style: TextStyle, sign: Dp, more: String? = null) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
   val accent = MaterialTheme.colorScheme.primary
   val isError = torrent.activity == Activity.error
   Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(
-      text, Modifier.weight(1f, fill = false), if (isError) LocalStatusColors.current.error else quiet, style = style.copy(fontFeatureSettings = "tnum"), maxLines = if (hasLargeText || isError) 3 else 1,
+    if (more != null && !hasLargeText) FittingText(listOf(more, text), Modifier.weight(1f, fill = false), quiet, style.copy(fontFeatureSettings = "tnum"))
+    else Text(
+      more ?: text, Modifier.weight(1f, fill = false), if (isError) LocalStatusColors.current.error else quiet, style = style.copy(fontFeatureSettings = "tnum"), maxLines = if (hasLargeText || isError) 3 else 1,
       overflow = TextOverflow.Ellipsis)
     val priority = TransferPriority.of(torrent.priority)
     if (priority == TransferPriority.highest || priority == TransferPriority.high) Icon(painterResource(priority.icon), stringResource(priority.title), Modifier.size(sign), accent)
@@ -178,9 +183,9 @@ private fun Numbers(torrent: Torrent) {
     if (hasLargeText) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       speeds()
       amount()
-    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-      speeds()
-      Spacer(Modifier.weight(1f))
+    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      // Where there's no room for both speeds the second one goes, and nothing is cut.
+      FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), maxLines = 1) { speeds() }
       amount()
     }
     if (torrent.labels.isNotEmpty()) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(8.dp)) { torrent.labels.take(3).forEach { Tag(it) } }

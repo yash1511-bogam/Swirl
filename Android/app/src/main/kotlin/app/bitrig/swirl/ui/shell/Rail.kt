@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
@@ -90,6 +91,7 @@ import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.glass.Backdrop
 import app.bitrig.swirl.glass.lightsUpWhenTouched
 import app.bitrig.swirl.glass.rememberTouchGlow
+import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
@@ -168,7 +170,7 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>) {
   val cloud by app.swirl.cloud.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   Column(
-    Modifier.width(276.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
+    Modifier.width(276.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
   ) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
       LayeredArrow(34.dp)
@@ -198,7 +200,8 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>) {
         Item(R.drawable.ic_tracker, tracker.host, tracker.count, app.filter == Filter.Tracker(tracker.host)) { app.filter = Filter.Tracker(tracker.host); app.show(Tab.transfers) }
       }
     }
-    StorageRow(app, Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+    // It ends where the row beside it does.
+    StorageRow(app, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = barEnd()))
   }
 }
 
@@ -227,7 +230,7 @@ fun StorageRow(app: AppModel, modifier: Modifier = Modifier) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val space by produceState<Folders.Space?>(null, settings.downloadFolderPath) {
     while (true) {
-      value = withContext(Dispatchers.IO) { Folders.space(context, settings.downloadFolderPath) }
+      value = withContext(Dispatchers.IO) { Folders.space(context, settings.downloadFolderPath) }?.let { if (Swirl.demoIsForStores) it.copy(free = 128_000_000_000, total = 256_000_000_000) else it }
       delay(60_000)
     }
   }
@@ -237,7 +240,7 @@ fun StorageRow(app: AppModel, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(painterResource(R.drawable.ic_hard_drive), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(shown.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(shown.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(stringResource(R.string.free_space, Format.bytes(shown.free)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       }
       LinearProgressIndicator(
@@ -254,9 +257,12 @@ val sidebarWidth = 280.dp
 /** How much room the tabs take at the top, with the space around them. */
 val topTabsRoom = 52.dp
 
-/** The iPad's: the sections, then every filter, label and tracker, and the free space at the end. */
+/**
+ * The iPad's: the sections, then every filter, label and tracker, and the free space at the end.
+ * @param edge What's left free at its end, which is more where that's a fold.
+ */
 @Composable
-fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, chose: () -> Unit = {}) {
+fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, edge: Dp = pageMargin, chose: () -> Unit = {}) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
@@ -272,37 +278,43 @@ fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, cho
   @Composable
   fun Section(name: String, title: Int) = SidebarTitle(stringResource(title), name !in closed) { closed = if (name in closed) closed - name else closed + name }
 
-  Column(Modifier.width(width).fillMaxHeight().background(back).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))) {
-    Box(Modifier.fillMaxWidth().height(60.dp).padding(end = 8.dp), Alignment.CenterEnd) {
+  Column(Modifier.width(width).fillMaxHeight().background(back).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))) {
+    // The round button is a little smaller than what can be touched of it.
+    Box(Modifier.fillMaxWidth().height(60.dp).padding(end = edge - 2.dp), Alignment.CenterEnd) {
       HeaderButtons { ActionIcon(R.drawable.ic_line_sidebar, stringResource(R.string.hide_sidebar), act = close) }
     }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 16.dp, bottom = 12.dp)) {
-      items(Tab.entries, { it.name }) { tab ->
-        val count = when (tab) {
-          Tab.media -> media.count { it.isActive }
-          Tab.feeds -> feeds.unread
-          else -> 0
+    Box(Modifier.weight(1f)) {
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageMargin, end = edge, top = 4.dp, bottom = 24.dp)) {
+        items(Tab.entries, { it.name }) { tab ->
+          val count = when (tab) {
+            Tab.media -> media.count { it.isActive }
+            Tab.feeds -> feeds.unread
+            else -> 0
+          }
+          SidebarRow(tab.icon, stringResource(tab.title), count, app.tab == tab && (tab != Tab.transfers || app.filter == Filter.Kind.All)) {
+            if (tab == Tab.transfers) app.filter = Filter.Kind.All
+            app.show(tab)
+            chose()
+          }
         }
-        SidebarRow(tab.icon, stringResource(tab.title), count, app.tab == tab && (tab != Tab.transfers || app.filter == Filter.Kind.All)) {
-          if (tab == Tab.transfers) app.filter = Filter.Kind.All
-          app.show(tab)
-          chose()
+        item("transfers title") { Section("transfers", R.string.transfers) }
+        if ("transfers" !in closed) items(Filter.Kind.entries.drop(1), { "filter " + it.name }) { kind ->
+          SidebarRow(kind.sign, stringResource(kind.title), state.torrents.count(kind::matches), isInTransfers && app.filter == kind, Modifier.animateItem()) { filter(kind) }
+        }
+        if (state.labels.isNotEmpty()) item("labels title") { Section("labels", R.string.labels) }
+        if ("labels" !in closed) items(state.labels, { "label " + it.name }) { label ->
+          SidebarRow(R.drawable.ic_line_tag, label.name, label.count, isInTransfers && app.filter == Filter.Label(label.name), Modifier.animateItem()) { filter(Filter.Label(label.name)) }
+        }
+        if (state.trackers.isNotEmpty()) item("trackers title") { Section("trackers", R.string.trackers) }
+        if ("trackers" !in closed) items(state.trackers.take(12), { "tracker " + it.host }) { tracker ->
+          SidebarRow(R.drawable.ic_tracker, tracker.host, tracker.count, isInTransfers && app.filter == Filter.Tracker(tracker.host), Modifier.animateItem()) { filter(Filter.Tracker(tracker.host)) }
         }
       }
-      item("transfers title") { Section("transfers", R.string.transfers) }
-      if ("transfers" !in closed) items(Filter.Kind.entries.drop(1), { "filter " + it.name }) { kind ->
-        SidebarRow(kind.sign, stringResource(kind.title), state.torrents.count(kind::matches), isInTransfers && app.filter == kind, Modifier.animateItem()) { filter(kind) }
-      }
-      if (state.labels.isNotEmpty()) item("labels title") { Section("labels", R.string.labels) }
-      if ("labels" !in closed) items(state.labels, { "label " + it.name }) { label ->
-        SidebarRow(R.drawable.ic_line_tag, label.name, label.count, isInTransfers && app.filter == Filter.Label(label.name), Modifier.animateItem()) { filter(Filter.Label(label.name)) }
-      }
-      if (state.trackers.isNotEmpty()) item("trackers title") { Section("trackers", R.string.trackers) }
-      if ("trackers" !in closed) items(state.trackers.take(12), { "tracker " + it.host }) { tracker ->
-        SidebarRow(R.drawable.ic_tracker, tracker.host, tracker.count, isInTransfers && app.filter == Filter.Tracker(tracker.host), Modifier.animateItem()) { filter(Filter.Tracker(tracker.host)) }
-      }
+      // What scrolls past the end fades out above the card, instead of being cut by it.
+      Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(back.copy(alpha = 0f), back))))
     }
-    StorageRow(app, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+    // It ends where the row beside it does.
+    StorageRow(app, Modifier.padding(start = pageMargin, end = edge, bottom = barEnd()))
   }
 }
 
@@ -375,9 +387,9 @@ fun TopTabs(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mo
               choose(tab)
             }.padding(horizontal = 16.dp), Alignment.Center,
           ) {
-            // Beside the end of the word rather than on it.
-            BadgedBox({ badges[tab]?.takeIf { it > 0 }?.let { Box(Modifier.offset(x = 12.dp, y = (-2).dp)) { TabBadge(it) } } }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
               Text(stringResource(tab.title), color = color, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+              badges[tab]?.takeIf { it > 0 }?.let { TabBadge(it) }
             }
           }
         }

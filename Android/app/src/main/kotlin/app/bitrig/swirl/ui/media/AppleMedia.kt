@@ -3,11 +3,13 @@ package app.bitrig.swirl.ui.media
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +44,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -48,12 +52,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.AudioFormat
@@ -67,6 +74,7 @@ import app.bitrig.swirl.feel.SwipeOption
 import app.bitrig.swirl.feel.SwipeRow
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.system.keepingUnits
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.FindField
 import app.bitrig.swirl.ui.add.GroupTitle
@@ -88,19 +96,24 @@ import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.FilledIconButton
 import app.bitrig.swirl.ui.parts.FilterChip
+import app.bitrig.swirl.ui.parts.FittingText
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.SegmentedControl
 import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.detail
+import app.bitrig.swirl.ui.parts.details
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.paper
-import app.bitrig.swirl.ui.parts.status
+import app.bitrig.swirl.ui.parts.titleLines
+import app.bitrig.swirl.ui.shell.foldMargin
+import app.bitrig.swirl.ui.shell.pageMargin
 import app.bitrig.swirl.ui.theme.LocalFolds
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isInMiddle
+import app.bitrig.swirl.ui.theme.isTinyWindow
 
 private val wholeLine: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
@@ -112,41 +125,71 @@ internal fun AppleMedia(app: AppModel, items: List<MediaItem>, composer: Compose
   var handled by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(app.mediaRequest) { if (app.mediaRequest > handled) search("") }
   WidePage(stringResource(R.string.video_audio)) { padding ->
-    LazyVerticalGrid(
-      GridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = roomAround(padding, padding.calculateTopPadding() + 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-      horizontalArrangement = Arrangement.spacedBy(if (LocalFolds.current.isInMiddle) 24.dp else 12.dp),
-    ) {
-      if (items.isNotEmpty()) item("search", wholeLine) { FindField(query, search, stringResource(R.string.search)) }
-      if (query.isBlank()) {
-        if (items.isEmpty() && composer.links.isEmpty()) item("welcome", wholeLine) {
-          Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem())
-        }
-        item("links", wholeLine) { LinkBar(app, composer, items.isEmpty(), handled) { handled = it } }
-        val info = composer.info
-        if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
-      }
-      if (items.isNotEmpty()) {
-        item("title", wholeLine) {
-          val clear: @Composable () -> Unit = {
-            if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished), style = MaterialTheme.typography.bodyMedium) }
+    BoxWithConstraints {
+      // On both sides of a fold the cards end where everything else does.
+      val across = if (LocalFolds.current.isInMiddle) foldMargin * 2 else 12.dp
+      // All cards are equally tall: each has room for as many lines as the longest title needs, for the bar, and for one line about how it's going.
+      val inside = maxWidth - pageMargin * 2
+      val columns = ((inside + across) / (320.dp + across)).toInt().coerceAtLeast(1)
+      val room = (inside - across * (columns - 1)) / columns - 164.dp
+      val lines = titleLines(shown.map { it.title.keepingUnits() }, mediaTitle, room, if (hasLargeText) 4 else 2)
+      LazyVerticalGrid(
+        GridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = roomAround(padding, padding.calculateTopPadding() + 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(across),
+      ) {
+        // While a link is being prepared, its choices come first.
+        val isComposing = composer.links.isNotEmpty()
+        if (items.isNotEmpty() && !isComposing) item("search", wholeLine) { FindField(query, search, stringResource(R.string.search)) }
+        if (query.isBlank()) {
+          if (items.isEmpty() && composer.links.isEmpty()) item("welcome", wholeLine) {
+            Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem())
           }
-          // The button has room around its words, which would put them further in than the title's.
-          if (hasLargeText) Column {
-            GroupTitle(stringResource(R.string.downloads))
-            Box(Modifier.offset(x = (-4).dp)) { clear() }
-          } else Row(Modifier.takes(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            GroupTitle(stringResource(R.string.downloads), Modifier.weight(1f))
-            Box(Modifier.offset(x = 4.dp)) { clear() }
-          }
+          item("links", wholeLine) { LinkBar(app, composer, items.isEmpty(), handled) { handled = it } }
+          val info = composer.info
+          if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
         }
-        if (shown.isEmpty()) item("none", wholeLine) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) }
-        items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.animateItem()) }
+        if (items.isNotEmpty()) {
+          item("title", wholeLine) {
+            val clear: @Composable () -> Unit = {
+              if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished), style = MaterialTheme.typography.bodyMedium) }
+            }
+            // The button has room around its words, which would put them further in than the title's.
+            if (hasLargeText) Column {
+              GroupTitle(stringResource(R.string.downloads))
+              Box(Modifier.offset(x = (-4).dp)) { clear() }
+            } else Row(Modifier.takes(32.dp), verticalAlignment = Alignment.CenterVertically) {
+              GroupTitle(stringResource(R.string.downloads), Modifier.weight(1f))
+              Box(Modifier.offset(x = 4.dp)) { clear() }
+            }
+          }
+          if (shown.isEmpty()) item("none", wholeLine) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) }
+          items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.animateItem(), lines) }
+        }
       }
     }
   }
 }
 
 // Links
+
+private val mediaTitle: TextStyle
+  @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading)
+
+/**
+ * The bar of a download and a line about how it's going. Both have their room in every card, so that the cards are equally tall and nothing jumps when one is done.
+ * What went wrong takes the room of the bar as well.
+ */
+@Composable
+internal fun MediaProgress(item: MediaItem, hasBar: Boolean, style: TextStyle, color: Color) {
+  val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+  val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  Column(Modifier.fillMaxWidth().height(max(line * 2, line + 16.dp)), Arrangement.spacedBy(4.dp)) {
+    val words = item.details(LocalResources.current).map { it.keepingUnits() }
+    if (item.state == MediaItem.State.failed) return@Column Text(words.first(), color = MaterialTheme.colorScheme.error, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Box(Modifier.fillMaxWidth().height(12.dp), Alignment.Center) { if (hasBar) Bar(item.fraction ?: if (item.state == MediaItem.State.converting) 1.0 else 0.0, color, isMoving = item.isRunning) }
+    FittingText(words, Modifier.fillMaxWidth(), quiet, style)
+  }
+}
 
 /** The capsule that links are pasted into, with what there is to say about them. */
 @Composable
@@ -252,7 +295,8 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?, mo
       val place = composer.place ?: app.settings.downloadLocation
       Line()
       PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder, sides = 0.dp, hasNote = true) { composer.place = it }
-      MainButton(
+      // The button floats at the end of the page, where it's always seen. Outside a flip phone there's no room for that.
+      if (isTinyWindow) MainButton(
         stringResource(if (composer.ready.size == 1 && info.entries.isEmpty()) R.string.download_file else R.string.download_all), R.drawable.ic_download, !composer.isLooking, R.drawable.ic_arrow_down,
         composer.size(info)?.let { stringResource(R.string.about_size, Format.bytes(it)) }, isOnCard = true, act = composer::download)
     }
@@ -356,9 +400,12 @@ private fun LinkMenu(composer: ComposerModel, entry: LinkEntry) = Box {
 
 // Downloads
 
-/** One download. Touching it plays it or tries again, and everything else is in its menu and under it on both sides. */
+/**
+ * One download. Touching it plays it or tries again, and everything else is in its menu and under it on both sides.
+ * @param lines How many its title has room for, which are the same in all cards.
+ */
 @Composable
-private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
+private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines: Int) {
   val context = LocalContext.current
   val haptics = LocalHaptics.current
   val store = app.swirl.media
@@ -390,15 +437,10 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
         if (canPlay) Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), Alignment.Center) { Icon(painterResource(R.drawable.ic_play), null, Modifier.size(24.dp), Color.White) }
       }
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-        Text(item.title, style = MaterialTheme.typography.labelLarge, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis)
-        if (item.isActive || item.state == MediaItem.State.paused) {
-          val isConverting = item.state == MediaItem.State.converting
-          Bar(
-            item.fraction ?: if (isConverting) 1.0 else 0.0, if (item.state == MediaItem.State.paused) status.resting else if (isConverting) status.checking else status.download, isMoving = item.isRunning)
-        }
-        Text(
-          item.status(LocalResources.current), color = if (hasFailed) colors.error else colors.onSurfaceVariant, style = captionStyle, maxLines = if (hasLargeText) 8 else if (hasFailed) 3 else 2,
-          overflow = TextOverflow.Ellipsis)
+        Text(item.title.keepingUnits(), style = mediaTitle, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        val isConverting = item.state == MediaItem.State.converting
+        val color = if (item.state == MediaItem.State.paused) status.resting else if (isConverting) status.checking else status.download
+        MediaProgress(item, item.isActive || item.state == MediaItem.State.paused, captionStyle, color)
       }
       Box { MediaMenu(app, item, hasMenu, canPlay, resume) { hasMenu = false } }
     }

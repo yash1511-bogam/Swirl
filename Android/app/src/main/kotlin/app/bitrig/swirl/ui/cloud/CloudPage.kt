@@ -75,6 +75,7 @@ import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.logo
 import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.shell.foldMargin
 import app.bitrig.swirl.ui.theme.LocalFolds
 import app.bitrig.swirl.ui.theme.isInMiddle
 import app.bitrig.swirl.ui.theme.isMaterial
@@ -139,24 +140,24 @@ private fun AppleCloudPage(app: AppModel, state: CloudState) = WidePage(stringRe
   }
 }
 
-/** As many columns as fit, all equally wide. What's beside each other is equally tall. */
+/** As many columns as fit, all equally wide and equally tall. */
 @Composable
 private fun Columns(narrowest: Dp, spacing: Dp, content: @Composable () -> Unit) {
   val isFolded = LocalFolds.current.isInMiddle
   Layout(content) { measurables, constraints ->
-    val across = (if (isFolded) 24.dp else 12.dp).roundToPx()
+    val across = 12.dp.roundToPx()
     val down = spacing.roundToPx()
     val most = ((constraints.maxWidth + across) / (narrowest.roundToPx() + across)).coerceAtLeast(1)
     val count = if (isFolded && most > 1) most - most % 2 else most
-    val width = (constraints.maxWidth - across * (count - 1)) / count
-    val lines = measurables.chunked(count).map { line ->
-      val height = line.maxOf { it.maxIntrinsicHeight(width) }
-      line.map { it.measure(Constraints(width, width, height, Constraints.Infinity)) }
-    }
+    // Both sides of a fold keep as far away from it as everything else does.
+    val more = if (isFolded && count > 1) (foldMargin * 2).roundToPx() - across else 0
+    val width = (constraints.maxWidth - across * (count - 1) - more) / count
+    val height = measurables.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
+    val lines = measurables.map { it.measure(Constraints(width, width, height, Constraints.Infinity)) }.chunked(count)
     layout(constraints.maxWidth, (lines.sumOf { line -> line.maxOf { it.height } } + down * (lines.size - 1)).coerceAtLeast(0)) {
       var y = 0
       lines.forEach { line ->
-        line.forEachIndexed { index, card -> card.placeRelative(index * (width + across), y) }
+        line.forEachIndexed { index, card -> card.placeRelative(index * (width + across) + if (index >= count / 2) more else 0, y) }
         y += line.maxOf { it.height } + down
       }
     }

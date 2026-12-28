@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -66,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.bitrig.swirl.R
@@ -104,7 +105,6 @@ import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.HeaderButtons
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
-import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.color
@@ -112,9 +112,15 @@ import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
+import app.bitrig.swirl.ui.shell.ActionRow
+import app.bitrig.swirl.ui.shell.SoftEdge
 import app.bitrig.swirl.ui.shell.appleGlass
 import app.bitrig.swirl.ui.shell.barEnd
+import app.bitrig.swirl.ui.shell.fitsWords
+import app.bitrig.swirl.ui.shell.rowHeight
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isBroadWindow
+import app.bitrig.swirl.ui.theme.isLowWindow
 import app.bitrig.swirl.ui.theme.isTinyWindow
 import app.bitrig.swirl.ui.transfers.Figure
 import app.bitrig.swirl.ui.transfers.Figures
@@ -150,10 +156,9 @@ private val Section.sign
  * Everything about one transfer, as on the iPhone: TransferPage.swift. The numbers scroll away with the part that's shown, and the bar with
  * the parts stays at the top.
  * @param isBeside Whether it's beside the list on a tablet, instead of a page of its own.
- * @param isOnFold Whether it begins at the fold of a foldable. The main action is at the outer edge then, under the thumb.
  */
 @Composable
-internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isBeside: Boolean, isOnFold: Boolean, back: () -> Unit) {
+internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isBeside: Boolean, back: () -> Unit) {
   val pager = rememberPagerState(app.lastSection) { Section.entries.size }
   val lists = Section.entries.map { section ->
     val key = torrent.id + section.name
@@ -185,9 +190,11 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
   }
 
   val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-  val endInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   val top = topInset + if (isBeside) 0.dp else buttonsHeight
-  val end = if (isBeside) LocalFloatingSpace.current + endInset + 8.dp else barEnd()
+  // On the same line as the row under the list. An upright phone has a little less room for the buttons.
+  val end = barEnd()
+  val isRow = isBeside || isBroadWindow
+  val tall = if (isRow) rowHeight else 50.dp
   // About right until it's measured.
   var header by remember { mutableFloatStateOf(with(density) { 206.dp.toPx() }) }
   fun goneIn(index: Int) = lists.getOrNull(index)?.run { if (firstVisibleItemIndex == 0) min(firstVisibleItemScrollOffset.toFloat(), header) else header } ?: 0f
@@ -206,13 +213,13 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
   ) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, color), Alignment.TopCenter) {
       HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0) { index ->
-        val frame = PartFrame(lists[index], top + barRoom, with(density) { header.toDp() }, end + 50.dp + 24.dp)
+        val frame = PartFrame(lists[index], top + barRoom, with(density) { header.toDp() }, end + tall + 24.dp)
         CompositionLocalProvider(LocalPartFrame provides frame) { Part(app, torrent, details, Section.entries[index]) }
       }
       // What scrolls past the top fades under the buttons and the clock.
       Box(Modifier.fillMaxWidth().height(top + 12.dp).background(Brush.verticalGradient(0f to color, top / (top + 12.dp) to color.copy(alpha = 0.9f), 1f to color.copy(alpha = 0f))))
       DetailHeader(
-        torrent,
+        torrent, isBeside,
         Modifier.offset { IntOffset(0, (top.toPx() - gone()).toInt()) }.onSizeChanged { header = it.height.toFloat() }.graphicsLayer {
           val part = gone() / header.coerceAtLeast(1f)
           alpha = (1 - part * 1.4f).coerceIn(0f, 1f)
@@ -220,14 +227,12 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
           scaleX = if (isStill) 1f else 1 - 0.06f * part
           scaleY = scaleX
         })
-      Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(end + 50.dp + 32.dp)
-          .background(Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.35f to color.copy(alpha = 0.85f), 1f to color)))
+      SoftEdge(end + tall, Modifier.align(Alignment.BottomCenter))
     }
     if (!isBeside) Buttons(app, torrent, isCollapsed, back, Modifier.padding(top = topInset))
     SectionBar(
       { pager.currentPage + pager.currentPageOffsetFraction }, aim ?: pager.currentPage, backdrop, Modifier.offset { IntOffset(0, (top.toPx() + header - gone()).toInt()) }.padding(horizontal = 16.dp).readable(), ::go)
-    Actions(app, torrent, backdrop, isOnFold, Modifier.align(Alignment.BottomCenter).padding(bottom = end).padding(start = if (isOnFold) 24.dp else 16.dp, end = 16.dp).readable())
+    Actions(app, torrent, backdrop, isRow, isRow && !isLowWindow, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = end).readable())
   }
 }
 
@@ -279,36 +284,49 @@ private fun Buttons(app: AppModel, torrent: Torrent, hasTitle: Boolean, back: ()
 
 /** The name, how far it is, and the numbers that change. */
 @Composable
-private fun DetailHeader(torrent: Torrent, modifier: Modifier) {
+private fun DetailHeader(torrent: Torrent, isBeside: Boolean, modifier: Modifier) {
   val status = LocalStatusColors.current
   val quiet = if (torrent.errorMessage != null) status.error else MaterialTheme.colorScheme.onSurfaceVariant
   val density = LocalDensity.current
-  // Outside a flip phone the numbers that change most are enough, so that the parts can be seen without scrolling.
+  // Beside the list it begins on the line of the round buttons there. Outside a flip phone the numbers that change most are enough, so that the parts can be
+  // seen without scrolling, and on a phone on its side they're beside the name.
   val isTiny = isTinyWindow
-  Column(modifier.padding(start = 16.dp, end = 16.dp, top = if (isTiny) 0.dp else 4.dp, bottom = if (isTiny) 8.dp else 12.dp).readable(), Arrangement.spacedBy(if (isTiny) 8.dp else 16.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+  val isLow = !isTiny && !isBeside && isLowWindow
+  val name = @Composable { place: Modifier ->
+    Row(place, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
       val percent = Format.percent(torrent.shownProgress)
       val progress = "${stringResource(R.string.progress)} $percent"
-      Ring(torrent.shownProgress, torrent.activity.color, if (isTiny) 64.dp else 82.dp, Modifier.semantics(mergeDescendants = true) { contentDescription = progress }, isMoving = torrent.downloadRate >= 1) {
+      val isSmall = isTiny || isLow
+      Ring(torrent.shownProgress, torrent.activity.color, if (isSmall) 64.dp else 82.dp, Modifier.semantics(mergeDescendants = true) { contentDescription = progress }, isMoving = torrent.downloadRate >= 1) {
         // The ring doesn't grow with the words.
         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.1f))) {
-          Text(percent, style = (if (isTiny) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), maxLines = 1)
+          Text(percent, style = (if (isSmall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), maxLines = 1)
         }
       }
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(
-          torrent.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = if (isTiny) 2 else if (hasLargeText) 5 else 3, overflow = TextOverflow.Ellipsis)
+          torrent.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = if (isSmall) 2 else if (hasLargeText) 5 else 3, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
           Icon(painterResource(torrent.activity.icon), null, Modifier.size(17.dp), quiet)
-          Text(torrent.status(LocalResources.current), color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          Text(torrent.status(LocalResources.current), color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = if (isLow) 1 else 3, overflow = TextOverflow.Ellipsis)
         }
       }
     }
+  }
+  val figures = @Composable { place: Modifier ->
     Figures(listOf(
       Figure(stringResource(R.string.download), Format.rate(torrent.downloadRate), R.drawable.ic_arrow_down, status.download),
       Figure(stringResource(R.string.upload), Format.rate(torrent.uploadRate), R.drawable.ic_arrow_up, status.upload),
       Figure(stringResource(R.string.remaining), if (torrent.isComplete) "—" else Format.eta(torrent.eta)), Figure(stringResource(R.string.size), if (torrent.hasMetadata) Format.bytes(torrent.wantedSize) else "—"),
-      Figure(stringResource(R.string.sort_seeds), count(torrent.connectedSeeds, torrent.swarmSeeds)), Figure(stringResource(R.string.sort_peers), count(torrent.connectedPeers, torrent.swarmLeechers))).take(if (isTiny) 3 else 6))
+      Figure(stringResource(R.string.sort_seeds), count(torrent.connectedSeeds, torrent.swarmSeeds)), Figure(stringResource(R.string.sort_peers), count(torrent.connectedPeers, torrent.swarmLeechers))).take(if (isTiny || isLow) 3 else 6), place)
+  }
+  val sides = modifier.padding(start = 16.dp, end = 16.dp, top = if (isTiny || isLow) 0.dp else if (isBeside) 8.dp else 4.dp, bottom = if (isTiny || isLow) 8.dp else 12.dp).readable()
+  if (isLow) Row(sides, Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+    name(Modifier.weight(1f))
+    figures(Modifier.weight(1f))
+  } else Column(sides, Arrangement.spacedBy(if (isTiny) 8.dp else 16.dp)) {
+    name(Modifier)
+    figures(Modifier)
   }
 }
 
@@ -326,12 +344,13 @@ private fun SectionBar(at: () -> Float, chosen: Int, backdrop: Backdrop, modifie
   val ink = MaterialTheme.colorScheme.onSurface
   val count = Section.entries.size
   val pick by rememberUpdatedState(go)
+  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
   Row(
     modifier.height(barHeight).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).padding(4.dp)
-      .pointerInput(Unit) {
+      .pointerInput(isMirrored) {
         awaitEachGesture {
           val down = awaitFirstDown()
-          fun point(x: Float) = pick((x / size.width * count).toInt().coerceIn(0, count - 1))
+          fun point(x: Float) = pick(((if (isMirrored) size.width - x else x) / size.width * count).toInt().coerceIn(0, count - 1))
           point(down.position.x)
           while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }?.takeIf { it.pressed } ?: break
@@ -345,7 +364,8 @@ private fun SectionBar(at: () -> Float, chosen: Int, backdrop: Backdrop, modifie
         // It stretches while it's on its way, like a drop.
         val stretch = abs(sin(at() * Math.PI)).toFloat()
         val lens = Size(each * (1 + 0.12f * stretch), size.height * (1 - 0.06f * stretch))
-        drawRoundRect(accent.copy(alpha = 0.2f), Offset(at() * each + (each - lens.width) / 2, (size.height - lens.height) / 2), lens, CornerRadius(lens.height / 2))
+        val left = (if (isMirrored) count - 1 - at() else at()) * each
+        drawRoundRect(accent.copy(alpha = 0.2f), Offset(left + (each - lens.width) / 2, (size.height - lens.height) / 2), lens, CornerRadius(lens.height / 2))
       }.selectableGroup(),
   ) {
     // Six of them have to fit, so they don't follow large text sizes.
@@ -377,67 +397,62 @@ private fun SectionBar(at: () -> Float, chosen: Int, backdrop: Backdrop, modifie
   }
 }
 
-/** The things done most, on glass at the bottom where the thumb is. */
+/**
+ * The things done most, on glass at the bottom where the thumb is.
+ * @param isRow Whether it's in the row at the end of a wide window, which has measures of its own.
+ * @param isTurned Whether the main one is at the outer edge. A phone has it first.
+ */
 @Composable
-private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, isTurned: Boolean, modifier: Modifier) {
+private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, isRow: Boolean, isTurned: Boolean, modifier: Modifier) {
   val haptics = LocalHaptics.current
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
   val isInCloud = torrent.destination != null
+  val round = if (isRow) rowHeight else 50.dp
   val density = LocalDensity.current
   // The bar has one height, so its words don't follow the largest text sizes.
   CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
-    val main = @Composable { place: Modifier ->
+    val style = MaterialTheme.typography.titleMedium
+    val words = listOf(stringResource(R.string.pause), stringResource(R.string.resume))
+    val main = @Composable { place: Modifier, hasWord: Boolean ->
       Box(
-        place.height(50.dp).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
+        place.height(round).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
           .clickable(interaction, null, role = Role.Button) {
             haptics.switched(isResting)
             app.transfers.togglePause(ids)
           }.padding(horizontal = 12.dp), Alignment.Center,
       ) {
         AnimatedContent(isResting, transitionSpec = { fadeIn(Springs.light()) togetherWith fadeOut(Springs.light()) }, contentAlignment = Alignment.Center, label = "pause") { resumes ->
+          val word = words[if (resumes) 1 else 0]
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(if (resumes) R.drawable.ic_play else R.drawable.ic_pause), null, Modifier.size(24.dp), Color.White)
-            val style = MaterialTheme.typography.titleMedium
-            Text(
-              stringResource(if (resumes) R.string.resume else R.string.pause), Modifier.weight(1f, fill = false), Color.White, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-              autoSize = TextAutoSize.StepBased(10.sp, style.fontSize, 0.5.sp))
+            Icon(painterResource(if (resumes) R.drawable.ic_play else R.drawable.ic_pause), word.takeIf { !hasWord }, Modifier.size(24.dp), Color.White)
+            if (hasWord) Text(
+              word, Modifier.weight(1f, fill = false), Color.White, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(10.sp, style.fontSize, 0.5.sp))
           }
         }
       }
     }
-    val others = @Composable {
-      if (isInCloud) RoundAction(R.drawable.ic_cloud, stringResource(R.string.show_in_cloud), backdrop) { app.reveal(torrent.id) }
-      else {
-        RoundAction(R.drawable.ic_line_folder, stringResource(R.string.show_in_files), backdrop) { app.reveal(torrent.id) }
-        RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) }
-      }
-      RoundAction(R.drawable.ic_line_share, stringResource(R.string.share), backdrop) { share(app, ids) }
-    }
-    val removal = @Composable { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } }
-    Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-      // A thumb that rests at the edge shouldn't be on the one that removes it.
-      if (isTurned) {
-        removal()
-        others()
-        main(Modifier.weight(1f))
-      } else {
-        main(Modifier.weight(1f))
-        others()
-        removal()
-      }
+    val rounds = listOfNotNull<@Composable () -> Unit>(
+      { RoundAction(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files), backdrop, round) { app.reveal(torrent.id) } },
+      if (isInCloud) null else { { RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop, round) { app.transfers.recheck(ids) } } },
+      { RoundAction(R.drawable.ic_line_share, stringResource(R.string.share), backdrop, round) { share(app, ids) } },
+      { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, round, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
+    if (isRow) ActionRow(rounds, isTurned, modifier) { place, wide -> main(place, wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)) }
+    else Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      main(Modifier.weight(1f), true)
+      rounds.forEach { it() }
     }
   }
 }
 
 @Composable
-private fun RoundAction(icon: Int, label: String, backdrop: Backdrop, color: Color = MaterialTheme.colorScheme.onSurface, act: () -> Unit) {
+private fun RoundAction(icon: Int, label: String, backdrop: Backdrop, size: Dp, color: Color = MaterialTheme.colorScheme.onSurface, act: () -> Unit) {
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   Box(
-    Modifier.size(50.dp).sinks(interaction, 0.9f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).clickable(interaction, null, role = Role.Button, onClick = act).semantics { contentDescription = label },
+    Modifier.size(size).sinks(interaction, 0.9f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).clickable(interaction, null, role = Role.Button, onClick = act).semantics { contentDescription = label },
     Alignment.Center,
   ) { Icon(painterResource(icon), null, Modifier.size(25.dp), color) }
 }

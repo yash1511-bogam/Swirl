@@ -49,7 +49,8 @@ internal object DemoData {
     torrent(7, "Sintel (2010) 1080p", Activity.checking, 0.66, 1_120_000_000, check = 0.66, folder = folder),
     torrent(8, "NASA Earth Observatory Imagery", Activity.stopped, 1.0, 48_200_000_000, ratio = 0.71, trackers = listOf("academictorrents.com"), folder = folder),
     torrent(9, "OpenStreetMap Planet Extract", Activity.error, 0.31, 72_400_000_000, trackers = listOf("academictorrents.com"), error = "The disk is full. Free some space, then resume.", folder = folder),
-  )
+    // Pictures for the stores have nothing in them that went wrong.
+  ).filter { it.activity != Activity.error || !Swirl.demoIsForStores }
 
   fun files(torrent: Torrent): List<TorrentFile> {
     val video = torrent.name.contains("Bunny") || torrent.name.contains("Movie") || torrent.name.contains("Sintel")
@@ -64,10 +65,24 @@ internal object DemoData {
 
   private val clients = listOf("qBittorrent 5.1.2", "Transmission 4.1", "libtorrent 2.0.11", "Deluge 2.2", "µTorrent 3.6", "BiglyBT 4.0")
 
+  fun pieceLength(size: Long): Long {
+    var length = 1L shl 20
+    while (size / length > 600) length *= 2
+    return length
+  }
+
+  /** Together they're as large as the torrent. Only the last one may be smaller. */
+  fun pieceCount(size: Long): Int = pieceLength(size).let { ((size + it - 1) / it).toInt() }.coerceAtLeast(1)
+
   fun details(torrent: Torrent, files: List<TorrentFile>, trackers: List<Tracker>): Details {
-    val random = Random(torrent.id.hashCode())
-    val count = 1_200
-    val have = BooleanArray(count) { random.nextDouble() < torrent.progress }
+    // Always the same ones, as many as the progress says, and few enough that the map has a tile for each.
+    val random = Random(26)
+    val pieceLength = pieceLength(torrent.wantedSize)
+    val count = pieceCount(torrent.wantedSize)
+    val order = (0 until count).shuffled(random)
+    val done = (count * torrent.progress).toInt()
+    val have = BooleanArray(count).also { have -> order.take(done).forEach { have[it] = true } }
+    val coming = if (torrent.activity == Activity.downloading) order.drop(done).take(14).associateWith { random.nextDouble(0.1, 0.9) } else emptyMap()
     val bits = ByteArray((count + 7) / 8)
     have.forEachIndexed { i, it -> if (it) bits[i / 8] = (bits[i / 8].toInt() or (0x80 shr (i % 8))).toByte() }
     return Details(
@@ -80,17 +95,16 @@ internal object DemoData {
       },
       trackers = trackers,
       pieces = Pieces(
-        count, 4_194_304, have.count { it }, Base64.getEncoder().encodeToString(bits), List(count) { random.nextInt(1, 40) },
-        (0 until count).filter { !have[it] }.take(14).associateWith { Random.nextDouble(0.1, 0.9) }),
+        count, pieceLength, done, Base64.getEncoder().encodeToString(bits), List(count) { random.nextInt(1, 41) }, coming),
       events = listOf(
-        Event(now() - 40, Event.Kind.info, "Piece 812 verified"),
+        Event(now() - 40, Event.Kind.info, "Piece 212 verified"),
         Event(now() - 300, Event.Kind.warning, "Tracker torrent.example.org timed out"),
         Event(now() - 900, Event.Kind.info, "Started"), Event(now() - 960, Event.Kind.info, "Added")),
       speedHistory = List(120) { i ->
-        val at = i + now() / 2.5
+        val at = if (Swirl.demoIsForStores) i.toDouble() else i + now() / 2.5
         SpeedSample(now() + (i - 120) * 2.5, torrent.downloadRate * (0.75 + 0.25 * sin(at / 9)), torrent.uploadRate * (0.8 + 0.2 * cos(at / 7)))
       },
-      comment = "Official release image.", createdBy = "mktorrent 1.1", creationDate = now() - 86_400 * 12, pieceLength = 4_194_304,
+      comment = "Official release image.", createdBy = "mktorrent 1.1", creationDate = now() - 86_400 * 12, pieceLength = pieceLength,
       contentUrl = "file://${torrent.savePath}/${torrent.name}")
   }
 
@@ -100,10 +114,13 @@ internal object DemoData {
       now() + 1_500, 0.084),
     Tracker("https://torrent.example.org/announce", 1, Tracker.State.failed, message = "Connection timed out"))
 
+  /** As fast as in the samples of the iPhone and the Mac, so that the totals are the same everywhere. */
+  const val MEDIA_RATE = 9_400_000.0
+
   fun media(folder: String): List<MediaItem> = listOf(
     MediaItem(
-      "m1", "https://example.org/1", "Big Buck Bunny – 60 fps 4K", "Blender", 635.0, folder = folder, state = MediaItem.State.downloading,
-      fraction = 0.58, receivedBytes = 181_000_000, totalBytes = 312_976_000, bytesPerSecond = 3_400_000.0, eta = 38.0, stream = "demo",
+      "m1", "https://example.org/big-buck-bunny", "Big Buck Bunny – 60 fps 4K", "Blender Studio", 635.0, folder = folder, state = MediaItem.State.downloading,
+      fraction = 0.58, receivedBytes = 181_000_000, totalBytes = 312_976_000, bytesPerSecond = MEDIA_RATE, eta = 14.0, stream = "demo",
       thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg"),
     MediaItem(
       "m2", "https://example.org/2", "Sprite Fright – Soundtrack", "Blender Studio", 214.0, options = MediaOptions(kind = MediaKind.audio),
@@ -138,8 +155,8 @@ internal object DemoData {
       listOf(linux, films),
       mapOf(
         linux.id to listOf(
-          item(linux, 1, "Ubuntu 26.04 LTS Desktop (arm64)", 6_420_000_000, true, true), item(linux, 2, "Fedora 44 Workstation Live", 2_340_000_000),
-          item(linux, 5, "Arch Linux 2026.12.01", 1_310_000_000), item(linux, 9, "openSUSE Tumbleweed Snapshot 20261220", 4_800_000_000, true)),
+          item(linux, 1, "Ubuntu 26.04 LTS Desktop (arm64)", 6_420_000_000, true, true), item(linux, 2, "Fedora Workstation 44 Live", 2_340_000_000, done = true),
+          item(linux, 5, "Arch Linux 2026.12.01", 1_310_000_000, done = true), item(linux, 9, "openSUSE Tumbleweed Snapshot 20261220", 4_800_000_000, true)),
         films.id to listOf(
           item(films, 3, "Sprite Fright (4K HDR)", 3_100_000_000), item(films, 7, "Charge – Open Movie 1080p", 612_000_000, true),
           item(films, 12, "Cosmos Laundromat 2K", 980_000_000, true))))
@@ -147,7 +164,7 @@ internal object DemoData {
 
   fun mediaInfo(url: String) = MediaInfo(
     title = if ("list" in url) "Blender Open Movies" else if (Swirl.demoIsForStores) "Big Buck Bunny – 60 fps 4K" else "Charge – Blender Open Movie",
-    author = "Blender Studio", duration = 255.0, thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg".takeIf { Swirl.demoIsForStores },
+    author = "Blender Studio", duration = if (Swirl.demoIsForStores) 635.0 else 255.0, thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg".takeIf { Swirl.demoIsForStores },
     qualities = listOf(
       MediaInfo.Quality(2160, 60, 612_000_000), MediaInfo.Quality(1440, 60, 318_000_000), MediaInfo.Quality(1080, 60, 164_000_000),
       MediaInfo.Quality(720, 30, 82_000_000), MediaInfo.Quality(480, 30, 41_000_000), MediaInfo.Quality(360, 30, 22_000_000)),

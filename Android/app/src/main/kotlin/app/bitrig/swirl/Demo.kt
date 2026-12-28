@@ -85,7 +85,7 @@ object Demo {
     }
     intent.getStringExtra("media")?.let(app::downloadMedia)
     listOf("tap", "hold", "fill", "find").forEach { action -> intent.getStringExtra(action)?.let { touch(app.localized, it, action, intent.getStringExtra("with")) } }
-    intent.getIntExtra("step", 0).let { if (it > 0) announce(app, it) }
+    intent.getIntExtra("step", 0).let { if (it > 0) announce(app, it, intent.getStringExtra("measure")) }
     intent.getStringExtra("call")?.let { call(app, it, intent.getStringExtra("args") ?: "{}") }
   }
 
@@ -111,8 +111,11 @@ object Demo {
     return roots.flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }
   }
 
-  /** Says in the log that a step is done, once nothing has moved for a while. */
-  private fun announce(app: AppModel, step: Int) {
+  /**
+   * Says in the log that a step is done, once nothing has moved for a while.
+   * @param measured Writes where everything is that can be touched, in dp, under this name.
+   */
+  private fun announce(app: AppModel, step: Int, measured: String?) {
     app.viewModelScope.launch {
       var before = emptyList<Any>()
       var still = 0
@@ -124,7 +127,21 @@ object Demo {
         before = now
         delay(70)
       }
+      if (measured != null) measure(app.localized, measured)
       Log.i("SwirlReady", "step $step")
+    }
+  }
+
+  private fun measure(context: Context, name: String) {
+    val density = context.resources.displayMetrics.density
+    val nodes = nodes()
+    fun words(node: SemanticsNode): List<String> = listOfNotNull(
+      node.config.getOrNull(SemanticsProperties.TestTag), node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(), node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text })
+    fun all(node: SemanticsNode): List<String> = words(node) + node.children.flatMap(::all)
+    Log.i("SwirlSize", "$name|window|0|0|${nodes.maxOf { it.boundsInWindow.right } / density}|${nodes.maxOf { it.boundsInWindow.bottom } / density}")
+    nodes.filter { SemanticsActions.OnClick in it.config || SemanticsActions.SetText in it.config || SemanticsProperties.TestTag in it.config || SemanticsProperties.Heading in it.config }.forEach { node ->
+      val place = node.boundsInWindow
+      if (!place.isEmpty) Log.i("SwirlSize", "$name|${all(node).firstOrNull().orEmpty().take(40)}|${place.left / density}|${place.top / density}|${place.right / density}|${place.bottom / density}")
     }
   }
 

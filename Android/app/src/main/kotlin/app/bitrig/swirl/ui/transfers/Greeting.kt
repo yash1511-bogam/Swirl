@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,7 +19,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Swirl
@@ -43,10 +41,7 @@ fun Greeting(moving: Moving, finished: Int, modifier: Modifier = Modifier, forge
     FillingAppIcon(if (finished > 0) 1.0 else moving.progress, 40.dp)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
       Text(stringResource(greeting(if (Swirl.demoIsForStores) 9 else Calendar.getInstance().get(Calendar.HOUR_OF_DAY))), style = MaterialTheme.typography.titleMedium)
-      if (hasLargeText) Text(news(moving, finished), color = MaterialTheme.colorScheme.onSurfaceVariant, style = style, maxLines = 3, overflow = TextOverflow.Ellipsis)
-      else Text(
-        news(moving, finished), color = MaterialTheme.colorScheme.onSurfaceVariant, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(12.sp, style.fontSize, 0.5.sp))
+      Text(news(moving, finished), color = MaterialTheme.colorScheme.onSurfaceVariant, style = style, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis)
     }
     if (finished > 0) ActionIcon(R.drawable.ic_close, stringResource(R.string.close), Modifier.takes(44.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, act = forget)
   }

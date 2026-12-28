@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -76,12 +77,12 @@ import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.system.keepingUnits
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.MainButton
 import app.bitrig.swirl.ui.add.Note
 import app.bitrig.swirl.ui.add.PlaceRow
 import app.bitrig.swirl.ui.parts.ActionIcon
-import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
@@ -103,9 +104,11 @@ import app.bitrig.swirl.ui.parts.detail
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.readable
-import app.bitrig.swirl.ui.parts.status
+import app.bitrig.swirl.ui.parts.readableWidth
+import app.bitrig.swirl.ui.parts.titleLines
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.theme.isTinyWindow
 import java.io.File
 
 /** Downloads from the web: a place to paste links, with everything downloaded so far below it. */
@@ -123,25 +126,30 @@ fun MediaPage(app: AppModel) {
     stringResource(R.string.video_audio),
     actions = { if (items.isNotEmpty()) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
   ) { padding ->
-    LazyColumn(
-      Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
-      // With nothing else on the page, what's there is in the middle.
-      verticalArrangement = Arrangement.spacedBy(8.dp, if (isWelcoming && composer.links.isEmpty()) Alignment.CenterVertically else Alignment.Top), horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      if (isWelcoming && composer.links.isEmpty()) item("welcome") {
-        Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem(), R.drawable.ic_video_library)
-      }
-      item("composer") { Composer(app, composer, isWelcoming, Modifier.readable()) }
-      if (items.isNotEmpty()) {
-        item("title") {
-          SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
-            if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
-          }
+    BoxWithConstraints {
+      // Every card has room for as many lines as the longest title needs, beside its picture and two buttons.
+      val room = (maxWidth - 32.dp).coerceAtMost(readableWidth) - 252.dp
+      val lines = titleLines(shown.map { it.title.keepingUnits() }, MaterialTheme.typography.titleSmall, room, if (hasLargeText) 4 else 2)
+      LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+        // With nothing else on the page, what's there is in the middle.
+        verticalArrangement = Arrangement.spacedBy(8.dp, if (isWelcoming && composer.links.isEmpty()) Alignment.CenterVertically else Alignment.Top), horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        if (isWelcoming && composer.links.isEmpty()) item("welcome") {
+          Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem(), R.drawable.ic_video_library)
         }
-        query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
-        if (shown.isEmpty()) item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
-        items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.readable().animateItem()) }
+        item("composer") { Composer(app, composer, isWelcoming, Modifier.readable()) }
+        if (items.isNotEmpty()) {
+          item("title") {
+            SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
+              if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
+            }
+          }
+          query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
+          if (shown.isEmpty()) item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
+          items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.readable().animateItem(), lines) }
+        }
       }
     }
   }
@@ -235,6 +243,8 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?) {
     Column(Modifier.clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainer)) {
       PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder) { composer.place = it }
     }
+    // Elsewhere the button floats at the end of the page, where it's always seen.
+    if (!isTinyWindow) return@Column
     composer.size(info)?.let { Text(stringResource(R.string.about_size, Format.bytes(it)), Modifier.align(Alignment.CenterHorizontally), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
     MainButton(stringResource(if (composer.ready.size == 1 && info.entries.isEmpty()) R.string.download_file else R.string.download_all), R.drawable.ic_download, !composer.isLooking, act = composer::download)
   }
@@ -316,7 +326,7 @@ private fun ColumnScope.LinkList(composer: ComposerModel) {
 fun play(context: Context, item: MediaItem) = PlayerActivity.open(context, PlayRequest.media(item.id, item.title))
 
 @Composable
-private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
+private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines: Int) {
   val context = LocalContext.current
   val store = app.swirl.media
   val colors = MaterialTheme.colorScheme
@@ -343,13 +353,9 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
         }
       }
       Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis)
-        if (item.isActive || item.state == MediaItem.State.paused) {
-          Bar(item.fraction ?: 0.0, if (item.state == MediaItem.State.paused) LocalStatusColors.current.resting else LocalStatusColors.current.download, isMoving = item.isRunning)
-        }
-        Text(
-          item.status(LocalResources.current), color = if (item.state == MediaItem.State.failed) colors.error else colors.onSurfaceVariant,
-          style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), maxLines = if (item.state == MediaItem.State.finished && !hasLargeText) 2 else if (hasLargeText) 8 else 3, overflow = TextOverflow.Ellipsis)
+        Text(item.title.keepingUnits(), style = MaterialTheme.typography.titleSmall, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        val color = if (item.state == MediaItem.State.paused) LocalStatusColors.current.resting else LocalStatusColors.current.download
+        MediaProgress(item, item.isActive || item.state == MediaItem.State.paused, MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color)
       }
       when {
         item.isActive -> ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { store.pause(item.id) }

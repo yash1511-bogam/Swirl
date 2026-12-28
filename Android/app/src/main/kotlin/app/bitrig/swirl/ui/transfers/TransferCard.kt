@@ -102,7 +102,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           torrent.name, Modifier.weight(1f), style = if (isCompact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
-          maxLines = if (hasLargeText) 4 else if (isCompact) 1 else 2, overflow = TextOverflow.MiddleEllipsis.takeIf { isCompact && !hasLargeText } ?: TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+          maxLines = if (hasLargeText) 4 else if (isCompact) 1 else 3, overflow = TextOverflow.MiddleEllipsis.takeIf { isCompact && !hasLargeText } ?: TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
         val priority = TransferPriority.of(torrent.priority)
         if (priority != TransferPriority.normal) {
           Icon(
@@ -116,7 +116,7 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
           if (isCompact) "${Format.percent(torrent.shownProgress, true)} · $status" else status, Modifier.weight(1f), if (torrent.errorMessage != null) color else MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = if (torrent.errorMessage != null) 3 else if (hasLargeText) 2 else 1, overflow = TextOverflow.Ellipsis)
+          style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = if (torrent.errorMessage != null) 3 else if (hasLargeText || !isCompact) 2 else 1, overflow = TextOverflow.Ellipsis)
         if (!isCompact && torrent.hasMetadata) Text(
           if (torrent.isComplete) Format.bytes(torrent.wantedSize) else Format.percent(torrent.shownProgress, true), color = MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
