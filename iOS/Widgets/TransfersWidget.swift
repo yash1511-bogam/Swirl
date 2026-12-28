@@ -327,13 +327,14 @@ struct StandByWidget: View {
   private var tall: some View {
     let transfers = state.transfers.filter { !$0.isComplete && !$0.isPaused }
     return VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top) {
-        arrow(104)
+      // iOS puts the Live Activity's symbol into the upper corner, over the widget.
+      arrow(104)
+      Spacer(minLength: 8)
+      HStack(spacing: 12) {
+        number(100)
         Spacer(minLength: 0)
         button(60)
       }
-      Spacer(minLength: 8)
-      number(100)
       if let remaining { Text(remaining).font(.title2.weight(.medium)).opacity(0.6).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
       if !isIdle { bar(14).padding(.vertical, 16) }
       if !isPaused, !isIdle { speeds }

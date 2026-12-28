@@ -43,33 +43,6 @@ final class LiveActivityController {
     activity = TransferActivity.activities.first { $0.activityState == .active || $0.activityState == .stale }
     let spare = Set(TransferActivity.activities.map(\.id)).subtracting([activity?.id].compactMap(\.self))
     Task { await Self.end(spare, with: nil, after: .immediate) }
-    #if DEBUG
-    if ProcessInfo.processInfo.arguments.contains("-alert") {
-      NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated {
-          let time = UIApplication.shared.beginBackgroundTask()
-          Task {
-            try? await Task.sleep(for: .seconds(24))
-            self?.comeForward()
-            try? await Task.sleep(for: .seconds(3))
-            UIApplication.shared.endBackgroundTask(time)
-          }
-        }
-      }
-    }
-    #endif
-  }
-
-  /// Opens the activity where the system shows it small.
-  func comeForward() {
-    guard let activity, let state = lastState, !state.isPaused else { return }
-    let id = activity.id
-    Task { await Self.alert(id, state) }
-  }
-
-  nonisolated private static func alert(_ id: String, _ state: State) async {
-    let note = AlertConfiguration(title: "\(state.title)", body: "\(state.title)", sound: .default)
-    for activity in TransferActivity.activities where activity.id == id { await activity.update(content(state), alertConfiguration: note) }
   }
 
   var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }

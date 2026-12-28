@@ -6,7 +6,7 @@ Everything is in [`Store Pictures`](../Store%20Pictures), sorted by store and de
 | --- | --- | --- |
 | iPhone 6.9″ · 9 | 1320 × 2868 | `App Store/iPhone/6.9 inch` |
 | iPhone 6.3″ · 9 | 1206 × 2622 | `App Store/iPhone/6.3 inch` |
-| iPhone Duo, open · 6 | 2853 × 2007 | `App Store/iPhone Foldable/Inner Screen` |
+| iPhone Duo, open · 7 | 2853 × 2007 | `App Store/iPhone Foldable/Inner Screen` |
 | iPhone Duo, closed · 3 | 1398 × 2034 | `App Store/iPhone Foldable/Outer Screen` |
 | iPad · 8 | 2752 × 2064 | `App Store/iPad` |
 | Mac · 7 | 2880 × 1800 | `App Store/Mac` |
@@ -28,7 +28,9 @@ App Store Connect makes the pictures for smaller iPhones and iPads from these.
      `SystemTests` takes the Lock Screen (`testLiveActivity`) and the widgets (`testWidgets`)
      to `build/screens/ios/system`; copy them to `live.png` and `widgets.png` in the set's folder in `build/store`. Give a simulator time to settle first: iOS stops what
      draws them if it's too slow.
-   - iPhone Duo: the UI test `FoldTests` in the same way.
+   - iPhone Duo: the UI test `FoldTests` in the same way. StandBy is set up by hand: phone half open and upright, on the Lock Screen, then
+     `xcrun devicectl device settings standby --device <udid> --show --duration 300`. Hold a widget to choose others, and take the picture with
+     `simctl io <udid> screenshot --display=3 build/store/iphone-duo/standby.png`. The outer display has no StandBy in the simulator.
    - Android: `Android/tools/store-shots.sh`, and for foldables `AVD=<one with a hinge> Android/tools/store-shots.sh Android/tools/scenes-store-fold.txt`
    - Mac: `Scripts/store/mac-screens.sh <debug build of Swirl.app>`
 2. `Scripts/store/devices.sh` gets the pictures of the devices from their makers. Apple's come with a licence to agree to, and none of them may be
@@ -41,7 +43,8 @@ App Store Connect makes the pictures for smaller iPhones and iPads from these.
   made-up data; suitable for all ages. The iPhone 18 Pro, iPhone Duo and iPad Pro (M5) are Apple's own
   [product bezels](https://developer.apple.com/design/resources/#product-bezels), upright and whole as its
   [marketing guidelines](https://developer.apple.com/app-store/marketing/guidelines/) ask, with nothing over the screen. In the last picture one
-  device covers part of another, which goes further than they do. If Apple objects, take `behind` out of `listing.json` and render again.
+  device covers part of another, and for StandBy the iPhone Duo is bent at its fold (`bend`), which both go further than they do. If Apple objects, take
+  `behind` or `bend` out of `listing.json` and render again.
   ([Sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/),
   [App Review Guidelines 2.3](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata))
 - **Google:** 16:9 or 9:16 with at least 1080 pixels, which lets them be used for recommendations; words on less than a fifth of the picture; no “best”,
@@ -52,7 +55,7 @@ App Store Connect makes the pictures for smaller iPhones and iPads from these.
   [sizes for foldables](https://developer.android.com/google/play/requirements/screenshots-android-cli))
 - **Design:** a set is one picture. Sheets of matte paper in the warm colours from the middle of Swirl's arrow go through it from the first part to
   the last, where the paper turns light. The app is dark, and light once at the end. Every picture shows one whole screen: no pop-ups, no outlines, no
-  glows, no gradients in words. Words are aligned left, in two tones, with one idea each. The colours in the screens are the app's own: the Mac app has the
+  glows, no gradients in words. Words are aligned left, in two tones, with one idea each. StandBy has none: there it's only the iPhone. The colours in the screens are the app's own: the Mac app has the
   standard accent colour of macOS, and Android shows Swirl's own look, which is the default there. Its wallpaper is the same paper.
 - **Beyond the app:** each set has the widgets, and the ones for phones and tablets have the lock screen. A Mac's lock screen shows nothing from apps.
   Google takes at most 8 pictures for each kind of device, and Apple 10.
@@ -87,7 +90,8 @@ For Play Console, and for the web.
 | iPhone Duo, open 3 | Folders, films and music in a connected cloud storage |
 | iPhone Duo, open 4 | A transfer’s page with a map of the pieces that have arrived |
 | iPhone Duo, open 5 | Items from two feeds, each with a download button |
-| iPhone Duo, open 6 | The app in light colours, and in dark ones behind it |
+| iPhone Duo, open 6 | StandBy on a black display, with the progress, the speeds and the time that is left |
+| iPhone Duo, open 7 | The app in light colours, and in dark ones behind it |
 | iPhone Duo, closed 1 | List of transfers with progress rings, speeds and the time that is left |
 | iPhone Duo, closed 2 | A transfer’s page with a map of the pieces that have arrived |
 | iPhone Duo, closed 3 | Overview with total progress, a speed chart and everything that’s moving |

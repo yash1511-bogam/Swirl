@@ -13,6 +13,8 @@ struct Listing: Decodable {
     let file: String, screen: String, title: String, detail: String, alt: String
     /// A second device, behind the first.
     let behind: String?
+    /// How far each half of a foldable is turned towards the viewer, in degrees. It stands half open then.
+    let bend: Double?
     /// The same device closed, beside the open one.
     let closed: String?
   }
@@ -224,9 +226,19 @@ struct Picture: View {
         device(closed, in: pair.closed)
         device(screen, in: pair.open)
       }
+    } else if let bend = shot.bend, let image = standing(screen, bend) {
+      let fit = min(room.width / CGFloat(image.width), room.height / CGFloat(image.height))
+      Image(decorative: image, scale: 1).resizable().interpolation(.high).frame(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
+        .shadow(color: .black.opacity(0.34), radius: unit * 0.020, y: unit * 0.022)
     } else {
       device(screen, in: room)
     }
+  }
+
+  /// A foldable that stands half open like a book. Its picture is bent at the fold and seen from a little above the middle.
+  private func standing(_ shown: Shown, _ bend: Double) -> CGImage? {
+    let renderer = ImageRenderer(content: device(shown, in: shown.size, hasShadow: false))
+    return renderer.cgImage.flatMap { bent($0, by: bend * .pi / 180) }
   }
 
   /// How large a closed device and the open one beside it are. Both are to the same scale, as they'd be on a table.
@@ -238,7 +250,7 @@ struct Picture: View {
     return (small, large, gap, small.width + gap + large.width)
   }
 
-  private func device(_ shown: Shown, in room: CGSize) -> some View {
+  private func device(_ shown: Shown, in room: CGSize, hasShadow: Bool = true) -> some View {
     let whole = shown.size, frame = shown.frame, mask = shown.mask
     let fit = min(room.width / whole.width, room.height / whole.height)
     let corner = (shown.device?.corner ?? 0) * fit, trailing = (shown.device?.trailingCorner ?? shown.device?.corner ?? 0) * fit
@@ -265,8 +277,73 @@ struct Picture: View {
     }
     .frame(width: whole.width * fit, height: whole.height * fit)
     // No light edges and no halos: only the short shadow of something that lies on paper.
-    .shadow(color: .black.opacity(0.30), radius: unit * 0.014, y: unit * 0.010)
+    .shadow(color: .black.opacity(hasShadow ? 0.30 : 0), radius: hasShadow ? unit * 0.014 : 0, y: hasShadow ? unit * 0.010 : 0)
   }
+}
+
+/// Bends a picture around the upright line in its middle, both sides towards the viewer, with the soft curve that a folding display has there.
+private func bent(_ image: CGImage, by angle: Double) -> CGImage? {
+  let width = image.width, height = image.height, fine = 2
+  func canvas(_ width: Int, _ height: Int) -> CGContext? {
+    CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  }
+  guard let flat = canvas(width, height) else { return nil }
+  flat.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+  guard let source = flat.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+
+  // Half of the surface, from the fold outwards: where each part of it is, and how much nearer than the fold.
+  let half = Double(width) / 2, curve = Double(width) * 0.055, eye = Double(width) * 2.4, above = Double(height) * 0.30, step = 0.25
+  var places: [(across: Double, nearer: Double)] = [], x = 0.0, z = 0.0
+  for index in 0...Int(half / step) {
+    let nearer = eye / (eye - z)
+    places.append((x * nearer, nearer))
+    let turned = angle * min(Double(index) * step / curve, 1)
+    x += cos(turned) * step
+    z += sin(turned) * step
+  }
+  let reach = places.last!.across, nearest = places.last!.nearer
+  // The eye is above the middle, so the lower edges come forward more than the upper ones go up.
+  let top = -(Double(height) / 2 - above) * (nearest - 1), low = Double(height) + (Double(height) / 2 + above) * (nearest - 1)
+  let level = Double(height) / 2 - above
+  let newWidth = Int((reach * 2).rounded(.up)), newHeight = Int((low - top).rounded(.up))
+  guard let result = canvas(newWidth, newHeight), let target = result.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+
+  // Which column of the picture is seen in each fine column of the result.
+  var columns: [(from: Double, nearer: Double)?] = [], next = 0
+  var outwards: [(from: Double, nearer: Double)] = []
+  for column in 0...(Int(reach) * fine + fine) {
+    let across = (Double(column) + 0.5) / Double(fine)
+    while next < places.count - 1, places[next].across < across { next += 1 }
+    outwards.append((Double(next) * step, places[next].nearer))
+  }
+  for column in 0..<(newWidth * fine) {
+    let across = (Double(column) + 0.5) / Double(fine) - Double(newWidth) / 2, place = Int(abs(across) * Double(fine))
+    guard abs(across) < reach, place < outwards.count else { columns.append(nil); continue }
+    columns.append((half + (across < 0 ? -1 : 1) * outwards[place].from, outwards[place].nearer))
+  }
+  for row in 0..<newHeight {
+    for column in 0..<newWidth {
+      var sum = (0.0, 0.0, 0.0, 0.0)
+      for part in 0..<fine {
+        guard let (from, nearer) = columns[column * fine + part] else { continue }
+        for line in 0..<fine {
+          let y = (Double(row) + (Double(line) + 0.5) / Double(fine) + top - level) / nearer + level - 0.5, left = from - 0.5
+          let y0 = Int(y.rounded(.down)), x0 = Int(left.rounded(.down)), dy = y - Double(y0), dx = left - Double(x0)
+          for (py, wy) in [(y0, 1 - dy), (y0 + 1, dy)] where py >= 0 && py < height {
+            for (px, wx) in [(x0, 1 - dx), (x0 + 1, dx)] where px >= 0 && px < width {
+              let pixel = source + (py * width + px) * 4, weight = wx * wy
+              sum.0 += Double(pixel[0]) * weight; sum.1 += Double(pixel[1]) * weight; sum.2 += Double(pixel[2]) * weight; sum.3 += Double(pixel[3]) * weight
+            }
+          }
+        }
+      }
+      let pixel = target + (row * newWidth + column) * 4, share = 1 / Double(fine * fine)
+      pixel[0] = UInt8(min(sum.0 * share, 255)); pixel[1] = UInt8(min(sum.1 * share, 255)); pixel[2] = UInt8(min(sum.2 * share, 255)); pixel[3] = UInt8(min(sum.3 * share, 255))
+    }
+  }
+  return result.makeImage()
 }
 
 /// Google Play's banner, from the same paper. Its middle is what's always seen, so the words are there.

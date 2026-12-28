@@ -155,7 +155,8 @@
           "screen": "standby",
           "title": "",
           "detail": "",
-          "alt": "StandBy on a black display, with the progress, the speeds and the time that is left"
+          "alt": "StandBy on a black display, with the progress, the speeds and the time that is left",
+          "bend": 30
         },
         {
           "file": "dark",
