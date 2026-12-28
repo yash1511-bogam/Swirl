@@ -23,9 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +60,8 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.SaveLocation
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.parts.Button
+import app.bitrig.swirl.ui.parts.FilledTonalButton
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.canvas
@@ -69,6 +72,8 @@ import app.bitrig.swirl.ui.settings.openNotificationSettings
 import app.bitrig.swirl.ui.settings.rememberNotificationsAllowed
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.theme.offTheFold
 import kotlinx.coroutines.delay
 
 /** Explains what Swirl can do and asks for each permission where it makes sense. All of it can be changed later. */
@@ -102,8 +107,52 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
     app.settings.set("localNetworkRequested" to true, "lpdEnabled" to it)
   }
   val pickFolder = rememberFolderPicker(app) { if (it != null) app.settings.setDownloadLocation(SaveLocation.Folder(it)) }
+  val folder = settings.downloadFolderPath.ifEmpty { remember { Folders.usual(context).path } }
+  // Its colours come with Android 12.
+  val hasMaterialYou = Build.VERSION.SDK_INT >= 31
+  fun askForNotifications() = if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context)
+  fun setHaptics(isOn: Boolean) {
+    app.swirl.prefs.update { copy(haptics = this.haptics.copy(isOn = isOn)) }
+    haptics.switched(isOn)
+  }
+  fun setMaterialYou(isOn: Boolean) {
+    app.setMaterialYou(isOn)
+    haptics.switched(isOn)
+  }
+  fun finish() {
+    // Android before 17 doesn't ask, and it's part of how transfers normally work.
+    if (!settings.localNetworkRequested && hasNetwork) app.settings.set("localNetworkRequested" to true)
+    app.swirl.prefs.update { copy(hasFinishedSetup = true) }
+  }
 
-  Box(Modifier.fillMaxSize().background(canvas), Alignment.TopCenter) {
+  if (!isMaterial) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val cards = listOfNotNull(
+      SetupCard(R.drawable.ic_notifications_active, Color(0xFFFF383C), stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) { Ask(::askForNotifications) },
+      if (hasStorage) null else SetupCard(R.drawable.ic_hard_drive, Color(0xFFFF8D28), stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail)) {
+        Ask { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+      },
+      SetupCard(R.drawable.ic_folder, Color(0xFF007AFF), stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder))) {
+        FilledTonalButton(pickFolder) { Text(stringResource(R.string.choose)) }
+      },
+      if (Build.VERSION.SDK_INT < 37) null else SetupCard(R.drawable.ic_wifi, Color(0xFF00B5C3), stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
+        Ask { askNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
+      },
+      SetupCard(R.drawable.ic_battery, Color(0xFF6155F5), stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) {
+        Text(stringResource(R.string.battery_how), color = quiet, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Ask { askForBackground(context) }
+      },
+      if (!haptics.isAvailable) null else SetupCard(R.drawable.ic_touch, Color(0xFFFF2D55), stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail)) {
+        HapticTrack(prefs.haptics.isOn)
+        SetupSwitch(stringResource(R.string.haptics), prefs.haptics.isOn, ::setHaptics)
+      },
+      if (!hasMaterialYou) null else SetupCard(R.drawable.ic_palette, Color(0xFFCB30E0), stringResource(R.string.appearance), stringResource(R.string.setup_look_detail)) {
+        SetupSwitch(stringResource(R.string.material_you), false, ::setMaterialYou)
+      })
+    return SetupDeck(cards, isShown, arrowPlaced, ::finish)
+  }
+
+  Box(Modifier.fillMaxSize().background(canvas).offTheFold(), Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 620.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
       Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         LayeredArrow(96.dp, Modifier.padding(top = 24.dp).onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
@@ -113,12 +162,11 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
           style = MaterialTheme.typography.bodyLarge)
 
         Step(0, isShown, R.drawable.ic_notifications_active, stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) {
-          Ask { if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context) }
+          Ask(::askForNotifications)
         }
         if (!hasStorage) Step(1, isShown, R.drawable.ic_hard_drive, stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail), false) {
           Ask { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
         }
-        val folder = settings.downloadFolderPath.ifEmpty { remember { Folders.usual(context).path } }
         Step(1, isShown, R.drawable.ic_folder, stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder)), false) {
           FilledTonalButton(pickFolder) { Text(stringResource(R.string.choose)) }
         }
@@ -127,24 +175,25 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
         }
         Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail) + " " + stringResource(R.string.battery_how), isFree) { Ask { askForBackground(context) } }
         if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
-          Toggle(prefs.haptics.isOn, {
-            app.swirl.prefs.update { copy(haptics = this.haptics.copy(isOn = it)) }
-            haptics.switched(it)
-          })
+          Toggle(prefs.haptics.isOn, ::setHaptics)
         }
+        if (hasMaterialYou) Step(5, isShown, R.drawable.ic_palette, stringResource(R.string.material_you), stringResource(R.string.material_you_detail), false) { Toggle(true, ::setMaterialYou) }
         Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
-      Button({
-        // Android before 17 doesn't ask, and it's part of how transfers normally work.
-        if (!settings.localNetworkRequested && hasNetwork) app.settings.set("localNetworkRequested" to true)
-        app.swirl.prefs.update { copy(hasFinishedSetup = true) }
-      }, Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 60.dp)) { Text(stringResource(R.string.continue_button), style = MaterialTheme.typography.titleMedium) }
+      Button(::finish, Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 60.dp)) { Text(stringResource(R.string.continue_button), style = MaterialTheme.typography.titleMedium) }
     }
   }
 }
 
 @Composable
-private fun Ask(ask: () -> Unit) = Button(ask) { Text(stringResource(R.string.allow)) }
+private fun Ask(ask: () -> Unit) = if (isMaterial) Button(ask) { Text(stringResource(R.string.allow)) } else FilledTonalButton(ask) { Text(stringResource(R.string.allow)) }
+
+@Composable
+private fun SetupSwitch(title: String, isOn: Boolean, change: (Boolean) -> Unit) = Row(
+  Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, null, null, role = Role.Switch, onValueChange = change), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+  Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+  Toggle(isOn, null)
+}
 
 /** One permission. The cards come up one after the other, and a granted one turns its badge into a flower. */
 @Composable

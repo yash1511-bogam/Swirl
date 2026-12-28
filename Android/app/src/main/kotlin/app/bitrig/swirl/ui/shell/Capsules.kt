@@ -9,28 +9,44 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
+import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.glass.Backdrop
@@ -38,11 +54,20 @@ import app.bitrig.swirl.glass.glass
 import app.bitrig.swirl.glass.lightsUpWhenTouched
 import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.store.Transfers
+import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
+import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.FillingArrow
+import app.bitrig.swirl.ui.transfers.FillingAppIcon
+import app.bitrig.swirl.ui.transfers.Moving
 import app.bitrig.swirl.ui.transfers.Speed
+import app.bitrig.swirl.ui.transfers.TransferMenu
+import app.bitrig.swirl.ui.transfers.canResumeAny
+import app.bitrig.swirl.ui.transfers.chosen
+import app.bitrig.swirl.ui.transfers.downloadRate
+import app.bitrig.swirl.ui.transfers.share
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 
 /** Total speeds while something moves, and what can be done with the selection while there is one. */
@@ -103,5 +128,88 @@ private fun SelectionActions(app: AppModel, state: Transfers, modifier: Modifier
     ActionIcon(R.drawable.ic_link, stringResource(R.string.copy_magnet)) { app.copyMagnets(ids) }
     ActionIcon(R.drawable.ic_delete, stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
     ActionIcon(R.drawable.ic_more, stringResource(R.string.more)) { app.sheet = SheetContent.Actions(ids) }
+  }
+}
+
+// Swirl's own look
+
+fun capsule(app: AppModel, moving: Moving) = if (app.isSelecting) Capsule.Actions else if (moving.isEmpty) Capsule.None else Capsule.Overview
+
+/** How tall the bar above the tabs is on an iPhone. */
+val overviewHeight = 48.dp
+
+/** What's moving, all together, or what can be done with the transfers that are chosen: iOS/App/Transfers/Overview.swift. */
+@Composable
+fun OverviewBar(app: AppModel, kind: Capsule, state: Transfers, media: List<MediaItem>, moving: Moving, backdrop: Backdrop, modifier: Modifier = Modifier) {
+  val glow = rememberTouchGlow()
+  Box(modifier.fillMaxWidth().height(overviewHeight).lightsUpWhenTouched(glow).appleGlass(backdrop, glow)) {
+    // The bar has one height, so its words don't follow the largest text sizes.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+      AnimatedContent(kind == Capsule.Actions, transitionSpec = { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "bar") { isChoosing ->
+        if (isChoosing) ChosenActions(app, state) else Summary(app, state, media, moving)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Summary(app: AppModel, state: Transfers, media: List<MediaItem>, moving: Moving) {
+  val settings by app.settings.state.collectAsStateWithLifecycle()
+  val haptics = LocalHaptics.current
+  val status = LocalStatusColors.current
+  val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  val words = listOfNotNull(
+    pluralStringResource(R.plurals.transfer_count, moving.items.size, moving.items.size), moving.progress?.let { Format.percent(it) }, moving.eta?.let { stringResource(R.string.time_remaining, Format.eta(it)) })
+  Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      Modifier.weight(1f).fillMaxHeight().clickable(null, null, role = Role.Button, onClickLabel = stringResource(R.string.overview_open)) { app.sheet = SheetContent.Overview },
+      Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+      FillingAppIcon(moving.progress, 30.dp)
+      Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Speed(R.drawable.ic_arrow_down, downloadRate(state, media), status.download, stringResource(R.string.download_speed))
+          Speed(R.drawable.ic_arrow_up, state.statistics.uploadRate, status.upload, stringResource(R.string.upload_speed))
+          if (settings.alternativeSpeedsEnabled) Icon(painterResource(R.drawable.ic_turtle_fill), stringResource(R.string.alternative_on), Modifier.size(18.dp), quiet)
+        }
+        Text(words.joinToString(" · "), color = quiet, style = captionStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    val resumes = moving.isEmpty && canResumeAny(state, media)
+    BarButton(if (resumes) R.drawable.ic_play else R.drawable.ic_pause, stringResource(if (resumes) R.string.resume_all else R.string.pause_all), Modifier.width(48.dp)) {
+      haptics.switched(resumes)
+      if (resumes) app.transfers.resumeAll() else app.transfers.pauseAll()
+    }
+  }
+}
+
+@Composable
+private fun ChosenActions(app: AppModel, state: Transfers) {
+  val ids = app.chosen
+  val isResting = state.torrents.any { it.id in ids && it.activity.isResting }
+  val isOn = ids.isNotEmpty()
+  var hasMenu by remember { mutableStateOf(false) }
+  Row(Modifier.fillMaxSize().padding(horizontal = 8.dp).alpha(if (isOn) 1f else 0.4f), verticalAlignment = Alignment.CenterVertically) {
+    val each = Modifier.weight(1f)
+    if (isResting) BarButton(R.drawable.ic_play, stringResource(R.string.resume), each, isOn) { app.transfers.resume(ids) }
+    else BarButton(R.drawable.ic_pause, stringResource(R.string.pause), each, isOn) { app.transfers.pause(ids) }
+    BarButton(R.drawable.ic_force_start, stringResource(R.string.force_start), each, isOn) { app.transfers.forceStart(ids) }
+    BarButton(R.drawable.ic_link, stringResource(R.string.copy_magnet), each, isOn) { app.copyMagnets(ids) }
+    BarButton(R.drawable.ic_line_share, stringResource(R.string.share), each, isOn) { share(app, ids) }
+    BarButton(R.drawable.ic_line_trash, stringResource(R.string.remove), each, isOn, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
+    Box(each) {
+      BarButton(R.drawable.ic_more, stringResource(R.string.more), Modifier.fillMaxWidth(), isOn, turn = 90f) { hasMenu = true }
+      TransferMenu(app, ids, hasMenu) { hasMenu = false }
+    }
+  }
+}
+
+/** An icon on a bar, which can be touched over the bar's whole height. */
+@Composable
+private fun BarButton(icon: Int, label: String, modifier: Modifier, isEnabled: Boolean = true, color: Color = MaterialTheme.colorScheme.onSurface, turn: Float = 0f, act: () -> Unit) {
+  val interaction = remember { MutableInteractionSource() }
+  Box(modifier.height(overviewHeight).sinks(interaction, 0.86f).clickable(interaction, null, isEnabled, role = Role.Button, onClick = act).semantics { contentDescription = label }, Alignment.Center) {
+    Icon(painterResource(icon), null, Modifier.size(24.dp).rotate(turn), color)
   }
 }

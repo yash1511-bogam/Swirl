@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioAttributes
 import android.os.Build
+import android.view.View
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -215,7 +216,10 @@ object LiveUpdate {
 
   /** The arrow in its own colours, which slides along the bar. */
   private fun tracker(context: Context): Bitmap = trackerIcon ?: createBitmap(96, 96).also { bitmap ->
-    ContextCompat.getDrawable(context, R.drawable.ic_arrows)!!.apply { setBounds(0, 0, 96, 96) }.draw(Canvas(bitmap))
+    // The app's arrow points down. Here it points the way the bar goes.
+    val isMirrored = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    val canvas = Canvas(bitmap).apply { rotate(if (isMirrored) 90f else -90f, 48f, 48f) }
+    ContextCompat.getDrawable(context, R.drawable.ic_arrows)!!.apply { setBounds(0, 0, 96, 96) }.draw(canvas)
     trackerIcon = bitmap
   }
 }

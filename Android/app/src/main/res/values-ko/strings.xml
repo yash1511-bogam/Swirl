@@ -100,6 +100,7 @@
   <string name="medium">중간</string>
   <string name="low">낮음</string>
   <string name="dont_download">다운로드 안 함</string>
+  <string name="file_priority_hint">파일을 길게 터치하여 우선순위를 선택하세요.</string>
   <string name="no_transfers">전송 없음</string>
   <string name="no_transfers_detail">토렌트 파일을 열거나 마그넷 링크를 붙여넣거나 Swirl에 공유하여 시작하십시오.</string>
   <string name="no_filter">‘%1$s’ 항목 없음</string>
@@ -430,6 +431,7 @@
   <string name="not_a_key">이 개인 키를 읽을 수 없습니다. 첫 줄과 마지막 줄을 포함하여 키 전체를 붙여넣으십시오. 암호문이 있으면 암호로 입력하십시오.</string>
   <string name="new_folder">새로운 폴더</string>
   <string name="upload_files">파일 업로드…</string>
+  <string name="upload_photos">사진 및 비디오 업로드…</string>
   <string name="delete">삭제</string>
   <string name="delete_dots">삭제…</string>
   <string name="delete_one_title">‘%1$s’을(를) 삭제하겠습니까?</string>
@@ -460,6 +462,7 @@
   <string name="subscribe">구독</string>
   <string name="unsubscribe">구독 해지</string>
   <string name="unsubscribe_title">‘%1$s’ 구독을 취소하겠습니까?</string>
+  <string name="auto_downloads">자동 다운로드…</string>
   <string name="auto_download_rule">다음이 포함된 항목 자동 다운로드…</string>
   <string name="mark_all_read">모두 읽음으로 표시</string>
   <string name="mark_read">읽음으로 표시</string>
@@ -548,9 +551,6 @@
   <string name="statistics">통계</string>
   <string name="downloaded_all_time">다운로드(전체 기간)</string>
   <string name="uploaded_all_time">업로드(전체 기간)</string>
-  <string name="colours">색상</string>
-  <string name="colours_wallpaper">내 배경화면</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">투명도 줄이기</string>
   <string name="reduce_transparency_detail">유리 대신 단색을 사용합니다.</string>
@@ -729,5 +729,48 @@
   <string name="haptic_success">완료</string>
   <string name="haptic_warning">실행 취소 불가</string>
   <string name="haptic_failure">문제 발생</string>
-    <string name="engine_missing">Swirl의 엔진을 시작할 수 없어 아무것도 전송되지 않습니다. 최신 릴리스에서 Swirl을 다시 설치하세요.</string>
+  <string name="engine_missing">Swirl의 엔진을 시작할 수 없어 아무것도 전송되지 않습니다. 최신 릴리스에서 Swirl을 다시 설치하세요.</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">배경화면 색상을 사용하는 Android 고유의 디자인입니다. 끄면 Swirl 고유의 모습이 됩니다.</string>
+  <string name="setup_look_detail">Swirl에는 고유의 모습이 있습니다. 배경화면 색상을 사용하는 Android 디자인을 선호하면 켜세요.</string>
+  <string name="start_using">Swirl 사용 시작</string>
+  <string name="about_inter">서체</string>
+  <string name="feed_rule">‘%1$s’ 자동 다운로드</string>
+  <string name="feed_rule_none">자동으로 다운로드할 항목 선택</string>
+  <string name="auto_download_words">제목에 이 단어가 모두 포함된 새 항목은 묻지 않고 다운로드합니다.</string>
+  <string name="new_label_dots">새로운 레이블…</string>
+  <string name="label_name">레이블 이름</string>
+  <string name="connection_gone">이 클라우드 연결이 제거되었습니다. 다른 위치를 선택하십시오.</string>
+  <string name="show_files">파일 보기</string>
+  <string name="fit_screen">화면에 맞추기</string>
+  <string name="fill_screen">화면 채우기</string>
+  <plurals name="seconds_count">
+    <item quantity="other">%1$d초</item>
+  </plurals>
+  <string name="all_short">모두</string>
+  <string name="queue_order">대기열 순서 변경</string>
+  <string name="queue_hint">핸들을 드래그하세요. 맨 위의 전송이 먼저 시작됩니다.</string>
+  <string name="move_up">위로 이동</string>
+  <string name="move_down">아래로 이동</string>
+  <plurals name="news_finished">
+    <item quantity="other">자리를 비운 동안 다운로드 %1$d개가 완료되었습니다.</item>
+  </plurals>
+  <string name="news_arrives">약 %1$s 후에 모두 도착합니다.</string>
+  <string name="news_on_the_way">다운로드가 진행 중입니다.</string>
+  <string name="news_sharing">가진 것을 공유하고 있습니다. 감사합니다.</string>
+  <string name="news_quiet">조용하네요. 지금은 전송 중인 항목이 없습니다.</string>
+  <string name="waits_for_wifi">Wi-Fi를 기다리는 중입니다. 전송에 셀룰러 데이터를 사용하지 않습니다.</string>
+  <string name="waits_for_battery">배터리를 기다리는 중입니다. 충전하면 전송이 계속됩니다.</string>
+  <string name="nothing_moving">전송 중인 항목 없음</string>
+  <string name="sharing">공유 중</string>
+  <string name="reannounce">다시 알리기</string>
+  <string name="choose_some">선택</string>
+  <string name="piece_number">조각 %1$d</string>
+  <plurals name="copies">
+    <item quantity="other">사본 %1$d개</item>
+  </plurals>
+  <string name="show_sidebar">사이드바 보기</string>
+  <string name="hide_sidebar">사이드바 가리기</string>
+  <string name="gestures_menu_note">전송을 길게 터치하면 선택되고, 두 손가락으로 드래그하면 여러 개가 선택됩니다. 드래그하여 순서를 바꾸려면 … 메뉴에서 ‘%1$s’을(를) 선택하세요.</string>
+  <string name="subtitles">자막</string>
 </resources>

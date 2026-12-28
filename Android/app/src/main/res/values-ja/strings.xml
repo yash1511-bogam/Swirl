@@ -100,6 +100,7 @@
   <string name="medium">中</string>
   <string name="low">低</string>
   <string name="dont_download">ダウンロードしない</string>
+  <string name="file_priority_hint">ファイルを長押しすると優先度を選べます。</string>
   <string name="no_transfers">転送なし</string>
   <string name="no_transfers_detail">トレントファイルを開くか、マグネットリンクをペーストするか、Swirlに共有して始めましょう。</string>
   <string name="no_filter">「%1$s」の項目はありません</string>
@@ -430,6 +431,7 @@
   <string name="not_a_key">この秘密鍵を読み取れませんでした。最初と最後の行を含めて鍵全体をペーストしてください。パスフレーズがある場合は、パスワードとして入力してください。</string>
   <string name="new_folder">新規フォルダ</string>
   <string name="upload_files">ファイルをアップロード…</string>
+  <string name="upload_photos">写真とビデオをアップロード…</string>
   <string name="delete">削除</string>
   <string name="delete_dots">削除…</string>
   <string name="delete_one_title">“%1$s”を削除しますか？</string>
@@ -460,6 +462,7 @@
   <string name="subscribe">購読</string>
   <string name="unsubscribe">購読解除</string>
   <string name="unsubscribe_title">“%1$s”の登録を解除しますか？</string>
+  <string name="auto_downloads">自動ダウンロード…</string>
   <string name="auto_download_rule">次を含む項目を自動ダウンロード…</string>
   <string name="mark_all_read">すべて既読にする</string>
   <string name="mark_read">既読にする</string>
@@ -548,9 +551,6 @@
   <string name="statistics">統計</string>
   <string name="downloaded_all_time">ダウンロード（累計）</string>
   <string name="uploaded_all_time">アップロード（累計）</string>
-  <string name="colours">カラー</string>
-  <string name="colours_wallpaper">壁紙</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">透明度を下げる</string>
   <string name="reduce_transparency_detail">ガラスの代わりに単色を使います。</string>
@@ -729,5 +729,48 @@
   <string name="haptic_success">完了</string>
   <string name="haptic_warning">取り消せない操作</string>
   <string name="haptic_failure">問題が発生</string>
-    <string name="engine_missing">Swirlのエンジンを起動できないため、転送は行われません。最新のリリースからSwirlをもう一度インストールしてください。</string>
+  <string name="engine_missing">Swirlのエンジンを起動できないため、転送は行われません。最新のリリースからSwirlをもう一度インストールしてください。</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">壁紙の色を使ったAndroid独自のデザインです。オフにすると、Swirl独自の外観になります。</string>
+  <string name="setup_look_detail">Swirlには独自の外観があります。壁紙の色を使ったAndroidのデザインがよければ、オンにしてください。</string>
+  <string name="start_using">Swirlを使い始める</string>
+  <string name="about_inter">書体</string>
+  <string name="feed_rule">「%1$s」を自動でダウンロード</string>
+  <string name="feed_rule_none">自動でダウンロードするものを選択</string>
+  <string name="auto_download_words">タイトルにこれらの言葉がすべて含まれる新しい項目は、確認なしでダウンロードされます。</string>
+  <string name="new_label_dots">新規ラベル…</string>
+  <string name="label_name">ラベル名</string>
+  <string name="connection_gone">このクラウド接続は削除されました。別の保存先を選択してください。</string>
+  <string name="show_files">ファイルを表示</string>
+  <string name="fit_screen">画面に合わせる</string>
+  <string name="fill_screen">画面いっぱいに表示</string>
+  <plurals name="seconds_count">
+    <item quantity="other">%1$d秒</item>
+  </plurals>
+  <string name="all_short">すべて</string>
+  <string name="queue_order">キューの順序を変更</string>
+  <string name="queue_hint">ハンドルをドラッグします。上にある転送から開始されます。</string>
+  <string name="move_up">上へ移動</string>
+  <string name="move_down">下へ移動</string>
+  <plurals name="news_finished">
+    <item quantity="other">離れている間に%1$d件のダウンロードが完了しました。</item>
+  </plurals>
+  <string name="news_arrives">約%1$sですべて届きます。</string>
+  <string name="news_on_the_way">ダウンロードが進んでいます。</string>
+  <string name="news_sharing">持っているものを共有しています。ありがとうございます。</string>
+  <string name="news_quiet">静かです。今は何も転送していません。</string>
+  <string name="waits_for_wifi">Wi-Fiを待っています。転送にモバイルデータ通信は使われません。</string>
+  <string name="waits_for_battery">バッテリーの回復を待っています。充電すると転送が再開します。</string>
+  <string name="nothing_moving">転送中のものはありません</string>
+  <string name="sharing">共有中</string>
+  <string name="reannounce">再アナウンス</string>
+  <string name="choose_some">選択</string>
+  <string name="piece_number">ピース%1$d</string>
+  <plurals name="copies">
+    <item quantity="other">コピー%1$d個</item>
+  </plurals>
+  <string name="show_sidebar">サイドバーを表示</string>
+  <string name="hide_sidebar">サイドバーを非表示</string>
+  <string name="gestures_menu_note">転送をタッチして押さえたままにすると選択でき、2本指でドラッグすると複数を選択できます。ドラッグして並べ替えるには、「…」メニューで「%1$s」を選びます。</string>
+  <string name="subtitles">字幕</string>
 </resources>

@@ -36,6 +36,7 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.PastedLinks
+import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -66,6 +67,8 @@ data class AddOptions(
   val sequential: Boolean = false,
   val priority: TransferPriority = TransferPriority.normal,
   val skipped: Set<Int> = emptySet(),
+  /** Of single files, where it isn't the usual one. */
+  val filePriorities: Map<Int, Int> = emptyMap(),
   val labels: List<String> = emptyList(),
 )
 
@@ -78,6 +81,12 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   private val context: Context get() = Languages.wrap(getApplication())
   /** Speaks the language chosen for the app. */
   val localized get() = context
+
+  /** Changes how the app and its widgets look. */
+  fun setMaterialYou(isOn: Boolean) {
+    swirl.prefs.update { copy(usesMaterialYou = isOn) }
+    viewModelScope.launch { Widgets.refresh(getApplication()) }
+  }
 
   fun getString(id: Int) = context.getString(id)
 
@@ -146,6 +155,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   /** The section of the last transfer that was open, which the next one starts with. */
   var lastSection = 0
+  /** How far each part of a transfer's page is scrolled. A foldable that's opened shows the page beside the list, which is another one. */
+  val partPlaces = mutableMapOf<String, IntArray>()
 
   // Selecting
 
@@ -297,7 +308,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
       try {
         swirl.call(
           "torrent.add", "token" to torrent.token, "save" to options.place.toJson(), "paused" to !options.startNow, "sequential" to options.sequential,
-          "priority" to options.priority.raw, "labels" to options.labels, "filePriorities" to options.skipped.associateWith { 0 })
+          "priority" to options.priority.raw, "labels" to options.labels, "filePriorities" to options.filePriorities + options.skipped.associateWith { 0 })
         added(1, torrent.name)
       } catch (e: Exception) {
         report(R.string.couldnt_add_torrent, e)

@@ -100,6 +100,7 @@
   <string name="medium">中</string>
   <string name="low">低</string>
   <string name="dont_download">不下载</string>
+  <string name="file_priority_hint">按住文件以选择其优先级。</string>
   <string name="no_transfers">无任务</string>
   <string name="no_transfers_detail">打开种子文件、粘贴磁力链接，或将链接共享给 Swirl 即可开始。</string>
   <string name="no_filter">无“%1$s”任务</string>
@@ -430,6 +431,7 @@
   <string name="not_a_key">无法读取此私钥。请粘贴完整的密钥，包括第一行和最后一行。如果它有口令，请将其作为密码输入。</string>
   <string name="new_folder">新建文件夹</string>
   <string name="upload_files">上传文件…</string>
+  <string name="upload_photos">上传照片和视频…</string>
   <string name="delete">删除</string>
   <string name="delete_dots">删除…</string>
   <string name="delete_one_title">要删除“%1$s”吗？</string>
@@ -460,6 +462,7 @@
   <string name="subscribe">订阅</string>
   <string name="unsubscribe">取消订阅</string>
   <string name="unsubscribe_title">要取消订阅“%1$s”吗？</string>
+  <string name="auto_downloads">自动下载…</string>
   <string name="auto_download_rule">自动下载包含以下内容的项目…</string>
   <string name="mark_all_read">全部标为已读</string>
   <string name="mark_read">标为已读</string>
@@ -548,9 +551,6 @@
   <string name="statistics">统计</string>
   <string name="downloaded_all_time">下载总量（累计）</string>
   <string name="uploaded_all_time">上传总量（累计）</string>
-  <string name="colours">颜色</string>
-  <string name="colours_wallpaper">你的壁纸</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">降低透明度</string>
   <string name="reduce_transparency_detail">使用纯色代替玻璃效果。</string>
@@ -729,5 +729,48 @@
   <string name="haptic_success">完成</string>
   <string name="haptic_warning">无法撤销</string>
   <string name="haptic_failure">出错了</string>
-    <string name="engine_missing">Swirl 无法启动其引擎，因此不会传输任何内容。请从最新版本重新安装 Swirl。</string>
+  <string name="engine_missing">Swirl 无法启动其引擎，因此不会传输任何内容。请从最新版本重新安装 Swirl。</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">Android 自己的设计，采用壁纸的颜色。关闭时，Swirl 使用自己的外观。</string>
+  <string name="setup_look_detail">Swirl 有自己的外观。如果你更喜欢采用壁纸颜色的 Android 设计，请打开此选项。</string>
+  <string name="start_using">开始使用 Swirl</string>
+  <string name="about_inter">字体</string>
+  <string name="feed_rule">自动下载“%1$s”</string>
+  <string name="feed_rule_none">选择自动下载的内容</string>
+  <string name="auto_download_words">标题包含所有这些词的新项目会直接下载，不再询问。</string>
+  <string name="new_label_dots">新建标签…</string>
+  <string name="label_name">标签名称</string>
+  <string name="connection_gone">此云连接已被移除。请选取其他位置。</string>
+  <string name="show_files">显示文件</string>
+  <string name="fit_screen">适合屏幕</string>
+  <string name="fill_screen">填满屏幕</string>
+  <plurals name="seconds_count">
+    <item quantity="other">%1$d 秒</item>
+  </plurals>
+  <string name="all_short">全部</string>
+  <string name="queue_order">更改队列顺序</string>
+  <string name="queue_hint">拖移手柄。顶部的任务会先开始。</string>
+  <string name="move_up">上移</string>
+  <string name="move_down">下移</string>
+  <plurals name="news_finished">
+    <item quantity="other">你离开期间有 %1$d 项下载已完成。</item>
+  </plurals>
+  <string name="news_arrives">大约 %1$s 后全部完成。</string>
+  <string name="news_on_the_way">你的下载正在进行中。</string>
+  <string name="news_sharing">你正在分享已有的内容。谢谢。</string>
+  <string name="news_quiet">一切平静，目前没有任务在传输。</string>
+  <string name="waits_for_wifi">正在等待无线局域网。传输不使用蜂窝数据。</string>
+  <string name="waits_for_battery">正在等待电量恢复。充电后传输会继续。</string>
+  <string name="nothing_moving">没有正在传输的任务</string>
+  <string name="sharing">正在共享</string>
+  <string name="reannounce">重新通告</string>
+  <string name="choose_some">选取</string>
+  <string name="piece_number">分块 %1$d</string>
+  <plurals name="copies">
+    <item quantity="other">%1$d 份副本</item>
+  </plurals>
+  <string name="show_sidebar">显示边栏</string>
+  <string name="hide_sidebar">隐藏边栏</string>
+  <string name="gestures_menu_note">按住某个传输即可选择它，用两根手指拖移可选择多个。要拖移来调整顺序，请在“…”菜单中选取“%1$s”。</string>
+  <string name="subtitles">字幕</string>
 </resources>

@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -31,9 +30,11 @@ import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.Handle
 import app.bitrig.swirl.ui.parts.ListPage
+import app.bitrig.swirl.ui.parts.OutlinedButton
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.parts.sheetPlace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,6 +72,7 @@ private val projects = listOf(
   Project("Swift", R.string.about_swift, "Apache 2.0", R.drawable.ic_bolt, "https://swift.org", "Apache"),
   Project("Jetpack Compose, Media3, Glance", R.string.about_android, "Apache 2.0", R.drawable.ic_phone, "https://developer.android.com/jetpack", "Apache"),
   Project("Material Icons", R.string.about_icons, "Apache 2.0", R.drawable.ic_apps, "https://fonts.google.com/icons", "Apache"),
+  Project("Inter", R.string.about_inter, "OFL 1.1", R.drawable.ic_draw, "https://rsms.me/inter", "Inter"),
   Project("Borel", R.string.about_borel, "OFL 1.1", R.drawable.ic_draw, "https://github.com/RosaWagner/Borel", "Borel"),
 )
 
@@ -101,7 +103,7 @@ fun OpenSourcePage(back: () -> Unit) {
     }
   }
   shown?.let { project ->
-    ModalBottomSheet({ shown = null }, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
+    ModalBottomSheet({ shown = null }, sheetPlace(), sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = canvas, dragHandle = { Handle() }) {
       val lines by produceState(emptyList<String>(), project) {
         value = withContext(Dispatchers.IO) { context.assets.open("License-${project.file}.txt").bufferedReader().readText().paragraphs() }
       }

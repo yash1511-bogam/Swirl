@@ -12,14 +12,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.bitrig.swirl.ui.parts.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import app.bitrig.swirl.ui.parts.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -106,7 +106,7 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
   }
 }
 
-private val trackerAddress = Regex("^(https?|udp)://[^\\s/]+.*", RegexOption.IGNORE_CASE)
+internal val trackerAddress = Regex("^(https?|udp)://[^\\s/]+.*", RegexOption.IGNORE_CASE)
 
 @Composable
 fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
@@ -172,7 +172,7 @@ private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
 }
 
 @Composable
-private fun summary(tracker: Tracker): String = when (tracker.state) {
+internal fun summary(tracker: Tracker): String = when (tracker.state) {
   Tracker.State.notContacted -> stringResource(R.string.not_contacted)
   Tracker.State.updating -> stringResource(R.string.announcing)
   Tracker.State.disabled -> stringResource(R.string.disabled)

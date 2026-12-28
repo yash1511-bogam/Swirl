@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TimePickerDialogDefaults
@@ -53,7 +51,9 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.Note
 import app.bitrig.swirl.ui.add.PlaceRow
 import app.bitrig.swirl.ui.detail.RatioRow
+import app.bitrig.swirl.ui.detail.SpeedLimitLine
 import app.bitrig.swirl.ui.parts.ActionIcon
+import app.bitrig.swirl.ui.parts.Button
 import app.bitrig.swirl.ui.parts.ChoiceRow
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.InfoRow
@@ -62,9 +62,11 @@ import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.StepperRow
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import java.text.DateFormatSymbols
 import java.util.Calendar
 import kotlinx.coroutines.flow.drop
@@ -120,19 +122,22 @@ fun QueueSettings(app: AppModel, back: () -> Unit) {
   }
 }
 
+/** A speed limit: with buttons for more and less, or with the iPhone's slider. */
+@Composable
+private fun SpeedRow(title: String, value: Int, step: Int, change: (Int) -> Unit) =
+  if (isMaterial) StepperRow(title, value, 1..1_000_000, step, stringResource(R.string.kbps_unit), change = change) else SpeedLimitLine(title, value, 20.dp, change)
+
 @Composable
 fun BandwidthSettings(app: AppModel, back: () -> Unit) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val store = app.settings
-  val unit = stringResource(R.string.kbps_unit)
-  val limits = 1..1_000_000
   ListPage(stringResource(Pane.bandwidth.title), back) {
     item {
       Group(Modifier.readable(), stringResource(R.string.global_limits)) {
         row { SwitchRow(stringResource(R.string.limit_download_speed), settings.downloadLimitEnabled) { store.set(EngineSettings::downloadLimitEnabled, it) } }
-        if (settings.downloadLimitEnabled) row { StepperRow(stringResource(R.string.download), settings.downloadLimit, limits, 500, unit) { store.set(EngineSettings::downloadLimit, it) } }
+        if (settings.downloadLimitEnabled) row { SpeedRow(stringResource(R.string.download), settings.downloadLimit, 500) { store.set(EngineSettings::downloadLimit, it) } }
         row { SwitchRow(stringResource(R.string.limit_upload_speed), settings.uploadLimitEnabled) { store.set(EngineSettings::uploadLimitEnabled, it) } }
-        if (settings.uploadLimitEnabled) row { StepperRow(stringResource(R.string.upload), settings.uploadLimit, limits, 100, unit) { store.set(EngineSettings::uploadLimit, it) } }
+        if (settings.uploadLimitEnabled) row { SpeedRow(stringResource(R.string.upload), settings.uploadLimit, 100) { store.set(EngineSettings::uploadLimit, it) } }
       }
     }
     item {
@@ -142,8 +147,8 @@ fun BandwidthSettings(app: AppModel, back: () -> Unit) {
             stringResource(R.string.use_alternative), settings.alternativeSpeedsEnabled,
             icon = if (settings.alternativeSpeedsEnabled) R.drawable.ic_turtle_fill else R.drawable.ic_turtle) { store.set(EngineSettings::alternativeSpeedsEnabled, it) }
         }
-        row { StepperRow(stringResource(R.string.download), settings.alternativeDownloadLimit, limits, 50, unit) { store.set(EngineSettings::alternativeDownloadLimit, it) } }
-        row { StepperRow(stringResource(R.string.upload), settings.alternativeUploadLimit, limits, 10, unit) { store.set(EngineSettings::alternativeUploadLimit, it) } }
+        row { SpeedRow(stringResource(R.string.download), settings.alternativeDownloadLimit, 50) { store.set(EngineSettings::alternativeDownloadLimit, it) } }
+        row { SpeedRow(stringResource(R.string.upload), settings.alternativeUploadLimit, 10) { store.set(EngineSettings::alternativeUploadLimit, it) } }
       }
     }
     item {

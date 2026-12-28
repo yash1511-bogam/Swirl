@@ -13,19 +13,23 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -33,10 +37,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -52,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +85,9 @@ import androidx.compose.ui.unit.sp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.LocalReduceMotion
+import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.theme.isTinyWindow
 import kotlinx.coroutines.flow.drop
 
 /** Room that lists leave at their end for what floats over them. */
@@ -96,6 +106,9 @@ val hasLargeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1
 @Composable
 fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
   val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+  val isMaterial = isMaterial
+  // The iPhone has the title of a page that was opened in the middle, between its round buttons.
+  val isInMiddle = !isMaterial && back != null
   val titleStyle = if (back == null) MaterialTheme.typography.headlineLargeEmphasized else MaterialTheme.typography.titleLargeEmphasized
   val subtitleStyle = MaterialTheme.typography.bodyMedium
   var lines by remember(subtitle) { mutableIntStateOf(1) }
@@ -107,7 +120,8 @@ fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
     Scaffold(
       Modifier.nestedScroll(scroll.nestedScrollConnection),
       topBar = {
-        TopAppBar(
+        if (isInMiddle) MiddleTitle(title, subtitle, back, actions, Modifier.padding(horizontal = side))
+        else TopAppBar(
           {
             Column {
               Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, titleStyle.fontSize, 1.sp))
@@ -115,10 +129,26 @@ fun PageFrame(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
             }
           },
           navigationIcon = { if (back != null) IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
-          actions = actions, expandedHeight = height, scrollBehavior = scroll, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+          actions = { HeaderButtons { actions() } }, expandedHeight = height, scrollBehavior = scroll, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
           modifier = Modifier.padding(horizontal = side), colors = TopAppBarDefaults.topAppBarColors(containerColor = canvas, scrolledContainerColor = canvas))
       },
       containerColor = canvas, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) { padding -> CompositionLocalProvider(LocalPageSide provides side) { content(padding) } }
+  }
+}
+
+@Composable
+private fun MiddleTitle(title: String, subtitle: String?, back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit, modifier: Modifier) {
+  // The title keeps clear of the buttons on both sides, however many there are, so that it stays in the middle.
+  var side by remember { mutableIntStateOf(0) }
+  Box(modifier.background(canvas).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
+    Column(Modifier.align(Alignment.Center).padding(horizontal = with(LocalDensity.current) { side.toDp() }.coerceAtLeast(56.dp) + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = if (hasLargeText) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+      if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    HeaderButtons {
+      if (back != null) Box(Modifier.align(Alignment.CenterStart)) { ActionIcon(R.drawable.ic_chevron_left, stringResource(R.string.back), act = back) }
+      Row(Modifier.align(Alignment.CenterEnd).onSizeChanged { side = it.width }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically, content = actions)
+    }
   }
 }
 
@@ -149,14 +179,18 @@ fun Empty(title: String, detail: String, modifier: Modifier = Modifier, @Drawabl
     if (picture != null) picture()
     else if (icon != null) {
       Box(
-        Modifier.padding(bottom = 8.dp).size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer),
-        Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(38.dp), MaterialTheme.colorScheme.onSecondaryContainer) }
+        if (isMaterial) Modifier.padding(bottom = 8.dp).size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer) else Modifier.padding(bottom = 4.dp).size(64.dp),
+        Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(if (isMaterial) 38.dp else 52.dp), if (isMaterial) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
-    if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 380.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+    if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 380.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = if (isMaterial) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium)
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally, actions)
   }
 }
+
+/** Where a sheet is on a foldable that's held like a book: on the second page, instead of over the fold. */
+@Composable
+internal fun sheetPlace(): Modifier = LocalFolds.current.firstOrNull { it.isUpright && it.isHalfOpen }?.let { Modifier.padding(start = it.end) } ?: Modifier
 
 /** A sheet that comes up from the bottom, with a title and scrolling content. */
 @Composable
@@ -166,17 +200,32 @@ fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, sp
   // It has weight, so it's felt when it comes to rest at the top.
   LaunchedEffect(state) { snapshotFlow { state.currentValue }.drop(1).collect { if (it == SheetValue.Expanded) haptics.land(0.5f) } }
   ModalBottomSheet(
-    dismiss, sheetState = state, containerColor = canvas, dragHandle = { Handle() },
+    dismiss, sheetPlace(), sheetState = state, containerColor = canvas, dragHandle = { if (isMaterial) Handle() }, shape = if (isMaterial) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
     contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
     val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    if (title != null) {
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val isTiny = isTinyWindow
+    // Outside a flip phone the keyboard leaves about two rows. They're for what's being written.
+    val hasWords by remember(keyboard, density, isTiny) { derivedStateOf { !isTiny || keyboard.getBottom(density) == 0 } }
+    if (!hasWords) Unit
+    else if (!isMaterial) SheetTitle(title, dismiss)
+    else if (title != null) {
       Text(title, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized)
     }
     Column(
       modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = if (bottom == null) end + 20.dp else 12.dp),
       Arrangement.spacedBy(spacing), content = content)
-    if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = end + 12.dp), Arrangement.spacedBy(8.dp), content = bottom)
+    if (bottom != null && hasWords) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = end + 12.dp), Arrangement.spacedBy(8.dp), content = bottom)
   }
+}
+
+/** What closes the sheet, with the title in the middle, as on the iPhone. */
+@Composable
+private fun SheetTitle(title: String?, dismiss: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 12.dp)) {
+  if (title != null) Text(
+    title, Modifier.align(Alignment.Center).padding(horizontal = 60.dp).semantics { heading() }, style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+  Box(Modifier.align(Alignment.CenterStart)) { HeaderButtons { ActionIcon(R.drawable.ic_close, stringResource(R.string.close), act = dismiss) } }
 }
 
 /** The mark at the top of a sheet. Material's own keeps more room around it than anything on the sheet. */

@@ -1,20 +1,36 @@
 package app.bitrig.swirl.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
@@ -23,14 +39,19 @@ import app.bitrig.swirl.feel.HapticKind
 import app.bitrig.swirl.feel.HapticStrength
 import app.bitrig.swirl.feel.Haptics
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.Toggle
+import app.bitrig.swirl.ui.parts.accentFill
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.theme.LocalTones
+import app.bitrig.swirl.ui.theme.isMaterial
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -69,10 +90,12 @@ fun HapticsPage(app: AppModel, back: () -> Unit) {
     item {
       Column(Modifier.readable()) {
         SectionTitle(stringResource(R.string.haptic_strength))
-        Segments(HapticStrength.entries, chosen.strength, { stringResource(strengthName(it)) }, isFelt = false) {
-          app.swirl.prefs.update { copy(haptics = this.haptics.copy(strength = it)) }
-          haptics.tryOut(Haptic.Arm, it)
+        fun set(strength: HapticStrength) {
+          app.swirl.prefs.update { copy(haptics = this.haptics.copy(strength = strength)) }
+          haptics.tryOut(Haptic.Arm, strength)
         }
+        if (isMaterial) Segments(HapticStrength.entries, chosen.strength, { stringResource(strengthName(it)) }, isFelt = false, choose = ::set)
+        else Card { Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) { HapticStrength.entries.forEach { StrengthTile(it, it == chosen.strength, Modifier.weight(1f)) { set(it) } } } }
       }
     }
     item {
@@ -97,6 +120,26 @@ private fun strengthName(strength: HapticStrength) = when (strength) {
   HapticStrength.Subtle -> R.string.haptic_subtle
   HapticStrength.Standard -> R.string.haptic_standard
   HapticStrength.Strong -> R.string.haptic_strong
+}
+
+/** How strong it is, as a small wave. */
+@Composable
+private fun StrengthTile(strength: HapticStrength, isChosen: Boolean, modifier: Modifier, choose: () -> Unit) {
+  val interaction = remember { MutableInteractionSource() }
+  val wave = if (isChosen) Color.White else MaterialTheme.colorScheme.primary
+  val shape = RoundedCornerShape(18.dp)
+  Column(
+    modifier.sinks(interaction).clip(shape).background(if (isChosen) accentFill else SolidColor(LocalTones.current.well)).selectable(isChosen, interaction, null, role = Role.RadioButton, onClick = choose)
+      .padding(vertical = 14.dp),
+    Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
+  ) {
+    Row(Modifier.height(24.dp), Arrangement.spacedBy(3.5.dp), Alignment.CenterVertically) {
+      listOf(0.35f, 0.7f, 1f, 0.7f, 0.35f).forEach { part ->
+        Box(Modifier.size(3.5.dp, (3.5f + part * when (strength) { HapticStrength.Subtle -> 3f; HapticStrength.Standard -> 11f; HapticStrength.Strong -> 20f }).dp).background(wave, CircleShape))
+      }
+    }
+    Text(stringResource(strengthName(strength)), color = if (isChosen) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
 }
 
 /** Touching the words tries it; the switch at the end is for itself. */

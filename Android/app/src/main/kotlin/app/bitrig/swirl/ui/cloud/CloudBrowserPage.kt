@@ -5,7 +5,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -20,18 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,33 +63,55 @@ import app.bitrig.swirl.engine.CloudItem
 import app.bitrig.swirl.engine.CloudLocation
 import app.bitrig.swirl.engine.Upload
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.SwipeOption
+import app.bitrig.swirl.feel.SwipeRow
 import app.bitrig.swirl.player.PlayRequest
 import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.add.Chevron
+import app.bitrig.swirl.ui.add.FindField
+import app.bitrig.swirl.ui.add.GroupTitle
+import app.bitrig.swirl.ui.add.IconTile
+import app.bitrig.swirl.ui.add.Line
+import app.bitrig.swirl.ui.add.MenuItem
+import app.bitrig.swirl.ui.add.Refreshable
+import app.bitrig.swirl.ui.add.captionStyle
+import app.bitrig.swirl.ui.add.roomAround
+import app.bitrig.swirl.ui.add.touchCard
 import app.bitrig.swirl.ui.detail.FileNode
 import app.bitrig.swirl.ui.parts.ActionIcon
+import app.bitrig.swirl.ui.parts.AlertDialog
 import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.Centered
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.IconButton
+import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
 import app.bitrig.swirl.ui.parts.Skeleton
+import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.TextDialog
+import app.bitrig.swirl.ui.parts.TriStateCheckbox
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.fileIcon
 import app.bitrig.swirl.ui.parts.groupShape
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** The files in one connection. */
 @Composable
@@ -98,6 +119,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   val state by app.swirl.cloud.state.collectAsStateWithLifecycle()
   val uploads by app.swirl.cloud.uploads.collectAsStateWithLifecycle()
   val account = state.accounts.firstOrNull { it.id == id } ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+  val isMaterial = isMaterial
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var path by rememberSaveable { mutableStateOf(start) }
@@ -108,6 +130,10 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   var attempt by remember { mutableIntStateOf(0) }
   var query by rememberSaveable { mutableStateOf<String?>(null) }
   var selection by remember { mutableStateOf(emptySet<String>()) }
+  /** In Swirl's own look, selecting can begin and go on with nothing selected. */
+  var isSelecting by remember { mutableStateOf(false) }
+  /** Whether it was pulled down, so that opening another folder doesn't look as if it was. */
+  var isPulled by remember { mutableStateOf(false) }
   var isNaming by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(emptyList<CloudItem>()) }
 
@@ -122,24 +148,67 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
       problem = e.localizedMessage
     }
     isLoading = false
+    isPulled = false
+  }
+  fun endSelecting() {
+    selection = emptySet()
+    isSelecting = false
   }
   fun open(folder: String) {
-    selection = emptySet()
+    endSelecting()
+    // Swirl's own look has a search field in every folder.
+    if (!isMaterial) query = null
     path = folder
   }
   fun report(title: Int, error: Throwable) = app.swirl.stores.report(Problem(title, error.localizedMessage.orEmpty()))
   BackHandler(path.isNotEmpty()) { open(path.substringBeforeLast('/', "")) }
-  BackHandler(selection.isNotEmpty()) { selection = emptySet() }
+  BackHandler(selection.isNotEmpty() || isSelecting) { endSelecting() }
 
-  val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+  fun send(files: List<Uri>) {
     if (files.isNotEmpty()) scope.launch { runCatching { upload(app, context, CloudLocation(id, path), files) }.onFailure { report(R.string.upload_files, it) } }
   }
+  val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { send(it) }
+  // Android's own picker, which only gives away what's chosen.
+  val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { send(it) }
   val all = seen[path]
   val shown = all?.filter { it.name.contains(query.orEmpty().trim(), true) }
+  fun use(item: CloudItem) {
+    if (item.isFolder) open(item.path) else if (isPlayable(item.name)) PlayerActivity.open(context, PlayRequest.cloud(CloudLocation(id, item.path), item.name))
+  }
+  fun toggle(item: CloudItem) {
+    selection = if (item.path in selection) selection - item.path else selection + item.path
+    if (!isMaterial) isSelecting = true
+  }
 
   PageFrame(
-    if (selection.isEmpty()) account.name else pluralStringResource(R.plurals.selected_count, selection.size, selection.size), account.detail.ifEmpty { null }, back,
+    when {
+      selection.isNotEmpty() -> pluralStringResource(R.plurals.selected_count, selection.size, selection.size)
+      isMaterial || path.isEmpty() -> account.name
+      else -> path.substringAfterLast('/')
+    },
+    account.detail.ifEmpty { null }.takeIf { isMaterial },
+    // On the iPhone every folder is a page of its own.
+    { if (isMaterial || path.isEmpty()) back() else open(path.substringBeforeLast('/', "")) },
     actions = {
+      if (!isMaterial) {
+        if (selection.isNotEmpty() || isSelecting) {
+          ActionIcon(R.drawable.ic_line_trash, stringResource(R.string.delete), isEnabled = selection.isNotEmpty(), color = MaterialTheme.colorScheme.error) { deleting = all.orEmpty().filter { it.path in selection } }
+          ActionIcon(R.drawable.ic_check, stringResource(R.string.done)) { endSelecting() }
+        } else {
+          AddToFolderMenu({ isNaming = true }, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { pick.launch(arrayOf("*/*")) }
+          ConnectionMenu(app, account, back) { close ->
+            MenuItem(R.drawable.ic_line_check_circle, stringResource(R.string.select)) {
+              close()
+              isSelecting = true
+            }
+            MenuItem(R.drawable.ic_refresh, stringResource(R.string.refresh)) {
+              close()
+              attempt++
+            }
+          }
+        }
+        return@PageFrame
+      }
       if (selection.isNotEmpty()) {
         ActionIcon(R.drawable.ic_delete, stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) { deleting = all.orEmpty().filter { it.path in selection } }
         ActionIcon(R.drawable.ic_close, stringResource(R.string.cancel)) { selection = emptySet() }
@@ -151,6 +220,16 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
       }
     },
   ) { padding ->
+    val own = uploads.items.filter { it.accountId == id }
+    if (!isMaterial) return@PageFrame Refreshable(
+      isPulled && isLoading,
+      {
+        isPulled = true
+        attempt++
+      }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(),
+    ) {
+      AppleItems(app, account, shown, own, problem, query.orEmpty(), { query = it }, selection, isSelecting || selection.isNotEmpty(), roomAround(padding, 4.dp), { attempt++ }, ::toggle, ::use) { deleting = listOf(it) }
+    }
     PullToRefreshBox(isLoading && all != null, { attempt++ }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
       LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -158,7 +237,6 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
       ) {
         item("path") { PathBar(account.name, path, Modifier.readable().padding(bottom = 8.dp), ::open) }
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable().padding(bottom = 8.dp)) { query = null } } }
-        val own = uploads.items.filter { it.accountId == id }
         if (own.isNotEmpty()) item("uploads") { UploadGroup(app, own) }
         val failure = problem
         when {
@@ -171,11 +249,7 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
           else -> itemsIndexed(shown, { _, item -> item.path }) { index, item ->
             ItemRow(
               item, item.path in selection, selection.isNotEmpty(), Modifier.readable().animateItem().clip(groupShape(index, shown.size)),
-              toggle = { selection = if (item.path in selection) selection - item.path else selection + item.path },
-              open = {
-                if (item.isFolder) open(item.path)
-                else if (isPlayable(item.name)) PlayerActivity.open(context, PlayRequest.cloud(CloudLocation(id, item.path), item.name))
-              }) { deleting = listOf(item) }
+              toggle = { toggle(item) }, open = { use(item) }) { deleting = listOf(item) }
           }
         }
       }
@@ -192,11 +266,101 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   if (deleting.isNotEmpty()) DeleteDialog(account, deleting, { deleting = emptyList() }) {
     val items = deleting
     deleting = emptyList()
-    selection = emptySet()
+    endSelecting()
     scope.launch {
       isLoading = true
       runCatching { items.forEach { app.swirl.cloud.delete(id, it.path) } }.onFailure { report(R.string.couldnt_delete_everything, it) }
       attempt++
+    }
+  }
+}
+
+/** What can be put into a folder, in Swirl's own look. */
+@Composable
+private fun AddToFolderMenu(name: () -> Unit, photos: () -> Unit, upload: () -> Unit) {
+  var isOpen by remember { mutableStateOf(false) }
+  Box {
+    ActionIcon(R.drawable.ic_add, stringResource(R.string.add)) { isOpen = true }
+    DropdownMenu(isOpen, { isOpen = false }) {
+      MenuItem(R.drawable.ic_create_folder, stringResource(R.string.new_folder)) {
+        isOpen = false
+        name()
+      }
+      MenuItem(R.drawable.ic_image, stringResource(R.string.upload_photos)) {
+        isOpen = false
+        photos()
+      }
+      MenuItem(R.drawable.ic_upload, stringResource(R.string.upload_files)) {
+        isOpen = false
+        upload()
+      }
+    }
+  }
+}
+
+/** A folder in Swirl's own look, where every item is a card. */
+@Composable
+private fun AppleItems(
+  app: AppModel, account: CloudAccount, shown: List<CloudItem>?, uploads: List<Upload>, problem: String?, query: String, search: (String) -> Unit, selection: Set<String>, isSelecting: Boolean, room: PaddingValues,
+  retry: () -> Unit, toggle: (CloudItem) -> Unit, open: (CloudItem) -> Unit, delete: (CloudItem) -> Unit,
+) {
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = room, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    if (problem == null && (!shown.isNullOrEmpty() || query.isNotEmpty())) item("search") { FindField(query, search, stringResource(R.string.search), Modifier.readable().padding(bottom = 4.dp)) }
+    if (uploads.isNotEmpty()) item("uploads") { UploadCard(app, uploads) }
+    when {
+      problem != null -> item("problem") { Centered { Empty(stringResource(R.string.couldnt_open_folder), problem, icon = R.drawable.ic_cloud_off) { RetryButtons(retry) { app.open("connect/edit/${account.id}") } } } }
+      shown == null -> item("loading") { Centered { LoadingIndicator() } }
+      shown.isEmpty() && query.isBlank() -> item("empty") { Centered { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = R.drawable.ic_line_folder) } }
+      shown.isEmpty() -> item("none") { Centered(56.dp) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) } }
+      else -> items(shown, { it.path }) { item ->
+        val colors = MaterialTheme.colorScheme
+        SwipeRow(
+          if (isPlayable(item.name) && !item.isFolder) SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary) { open(item) } else null, SwipeOption(R.drawable.ic_delete, colors.error, colors.onError) { delete(item) },
+          RoundedCornerShape(18.dp), Modifier.readable().animateItem(), !isSelecting) { AppleItemCard(item, item.path in selection, isSelecting, { toggle(item) }, { open(item) }) { delete(item) } }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AppleItemCard(item: CloudItem, isSelected: Boolean, isSelecting: Boolean, toggle: () -> Unit, open: () -> Unit, delete: () -> Unit) {
+  val haptics = LocalHaptics.current
+  val colors = MaterialTheme.colorScheme
+  var hasMenu by remember { mutableStateOf(false) }
+  val canPlay = !item.isFolder && isPlayable(item.name)
+  Row(
+    Modifier.touchCard(
+      RoundedCornerShape(18.dp), if (isSelecting) null else if (item.isFolder) stringResource(R.string.open) else if (canPlay) stringResource(R.string.play) else null, stringResource(R.string.more),
+      hold = if (isSelecting) null else { { hasMenu = true } },
+    ) {
+      if (isSelecting) {
+        haptics.select()
+        toggle()
+      } else open()
+    }.fillMaxWidth().semantics { if (isSelecting) selected = isSelected }.padding(12.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+  ) {
+    AnimatedVisibility(isSelecting) { TriStateCheckbox(if (isSelected) ToggleableState.On else ToggleableState.Off, null) }
+    IconTile(if (item.isFolder) R.drawable.ic_folder else fileIcon(item.name), if (item.isFolder) colors.primary else colors.onSurfaceVariant)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+      Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = if (hasLargeText) 4 else 2, overflow = TextOverflow.Ellipsis)
+      val detail = listOfNotNull(item.size?.let(Format::bytes), item.modified?.let(Format::moment)).joinToString(" · ")
+      if (!item.isFolder && detail.isNotEmpty()) Text(detail, color = colors.onSurfaceVariant, style = captionStyle)
+    }
+    if (item.isFolder) Chevron()
+    else if (canPlay) Box(Modifier.size(22.dp).background(colors.primary, CircleShape), Alignment.Center) { Icon(painterResource(R.drawable.ic_play), null, Modifier.size(16.dp), colors.onPrimary) }
+    Box {
+      DropdownMenu(hasMenu, { hasMenu = false }) {
+        @Composable
+        fun act(icon: Int, title: String, isDangerous: Boolean = false, run: () -> Unit) = MenuItem(icon, title, isDangerous = isDangerous) {
+          hasMenu = false
+          run()
+        }
+        if (item.isFolder) act(R.drawable.ic_line_folder, stringResource(R.string.open), run = open)
+        if (canPlay) act(R.drawable.ic_play, stringResource(R.string.play), run = open)
+        act(R.drawable.ic_line_check_circle, stringResource(R.string.select), run = toggle)
+        act(R.drawable.ic_line_trash, stringResource(R.string.delete_dots), true, delete)
+      }
     }
   }
 }
@@ -280,18 +444,30 @@ private fun DeleteDialog(account: CloudAccount, items: List<CloudItem>, dismiss:
 
 @Composable
 private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(Modifier.readable().padding(bottom = 12.dp), stringResource(R.string.uploads)) {
-  items.forEach { item ->
-    row {
-      Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-          Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-          if (item.problem != null) Text(item.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-          else Bar(if (item.size > 0) item.sent.toDouble() / item.size else 0.0, LocalStatusColors.current.upload, isMoving = true)
-        }
-        if (item.problem != null) ActionIcon(R.drawable.ic_refresh, stringResource(R.string.try_again)) { app.swirl.cloud.retryUpload(item.id) }
-        ActionIcon(R.drawable.ic_cancel, stringResource(R.string.cancel)) { app.swirl.cloud.cancelUpload(item.id) }
-      }
+  items.forEach { item -> row { UploadRow(app, item) } }
+}
+
+@Composable
+private fun UploadCard(app: AppModel, items: List<Upload>) = Column(Modifier.readable().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+  GroupTitle(stringResource(R.string.uploads))
+  Card(shape = RoundedCornerShape(20.dp)) {
+    items.forEachIndexed { index, item ->
+      if (index > 0) Line(16.dp)
+      UploadRow(app, item)
     }
+  }
+}
+
+@Composable
+private fun UploadRow(app: AppModel, item: Upload) {
+  Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+      Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+      if (item.problem != null) Text(item.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+      else Bar(if (item.size > 0) item.sent.toDouble() / item.size else 0.0, LocalStatusColors.current.upload, isMoving = true)
+    }
+    if (item.problem != null) ActionIcon(R.drawable.ic_refresh, stringResource(R.string.try_again)) { app.swirl.cloud.retryUpload(item.id) }
+    ActionIcon(R.drawable.ic_cancel, stringResource(R.string.cancel)) { app.swirl.cloud.cancelUpload(item.id) }
   }
 }
 

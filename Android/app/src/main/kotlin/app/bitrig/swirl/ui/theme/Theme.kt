@@ -9,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -30,7 +31,6 @@ import app.bitrig.swirl.glass.GlassQuality
 import app.bitrig.swirl.glass.LocalGlassQuality
 import app.bitrig.swirl.glass.LocalLight
 import app.bitrig.swirl.glass.rememberLight
-import app.bitrig.swirl.store.Palette
 import app.bitrig.swirl.store.PrefValues
 
 val LocalStatusColors = staticCompositionLocalOf { statusColors(swirlLight, false) }
@@ -68,12 +68,14 @@ fun SwirlTheme(prefs: PrefValues, appearance: String, hapticSettings: () -> Hapt
   }
   val context = LocalContext.current
   val device = rememberDeviceState()
-  val isDynamic = prefs.palette == Palette.wallpaper && Build.VERSION.SDK_INT >= 31
-  val scheme = remember(isDark, isDynamic, device.contrast, context) {
+  val isMaterial = prefs.usesMaterialYou
+  val isDynamic = isMaterial && Build.VERSION.SDK_INT >= 31
+  val scheme = remember(isDark, isMaterial, isDynamic, device.contrast, context) {
     val base = when {
       isDynamic -> if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      isDark -> swirlDark
-      else -> swirlLight
+      isMaterial -> if (isDark) swirlDark else swirlLight
+      isDark -> appleDark
+      else -> appleLight
     }
     // The wallpaper's colours follow the contrast that's set in Android by themselves.
     if (isDynamic || device.contrast < 0.4f) base else {
@@ -89,16 +91,19 @@ fun SwirlTheme(prefs: PrefValues, appearance: String, hapticSettings: () -> Hapt
   }
   val haptics = rememberHaptics(hapticSettings)
   CompositionLocalProvider(
-    LocalStatusColors provides remember(scheme, isDark) { statusColors(scheme, isDark) },
+    LocalIsMaterial provides isMaterial,
+    LocalTones provides remember(isDark) { tones(isDark) },
+    LocalStatusColors provides remember(scheme, isDark, isMaterial) { if (isMaterial) statusColors(scheme, isDark) else appleStatusColors(scheme, isDark) },
     LocalIsDark provides isDark,
     LocalHaptics provides haptics,
     // Compose's own, such as when something is held, follow the same settings.
     LocalHapticFeedback provides haptics,
     LocalReduceMotion provides device.removesAnimations,
     LocalGlassQuality provides quality,
+    LocalFolds provides rememberFolds(),
     LocalLight provides rememberLight(prefs.followsTilt && !device.savesPower && !device.removesAnimations && quality != GlassQuality.Solid),
   ) {
-    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive()) {
+    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = if (isMaterial) Typography() else appleTypography) {
       // Words outside of Material's own surfaces would be black, also in the dark.
       CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
     }

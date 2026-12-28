@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,9 +76,10 @@ import app.bitrig.swirl.ui.parts.plus
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.sorted
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import java.util.Calendar
 
-/** The transfers, as cards that can be swiped, held, dragged and opened. */
+/** The transfers in Android's own design, as cards that can be swiped, held, dragged and opened. */
 @Composable
 fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
@@ -89,12 +90,7 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
   val pull = rememberPullState { app.isSearching = true }
   val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed)
 
-  BackHandler(app.isSearching) {
-    app.isSearching = false
-    app.query = ""
-  }
-  BackHandler(app.isSelecting) { app.endSelecting() }
-  BackHandler(app.filter != Filter.Kind.All && !app.isSearching && !app.isSelecting) { app.filter = Filter.Kind.All }
+  ListBackHandlers(app)
 
   // Dragging works on a copy of the order, which the engine hears about when it's let go.
   var dragged by remember { mutableStateOf<List<String>?>(null) }
@@ -180,6 +176,17 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
   }
 }
 
+/** What going back ends in the list. A page that lies over it comes first. */
+@Composable
+internal fun ListBackHandlers(app: AppModel, isInFront: Boolean = app.pages.isEmpty()) {
+  BackHandler(isInFront && app.isSearching) {
+    app.isSearching = false
+    app.query = ""
+  }
+  BackHandler(isInFront && app.isSelecting) { app.endSelecting() }
+  BackHandler(isInFront && app.filter != Filter.Kind.All && !app.isSearching && !app.isSelecting) { app.filter = Filter.Kind.All }
+}
+
 /** A greeting while nothing moves, and the speeds while something does. */
 @Composable
 private fun subtitle(app: AppModel, state: Transfers): String {
@@ -200,17 +207,20 @@ private fun subtitle(app: AppModel, state: Transfers): String {
 }
 
 @Composable
-private fun option(action: SwipeAction, torrent: Torrent, app: AppModel): SwipeOption? {
+internal fun option(action: SwipeAction, torrent: Torrent, app: AppModel): SwipeOption? {
   val colors = MaterialTheme.colorScheme
+  val status = LocalStatusColors.current
   val ids = setOf(torrent.id)
+  val isResting = torrent.activity.isResting
   return when (action) {
     SwipeAction.none -> null
+    // The iPhone has green for going on, and orange for a break.
     SwipeAction.pauseOrResume -> SwipeOption(
-      if (torrent.activity.isResting) R.drawable.ic_play else R.drawable.ic_pause, colors.primary, colors.onPrimary) { app.transfers.togglePause(ids) }
+      if (isResting) R.drawable.ic_play else R.drawable.ic_pause, if (isMaterial) colors.primary else if (isResting) status.upload else status.warning, colors.onPrimary) { app.transfers.togglePause(ids) }
     SwipeAction.remove -> SwipeOption(action.icon, colors.error, colors.onError) { app.requestRemoval(ids) }
     SwipeAction.priority -> SwipeOption(action.icon, colors.tertiary, colors.onTertiary) { app.transfers.setPriority(ids, TransferPriority.highest) }
     SwipeAction.select -> SwipeOption(action.icon, colors.secondary, colors.onSecondary) { app.toggle(torrent.id) }
-    SwipeAction.share -> SwipeOption(action.icon, LocalStatusColors.current.upload, colors.surface) { app.shareMagnets(ids) }
+    SwipeAction.share -> SwipeOption(action.icon, if (isMaterial) status.upload else colors.primary, if (isMaterial) colors.surface else colors.onPrimary) { app.shareMagnets(ids) }
   }
 }
 

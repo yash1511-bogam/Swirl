@@ -119,6 +119,9 @@ for language, folder in LANGUAGES.items():
             forms = FORMS.get(language, ["one", "other"])
             found = {form: found.get(form, found["other"]) for form in forms}
             for value in found.values():
+                # Forms are written one by one, as in "name.few". Only the English ones have a bar between them.
+                if "|" in value:
+                    problems.append(f"{language}: {name}: several forms in one: {value}")
                 if placeholders(value) != placeholders(other):
                     problems.append(f"{language}: {name}: different placeholders: {value}")
             texts[name] = found

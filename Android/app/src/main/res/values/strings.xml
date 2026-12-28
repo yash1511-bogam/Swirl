@@ -102,6 +102,7 @@
   <string name="medium">Medium</string>
   <string name="low">Low</string>
   <string name="dont_download">Don’t Download</string>
+  <string name="file_priority_hint">Hold a file to choose its priority.</string>
   <string name="no_transfers">No Transfers</string>
   <string name="no_transfers_detail">Open a torrent file, paste a magnet link, or share one with Swirl to get started.</string>
   <string name="no_filter">No %1$s</string>
@@ -453,6 +454,7 @@
   <string name="not_a_key">This private key couldn’t be read. Paste the whole key, including its first and last lines. If it has a passphrase, enter that as the password.</string>
   <string name="new_folder">New Folder</string>
   <string name="upload_files">Upload Files…</string>
+  <string name="upload_photos">Upload Photos and Videos…</string>
   <string name="delete">Delete</string>
   <string name="delete_dots">Delete…</string>
   <string name="delete_one_title">Delete “%1$s”?</string>
@@ -484,6 +486,7 @@
   <string name="subscribe">Subscribe</string>
   <string name="unsubscribe">Unsubscribe</string>
   <string name="unsubscribe_title">Unsubscribe from “%1$s”?</string>
+  <string name="auto_downloads">Automatic Downloads…</string>
   <string name="auto_download_rule">Automatically download items containing…</string>
   <string name="mark_all_read">Mark All as Read</string>
   <string name="mark_read">Mark as Read</string>
@@ -572,9 +575,6 @@
   <string name="statistics">Statistics</string>
   <string name="downloaded_all_time">Downloaded (all time)</string>
   <string name="uploaded_all_time">Uploaded (all time)</string>
-  <string name="colours">Colours</string>
-  <string name="colours_wallpaper">Your Wallpaper</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">Reduce transparency</string>
   <string name="reduce_transparency_detail">Solid colours instead of glass.</string>
@@ -757,5 +757,51 @@
   <string name="haptic_success">Done</string>
   <string name="haptic_warning">Can’t be undone</string>
   <string name="haptic_failure">Something went wrong</string>
-    <string name="engine_missing">Swirl can’t start its engine, so nothing is transferred. Install Swirl again from its latest release.</string>
+  <string name="engine_missing">Swirl can’t start its engine, so nothing is transferred. Install Swirl again from its latest release.</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">Android’s own design, in the colours of your wallpaper. When it’s off, Swirl has its own look.</string>
+  <string name="setup_look_detail">Swirl has a look of its own. If you prefer Android’s design in the colours of your wallpaper, turn this on.</string>
+  <string name="start_using">Start Using Swirl</string>
+  <string name="about_inter">The typeface</string>
+  <string name="feed_rule">Downloads “%1$s” automatically</string>
+  <string name="feed_rule_none">Choose what downloads automatically</string>
+  <string name="auto_download_words">New items whose titles contain all of these words are downloaded without asking.</string>
+  <string name="new_label_dots">New Label…</string>
+  <string name="label_name">Label Name</string>
+  <string name="connection_gone">This cloud connection was removed. Choose another place.</string>
+  <string name="show_files">Show Files</string>
+  <string name="fit_screen">Fit to Screen</string>
+  <string name="fill_screen">Fill Screen</string>
+  <plurals name="seconds_count">
+    <item quantity="one">%1$d second</item>
+    <item quantity="other">%1$d seconds</item>
+  </plurals>
+  <string name="all_short">All</string>
+  <string name="queue_order">Change Queue Order</string>
+  <string name="queue_hint">Drag the handles. Transfers at the top start first.</string>
+  <string name="move_up">Move Up</string>
+  <string name="move_down">Move Down</string>
+  <plurals name="news_finished">
+    <item quantity="one">%1$d download finished while you were away.</item>
+    <item quantity="other">%1$d downloads finished while you were away.</item>
+  </plurals>
+  <string name="news_arrives">Everything arrives in about %1$s.</string>
+  <string name="news_on_the_way">Your downloads are on their way.</string>
+  <string name="news_sharing">You’re sharing what you have. Thank you.</string>
+  <string name="news_quiet">All quiet. Nothing is moving right now.</string>
+  <string name="waits_for_wifi">Waiting for Wi-Fi. Transfers don’t use mobile data.</string>
+  <string name="waits_for_battery">Waiting for more battery. Transfers continue when you charge.</string>
+  <string name="nothing_moving">Nothing is moving</string>
+  <string name="sharing">Sharing</string>
+  <string name="reannounce">Reannounce</string>
+  <string name="choose_some">Choose</string>
+  <string name="piece_number">Piece %1$d</string>
+  <plurals name="copies">
+    <item quantity="one">%1$d copy</item>
+    <item quantity="other">%1$d copies</item>
+  </plurals>
+  <string name="show_sidebar">Show Sidebar</string>
+  <string name="hide_sidebar">Hide Sidebar</string>
+  <string name="gestures_menu_note">Touch and hold a transfer to select it, and drag with two fingers to select several. To drag transfers into order, choose “%1$s” in the … menu.</string>
+  <string name="subtitles">Subtitles</string>
 </resources>

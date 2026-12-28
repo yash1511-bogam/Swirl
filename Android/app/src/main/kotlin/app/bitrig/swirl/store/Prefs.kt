@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 
-@Serializable
-enum class Palette { wallpaper, swirl }
-
 /** The sections of the app, in the order of the tab bar. */
 @Serializable
 enum class Tab { transfers, media, cloud, feeds, settings }
@@ -27,7 +24,8 @@ enum class SortKey { queue, title, progress, priority, status, size, downloadRat
 /** What only a phone has to remember. Everything the Mac app also has is in `EngineSettings`. */
 @Serializable
 data class PrefValues(
-  val palette: Palette = Palette.wallpaper,
+  /** Android's own design with the colours of the wallpaper, instead of the look Swirl has on an iPhone. */
+  val usesMaterialYou: Boolean = false,
   val reduceTransparency: Boolean = false,
   /** Highlights on glass follow how the phone is held. */
   val followsTilt: Boolean = true,

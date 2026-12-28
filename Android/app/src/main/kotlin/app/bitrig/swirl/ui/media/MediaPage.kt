@@ -23,18 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
@@ -90,13 +82,21 @@ import app.bitrig.swirl.ui.add.Note
 import app.bitrig.swirl.ui.add.PlaceRow
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
+import app.bitrig.swirl.ui.parts.FilledIconButton
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.FilterChip
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.IconButton
+import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
 import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.detail
@@ -105,6 +105,7 @@ import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import java.io.File
 
 /** Downloads from the web: a place to paste links, with everything downloaded so far below it. */
@@ -114,7 +115,8 @@ fun MediaPage(app: AppModel) {
   val composer = viewModel<ComposerModel>()
   var query by rememberSaveable { mutableStateOf<String?>(null) }
   LaunchedEffect(app.mediaRequest) { composer.start(app) }
-  val shown = items.filter { item -> query.orEmpty().trim().let { item.title.contains(it, true) || item.author?.contains(it, true) == true } }
+  if (!isMaterial) return AppleMedia(app, items, composer, query.orEmpty()) { query = it }
+  val shown = items.matching(query.orEmpty())
   val isWelcoming = items.isEmpty()
 
   PageFrame(
@@ -144,6 +146,8 @@ fun MediaPage(app: AppModel) {
     }
   }
 }
+
+internal fun List<MediaItem>.matching(query: String) = query.trim().let { words -> filter { it.title.contains(words, true) || it.author?.contains(words, true) == true } }
 
 @Composable
 private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolean, modifier: Modifier) {
@@ -232,7 +236,7 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?) {
       PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder) { composer.place = it }
     }
     composer.size(info)?.let { Text(stringResource(R.string.about_size, Format.bytes(it)), Modifier.align(Alignment.CenterHorizontally), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-    MainButton(stringResource(if (composer.ready.size == 1 && info.entries.isEmpty()) R.string.download_file else R.string.download_all), R.drawable.ic_download, !composer.isLooking, composer::download)
+    MainButton(stringResource(if (composer.ready.size == 1 && info.entries.isEmpty()) R.string.download_file else R.string.download_all), R.drawable.ic_download, !composer.isLooking, act = composer::download)
   }
 }
 
@@ -361,7 +365,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier) {
 }
 
 @Composable
-private fun MediaMenu(app: AppModel, item: MediaItem, isOpen: Boolean, canPlay: Boolean, resume: () -> Unit, close: () -> Unit) {
+internal fun MediaMenu(app: AppModel, item: MediaItem, isOpen: Boolean, canPlay: Boolean, resume: () -> Unit, close: () -> Unit) {
   val context = LocalContext.current
   val store = app.swirl.media
   val file = item.file?.let(::File)?.takeIf { item.state == MediaItem.State.finished && item.cloud == null }

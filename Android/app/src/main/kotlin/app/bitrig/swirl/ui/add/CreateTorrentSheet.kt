@@ -8,12 +8,14 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
@@ -39,20 +42,26 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AddOptions
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.ChoiceRow
+import app.bitrig.swirl.ui.parts.FilledTonalButton
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.OutlinedTextField
 import app.bitrig.swirl.ui.parts.Row
+import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.Sheet
 import app.bitrig.swirl.ui.parts.SwitchRow
+import app.bitrig.swirl.ui.parts.paper
+import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.transfers.IconAndText
+import java.io.File
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.coroutines.coroutineContext
 
 /** Something picked to share: its address, name, and everything in it if it's a folder. */
 private data class Source(val uri: Uri, val name: String, val isFolder: Boolean, val path: File?)
@@ -119,15 +128,39 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
       close()
     },
     bottom = {
-      step?.let { (text, progress) ->
-        Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        val hashed by app.swirl.creating.collectAsStateWithLifecycle()
-        if (text == R.string.hashing) LinearWavyProgressIndicator({ hashed }, Modifier.fillMaxWidth())
-        else if (progress == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth()) else LinearWavyProgressIndicator({ progress }, Modifier.fillMaxWidth())
-      }
-      MainButton(stringResource(R.string.create), R.drawable.ic_upload, source != null && step == null, ::create)
+      val isMaterial = isMaterial
+      val now = step
+      if (now != null) Column(if (isMaterial) Modifier else Modifier.fillMaxWidth().paper().padding(20.dp), Arrangement.spacedBy(8.dp)) { Work(app, now.first, now.second) }
+      // Without Material You, what's going on is in the button's place.
+      if (isMaterial || now == null) MainButton(stringResource(R.string.create), R.drawable.ic_upload, source != null && now == null, R.drawable.ic_wand, act = ::create)
     },
   ) {
+    if (!isMaterial) {
+      Group(title = stringResource(R.string.content), footer = stringResource(R.string.copy_note)) {
+        source?.let { chosen -> row { Row(chosen.name, icon = if (chosen.isFolder) R.drawable.ic_folder else R.drawable.ic_file) } }
+        row { ActRow(stringResource(R.string.choose_file), R.drawable.ic_line_file) { pickFile.launch(arrayOf("*/*")) } }
+        row { ActRow(stringResource(R.string.choose_folder), R.drawable.ic_line_folder) { pickFolder.launch(null) } }
+      }
+      FormatGroup(format, pieceLength, { format = it }) { pieceLength = it }
+      Column {
+        SectionTitle(stringResource(R.string.trackers))
+        Card {
+          PlainField(
+            trackers, { trackers = it }, stringResource(R.string.trackers), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), "udp://tracker.example.org:1337/announce", style = codeStyle, lines = 3..6,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+        }
+        Footer(stringResource(R.string.trackers_note), Modifier.padding(top = 8.dp))
+      }
+      Group(footer = stringResource(R.string.private_note)) {
+        row {
+          val name = stringResource(R.string.comment)
+          PlainField(comment, { comment = it }, name, Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 8.dp), name)
+        }
+        row { SwitchRow(stringResource(R.string.private_torrent), isPrivate) { isPrivate = it } }
+        row { SwitchRow(stringResource(R.string.start_seeding), seeds) { seeds = it } }
+      }
+      return@Sheet
+    }
     Group(footer = stringResource(R.string.copy_note)) {
       row { Row(stringResource(R.string.content), detail = source?.name ?: stringResource(R.string.nothing_chosen), icon = if (source?.isFolder == true) R.drawable.ic_folder else R.drawable.ic_file) }
     }
@@ -135,16 +168,7 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
       FilledTonalButton({ pickFile.launch(arrayOf("*/*")) }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_file, stringResource(R.string.choose_file)) }
       FilledTonalButton({ pickFolder.launch(null) }, Modifier.weight(1f)) { IconAndText(R.drawable.ic_folder, stringResource(R.string.choose_folder)) }
     }
-    Group(footer = stringResource(R.string.hybrid_note)) {
-      row {
-        ChoiceRow(stringResource(R.string.format), listOf("hybrid", "v1", "v2"), format, { stringResource(if (it == "hybrid") R.string.format_hybrid else if (it == "v1") R.string.format_v1 else R.string.format_v2) }) { format = it }
-      }
-      row {
-        ChoiceRow(
-          stringResource(R.string.piece_size), listOf(0, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384), pieceLength,
-          { if (it == 0) stringResource(R.string.automatic) else Format.bytes(it * 1024L) }) { pieceLength = it }
-      }
-    }
+    FormatGroup(format, pieceLength, { format = it }) { pieceLength = it }
     OutlinedTextField(
       trackers, { trackers = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.trackers)) }, placeholder = { Text("udp://tracker.example.org:1337/announce", maxLines = 1) },
       supportingText = { Text(stringResource(R.string.trackers_note)) }, minLines = 3, maxLines = 6, shape = MaterialTheme.shapes.large,
@@ -155,6 +179,28 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
       row { SwitchRow(stringResource(R.string.start_seeding), seeds) { seeds = it } }
     }
   }
+}
+
+@Composable
+private fun FormatGroup(format: String, pieceLength: Int, setFormat: (String) -> Unit, setPieceLength: (Int) -> Unit) = Group(footer = stringResource(R.string.hybrid_note)) {
+  row {
+    ChoiceRow(
+      stringResource(R.string.format), listOf("hybrid", "v1", "v2"), format, { stringResource(if (it == "hybrid") R.string.format_hybrid else if (it == "v1") R.string.format_v1 else R.string.format_v2) }, choose = setFormat)
+  }
+  row {
+    ChoiceRow(
+      stringResource(R.string.piece_size), listOf(0, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384), pieceLength, { if (it == 0) stringResource(R.string.automatic) else Format.bytes(it * 1024L) },
+      choose = setPieceLength)
+  }
+}
+
+/** What it's doing, and how far it is with that. */
+@Composable
+private fun Work(app: AppModel, text: Int, progress: Float?) {
+  Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+  val hashed by app.swirl.creating.collectAsStateWithLifecycle()
+  if (text == R.string.hashing) LinearWavyProgressIndicator({ hashed }, Modifier.fillMaxWidth())
+  else if (progress == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth()) else LinearWavyProgressIndicator({ progress }, Modifier.fillMaxWidth())
 }
 
 /** Whether everything in it can be opened by its path, and not only listed. */

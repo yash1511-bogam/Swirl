@@ -12,14 +12,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Button
+import app.bitrig.swirl.ui.parts.Button
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.bitrig.swirl.ui.parts.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import app.bitrig.swirl.ui.parts.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -58,6 +58,7 @@ import app.bitrig.swirl.ui.parts.InfoRow
 import app.bitrig.swirl.ui.parts.FillingArrow
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Row
+import app.bitrig.swirl.ui.parts.SegmentedControl
 import app.bitrig.swirl.ui.parts.Sheet
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.TextDialog
@@ -68,6 +69,7 @@ import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.shell.StorageRow
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.title
 
 /** One thing to do, in a menu that's a group of rows. */
@@ -152,11 +154,15 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
   }
 }
 
-/** Four buttons that belong together; the chosen one changes its shape. */
+/** Four buttons that belong together; the chosen one changes its shape. In Swirl's own look they're one piece with a lens in it. */
 @Composable
 fun PriorityPicker(chosen: TransferPriority?, modifier: Modifier = Modifier, choose: (TransferPriority) -> Unit) {
   val haptics = LocalHaptics.current
   val all = TransferPriority.entries.reversed()
+  if (!isMaterial) return SegmentedControl(all, chosen, { stringResource((it ?: TransferPriority.normal).title) }, modifier) {
+    if (it != chosen) haptics.select()
+    if (it != null) choose(it)
+  }
   Row(modifier.fillMaxWidth(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     all.forEachIndexed { index, priority ->
       ToggleButton(
@@ -237,7 +243,7 @@ fun SortSheet(app: AppModel, close: () -> Unit) {
   }
 }
 
-private fun sortIcon(key: SortKey) = when (key) {
+internal fun sortIcon(key: SortKey) = when (key) {
   SortKey.queue -> R.drawable.ic_queue
   SortKey.title -> R.drawable.ic_text_size
   SortKey.progress -> R.drawable.ic_download_done
@@ -256,6 +262,7 @@ private fun sortIcon(key: SortKey) = when (key) {
 /** Every filter, label and tracker with how many transfers it has. */
 @Composable
 fun FiltersSheet(app: AppModel, close: () -> Unit) {
+  if (!isMaterial) return AppleFilters(app, close)
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val haptics = LocalHaptics.current
   @Composable
@@ -297,6 +304,7 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
 /** The whole session at a glance, with the controls for all of it. */
 @Composable
 fun OverviewSheet(app: AppModel, close: () -> Unit) {
+  if (!isMaterial) return AppleOverview(app, close)
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   val settings by app.settings.state.collectAsStateWithLifecycle()

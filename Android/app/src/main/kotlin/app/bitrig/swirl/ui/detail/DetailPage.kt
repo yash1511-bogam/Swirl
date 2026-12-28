@@ -30,8 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
@@ -77,6 +75,8 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.ActionIcon
+import app.bitrig.swirl.ui.parts.IconButton
+import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Skeleton
 import app.bitrig.swirl.ui.parts.canvas
@@ -86,6 +86,7 @@ import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.shell.glassTint
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -95,8 +96,12 @@ enum class Section(val title: Int, val icon: Int) {
   Trackers(R.string.trackers, R.drawable.ic_tracker), Pieces(R.string.pieces, R.drawable.ic_pieces), Activity(R.string.activity, R.drawable.ic_chart)
 }
 
+/**
+ * @param isBeside Whether it's beside the list on a tablet, instead of a page of its own.
+ * @param isOnFold Whether it begins at the fold of a foldable.
+ */
 @Composable
-fun DetailPage(app: AppModel, id: String, back: () -> Unit) {
+fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean = false, isOnFold: Boolean = false) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   var last by remember { mutableStateOf(app.transfers.find(id)) }
   state.torrents.firstOrNull { it.id == id }?.let { last = it }
@@ -112,6 +117,8 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit) {
       }
     }
   }
+
+  if (!isMaterial) return AppleDetail(app, torrent, details, isBeside, isOnFold, back)
 
   val pager = rememberPagerState(app.lastSection) { Section.entries.size }
   val scope = rememberCoroutineScope()

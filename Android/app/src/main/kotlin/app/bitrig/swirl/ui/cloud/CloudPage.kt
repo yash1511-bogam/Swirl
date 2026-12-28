@@ -7,21 +7,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,35 +29,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.CloudAccount
 import app.bitrig.swirl.engine.CloudProvider
+import app.bitrig.swirl.engine.CloudState
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.feel.LocalHaptics
-import androidx.compose.runtime.LaunchedEffect
 import app.bitrig.swirl.feel.opensInto
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.add.Chevron
+import app.bitrig.swirl.ui.add.GroupTitle
+import app.bitrig.swirl.ui.add.Introduction
+import app.bitrig.swirl.ui.add.MoreIcon
 import app.bitrig.swirl.ui.add.Note
+import app.bitrig.swirl.ui.add.WidePage
+import app.bitrig.swirl.ui.add.roomAround
+import app.bitrig.swirl.ui.add.takes
+import app.bitrig.swirl.ui.add.touchCard
+import app.bitrig.swirl.ui.parts.AlertDialog
+import app.bitrig.swirl.ui.parts.Button
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
+import app.bitrig.swirl.ui.parts.FilledTonalButton
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.SectionTitle
+import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.card
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.logo
+import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.theme.isInMiddle
+import app.bitrig.swirl.ui.theme.isMaterial
 
 /** Every connected service, and those that can be added. */
 @Composable
 fun CloudPage(app: AppModel) {
   val state by app.swirl.cloud.state.collectAsStateWithLifecycle()
+  if (!isMaterial) return AppleCloudPage(app, state)
   ListPage(stringResource(R.string.cloud_storage), null) {
     state.problem?.let { item("problem") { Note(it, isWarning = true, modifier = Modifier.readable()) } }
     if (state.accounts.isEmpty()) item("welcome") { Empty(stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail), icon = R.drawable.ic_cloud_upload) }
@@ -92,6 +118,88 @@ fun CloudPage(app: AppModel) {
   }
 }
 
+/** In Swirl's own look, as many cards beside each other as fit. */
+@Composable
+private fun AppleCloudPage(app: AppModel, state: CloudState) = WidePage(stringResource(R.string.cloud)) { padding ->
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(roomAround(padding)), Arrangement.spacedBy(24.dp)) {
+    state.problem?.let { problem -> Box(Modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).padding(vertical = 16.dp)) { Note(problem, isWarning = true) } }
+    if (state.accounts.isEmpty()) Introduction(R.drawable.ic_cloud_upload, stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail))
+    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      GroupTitle(stringResource(R.string.connected))
+      Columns(320.dp, 8.dp) { state.accounts.forEach { account -> key(account.id) { AppleConnectionCard(app, account) } } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      GroupTitle(stringResource(R.string.add_storage))
+      Columns(if (hasLargeText) 280.dp else 150.dp, 12.dp) { CloudProvider.entries.forEach { AddCard(app, it) } }
+    }
+    Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
+      Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+  }
+}
+
+/** As many columns as fit, all equally wide. What's beside each other is equally tall. */
+@Composable
+private fun Columns(narrowest: Dp, spacing: Dp, content: @Composable () -> Unit) {
+  val isFolded = LocalFolds.current.isInMiddle
+  Layout(content) { measurables, constraints ->
+    val across = (if (isFolded) 24.dp else 12.dp).roundToPx()
+    val down = spacing.roundToPx()
+    val most = ((constraints.maxWidth + across) / (narrowest.roundToPx() + across)).coerceAtLeast(1)
+    val count = if (isFolded && most > 1) most - most % 2 else most
+    val width = (constraints.maxWidth - across * (count - 1)) / count
+    val lines = measurables.chunked(count).map { line ->
+      val height = line.maxOf { it.maxIntrinsicHeight(width) }
+      line.map { it.measure(Constraints(width, width, height, Constraints.Infinity)) }
+    }
+    layout(constraints.maxWidth, (lines.sumOf { line -> line.maxOf { it.height } } + down * (lines.size - 1)).coerceAtLeast(0)) {
+      var y = 0
+      lines.forEach { line ->
+        line.forEachIndexed { index, card -> card.placeRelative(index * (width + across), y) }
+        y += line.maxOf { it.height } + down
+      }
+    }
+  }
+}
+
+@Composable
+private fun AddCard(app: AppModel, provider: CloudProvider) {
+  val label = stringResource(R.string.add_named, provider.title)
+  Row(
+    Modifier.touchCard(RoundedCornerShape(22.dp)) { app.open("connect/new/${provider.name}") }.clearAndSetSemantics { contentDescription = label }.heightIn(min = 60.dp).padding(12.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+  ) {
+    ProviderIcon(provider, 36.dp)
+    Text(provider.title, style = MaterialTheme.typography.labelLarge, maxLines = if (hasLargeText) 3 else 2, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+@Composable
+private fun AppleConnectionCard(app: AppModel, account: CloudAccount) {
+  // Read so that the number stays current.
+  val transfers by app.transfers.state.collectAsStateWithLifecycle()
+  val count = remember(transfers) { active(app, account.id) }
+  val page = "cloud/${account.id}/"
+  Row(
+    Modifier.opensInto(page).touchCard(RoundedCornerShape(22.dp)) { app.open(page) }.padding(start = 16.dp, end = 6.dp, top = 16.dp, bottom = 16.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+  ) {
+    ProviderIcon(account.provider, 46.dp)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+      val lines = if (hasLargeText) 3 else 1
+      Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
+      Text(
+        if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = lines,
+        overflow = TextOverflow.Ellipsis)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Chevron()
+      Box(Modifier.takes(46.dp)) { ConnectionMenu(app, account) }
+    }
+  }
+}
+
 /** How many downloads are on their way there. */
 private fun active(app: AppModel, account: String): Int =
   app.transfers.state.value.torrents.count { it.cloud?.account == account && !it.isComplete } +
@@ -118,15 +226,21 @@ private fun ConnectionCard(app: AppModel, account: CloudAccount) {
   }
 }
 
-/** What can be done with a connection as a whole. */
+/**
+ * What can be done with a connection as a whole.
+ * @param more What comes before that in Swirl's own look, where the menu is the only button for it.
+ */
 @Composable
-fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {}) {
+fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {}, more: (@Composable (close: () -> Unit) -> Unit)? = null) {
   var isOpen by remember { mutableStateOf(false) }
   var isRemoving by remember { mutableStateOf(false) }
   val error = MaterialTheme.colorScheme.error
   Box {
-    IconButton({ isOpen = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) }
+    IconButton({ isOpen = true }) {
+      if (isMaterial) Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) else MoreIcon(if (more == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    }
     DropdownMenu(isOpen, { isOpen = false }, shape = MaterialTheme.shapes.large) {
+      more?.invoke { isOpen = false }
       DropdownMenuItem(
         { Text(stringResource(R.string.edit_connection)) },
         {
@@ -138,7 +252,7 @@ fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {
         {
           isOpen = false
           isRemoving = true
-        }, leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = error) })
+        }, leadingIcon = { Icon(painterResource(if (isMaterial) R.drawable.ic_delete else R.drawable.ic_line_trash), null, tint = error) })
     }
   }
   if (isRemoving) {
@@ -174,6 +288,6 @@ fun ProviderIcon(provider: CloudProvider, size: Dp) {
 
 @Composable
 fun RetryButtons(retry: () -> Unit, edit: () -> Unit) {
-  FilledTonalButton(retry) { Text(stringResource(R.string.try_again)) }
+  if (isMaterial) FilledTonalButton(retry) { Text(stringResource(R.string.try_again)) } else Button(retry) { Text(stringResource(R.string.try_again)) }
   TextButton(edit) { Text(stringResource(R.string.edit_connection)) }
 }

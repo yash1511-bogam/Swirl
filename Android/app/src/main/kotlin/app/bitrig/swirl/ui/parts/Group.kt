@@ -2,6 +2,7 @@ package app.bitrig.swirl.ui.parts
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,30 +20,32 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,11 +57,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.theme.LocalIsDark
+import app.bitrig.swirl.ui.theme.LocalTones
+import app.bitrig.swirl.ui.theme.isMaterial
 
 /** Behind everything, a little darker than the cards on it. */
 val canvas: Color @Composable get() = if (LocalIsDark.current) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
@@ -69,13 +77,44 @@ fun Group(modifier: Modifier = Modifier, title: String? = null, footer: String? 
   val items = GroupScope().apply(rows).items
   Column(modifier.fillMaxWidth()) {
     if (title != null) SectionTitle(title)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    if (!isMaterial) Card { items.forEachIndexed { index, item -> SeparatedRow(index < items.lastIndex, item) } }
+    else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
       items.forEachIndexed { index, item ->
         Box(Modifier.fillMaxWidth().clip(groupShape(index, items.size)).background(card)) { item() }
       }
     }
     if (footer != null) {
-      Text(footer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      Text(footer, Modifier.padding(horizontal = if (isMaterial) 16.dp else 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+  }
+}
+
+/** A sheet of paper on the canvas, in Swirl's own look. */
+@Composable
+fun Card(modifier: Modifier = Modifier, shape: Shape = cardShape, content: @Composable ColumnScope.() -> Unit) {
+  Column(modifier.fillMaxWidth().paper(shape), content = content)
+}
+
+val cardShape = RoundedCornerShape(24.dp)
+
+/** What a card is made of: its fill, a fine edge, and a shadow that can hardly be seen. */
+@Composable
+fun Modifier.paper(shape: Shape = cardShape, color: Color = card): Modifier {
+  val isDark = LocalIsDark.current
+  return (if (isDark) this else dropShadow(shape, Shadow(radius = 8.dp, color = Color.Black, alpha = 0.045f, offset = DpOffset(0.dp, 3.dp))))
+    .clip(shape).background(color).border(0.75.dp, LocalTones.current.hairline, shape)
+}
+
+/** Where the words of a row begin. The line below it begins there too. */
+private val LocalRowStart = staticCompositionLocalOf<MutableState<Dp>?> { null }
+
+@Composable
+private fun SeparatedRow(hasLine: Boolean, content: @Composable () -> Unit) {
+  val start = remember { mutableStateOf(20.dp) }
+  CompositionLocalProvider(LocalRowStart provides start) {
+    Box {
+      content()
+      if (hasLine) Box(Modifier.align(Alignment.BottomStart).padding(start = start.value, end = 20.dp).fillMaxWidth().height(0.75.dp).background(LocalTones.current.separator))
     }
   }
 }
@@ -96,9 +135,9 @@ fun groupShape(index: Int, count: Int): Shape {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-  Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 8.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(modifier.fillMaxWidth().padding(start = if (isMaterial) 16.dp else 20.dp, end = 4.dp, top = if (isMaterial) 0.dp else 8.dp, bottom = if (isMaterial) 8.dp else 10.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(
-      text, Modifier.weight(1f).semantics { heading() }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+      text, Modifier.weight(1f).semantics { heading() }, color = if (isMaterial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
     // Buttons can be touched over more than the title's height, without pushing the rows away.
     Row(Modifier.layout { measurable, constraints ->
       val row = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
@@ -115,16 +154,19 @@ fun Row(
   isEnabled: Boolean = true, detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, below: (@Composable ColumnScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null,
   end: (@Composable () -> Unit)? = null,
 ) {
+  val isMaterial = isMaterial
+  val hasStart = start != null || icon != null
+  LocalRowStart.current?.let { SideEffect { it.value = if (hasStart) 64.dp else 20.dp } }
   Row(
-    modifier.fillMaxWidth().heightIn(min = 60.dp).alpha(if (isEnabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 8.dp),
+    modifier.fillMaxWidth().heightIn(min = if (isMaterial) 60.dp else 54.dp).alpha(if (isEnabled) 1f else 0.45f).padding(horizontal = if (isMaterial) 16.dp else 20.dp, vertical = if (isMaterial || detail.isNullOrBlank()) 8.dp else 12.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
   ) {
     start?.invoke()
-    if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), iconColor)
+    if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), if (isMaterial || iconColor != MaterialTheme.colorScheme.onSurfaceVariant) iconColor else MaterialTheme.colorScheme.primary)
     val detail = detail?.ifBlank { null }
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.bodyLarge)
-      if (detail != null) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium)
+      if (detail != null) Text(detail, color = detailColor, style = if (isMaterial) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
       below?.invoke(this)
     }
     end?.invoke()
@@ -157,19 +199,24 @@ fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes
   }
 }
 
-/** Every switch in the app, with a check mark while it's on. */
+/** Every switch in the app. */
 @Composable
-fun Toggle(isOn: Boolean, change: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, isEnabled: Boolean = true, interaction: MutableInteractionSource? = null) = Switch(
-  isOn, change, modifier, enabled = isEnabled, interactionSource = interaction,
-  thumbContent = if (isOn) { { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
+fun Toggle(isOn: Boolean, change: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, isEnabled: Boolean = true, interaction: MutableInteractionSource? = null) {
+  if (!isMaterial) return AppleSwitch(isOn, isEnabled, if (change == null) modifier else modifier.toggleable(isOn, null, null, isEnabled, Role.Switch, change))
+  Switch(
+    isOn, change, modifier, enabled = isEnabled, interactionSource = interaction,
+    thumbContent = if (isOn) { { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
+}
 
 /** A fact, with its value at the end. */
 @Composable
 fun InfoRow(title: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, @DrawableRes icon: Int? = null) {
-  Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+  val isMaterial = isMaterial
+  LocalRowStart.current?.let { SideEffect { it.value = if (icon != null) 64.dp else 20.dp } }
+  Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = if (isMaterial) 16.dp else 20.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     Text(title, style = MaterialTheme.typography.bodyLarge)
-    Text(value, Modifier.weight(1f), valueColor, textAlign = TextAlign.End, style = LocalTextStyle.current.merge(MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = "tnum"))
+    Text(value, Modifier.weight(1f), valueColor, textAlign = TextAlign.End, style = LocalTextStyle.current.merge(if (isMaterial) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).copy(fontFeatureSettings = "tnum"))
   }
 }
 
@@ -181,8 +228,9 @@ fun <T> ChoiceRow(title: String, choices: List<T>, chosen: T, name: @Composable 
   Box {
     Row(title, Modifier.clickable(isEnabled, role = Role.DropdownList) { isOpen = true }, detail, icon, isEnabled = isEnabled) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name(chosen), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+        val color = if (isMaterial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        Text(name(chosen), color = color, style = if (isMaterial) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(if (isMaterial) R.drawable.ic_expand_more else R.drawable.ic_unfold), null, Modifier.size(20.dp), color)
       }
     }
     Box(Modifier.align(Alignment.BottomEnd)) {
@@ -223,7 +271,7 @@ fun StepperRow(
       IconButton({ set(value - step) }, enabled = isEnabled && value > range.first) { Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.less)) }
       Text(
         shown,
-        Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (isMaterial) MaterialTheme.colorScheme.secondaryContainer else LocalTones.current.well)
           .clickable(isEnabled, role = Role.Button) { isTyping = true }.padding(horizontal = 12.dp, vertical = 8.dp),
         MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
       IconButton({ set(value + step) }, enabled = isEnabled && value < range.last) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_more)) }
@@ -253,16 +301,18 @@ fun NumberDialog(title: String, value: Int, range: IntRange, unit: String?, dism
     })
 }
 
-/** An icon in a coloured round shape, for the start of a row. */
+/** An icon in a coloured shape, for the start of a row. */
 @Composable
 fun Badge(@DrawableRes icon: Int, color: Color, onColor: Color, modifier: Modifier = Modifier) {
-  Box(modifier.size(40.dp).clip(CircleShape).background(color), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(22.dp), onColor) }
+  // The iPhone has white signs on rounded squares.
+  if (isMaterial) Box(modifier.size(40.dp).clip(CircleShape).background(color), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(22.dp), onColor) }
+  else Box(modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.18f), color))), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(19.dp), onColor) }
 }
 
 /** A button that's only an icon, with words for those who can't see it. */
 @Composable
-fun ActionIcon(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, isEnabled: Boolean = true, color: Color = LocalContentColor.current, act: () -> Unit) {
-  IconButton(act, modifier, isEnabled) { Icon(painterResource(icon), label, tint = if (isEnabled) color else color.copy(alpha = 0.38f)) }
+fun ActionIcon(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, isEnabled: Boolean = true, color: Color = LocalContentColor.current, size: Dp = 24.dp, act: () -> Unit) {
+  IconButton(act, modifier, isEnabled) { Icon(painterResource(icon), label, Modifier.size(size), if (isEnabled) color else color.copy(alpha = 0.38f)) }
 }
 
 internal fun Modifier.named(text: String) = semantics { contentDescription = text }

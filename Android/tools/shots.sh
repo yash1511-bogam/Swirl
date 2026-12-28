@@ -24,22 +24,36 @@ apk=${APK:-$root/Android/app/build/outputs/apk/debug/app-debug.apk}
 app=app.bitrig.swirl
 mkdir -p "$out"
 
+started() {
+  # An emulator that can't start says why in its log and ends. Waiting for it would never stop.
+  i=0
+  until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    i=$((i + 1))
+    if [ -n "${emulator:-}" ] && ! kill -0 "$emulator" 2>/dev/null || [ $i -gt 200 ]; then
+      echo "error: the emulator didn't start" >&2
+      grep -E "FATAL|ERROR" "$log" >&2 || true
+      exit 1
+    fi
+    sleep 2
+  done
+}
+
 # Uses an emulator that's already running, and otherwise runs its own for as long as it takes.
 if ! "$adb" get-state >/dev/null 2>&1; then
   if ! "$sdk/emulator/emulator" -list-avds | grep -qx "$name"; then
     echo no | "$sdk"/cmdline-tools/latest/bin/avdmanager create avd -n "$name" -k "system-images;android-37.2;google_apis;arm64-v8a" -d "${DEVICE:-pixel_9}" >/dev/null
     { echo "hw.ramSize=2048"; echo "hw.keyboard=yes"; } >> "$HOME/.android/avd/$name.avd/config.ini"
   fi
-  "$sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -gpu "${GPU:-host}" > "$out/emulator.log" 2>&1 &
+  "$sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-host}" > "$out/emulator.log" 2>&1 &
   emulator=$!
   finish() {
     "$adb" emu kill >/dev/null 2>&1
     wait $emulator 2>/dev/null
   }
   trap finish EXIT
-  "$adb" wait-for-device
 fi
-until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+log=$out/emulator.log
+started
 "$adb" shell settings put global stay_on_while_plugged_in 3
 # On a busy computer the system itself can be late, and its message about that would be on every picture.
 "$adb" shell settings put global hide_error_dialogs 1
@@ -56,26 +70,29 @@ if [ -z "${KEEP:-}" ]; then
 fi
 "$adb" logcat -c
 
-shot() { "$adb" exec-out screencap -p > "$out/${PREFIX:-}$1.png" </dev/null; }
+# With two displays, screencap writes a warning in front of the picture.
+shot() { "$adb" exec-out screencap -p </dev/null | perl -0777 -pe 's/^.*?(?=\x89PNG)//s' > "$out/${PREFIX:-}$1.png"; }
 step=0
 isThere=no
 # The app says when a step is done and nothing moves any more. A picture that didn't wait for that shows something else.
 settled() {
-  # A film never stands still.
-  [ -n "${NOWAIT:-}" ] && { sleep 0.3; return; }
+  # A film never stands still, but everything before it does.
+  [ -n "${NOWAIT:-}" ] && [ "${1:-}" != start ] && { sleep 0.3; return; }
   local tries=0
   until "$adb" logcat -d -s SwirlReady </dev/null | grep -q "step $step\$"; do
     tries=$((tries + 1))
-    [ $tries -gt 60 ] && { echo "  LATE: $scene"; return; }
+    [ $tries -gt 200 ] && { echo "  LATE: $scene"; return; }
     sleep 0.2
   done
   sleep 0.25
 }
 open() {
   step=$((step + 1))
+  # The system may already run the app for its widgets, and then it's too late for the sample.
+  [ $isThere = yes ] || "$adb" shell am force-stop $app </dev/null
   isThere=yes
   "$adb" shell "am start -n $app/.MainActivity --ez demo true --ei step $step $1" >/dev/null </dev/null
-  settled
+  settled start
 }
 tell() { # [extras]
   [ $isThere = yes ] || return

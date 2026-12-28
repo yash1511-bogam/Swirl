@@ -118,6 +118,8 @@ dependencies {
   implementation(libs.glance)
   implementation(libs.glance.material3)
   implementation(libs.work)
+  // Where a foldable folds, and how far it's open.
+  implementation(libs.window)
   implementation(libs.serialization)
   implementation(libs.coroutines)
   // For the bridge, which runs the scripts that some sites need.

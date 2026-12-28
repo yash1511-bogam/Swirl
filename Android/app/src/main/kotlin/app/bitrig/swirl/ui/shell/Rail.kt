@@ -1,18 +1,27 @@
 package app.bitrig.swirl.ui.shell
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -22,12 +31,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,37 +45,75 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.Springs
+import app.bitrig.swirl.feel.sinks
+import app.bitrig.swirl.glass.Backdrop
+import app.bitrig.swirl.glass.lightsUpWhenTouched
+import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
+import app.bitrig.swirl.ui.parts.ActionIcon
+import app.bitrig.swirl.ui.parts.Bar
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
+import app.bitrig.swirl.ui.parts.HeaderButtons
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.SectionTitle
+import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.logo
+import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.shortTitle
 import app.bitrig.swirl.ui.parts.title
+import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.transfers.sign
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -92,7 +140,9 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
     // A phone on its side only has room for the chosen one's name.
     val isLow = maxHeight < 520.dp
     Column(
-      Modifier.verticalScroll(rememberScrollState()).padding(8.dp).width(80.dp), Arrangement.spacedBy(if (isLow) 0.dp else 8.dp), Alignment.CenterHorizontally,
+      // On a foldable it's at the lower corner, under the thumb of the hand that holds it.
+      Modifier.then(if (LocalFolds.current.isEmpty()) Modifier else Modifier.align(Alignment.BottomCenter)).verticalScroll(rememberScrollState()).padding(8.dp).width(80.dp),
+      Arrangement.spacedBy(if (isLow) 0.dp else 8.dp), Alignment.CenterHorizontally,
     ) {
       AddButton(choices)
       Spacer(Modifier.size(8.dp))
@@ -164,7 +214,7 @@ private fun Item(icon: Int, title: String, count: Int, isChosen: Boolean, hasOwn
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     val color = if (isChosen) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Icon(painterResource(icon), null, Modifier.size(22.dp), if (hasOwnColors) androidx.compose.ui.graphics.Color.Unspecified else color)
+    Icon(painterResource(icon), null, Modifier.size(22.dp), if (hasOwnColors) Color.Unspecified else color)
     Text(title, Modifier.weight(1f), color, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (count > 0) Text(Format.number(count), color = color, style = MaterialTheme.typography.labelMedium)
   }
@@ -182,6 +232,7 @@ fun StorageRow(app: AppModel, modifier: Modifier = Modifier) {
     }
   }
   space?.let { shown ->
+    if (!isMaterial) return@let AppleStorage(shown, modifier)
     val isTight = shown.free.toDouble() / shown.total < 0.1
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,3 +247,157 @@ fun StorageRow(app: AppModel, modifier: Modifier = Modifier) {
   }
 }
 
+// Swirl's own look: the iPad's sidebar, and the bar that takes its place when there's no room for one
+
+/** How wide the sidebar is on an iPad. */
+val sidebarWidth = 280.dp
+/** How much room the tabs take at the top, with the space around them. */
+val topTabsRoom = 52.dp
+
+/** The iPad's: the sections, then every filter, label and tracker, and the free space at the end. */
+@Composable
+fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, chose: () -> Unit = {}) {
+  val state by app.transfers.state.collectAsStateWithLifecycle()
+  val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
+  val media by app.swirl.media.items.collectAsStateWithLifecycle()
+  var closed by rememberSaveable { mutableStateOf(emptySet<String>()) }
+  val isInTransfers = app.tab == Tab.transfers
+  val back = if (LocalIsDark.current) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFE5E9ED)
+
+  fun filter(filter: Filter) {
+    app.filter = filter
+    if (!isInTransfers) app.show(Tab.transfers)
+    chose()
+  }
+  @Composable
+  fun Section(name: String, title: Int) = SidebarTitle(stringResource(title), name !in closed) { closed = if (name in closed) closed - name else closed + name }
+
+  Column(Modifier.width(width).fillMaxHeight().background(back).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))) {
+    Box(Modifier.fillMaxWidth().height(60.dp).padding(end = 8.dp), Alignment.CenterEnd) {
+      HeaderButtons { ActionIcon(R.drawable.ic_line_sidebar, stringResource(R.string.hide_sidebar), act = close) }
+    }
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 16.dp, bottom = 12.dp)) {
+      items(Tab.entries, { it.name }) { tab ->
+        val count = when (tab) {
+          Tab.media -> media.count { it.isActive }
+          Tab.feeds -> feeds.unread
+          else -> 0
+        }
+        SidebarRow(tab.icon, stringResource(tab.title), count, app.tab == tab && (tab != Tab.transfers || app.filter == Filter.Kind.All)) {
+          if (tab == Tab.transfers) app.filter = Filter.Kind.All
+          app.show(tab)
+          chose()
+        }
+      }
+      item("transfers title") { Section("transfers", R.string.transfers) }
+      if ("transfers" !in closed) items(Filter.Kind.entries.drop(1), { "filter " + it.name }) { kind ->
+        SidebarRow(kind.sign, stringResource(kind.title), state.torrents.count(kind::matches), isInTransfers && app.filter == kind, Modifier.animateItem()) { filter(kind) }
+      }
+      if (state.labels.isNotEmpty()) item("labels title") { Section("labels", R.string.labels) }
+      if ("labels" !in closed) items(state.labels, { "label " + it.name }) { label ->
+        SidebarRow(R.drawable.ic_line_tag, label.name, label.count, isInTransfers && app.filter == Filter.Label(label.name), Modifier.animateItem()) { filter(Filter.Label(label.name)) }
+      }
+      if (state.trackers.isNotEmpty()) item("trackers title") { Section("trackers", R.string.trackers) }
+      if ("trackers" !in closed) items(state.trackers.take(12), { "tracker " + it.host }) { tracker ->
+        SidebarRow(R.drawable.ic_tracker, tracker.host, tracker.count, isInTransfers && app.filter == Filter.Tracker(tracker.host), Modifier.animateItem()) { filter(Filter.Tracker(tracker.host)) }
+      }
+    }
+    StorageRow(app, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+  }
+}
+
+@Composable
+private fun SidebarTitle(title: String, isOpen: Boolean, toggle: () -> Unit) {
+  val turn by animateFloatAsState(if (isOpen) 90f else 0f, Springs.light(), label = "open")
+  val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
+  Row(
+    Modifier.fillMaxWidth().padding(top = 8.dp).clickable(null, null, role = Role.Button, onClick = toggle).semantics { heading(); stateDescription = state }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+  ) {
+    Text(title, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(24.dp).rotate(turn), MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@Composable
+private fun SidebarRow(icon: Int, title: String, count: Int, isChosen: Boolean, modifier: Modifier = Modifier, open: () -> Unit) {
+  val haptics = LocalHaptics.current
+  val interaction = remember { MutableInteractionSource() }
+  val colors = MaterialTheme.colorScheme
+  Row(
+    modifier.fillMaxWidth().sinks(interaction).heightIn(min = 48.dp).background(if (isChosen) colors.primary else Color.Transparent, CircleShape).clickable(interaction, null, role = Role.Tab) {
+      if (!isChosen) haptics.select()
+      open()
+    }.semantics { selected = isChosen }.padding(horizontal = 16.dp, vertical = 8.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+  ) {
+    Box(Modifier.width(28.dp), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(24.dp), if (isChosen) colors.onPrimary else colors.primary) }
+    Text(title, Modifier.weight(1f), if (isChosen) colors.onPrimary else colors.onSurface, style = MaterialTheme.typography.bodyLarge, maxLines = if (hasLargeText) 2 else 1, overflow = TextOverflow.Ellipsis)
+    if (count > 0) Text(
+      Format.number(count), color = if (isChosen) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
+  }
+}
+
+/** The sections as words on a piece of glass at the top, with a lens that moves to the chosen one. */
+@Composable
+fun TopTabs(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Modifier = Modifier, openSidebar: () -> Unit, choose: (Tab) -> Unit) {
+  val haptics = LocalHaptics.current
+  val glow = rememberTouchGlow()
+  val places = remember { mutableStateMapOf<Tab, Rect>() }
+  val lens = lensColor()
+  val place = places[chosen]
+  // It's in its place from the start, and only moves after that.
+  var isSettled by remember { mutableStateOf(false) }
+  LaunchedEffect(place != null) {
+    withFrameNanos {}
+    isSettled = place != null
+  }
+  val left by animateFloatAsState(place?.left ?: 0f, if (isSettled) Springs.medium() else snap(), label = "left")
+  val right by animateFloatAsState(place?.right ?: 0f, if (isSettled) Springs.medium() else snap(), label = "right")
+  Row(
+    modifier.height(48.dp).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).padding(horizontal = 4.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically,
+  ) {
+    // The bar has one height, so its words don't follow the largest text sizes.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+      Box(Modifier.size(48.dp).clickable(null, null, role = Role.Button, onClick = openSidebar), Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_line_sidebar), stringResource(R.string.show_sidebar), Modifier.size(24.dp))
+      }
+      Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).drawBehind {
+        if (place != null) drawRoundRect(lens, Offset(left, 4.dp.toPx()), Size((right - left).coerceAtLeast(0f), size.height - 8.dp.toPx()), CornerRadius(size.height / 2))
+      }) {
+        Tab.entries.forEach { tab ->
+          val isChosen = tab == chosen
+          val color by animateColorAsState(if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, Springs.light(), label = "tab")
+          Box(
+            Modifier.height(48.dp).onGloballyPositioned { places[tab] = it.boundsInParent() }.selectable(isChosen, null, null, role = Role.Tab) {
+              if (!isChosen) haptics.select()
+              choose(tab)
+            }.padding(horizontal = 16.dp), Alignment.Center,
+          ) {
+            // Beside the end of the word rather than on it.
+            BadgedBox({ badges[tab]?.takeIf { it > 0 }?.let { Box(Modifier.offset(x = 12.dp, y = (-2).dp)) { TabBadge(it) } } }) {
+              Text(stringResource(tab.title), color = color, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The same on a card, with the bar in grey until there's hardly any room left. */
+@Composable
+private fun AppleStorage(space: Folders.Space, modifier: Modifier) {
+  val isTight = space.free.toDouble() / space.total < 0.05
+  val status = LocalStatusColors.current
+  Column(modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).semantics(mergeDescendants = true) {}.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(painterResource(R.drawable.ic_hard_drive), null, Modifier.size(20.dp))
+      Text(space.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = if (hasLargeText) 3 else 1, overflow = TextOverflow.Ellipsis)
+    }
+    Bar(1 - space.free.toDouble() / space.total, if (isTight) status.warning else status.resting)
+    // Android's name for its own storage is too long to have anything beside it.
+    Text(stringResource(R.string.free_space, Format.bytes(space.free)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
+  }
+}

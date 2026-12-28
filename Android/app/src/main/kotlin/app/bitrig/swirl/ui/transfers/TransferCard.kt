@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +70,7 @@ import app.bitrig.swirl.ui.theme.LocalStatusColors
 /** What can be done with a card, besides swiping it. */
 class CardActions(val open: () -> Unit, val hold: () -> Unit, val toggle: () -> Unit, val remove: () -> Unit)
 
-/** One transfer. Its round button pauses and resumes it, and shows how far it is. */
+/** One transfer in Android's own design. Its round button pauses and resumes it, and shows how far it is. */
 @Composable
 fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, isCompact: Boolean, actions: CardActions, modifier: Modifier = Modifier, handle: (@Composable () -> Unit)? = null) {
   val resources = LocalResources.current
@@ -136,11 +137,11 @@ private fun Speeds(torrent: Torrent, isCompact: Boolean) {
 }
 
 @Composable
-fun Speed(icon: Int, rate: Double, color: Color, label: String, modifier: Modifier = Modifier) {
+fun Speed(icon: Int, rate: Double, color: Color, label: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelLarge) {
   val shown = Format.rate(rate, Format.zeroRate)
   Row(modifier.clearAndSetSemantics { contentDescription = "$label $shown" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
     Icon(painterResource(icon), null, Modifier.size(16.dp), color)
-    Text(shown, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+    Text(shown, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
   }
 }
 

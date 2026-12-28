@@ -46,7 +46,7 @@
 
     <activity
         android:name=".MainActivity"
-        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|colorMode"
         android:exported="true"
         android:launchMode="singleTask"
         android:theme="@style/Theme.Swirl.Launch"
@@ -98,7 +98,7 @@
 
     <activity
         android:name=".player.PlayerActivity"
-        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|colorMode"
         android:exported="false"
         android:launchMode="singleTask"
         android:supportsPictureInPicture="true"

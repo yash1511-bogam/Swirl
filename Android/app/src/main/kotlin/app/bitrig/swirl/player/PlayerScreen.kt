@@ -19,27 +19,24 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +51,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -83,6 +85,7 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.glass.glass
 import app.bitrig.swirl.glass.lightsUpWhenTouched
@@ -91,11 +94,20 @@ import app.bitrig.swirl.store.PlayAddress
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Links
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
-import kotlinx.coroutines.delay
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.LoadingIndicator
+import app.bitrig.swirl.ui.parts.Slider
+import app.bitrig.swirl.ui.theme.Fold
+import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.theme.table
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Dark glass over a film. What's behind it can't be captured, so it only tints. */
 private val filmGlass = Color(0xFF17181C).copy(alpha = 0.58f)
@@ -105,13 +117,16 @@ private data class Hint(val icon: Int, val text: String, val level: Float? = nul
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: PlayAddress?, isSmall: Boolean, retry: () -> Unit, shrink: () -> Unit, close: () -> Unit) {
+fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: PlayAddress?, isSmall: Boolean, placed: (Rect) -> Unit, retry: () -> Unit, shrink: () -> Unit, close: () -> Unit) {
   var hasControls by remember { mutableStateOf(true) }
   var touches by remember { mutableIntStateOf(0) }
   var fills by remember { mutableStateOf(false) }
   var isLocked by remember { mutableStateOf(false) }
   var hint by remember { mutableStateOf<Hint?>(null) }
   val state = rememberPlayback(player)
+  val isMaterial = isMaterial
+  val isStill = LocalReduceMotion.current
+  val touch = remember { FilmTouch() }
 
   LaunchedEffect(hasControls, touches, state.isPlaying) {
     if (hasControls && state.isPlaying) {
@@ -119,35 +134,47 @@ fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: 
       hasControls = false
     }
   }
-  Immersive(!hasControls || isSmall)
+  // Standing like a laptop, the film has the part above the fold for itself, and everything that's touched is below it.
+  val table = LocalFolds.current.table?.takeIf { !isSmall }
+  val film = if (table != null) Modifier.fillMaxWidth().height(table.start) else Modifier.fillMaxSize()
+  Immersive(!hasControls || isSmall || table != null)
 
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     if (player != null) {
       val presentation = rememberPresentationState(player)
-      PlayerSurface(player, Modifier.align(Alignment.Center).resizeWithContentScale(if (fills) ContentScale.Crop else ContentScale.Fit, presentation.videoSizeDp))
-      if (presentation.coverSurface) Box(Modifier.fillMaxSize().background(Color.Black))
+      Box(film.onGloballyPositioned { placed(it.boundsInWindow()) }.then(if (isMaterial) Modifier else Modifier.graphicsLayer { touch.place(this, isStill, touch.pinch) }), Alignment.Center) {
+        PlayerSurface(player, Modifier.resizeWithContentScale(if (fills) ContentScale.Crop else ContentScale.Fit, presentation.videoSizeDp))
+        if (presentation.coverSurface) Box(Modifier.fillMaxSize().background(Color.Black))
+        if (!isSmall) Subtitles(player, Modifier.align(Alignment.BottomCenter))
+      }
     }
     if (isSmall) return@Box
-    if (state.isAudio) Icon(painterResource(R.drawable.ic_music), null, Modifier.align(Alignment.Center).size(120.dp).padding(bottom = 24.dp), Color.White.copy(alpha = 0.35f))
+    if (!isMaterial) return@Box AppleControls(
+      player, state, name, problem, address, touch, hasControls || table != null, isLocked, fills, table,
+      toggle = {
+        hasControls = !hasControls
+        touches++
+      }, touched = { touches++ }, lock = { isLocked = it }, fill = { fills = it }, retry, shrink, close)
+    if (state.isAudio) Box(film, Alignment.Center) { Icon(painterResource(R.drawable.ic_music), null, Modifier.size(120.dp).padding(bottom = 24.dp), Color.White.copy(alpha = 0.35f)) }
     if (player != null) Gestures(player, state, isLocked, { hint = it }, { fills = it }) {
       hasControls = !hasControls
       touches++
     }
 
-    if (problem != null) Problem(problem, address, retry, Modifier.align(Alignment.Center))
+    if (problem != null) Problem(problem, address, retry, Modifier.align(Alignment.Center).belowFold(table))
     else if (state.isBuffering) {
       val buffering = stringResource(R.string.buffering)
-      LoadingIndicator(Modifier.align(Alignment.Center).size(72.dp).semantics { contentDescription = buffering })
+      Box(film, Alignment.Center) { LoadingIndicator(Modifier.size(72.dp).semantics { contentDescription = buffering }) }
     }
-    hint?.let { HintCard(it, Modifier.align(Alignment.Center)) }
+    hint?.let { Box(film, Alignment.Center) { HintCard(it, Modifier) } }
 
-    AnimatedVisibility(hasControls, enter = fadeIn(), exit = fadeOut()) {
-      Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
+    AnimatedVisibility(hasControls || table != null, enter = fadeIn(), exit = fadeOut()) {
+      Box(Modifier.fillMaxSize().belowFold(table).padding(12.dp)) {
         if (isLocked) GlassButton(R.drawable.ic_lock, stringResource(R.string.unlock_controls), 56.dp, Modifier.align(Alignment.BottomCenter)) { isLocked = false }
         else {
           TopBar(name, player, fills, { fills = !fills; touches++ }, { isLocked = true }, shrink, close, Modifier.align(Alignment.TopCenter))
           if (player != null && problem == null) {
-            MiddleButtons(player, state, Modifier.align(Alignment.Center)) { touches++ }
+            MiddleButtons(player, state, playPlace(96.dp)) { touches++ }
             SeekBar(player, state, Modifier.align(Alignment.BottomCenter)) { touches++ }
           }
         }
@@ -156,8 +183,25 @@ fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: 
   }
 }
 
+/** The room for what's touched: all of it, or what's below the fold of a device that stands like a laptop. */
+@Composable
+internal fun Modifier.belowFold(table: Fold?): Modifier =
+  if (table == null) windowInsetsPadding(WindowInsets.safeDrawing) else padding(top = table.end).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+
+/**
+ * Where the main buttons are: in the middle, unless that's the fold of an open foldable. Then they're in the lower outer corner, within reach
+ * of the thumb, and mostly below the film.
+ * @param room What's below them.
+ */
+@Composable
+internal fun BoxScope.playPlace(room: Dp): Modifier =
+  if (LocalFolds.current.any { it.isUpright }) Modifier.align(Alignment.BottomEnd).padding(bottom = room, end = 16.dp) else Modifier.align(Alignment.Center)
+
+/** Large screens turn as they're held, whatever an app asks for. */
+internal val canTurn @Composable get() = LocalConfiguration.current.smallestScreenWidthDp < 600
+
 /** What the player is doing, looked at a few times a second. */
-private class Playback(val isPlaying: Boolean = false, val isBuffering: Boolean = true, val isEnded: Boolean = false, val isAudio: Boolean = false, val position: Long = 0, val buffered: Long = 0, val duration: Long = 0)
+internal class Playback(val isPlaying: Boolean = false, val isBuffering: Boolean = true, val isEnded: Boolean = false, val isAudio: Boolean = false, val position: Long = 0, val buffered: Long = 0, val duration: Long = 0)
 
 @Composable
 private fun rememberPlayback(player: Player?): Playback {
@@ -287,7 +331,7 @@ private fun Gestures(player: Player, state: Playback, isLocked: Boolean, show: (
       })
 }
 
-private fun brightness(activity: Activity?): Float {
+internal fun brightness(activity: Activity?): Float {
   val own = activity?.window?.attributes?.screenBrightness ?: -1f
   if (own >= 0) return own
   return runCatching { android.provider.Settings.System.getInt(activity!!.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
@@ -302,15 +346,15 @@ private fun HintCard(hint: Hint, modifier: Modifier) {
   }
 }
 
+/** @param turn How far its icon is turned. */
 @Composable
-private fun GlassButton(icon: Int, label: String, size: Dp, modifier: Modifier = Modifier, act: () -> Unit) {
-  val haptics = LocalHaptics.current
+internal fun GlassButton(icon: Int, label: String, size: Dp, modifier: Modifier = Modifier, tint: Color = filmGlass, turn: Float = 0f, act: () -> Unit) {
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   Box(
-    modifier.size(size).sinks(interaction, 0.88f).lightsUpWhenTouched(glow).glass(null, filmGlass, glow = glow, hasShadow = false).clickable(interaction, null, role = Role.Button) { act() }.semantics { contentDescription = label },
+    modifier.size(size).sinks(interaction, 0.88f).lightsUpWhenTouched(glow).glass(null, tint, glow = glow, hasShadow = false).clickable(interaction, null, role = Role.Button) { act() }.semantics { contentDescription = label },
     Alignment.Center,
-  ) { Icon(painterResource(icon), null, Modifier.size(size * 0.5f), Color.White) }
+  ) { Icon(painterResource(icon), null, Modifier.size(size * 0.5f).rotate(turn), Color.White) }
 }
 
 @Composable
@@ -341,8 +385,23 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
             }
           }
         }
+        val subtitles = player?.subtitles().orEmpty()
+        if (player != null && subtitles.isNotEmpty()) Box {
+          var isChoosing by remember { mutableStateOf(false) }
+          Small(R.drawable.ic_subtitles, stringResource(R.string.subtitles)) { isChoosing = true }
+          DropdownMenu(isChoosing, { isChoosing = false }, shape = MaterialTheme.shapes.large) {
+            (listOf(null) + subtitles).forEachIndexed { index, group ->
+              DropdownMenuItem(
+                { Text(if (group == null) stringResource(R.string.off) else title(group, index - 1)) },
+                {
+                  player.show(group)
+                  isChoosing = false
+                }, trailingIcon = { if (if (group == null) subtitles.none { it.isSelected } else group.isSelected) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on)) })
+            }
+          }
+        }
         Small(R.drawable.ic_fit, stringResource(R.string.fit_or_fill), fills, fill)
-        Small(R.drawable.ic_fullscreen, stringResource(R.string.rotate)) {
+        if (canTurn) Small(R.drawable.ic_fullscreen, stringResource(R.string.rotate)) {
           val isWide = activity?.resources?.configuration?.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
           activity?.requestedOrientation = if (isWide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
@@ -355,7 +414,6 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
 
 @Composable
 private fun Small(icon: Int, label: String, isOn: Boolean = false, act: () -> Unit) {
-  val haptics = LocalHaptics.current
   Box(
     Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { act() }.semantics { contentDescription = label },
     Alignment.Center,
@@ -409,24 +467,29 @@ private fun SeekBar(player: Player, state: Playback, modifier: Modifier, touched
           player.seekTo(goal)
         }
         dragged = null
-      },
-      colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.28f)))
+      }, isOnFilm = true)
     Text(if (state.duration > 0) "−" + Format.duration((length - shown).coerceAtLeast(0f) / 1000.0) else "", color = Color.White, style = style)
   }
 }
 
 @Composable
 private fun Problem(problem: PlayProblem, address: PlayAddress?, retry: () -> Unit, modifier: Modifier) {
-  val context = LocalContext.current
   Box(modifier.glass(null, filmGlass.copy(alpha = 0.8f), 32.dp).widthIn(max = 420.dp)) {
     Empty(stringResource(problem.title), problem.detail.orEmpty(), icon = R.drawable.ic_movie) {
-      if (problem.isFormat && address != null) {
-        FilledTonalButton({
-          if (address.url.startsWith("/")) Folders.openWith(context, File(address.url))
-          else Folders.start(context, Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(address.url.toUri(), address.type ?: "video/*"), null))
-        }) { Text(stringResource(R.string.play_elsewhere)) }
-        if (!address.url.startsWith("/")) FilledTonalButton({ Links.copy(context, address.url) }) { Text(stringResource(R.string.copy_stream)) }
-      } else FilledTonalButton(retry) { Text(stringResource(R.string.try_again)) }
+      ProblemActions(problem, address, retry) { text, act -> FilledTonalButton(act) { Text(text) } }
     }
   }
+}
+
+/** Another app may play what this one can't. Anything else is worth another try. */
+@Composable
+internal fun ProblemActions(problem: PlayProblem, address: PlayAddress?, retry: () -> Unit, button: @Composable (text: String, act: () -> Unit) -> Unit) {
+  val context = LocalContext.current
+  if (problem.isFormat && address != null) {
+    button(stringResource(R.string.play_elsewhere)) {
+      if (address.url.startsWith("/")) Folders.openWith(context, File(address.url))
+      else Folders.start(context, Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(address.url.toUri(), address.type ?: "video/*"), null))
+    }
+    if (!address.url.startsWith("/")) button(stringResource(R.string.copy_stream)) { Links.copy(context, address.url) }
+  } else button(stringResource(R.string.try_again), retry)
 }

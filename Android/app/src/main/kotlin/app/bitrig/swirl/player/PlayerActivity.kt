@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -18,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect as Place
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
@@ -46,6 +48,8 @@ class PlayerActivity : ComponentActivity() {
   private var address by mutableStateOf<PlayAddress?>(null)
   private var problem by mutableStateOf<PlayProblem?>(null)
   private var isSmall by mutableStateOf(false)
+  /** Where the film is: all of the window, or the part above the fold of a device that stands like a laptop. */
+  private var place = Place.Zero
   /** An address from an earlier lookup may have expired, so the first failure asks for a new one. */
   private var hasRetried = false
 
@@ -67,9 +71,22 @@ class PlayerActivity : ComponentActivity() {
     setContent {
       val prefs by swirl.prefs.state.collectAsStateWithLifecycle()
       SwirlTheme(prefs, "dark", { swirl.prefs.values.haptics }) {
-        PlayerScreen(player, request?.name.orEmpty(), problem, address, isSmall, { problem = null; hasRetried = false; load() }, ::shrink, ::finish)
+        PlayerScreen(player, request?.name.orEmpty(), problem, address, isSmall, { place = it }, { problem = null; hasRetried = false; load() }, ::shrink, ::finish)
       }
     }
+  }
+
+  /** What a keyboard does everywhere else, too, if nothing on the screen wanted it. */
+  override fun onKeyDown(key: Int, event: KeyEvent): Boolean {
+    val player = player ?: return super.onKeyDown(key, event)
+    when (key) {
+      KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K -> if (event.repeatCount == 0) { if (player.isPlaying) player.pause() else player.play() }
+      KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> player.seekBack()
+      KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> player.seekForward()
+      KeyEvent.KEYCODE_ESCAPE -> finish()
+      else -> return super.onKeyDown(key, event)
+    }
+    return true
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -140,11 +157,11 @@ class PlayerActivity : ComponentActivity() {
     if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(player?.isPlaying == true && size.width > 0).setSeamlessResizeEnabled(true)
     if (Build.VERSION.SDK_INT >= 33) builder.setTitle(request?.name)
     // Where the film is now, so that it shrinks from there.
-    val window = window.decorView
-    if (window.width > 0) {
-      val width = minOf(window.width, (window.height * shape).toInt())
-      val height = (width / shape).toInt()
-      builder.setSourceRectHint(Rect((window.width - width) / 2, (window.height - height) / 2, (window.width + width) / 2, (window.height + height) / 2))
+    if (place.width > 0) {
+      val width = minOf(place.width, place.height * shape)
+      val height = width / shape
+      val middle = place.center
+      builder.setSourceRectHint(Rect((middle.x - width / 2).toInt(), (middle.y - height / 2).toInt(), (middle.x + width / 2).toInt(), (middle.y + height / 2).toInt()))
     }
     return builder.build()
   }

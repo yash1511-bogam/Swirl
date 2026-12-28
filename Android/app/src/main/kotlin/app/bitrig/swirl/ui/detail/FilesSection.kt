@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import app.bitrig.swirl.ui.parts.DropdownMenu
+import app.bitrig.swirl.ui.parts.DropdownMenuItem
+import app.bitrig.swirl.ui.parts.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.bitrig.swirl.ui.parts.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
+import app.bitrig.swirl.ui.parts.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +132,7 @@ private fun Modifier.offsetUp(index: Int) = if (index == 0) this else layout { m
   layout(placeable.width, (placeable.height - less).coerceAtLeast(0)) { placeable.place(0, -less) }
 }
 
-private fun openFile(app: AppModel, torrent: Torrent, file: TorrentFile, context: android.content.Context) {
+internal fun openFile(app: AppModel, torrent: Torrent, file: TorrentFile, context: android.content.Context) {
   if (torrent.destination != null) return app.reveal(torrent.id)
   if (isPlayable(file.name)) return PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name))
   if (file.progress >= 1) app.findFile(torrent.id, file.path) { if (!Folders.open(context, it)) Folders.openWith(context, it) }
@@ -203,7 +203,7 @@ private fun FileRow(
   }
 }
 
-private fun priorityIcon(priority: FilePriority) = when (priority) {
+internal fun priorityIcon(priority: FilePriority) = when (priority) {
   FilePriority.highest -> R.drawable.ic_double_up
   FilePriority.high -> R.drawable.ic_up
   FilePriority.normal -> R.drawable.ic_remove

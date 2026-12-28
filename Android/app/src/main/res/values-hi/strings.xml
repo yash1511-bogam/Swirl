@@ -101,6 +101,7 @@
   <string name="medium">मध्यम</string>
   <string name="low">निम्न</string>
   <string name="dont_download">डाउनलोड न करें</string>
+  <string name="file_priority_hint">प्राथमिकता चुनने के लिए फ़ाइल को दबाकर रखें।</string>
   <string name="no_transfers">कोई ट्रांसफ़र नहीं</string>
   <string name="no_transfers_detail">शुरू करने के लिए टोरेंट फ़ाइल खोलें, मैग्नेट लिंक पेस्ट करें या Swirl के साथ शेयर करें।</string>
   <string name="no_filter">कोई %1$s नहीं</string>
@@ -452,6 +453,7 @@
   <string name="not_a_key">यह प्राइवेट की पढ़ी नहीं जा सकी। पहली और आख़िरी लाइन समेत पूरी की पेस्ट करें। अगर इसका पासफ़्रेज़ है, तो उसे पासवर्ड की जगह डालें।</string>
   <string name="new_folder">नया फ़ोल्डर</string>
   <string name="upload_files">फ़ाइलें अपलोड करें…</string>
+  <string name="upload_photos">फ़ोटो और वीडियो अपलोड करें…</string>
   <string name="delete">हटाएँ</string>
   <string name="delete_dots">हटाएँ…</string>
   <string name="delete_one_title">“%1$s” हटाएँ?</string>
@@ -483,6 +485,7 @@
   <string name="subscribe">सब्सक्राइब करें</string>
   <string name="unsubscribe">सदस्यता रद्द करें</string>
   <string name="unsubscribe_title">“%1$s” की सदस्यता छोड़ें?</string>
+  <string name="auto_downloads">स्वचालित डाउनलोड…</string>
   <string name="auto_download_rule">इन शब्दों वाले आइटम स्वतः डाउनलोड करें…</string>
   <string name="mark_all_read">सभी को पढ़ा हुआ मार्क करें</string>
   <string name="mark_read">पढ़ा हुआ मार्क करें</string>
@@ -571,9 +574,6 @@
   <string name="statistics">आँकड़े</string>
   <string name="downloaded_all_time">कुल डाउनलोड (अब तक)</string>
   <string name="uploaded_all_time">कुल अपलोड (अब तक)</string>
-  <string name="colours">रंग</string>
-  <string name="colours_wallpaper">आपका वॉलपेपर</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">पारदर्शिता कम करें</string>
   <string name="reduce_transparency_detail">काँच की जगह ठोस रंग।</string>
@@ -756,5 +756,51 @@
   <string name="haptic_success">पूरा हुआ</string>
   <string name="haptic_warning">पहले जैसा नहीं हो सकता</string>
   <string name="haptic_failure">कुछ गड़बड़ हुई</string>
-    <string name="engine_missing">Swirl अपना इंजन शुरू नहीं कर पा रहा है, इसलिए कुछ भी ट्रांसफ़र नहीं हो रहा। नवीनतम रिलीज़ से Swirl फिर से इंस्टॉल करें।</string>
+  <string name="engine_missing">Swirl अपना इंजन शुरू नहीं कर पा रहा है, इसलिए कुछ भी ट्रांसफ़र नहीं हो रहा। नवीनतम रिलीज़ से Swirl फिर से इंस्टॉल करें।</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">Android का अपना डिज़ाइन, आपके वॉलपेपर के रंगों में। बंद होने पर Swirl का अपना रूप रहता है।</string>
+  <string name="setup_look_detail">Swirl का अपना रूप है। अगर आपको अपने वॉलपेपर के रंगों में Android का डिज़ाइन पसंद है, तो इसे चालू करें।</string>
+  <string name="start_using">Swirl का उपयोग शुरू करें</string>
+  <string name="about_inter">टाइपफ़ेस</string>
+  <string name="feed_rule">“%1$s” अपने-आप डाउनलोड करता है</string>
+  <string name="feed_rule_none">चुनें कि क्या अपने-आप डाउनलोड हो</string>
+  <string name="auto_download_words">जिन नए आइटम के शीर्षक में ये सभी शब्द हों, वे बिना पूछे डाउनलोड होते हैं।</string>
+  <string name="new_label_dots">नया लेबल…</string>
+  <string name="label_name">लेबल नाम</string>
+  <string name="connection_gone">यह क्लाउड कनेक्शन हटा दिया गया था। दूसरी जगह चुनें।</string>
+  <string name="show_files">फ़ाइलें दिखाएँ</string>
+  <string name="fit_screen">स्क्रीन में फ़िट करें</string>
+  <string name="fill_screen">स्क्रीन भरें</string>
+  <plurals name="seconds_count">
+    <item quantity="one">%1$d सेकंड</item>
+    <item quantity="other">%1$d सेकंड</item>
+  </plurals>
+  <string name="all_short">सभी</string>
+  <string name="queue_order">कतार का क्रम बदलें</string>
+  <string name="queue_hint">हैंडल खींचें। सबसे ऊपर के ट्रांसफ़र पहले शुरू होते हैं।</string>
+  <string name="move_up">ऊपर ले जाएँ</string>
+  <string name="move_down">नीचे ले जाएँ</string>
+  <plurals name="news_finished">
+    <item quantity="one">आपकी अनुपस्थिति में %1$d डाउनलोड पूरा हुआ।</item>
+    <item quantity="other">आपकी अनुपस्थिति में %1$d डाउनलोड पूरे हुए।</item>
+  </plurals>
+  <string name="news_arrives">सब कुछ लगभग %1$s में आ जाएगा।</string>
+  <string name="news_on_the_way">आपके डाउनलोड आ रहे हैं।</string>
+  <string name="news_sharing">आप अपने पास मौजूद चीज़ें साझा कर रहे हैं। धन्यवाद।</string>
+  <string name="news_quiet">सब शांत है। अभी कुछ नहीं चल रहा।</string>
+  <string name="waits_for_wifi">Wi-Fi का इंतज़ार है। ट्रांसफ़र मोबाइल डेटा इस्तेमाल नहीं करते।</string>
+  <string name="waits_for_battery">ज़्यादा बैटरी का इंतज़ार है। चार्ज करने पर ट्रांसफ़र जारी रहेंगे।</string>
+  <string name="nothing_moving">कुछ नहीं चल रहा</string>
+  <string name="sharing">साझा किया जा रहा है</string>
+  <string name="reannounce">फिर अनाउंस करें</string>
+  <string name="choose_some">चुनें</string>
+  <string name="piece_number">हिस्सा %1$d</string>
+  <plurals name="copies">
+    <item quantity="one">%1$d कॉपी</item>
+    <item quantity="other">%1$d कॉपी</item>
+  </plurals>
+  <string name="show_sidebar">साइडबार दिखाएँ</string>
+  <string name="hide_sidebar">साइडबार छिपाएँ</string>
+  <string name="gestures_menu_note">किसी ट्रांसफ़र को चुनने के लिए उसे दबाकर रखें, और कई चुनने के लिए दो उंगलियों से खींचें। ट्रांसफ़र को खींचकर क्रम में लगाने के लिए … मेनू में “%1$s” चुनें।</string>
+  <string name="subtitles">सबटाइटल</string>
 </resources>

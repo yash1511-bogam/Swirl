@@ -5,15 +5,14 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -32,6 +31,9 @@ import app.bitrig.swirl.ui.add.AddFeedSheet
 import app.bitrig.swirl.ui.add.AddMagnetSheet
 import app.bitrig.swirl.ui.add.AddTorrentSheet
 import app.bitrig.swirl.ui.add.CreateTorrentSheet
+import app.bitrig.swirl.ui.parts.AlertDialog
+import app.bitrig.swirl.ui.parts.TextButton
+import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.transfers.ActionsSheet
 import app.bitrig.swirl.ui.transfers.FiltersSheet
 import app.bitrig.swirl.ui.transfers.LabelsSheet
@@ -91,16 +93,15 @@ private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
     close()
   }
   val name = request.ids.singleOrNull()?.let { app.transfers.find(it)?.name }
+  val answers = @Composable {
+    if (!request.deleteData || isInCloud) TextButton({ remove(isInCloud) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+    if (!isInCloud) TextButton({ remove(true) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
+    TextButton(close) { Text(stringResource(R.string.cancel)) }
+  }
   AlertDialog(
     close,
-    confirmButton = {
-      // One under the other: together they're too long for one line in most languages.
-      Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-        if (!request.deleteData || isInCloud) TextButton({ remove(isInCloud) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
-        if (!isInCloud) TextButton({ remove(true) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
-        TextButton(close) { Text(stringResource(R.string.cancel)) }
-      }
-    },
+    // One under the other: together they're too long for one line in most languages. Swirl's own alert does that by itself.
+    confirmButton = { if (isMaterial) Column(horizontalAlignment = Alignment.End) { answers() } else answers() },
     icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
     title = { Text(if (name != null) stringResource(R.string.remove_one_title, name) else pluralStringResource(R.plurals.remove_many_title, request.ids.size, request.ids.size)) },
     text = { Text(stringResource(if (isInCloud) R.string.remove_cloud else if (request.deleteData) R.string.remove_delete else R.string.remove_keep)) })

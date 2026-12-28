@@ -9,12 +9,16 @@ import android.util.Log
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
@@ -27,6 +31,7 @@ import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.SheetContent
+import app.bitrig.swirl.ui.theme.Fold
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,6 +43,16 @@ import kotlinx.serialization.json.JsonObject
  *     adb shell am start -n app.bitrig.swirl/.MainActivity --ez demo true --es tab media --es page transfer/0 --es sheet overview
  */
 object Demo {
+  /** For pictures of foldables that the emulator doesn't have: "flat", "book", "table" for one that stands like a laptop, or "thirds" for one that folds twice. */
+  var fold by mutableStateOf<String?>(null)
+    private set
+
+  fun folds(name: String, width: Dp, height: Dp): List<Fold> = when (name) {
+    "table" -> listOf(Fold(false, height / 2, height / 2, true, height))
+    "thirds" -> listOf(width / 3, width * 2 / 3).map { Fold(true, it, it, false, width) }
+    else -> listOf(Fold(true, width / 2, width / 2, name == "book", width))
+  }
+
   /** Has to come before anything else asks for the engine. */
   fun prepare(intent: Intent) {
     if (intent.getBooleanExtra("demo", false)) Swirl.wantsDemo = true
@@ -52,6 +67,8 @@ object Demo {
       intent.getBooleanExtra("setup", false) -> prefs.update { copy(hasSeenFilm = true, hasFinishedSetup = false) }
       intent.getBooleanExtra("demo", false) || intent.getBooleanExtra("ready", false) -> prefs.update { copy(hasSeenFilm = true, hasFinishedSetup = true) }
     }
+    intent.getStringExtra("fold")?.let { fold = it.takeIf { it != "none" } }
+    if (intent.hasExtra("material")) app.setMaterialYou(intent.getBooleanExtra("material", false))
     intent.getStringExtra("tab")?.let { name -> app.show(Tab.valueOf(name)) }
     intent.getStringExtra("filter")?.let { app.filter = Filter.Kind.valueOf(it) }
     intent.getStringExtra("section")?.toIntOrNull()?.let { app.lastSection = it }

@@ -102,6 +102,7 @@
   <string name="medium">Média</string>
   <string name="low">Baixa</string>
   <string name="dont_download">Não Baixar</string>
+  <string name="file_priority_hint">Segure um arquivo para escolher a prioridade.</string>
   <string name="no_transfers">Nenhuma Transferência</string>
   <string name="no_transfers_detail">Abra um arquivo torrent, cole um link magnet ou compartilhe um com o Swirl para começar.</string>
   <string name="no_filter">Sem itens em “%1$s”</string>
@@ -474,6 +475,7 @@
   <string name="not_a_key">Não foi possível ler esta chave privada. Cole a chave inteira, incluindo a primeira e a última linha. Se tiver uma frase secreta, digite-a como senha.</string>
   <string name="new_folder">Nova Pasta</string>
   <string name="upload_files">Enviar Arquivos…</string>
+  <string name="upload_photos">Enviar Fotos e Vídeos…</string>
   <string name="delete">Apagar</string>
   <string name="delete_dots">Apagar…</string>
   <string name="delete_one_title">Apagar “%1$s”?</string>
@@ -506,6 +508,7 @@
   <string name="subscribe">Assinar</string>
   <string name="unsubscribe">Cancelar Assinatura</string>
   <string name="unsubscribe_title">Cancelar a assinatura de “%1$s”?</string>
+  <string name="auto_downloads">Downloads Automáticos…</string>
   <string name="auto_download_rule">Baixar automaticamente itens que contenham…</string>
   <string name="mark_all_read">Marcar Tudo como Lido</string>
   <string name="mark_read">Marcar como Lido</string>
@@ -594,9 +597,6 @@
   <string name="statistics">Estatísticas</string>
   <string name="downloaded_all_time">Baixado (total)</string>
   <string name="uploaded_all_time">Enviado (total)</string>
-  <string name="colours">Cores</string>
-  <string name="colours_wallpaper">Seu Papel de Parede</string>
-  <string name="colours_swirl">Swirl</string>
   <string name="glass">Liquid Glass</string>
   <string name="reduce_transparency">Reduzir transparência</string>
   <string name="reduce_transparency_detail">Cores sólidas em vez de vidro.</string>
@@ -783,5 +783,54 @@
   <string name="haptic_success">Concluído</string>
   <string name="haptic_warning">Não pode ser desfeito</string>
   <string name="haptic_failure">Algo deu errado</string>
-    <string name="engine_missing">O Swirl não consegue iniciar seu mecanismo, então nada é transferido. Instale o Swirl novamente a partir da versão mais recente.</string>
+  <string name="engine_missing">O Swirl não consegue iniciar seu mecanismo, então nada é transferido. Instale o Swirl novamente a partir da versão mais recente.</string>
+  <string name="material_you">Material You</string>
+  <string name="material_you_detail">O design do próprio Android, nas cores do seu papel de parede. Desativado, o Swirl tem sua própria aparência.</string>
+  <string name="setup_look_detail">O Swirl tem uma aparência própria. Se você prefere o design do Android nas cores do seu papel de parede, ative esta opção.</string>
+  <string name="start_using">Começar a usar o Swirl</string>
+  <string name="about_inter">A fonte</string>
+  <string name="feed_rule">Baixa “%1$s” automaticamente</string>
+  <string name="feed_rule_none">Escolha o que baixar automaticamente</string>
+  <string name="auto_download_words">Novos itens cujos títulos contêm todas essas palavras são baixados sem perguntar.</string>
+  <string name="new_label_dots">Nova Etiqueta…</string>
+  <string name="label_name">Nome da Etiqueta</string>
+  <string name="connection_gone">Esta conexão na nuvem foi removida. Escolha outro local.</string>
+  <string name="show_files">Mostrar Arquivos</string>
+  <string name="fit_screen">Ajustar à Tela</string>
+  <string name="fill_screen">Preencher Tela</string>
+  <plurals name="seconds_count">
+    <item quantity="one">%1$d segundo</item>
+    <item quantity="many">%1$d segundos</item>
+    <item quantity="other">%1$d segundos</item>
+  </plurals>
+  <string name="all_short">Todas</string>
+  <string name="queue_order">Alterar Ordem da Fila</string>
+  <string name="queue_hint">Arraste as alças. As transferências do topo começam primeiro.</string>
+  <string name="move_up">Mover para Cima</string>
+  <string name="move_down">Mover para Baixo</string>
+  <plurals name="news_finished">
+    <item quantity="one">%1$d download terminou enquanto você estava fora.</item>
+    <item quantity="many">%1$d downloads terminaram enquanto você estava fora.</item>
+    <item quantity="other">%1$d downloads terminaram enquanto você estava fora.</item>
+  </plurals>
+  <string name="news_arrives">Tudo chega em cerca de %1$s.</string>
+  <string name="news_on_the_way">Seus downloads estão a caminho.</string>
+  <string name="news_sharing">Você está compartilhando o que tem. Obrigado.</string>
+  <string name="news_quiet">Tudo calmo. Nada está se movendo agora.</string>
+  <string name="waits_for_wifi">Aguardando Wi-Fi. As transferências não usam dados celulares.</string>
+  <string name="waits_for_battery">Aguardando mais bateria. As transferências continuam quando você carregar.</string>
+  <string name="nothing_moving">Nada em movimento</string>
+  <string name="sharing">Compartilhando</string>
+  <string name="reannounce">Reanunciar</string>
+  <string name="choose_some">Escolher</string>
+  <string name="piece_number">Parte %1$d</string>
+  <plurals name="copies">
+    <item quantity="one">%1$d cópia</item>
+    <item quantity="many">%1$d cópias</item>
+    <item quantity="other">%1$d cópias</item>
+  </plurals>
+  <string name="show_sidebar">Mostrar Barra Lateral</string>
+  <string name="hide_sidebar">Ocultar Barra Lateral</string>
+  <string name="gestures_menu_note">Toque em uma transferência e mantenha o dedo para selecioná-la, e arraste com dois dedos para selecionar várias. Para ordená-las arrastando, escolha “%1$s” no menu “…”.</string>
+  <string name="subtitles">Legendas</string>
 </resources>

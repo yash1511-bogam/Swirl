@@ -11,13 +11,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -45,7 +43,6 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.service.Channels
 import app.bitrig.swirl.service.Tile
 import app.bitrig.swirl.store.EngineSettings
-import app.bitrig.swirl.store.Palette
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.store.SwipeAction
 import app.bitrig.swirl.store.Tab
@@ -54,11 +51,16 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.parts.Button
+import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.ChoiceRow
+import app.bitrig.swirl.ui.parts.FilledTonalButton
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.LinkRow
 import app.bitrig.swirl.ui.parts.ListPage
+import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.Row
+import app.bitrig.swirl.ui.parts.SegmentedControl
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
@@ -66,6 +68,7 @@ import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.widget.SlowWidgetReceiver
 import app.bitrig.swirl.widget.TransfersWidgetReceiver
 import app.bitrig.swirl.widget.Widgets
@@ -135,6 +138,10 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
 @Composable
 fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, modifier: Modifier = Modifier, icon: ((T) -> Int)? = null, isFelt: Boolean = true, background: Color = card, choose: (T) -> Unit) {
   val haptics = LocalHaptics.current
+  if (!isMaterial) return SegmentedControl(choices, chosen, name, modifier) {
+    if (isFelt && it != chosen) haptics.select()
+    choose(it)
+  }
   Row(modifier, Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     choices.forEachIndexed { index, choice ->
       ToggleButton(
@@ -157,23 +164,27 @@ fun <T> Segments(choices: List<T>, chosen: T, name: @Composable (T) -> String, m
   }
 }
 
+/** Swirl's own look has choices on a card, like everything else on a page of settings. */
+@Composable
+internal fun Framed(content: @Composable () -> Unit) {
+  if (isMaterial) content() else Card(Modifier.readable()) { Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() } }
+}
+
 @Composable
 fun AppearanceSettings(app: AppModel, back: () -> Unit) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   ListPage(stringResource(Pane.appearance.title), back) {
     item {
-      Segments(
-        listOf("system", "light", "dark"), settings.appearance, { stringResource(if (it == "light") R.string.light else if (it == "dark") R.string.dark else R.string.system) }, Modifier.readable(),
-        { if (it == "light") R.drawable.ic_light_mode else if (it == "dark") R.drawable.ic_dark_mode else R.drawable.ic_contrast }) { app.settings.set(EngineSettings::appearance, it) }
+      Framed {
+        Segments(
+          listOf("system", "light", "dark"), settings.appearance, { stringResource(if (it == "light") R.string.light else if (it == "dark") R.string.dark else R.string.system) }, Modifier.readable(),
+          { if (it == "light") R.drawable.ic_light_mode else if (it == "dark") R.drawable.ic_dark_mode else R.drawable.ic_contrast }) { app.settings.set(EngineSettings::appearance, it) }
+      }
     }
     if (Build.VERSION.SDK_INT >= 31) item {
-      Group(Modifier.readable(), stringResource(R.string.colours)) {
-        row {
-          Segments(
-            Palette.entries, prefs.palette, { stringResource(if (it == Palette.wallpaper) R.string.colours_wallpaper else R.string.colours_swirl) }, Modifier.padding(12.dp),
-            { if (it == Palette.wallpaper) R.drawable.ic_palette else R.drawable.ic_notification }, background = canvas) { app.swirl.prefs.update { copy(palette = it) } }
-        }
+      Group(modifier = Modifier.readable()) {
+        row { SwitchRow(stringResource(R.string.material_you), prefs.usesMaterialYou, stringResource(R.string.material_you_detail), R.drawable.ic_palette, change = app::setMaterialYou) }
       }
     }
     item {
@@ -196,7 +207,7 @@ fun TouchSettings(app: AppModel, back: () -> Unit) {
         row { ChoiceRow(stringResource(R.string.swipe_left), SwipeAction.entries, prefs.swipeLeft, { stringResource(it.title) }, icon = prefs.swipeLeft.icon) { app.swirl.prefs.update { copy(swipeLeft = it) } } }
       }
     }
-    item { Text(stringResource(R.string.gestures_note), Modifier.readable().padding(horizontal = 16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+    item { Text(if (isMaterial) stringResource(R.string.gestures_note) else stringResource(R.string.gestures_menu_note, stringResource(R.string.queue_order)), Modifier.readable().padding(horizontal = 16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
   }
 }
 
