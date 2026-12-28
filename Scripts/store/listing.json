@@ -151,6 +151,13 @@
           "alt": "Items from two feeds, each with a download button"
         },
         {
+          "file": "standby",
+          "screen": "standby",
+          "title": "",
+          "detail": "",
+          "alt": "StandBy on a black display, with the progress, the speeds and the time that is left"
+        },
+        {
           "file": "dark",
           "screen": "light",
           "title": "Easy on the eyes,\nday and night",

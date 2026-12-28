@@ -257,10 +257,14 @@ struct StandByWidget: View {
   let family: WidgetFamily
   @Environment(\.isLuminanceReduced) private var isDark
 
-  private var isPaused: Bool { state.downloadingCount == 0 && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount > 0 }
-  private var headline: String { state.appIsRunning ? state.overallProgress.map { Format.percent($0) } ?? Format.rate(state.downloadRate, idle: Format.zeroRate) : "—" }
+  /// iOS puts the app to sleep after a while. What it had reached by then stays, and a touch of the button goes on with it.
+  private var isPaused: Bool { (!state.appIsRunning && !isIdle) || (state.downloadingCount == 0 && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount > 0) }
+  private var isIdle: Bool { state.overallProgress == nil && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount == 0 }
+  private var headline: String { state.overallProgress.map { Format.percent($0) } ?? Format.rate(state.downloadRate, idle: Format.zeroRate) }
   private var remaining: String? {
-    state.transfers.filter { !$0.isComplete && !$0.isPaused }.compactMap(\.eta).max().map { String(localized: "\(Format.eta($0)) remaining") }
+    if isIdle { return nil }
+    if isPaused { return String(localized: "Paused") }
+    return state.transfers.filter { !$0.isComplete && !$0.isPaused }.compactMap(\.eta).max().map { String(localized: "\(Format.eta($0)) remaining") }
   }
 
   var body: some View {
@@ -286,7 +290,7 @@ struct StandByWidget: View {
       }
       Spacer(minLength: 0)
       number(50)
-      speed("arrow.down", state.downloadRate).font(.headline)
+      if isPaused { Text("Paused").font(.headline).opacity(0.6) } else if !isIdle { speed("arrow.down", state.downloadRate).font(.headline) }
     }
   }
 
@@ -301,7 +305,7 @@ struct StandByWidget: View {
         Spacer(minLength: 0)
         button(48)
       }
-      bar(10)
+      if !isIdle { bar(10) }
     }
   }
 
@@ -315,12 +319,8 @@ struct StandByWidget: View {
       Spacer(minLength: 8)
       number(92)
       if let remaining { Text(remaining).font(.title2.weight(.medium)).opacity(0.6).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
-      bar(14).padding(.vertical, 16)
-      HStack(spacing: 20) {
-        speed("arrow.down", state.downloadRate)
-        speed("arrow.up", state.uploadRate)
-      }
-      .font(.title3.weight(.semibold))
+      if !isIdle { bar(14).padding(.vertical, 16) }
+      if !isPaused, !isIdle { speeds }
     }
   }
 
@@ -335,12 +335,8 @@ struct StandByWidget: View {
       Spacer(minLength: 8)
       number(100)
       if let remaining { Text(remaining).font(.title2.weight(.medium)).opacity(0.6).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
-      bar(14).padding(.vertical, 16)
-      HStack(spacing: 20) {
-        speed("arrow.down", state.downloadRate)
-        speed("arrow.up", state.uploadRate)
-      }
-      .font(.title3.weight(.semibold))
+      if !isIdle { bar(14).padding(.vertical, 16) }
+      if !isPaused, !isIdle { speeds }
       if !transfers.isEmpty {
         Spacer(minLength: 20)
         ViewThatFits(in: .vertical) {
@@ -381,7 +377,15 @@ struct StandByWidget: View {
     .accessibilityHidden(true)
   }
 
-  private func number(_ size: CGFloat) -> some View {
+  @ViewBuilder private func number(_ size: CGFloat) -> some View {
+    if isIdle {
+      Text("Nothing downloading").font(.system(size: size * 0.42, weight: .semibold, design: .rounded)).opacity(0.7).lineLimit(2).minimumScaleFactor(0.6)
+    } else {
+      percentage(size)
+    }
+  }
+
+  private func percentage(_ size: CGFloat) -> some View {
     Text(headline).font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
   }
 
@@ -394,6 +398,14 @@ struct StandByWidget: View {
     }
     .frame(height: height)
     .accessibilityHidden(true)
+  }
+
+  private var speeds: some View {
+    HStack(spacing: 20) {
+      speed("arrow.down", state.downloadRate)
+      speed("arrow.up", state.uploadRate)
+    }
+    .font(.title3.weight(.semibold))
   }
 
   private func speed(_ symbol: String, _ rate: Double) -> some View {
@@ -409,7 +421,9 @@ struct StandByWidget: View {
   }
 
   @ViewBuilder private func button(_ size: CGFloat) -> some View {
-    if isPaused {
+    if isIdle {
+      EmptyView()
+    } else if isPaused {
       RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent())
     } else {
       RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent())

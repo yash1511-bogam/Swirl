@@ -9,7 +9,7 @@ import SwiftUI
 /// parts of one: sheets of matte paper in the warm colours of Swirl's arrow, which go on from each to the next.
 struct Listing: Decodable {
   struct Shot: Decodable {
-    /// The title has the line break it gets on an upright picture.
+    /// The title has the line break it gets on an upright picture. Without one there's nothing but the device.
     let file: String, screen: String, title: String, detail: String, alt: String
     /// A second device, behind the first.
     let behind: String?
@@ -154,10 +154,15 @@ struct Picture: View {
     let room = CGSize(width: size.width - 2 * margin * (isWide ? 1 : 0.9), height: size.height * (1 - caption) - edge)
     ZStack(alignment: .top) {
       Panorama(size: CGSize(width: size.width, height: size.height), index: index, count: group.shots.count, top: caption + (isWide ? 0.04 : 0.10))
-      VStack(spacing: 0) {
-        text(from: start(room)).frame(width: size.width, height: size.height * caption, alignment: .bottomLeading)
-        stage(room).frame(width: room.width, height: room.height)
-        Spacer(minLength: 0)
+      if shot.title.isEmpty {
+        let whole = CGSize(width: size.width * 0.86, height: size.height * 0.86)
+        stage(whole).frame(width: size.width, height: size.height)
+      } else {
+        VStack(spacing: 0) {
+          text(from: start(room)).frame(width: size.width, height: size.height * caption, alignment: .bottomLeading)
+          stage(room).frame(width: room.width, height: room.height)
+          Spacer(minLength: 0)
+        }
       }
     }
     .frame(width: size.width, height: size.height)

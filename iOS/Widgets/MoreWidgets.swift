@@ -88,16 +88,21 @@ struct RemainingView: View {
 
   var body: some View {
     let paint = Paint(isStandBy: showsStandBy ?? !hasGround, isDark: isDark)
-    let moving = (state?.transfers ?? []).filter { !$0.isComplete && !$0.isPaused && $0.eta != nil }
+    let isRunning = state?.appIsRunning == true
+    let moving = (state?.transfers ?? []).filter { isRunning && !$0.isComplete && !$0.isPaused && $0.eta != nil }
     let last = moving.max { ($0.eta ?? 0) < ($1.eta ?? 0) }, progress = min(max(state?.overallProgress ?? 0, 0), 1)
+    // What was reached before iOS put the app to sleep.
+    let isAsleep = !isRunning && state?.overallProgress != nil
+    let title = last?.eta.map { Format.eta($0) } ?? (isAsleep ? Format.percent(progress) : "—")
+    let detail = last?.name ?? (isAsleep ? String(localized: "Paused") : String(localized: "Nothing downloading"))
     ZStack {
       Circle().inset(by: 5).stroke(paint.down.opacity(0.2), lineWidth: 9)
       Circle().inset(by: 5).trim(from: 0, to: progress).stroke(paint.down, style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90)).widgetAccentable()
       VStack(spacing: 1) {
-        Image(systemName: last == nil ? "checkmark" : "arrow.down").font(.system(size: 15, weight: .heavy)).foregroundStyle(paint.down).widgetAccentable()
-        Text(last?.eta.map { Format.eta($0) } ?? "—")
+        Image(systemName: last != nil ? "arrow.down" : isAsleep ? "pause.fill" : "checkmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(paint.down).widgetAccentable()
+        Text(title)
           .font(.system(size: 25, weight: .bold, design: .rounded)).monospacedDigit().multilineTextAlignment(.center).contentTransition(.numericText())
-        Text(last?.name ?? String(localized: "Nothing downloading")).font(.caption2.weight(.medium)).opacity(0.6).multilineTextAlignment(.center)
+        Text(detail).font(.caption2.weight(.medium)).opacity(0.6).multilineTextAlignment(.center)
       }
       .lineLimit(1)
       .minimumScaleFactor(0.6)
@@ -109,7 +114,7 @@ struct RemainingView: View {
     .opacity(paint.opacity)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Time Remaining")
-    .accessibilityValue(last?.eta.map { Format.eta($0) } ?? String(localized: "Nothing downloading"))
+    .accessibilityValue(last == nil ? detail : title)
   }
 }
 #endif
