@@ -10,6 +10,7 @@ struct CloudScreen: View {
   @Environment(Navigator.self) private var navigator
   @State private var adding: CloudProvider?
   @State private var editing: CloudAccount?
+  @State private var halves: Halves?
 
   var body: some View {
     @Bindable var navigator = navigator
@@ -27,14 +28,15 @@ struct CloudScreen: View {
           } else {
             VStack(spacing: 8) {
               GroupTitle("Connected")
-              LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 8) {
+              LazyVGrid(columns: halves?.columns() ?? [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 8) {
                 ForEach(cloud.accounts) { ConnectionCard(account: $0) { editing = $0 } }
               }
             }
           }
           VStack(spacing: 8) {
             GroupTitle("Add Storage")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 280 : 150), spacing: 12)], spacing: 12) {
+            let narrowest: CGFloat = typeSize.isAccessibilitySize ? 280 : 150
+            LazyVGrid(columns: halves?.columns(minimum: narrowest) ?? [GridItem(.adaptive(minimum: narrowest), spacing: 12)], spacing: 12) {
               ForEach(CloudProvider.allCases) { provider in
                 Button {
                   adding = provider
@@ -68,6 +70,7 @@ struct CloudScreen: View {
         .frame(maxWidth: .infinity)
         .moves(with: cloud.accounts.map(\.id))
       }
+      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
       .softBottomEdge()
       .onCanvas()
       .tabTitle(AppTab.cloud.title)

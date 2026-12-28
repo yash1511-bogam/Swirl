@@ -11,7 +11,10 @@ final class SystemTests: XCTestCase {
     if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
   }
 
-  override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+  override func tearDown() async throws {
+    // The Home Screen with the widgets is photographed once more afterwards, without the test runner on the device.
+    if ProcessInfo.processInfo.environment["SWIRL_WIDGETS"] == nil { XCUIDevice.shared.orientation = .portrait }
+  }
 
   private func launch() -> XCUIApplication {
     let app = XCUIApplication()
@@ -47,13 +50,28 @@ final class SystemTests: XCTestCase {
       picture("lock-screen-asks")
       allow.tap()
     }
+    clearNotifications()
     // The system draws it with the widgets' extension, which takes a while to start the first time.
     let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu' OR label CONTAINS 'Pause All'")).firstMatch
     // Widgets behind it say the same, but can't be tapped.
     let isShown = card.waitForExistence(timeout: 60) && card.isHittable
-    sleep(2)
+    // Below an app's first few, iOS asks whether there may be more.
+    let always = springboard.buttons["Always Allow"].firstMatch
+    if always.waitForExistence(timeout: 3) { always.tap() }
+    sleep(3)
     picture("lock-screen")
     XCTAssertTrue(isShown, "The transfer isn't on the Lock Screen")
+    XCTAssertFalse(always.exists, "iOS still asks about Live Activities")
+  }
+
+  /// Older ones would be below the activity. The button asks once more before it does anything.
+  private func clearNotifications() {
+    for _ in 0..<2 {
+      let clear = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'clear'")).firstMatch
+      guard clear.waitForExistence(timeout: 3) else { return }
+      clear.tap()
+      sleep(1)
+    }
   }
 
   /// Adds the widgets in the sizes of TEST_RUNNER_SWIRL_WIDGETS, the last one on top, and takes a picture of the Home Screen.
@@ -64,7 +82,8 @@ final class SystemTests: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(2)
     hideRunner()
-    for size in sizes { addWidget(size) }
+    // They stay where they are until the app is removed.
+    if !springboard.staticTexts["Seeding"].firstMatch.waitForExistence(timeout: 5) { for size in sizes { addWidget(size) } }
     // They're filled in by the widgets' extension.
     let shown = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ubuntu' OR label CONTAINS 'Download speed'")).firstMatch
     let isShown = shown.waitForExistence(timeout: 60)

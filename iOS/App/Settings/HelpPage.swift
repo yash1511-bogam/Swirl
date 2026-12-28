@@ -32,6 +32,7 @@ struct HelpPage: View {
     .navigationTitle("Swirl Help")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { if isSheet { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } } }
+    .barsOnTop(isSheet)
   }
 
   private func section(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {

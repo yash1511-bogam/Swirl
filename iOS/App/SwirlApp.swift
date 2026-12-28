@@ -14,6 +14,7 @@ struct SwirlApp: App {
         RootView()
         if !isSetUp { WelcomeView { isSetUp = true }.transition(.opacity).zIndex(1) }
       }
+      .modifier(KnowsTheDisplay())
       .shares(app)
       .onOpenURL { app.open($0) }
       #if DEBUG

@@ -91,12 +91,11 @@ struct MediaComposer: View {
           .labelStyle(.iconOnly)
           .buttonBorderShape(.capsule)
       } else {
-        Button("Clear", systemImage: "xmark.circle.fill") { lookup.clear() }
+        Button { lookup.clear() } label: { Label("Clear", systemImage: "xmark.circle.fill").fingerSized(width: 32, height: Metrics.touch) }
           .labelStyle(.iconOnly)
           .font(.title3)
           .foregroundStyle(.secondary)
           .barText()
-          .frame(width: 32, height: Metrics.touch)
           .buttonStyle(.pressSmall)
         if lookup.links.isEmpty || lookup.isLooking || lookup.info == nil {
           Button {
@@ -108,6 +107,7 @@ struct MediaComposer: View {
               .barText()
               .frame(width: 40, height: 40)
               .background(Color.accentColor.gradient, in: .circle)
+              .fingerSized()
           }
           .buttonStyle(.pressSmall)
           .disabled(lookup.isLooking)
@@ -208,12 +208,12 @@ struct MediaComposer: View {
         .foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
-      Menu("More", systemImage: "ellipsis") {
+      Menu {
         if entry.message != nil { Button("Try Again", systemImage: "arrow.clockwise") { lookup.retry(entry.id, on: media) } }
         Button("Remove Link", systemImage: "xmark", role: .destructive) { lookup.remove(entry.id) }
+      } label: {
+        Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).fingerSized(width: Metrics.touch, height: Metrics.touch)
       }
-      .labelStyle(.iconOnly)
-      .frame(width: Metrics.touch, height: Metrics.touch)
     }
     .padding(.vertical, 4)
   }

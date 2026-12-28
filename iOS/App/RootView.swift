@@ -11,9 +11,15 @@ struct RootView: View {
   @Environment(CloudStore.self) private var cloud
   @Environment(Navigator.self) private var navigator
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.isUnfolded) private var isUnfolded
+  @Environment(\.hasTwoSides) private var hasTwoSides
+  @Environment(\.rail) private var rail
   @Namespace private var glass
+  @State private var arranging: Task<Void, Never>?
 
-  private var isWide: Bool { sizeClass == .regular }
+  /// The iPad's sidebar has every filter, label and tracker. On the inner display of a phone that folds, they're above the list, as on
+  /// the outer one, and its rail has room for the tabs only.
+  private var hasLists: Bool { sizeClass == .regular && !isUnfolded && rail == nil }
   /// A transfer's page has a bar of its own in that place.
   private var showsCapsule: Bool { navigator.isSelecting || (!app.active.isEmpty && navigator.transfers.isEmpty) }
 
@@ -21,20 +27,20 @@ struct RootView: View {
     @Bindable var navigator = navigator
     TabView(selection: Binding(get: { navigator.place }, set: choose)) {
       Tab(AppTab.transfers.title, systemImage: AppTab.transfers.symbol, value: Place.tab(.transfers)) { TransfersScreen() }
-      if isWide { lists }
+      if hasLists { lists }
       Tab(AppTab.media.title, systemImage: AppTab.media.symbol, value: Place.tab(.media)) { MediaScreen() }
         .badge(media.items.count { $0.isActive })
       Tab(AppTab.cloud.title, systemImage: AppTab.cloud.symbol, value: Place.tab(.cloud)) { CloudScreen() }
       Tab(AppTab.feeds.title, systemImage: AppTab.feeds.symbol, value: Place.tab(.feeds)) { FeedsScreen() }
         .badge(feeds.unreadCount)
-      if isWide { others }
+      if hasLists { others }
       Tab(AppTab.settings.title, systemImage: AppTab.settings.symbol, value: Place.tab(.settings)) { SettingsScreen() }
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
     .modifier(BottomCapsule(app: app, isShown: showsCapsule, glass: glass))
     .tabViewSidebarFooter { StorageBar().shares(app) }
-    .overlay(alignment: .top) { ToastView(toast: navigator.toast) }
+    .overlay(alignment: .top) { ToastView(toast: navigator.toast).besideTheFold(.top, alignment: .top).allowsHitTesting(false) }
     .fullScreenCover(isPresented: $navigator.showsOverview) {
       SessionOverview().navigationTransition(.zoom(sourceID: "overview", in: glass))
     }
@@ -44,18 +50,66 @@ struct RootView: View {
       store.open(urls)
       return !urls.isEmpty
     }
-    .onChange(of: navigator.place) { _, new in follow(new) }
-    .onChange(of: store.sidebarSelection) { _, new in follow(new) }
-    .onChange(of: isWide, initial: true) { _, isWide in
-      navigator.hasSidebar = isWide
-      if !isWide, case .list = navigator.place { navigator.place = .tab(.transfers) }
+    .onChange(of: navigator.place) { old, new in
+      // A window that gets too narrow loses the sidebar's lists. That isn't going anywhere else.
+      if !hasLists, case .list = old { return }
+      follow(new)
     }
+    .onChange(of: store.sidebarSelection) { _, new in follow(new) }
+    .onChange(of: hasLists, initial: true) { _, hasLists in
+      navigator.hasSidebar = hasLists
+      if !hasLists, case .list = navigator.place { navigator.place = .tab(.transfers) }
+    }
+    .onChange(of: hasTwoSides && sizeClass == .regular, initial: true) { _, hasRoom in
+      arranging?.cancel()
+      if hasRoom { arrange(beside: true) } else if navigator.opensBeside { arrangeWhenClosed() }
+    }
+    .onChange(of: navigator.transfers) { if navigator.opensBeside { putBeside() } }
   }
 
   /// Only a finger comes through here. Code sets the place directly, and that isn't felt.
   private func choose(_ place: Place) {
     if place != navigator.place { Haptics.play(.tick) }
     navigator.place = place
+  }
+
+  // MARK: Opening and closing the phone
+
+  /// The transfer that's open stays open: beside the list on the inner display, and on a page of its own on the outer one and where the
+  /// inner one is held upright, which is too narrow for both.
+  private func arrange(beside: Bool) {
+    guard beside != navigator.opensBeside else { return }
+    if beside {
+      putBeside()
+    } else if let id = store.singleSelection?.id, !navigator.isSelecting, !navigator.isReordering {
+      navigator.transfers = [id]
+      store.selection = []
+    }
+    navigator.opensBeside = beside
+  }
+
+  /// The window is still on its way to its new size at this moment. A page that opens in the middle of that would keep the old one.
+  private func arrangeWhenClosed() {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let change = scenes.first { $0.keyWindow != nil }?.keyWindow?.rootViewController?.transitionCoordinator
+    arranging = Task {
+      if let change {
+        await withCheckedContinuation { end in
+          if !change.animate(alongsideTransition: nil, completion: { _ in end.resume() }) { end.resume() }
+        }
+      }
+      try? await Task.sleep(for: .milliseconds(change == nil ? 500 : 100))
+      guard !Task.isCancelled else { return }
+      var atOnce = Transaction()
+      atOnce.disablesAnimations = true
+      withTransaction(atOnce) { arrange(beside: false) }
+    }
+  }
+
+  private func putBeside() {
+    guard let id = navigator.transfers.last else { return }
+    store.selection = [id]
+    navigator.transfers = []
   }
 
   // MARK: The iPad's sidebar
@@ -94,7 +148,7 @@ struct RootView: View {
     if navigator.isSelecting { navigator.stopSelecting() }
     switch place {
     case .list(let item): store.sidebarSelection = item
-    case .tab(.transfers): if isWide || store.sidebarSelection?.isTransferList != true { store.sidebarSelection = .filter(.all) }
+    case .tab(.transfers): if hasLists || store.sidebarSelection?.isTransferList != true { store.sidebarSelection = .filter(.all) }
     default: break
     }
   }

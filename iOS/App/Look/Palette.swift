@@ -120,29 +120,43 @@ private struct TabTitle: ViewModifier {
   let title: String
   let isColumn: Bool
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.isUnfolded) private var isUnfolded
 
   func body(content: Content) -> some View {
-    // The tab bar leaves no room for a title beside it.
-    content.navigationTitle(title).toolbarTitleDisplayMode(sizeClass == .regular && !isColumn ? .large : .inlineLarge)
+    // The iPad's tab bar leaves no room for a title beside it. A phone's inner display has the tabs elsewhere.
+    content.navigationTitle(title).toolbarTitleDisplayMode(sizeClass == .regular && !isColumn && !isUnfolded ? .large : .inlineLarge)
   }
 }
 
 private struct FreeSpace: ViewModifier {
+  private struct Place: Equatable, Sendable {
+    var free: CGFloat
+    var width: CGFloat
+  }
   @State private var free: CGFloat = 320
+  @State private var width: CGFloat = 0
   /// Bars take their places in the first moments. After that it only changes by scrolling, which doesn't count.
   @State private var hasSettled = false
 
   func body(content: Content) -> some View {
     content
       .frame(maxWidth: .infinity, minHeight: max(free, 220))
-      .onGeometryChange(for: CGFloat.self) { place in
+      .onGeometryChange(for: Place.self) { place in
         // Never from above the visible part: a list that's scrolled a little, as with a hidden search field, would make this larger,
         // which would scroll it further, and so on.
-        (place.bounds(of: .scrollView)?.height ?? 540) - max(place.frame(in: .scrollView).minY, 0) - Metrics.margin
-      } action: { if !hasSettled { free = $0 } }
-      .task {
+        let page = place.bounds(of: .scrollView)
+        return Place(free: (page?.height ?? 540) - max(place.frame(in: .scrollView).minY, 0) - Metrics.margin, width: page?.width ?? 0)
+      } action: { place in
+        // Turning the device, or opening one that folds, makes it another page.
+        if place.width != width {
+          width = place.width
+          hasSettled = false
+        }
+        if !hasSettled { free = place.free }
+      }
+      .task(id: width) {
         try? await Task.sleep(for: .milliseconds(500))
-        hasSettled = true
+        if !Task.isCancelled { hasSettled = true }
       }
   }
 }
@@ -176,6 +190,6 @@ extension View {
   /// Forms and lists that lie on the canvas instead of the system's grey.
   func canvasForm() -> some View {
     // The system leaves a wide band above the first group, and wide ones between them.
-    contentMargins(.top, 8, for: .scrollContent).listSectionSpacing(16).scrollContentBackground(.hidden).onCanvas()
+    contentMargins(.top, 8, for: .scrollContent).listSectionSpacing(16).scrollContentBackground(.hidden).readableForm().onCanvas()
   }
 }

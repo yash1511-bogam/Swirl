@@ -7,11 +7,15 @@ struct WelcomeView: View {
   let onFinish: () -> Void
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.rail) private var rail
 
   private enum Phase { case waiting, playing, written, leaving, setup }
   @State private var phase: Phase = Self.isNew ? .waiting : .setup
   @State private var clock = FilmClock()
   @State private var arrow = CGRect.zero
+  /// What the clock or a rail keep free at each edge.
+  @State private var edges = EdgeInsets()
+  @State private var crease: CGRect?
 
   private static let seenKey = "hasSeenIntro"
   private static var isNew: Bool {
@@ -39,6 +43,8 @@ struct WelcomeView: View {
         .ignoresSafeArea()
       }
     }
+    .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { edges = $0 }
+    .onGeometryChange(for: CGRect?.self) { $0.isUnfolded ? $0.crease : $0.bend } action: { crease = $0 }
     .animation(.smooth(duration: phase == .leaving ? 0.2 : 0.6), value: phase)
     .background { (phase == .setup ? Color.canvas : ground).ignoresSafeArea() }
     .onAppear {
@@ -96,7 +102,7 @@ struct WelcomeView: View {
     if phase == .written {
       Button("Get Started", action: leave)
         .buttonStyle(WelcomeButtonStyle(isDark: colorScheme == .dark))
-        .position(x: size.width / 2, y: size.height * 0.87)
+        .position(x: middle(size), y: size.height * 0.87)
         .transition(.opacity.combined(with: .offset(y: 16)))
     }
     if phase == .playing, clock.time < FirstLaunchFilm.arrives {
@@ -107,11 +113,18 @@ struct WelcomeView: View {
         .frame(height: Metrics.touch)
         .background(.black.opacity(0.32), in: .capsule)
         .buttonStyle(.press)
-        .padding(.top, 62)
-        .padding(.trailing, 20)
+        // Beside a rail, and otherwise below the clock.
+        .padding(.top, rail == nil ? max(62, edges.top) : 20)
+        .padding(.trailing, rail == .trailing ? edges.trailing + 12 : 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .transition(.opacity)
     }
+  }
+
+  /// Opened wide, the button is on the side where a thumb is, instead of in the fold.
+  private func middle(_ size: CGSize) -> CGFloat {
+    guard let crease, crease.height > crease.width else { return size.width / 2 }
+    return (edges.leading + crease.midX + size.width) / 2
   }
 
   private func start() {

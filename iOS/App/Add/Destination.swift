@@ -91,7 +91,7 @@ struct CloudFolderPicker: View {
     NavigationStack(path: $path) {
       page("").navigationDestination(for: String.self) { page($0) }
     }
-    .onAppear {
+    .whenOpened {
       // Every folder on the way, so that going back leads to each of them.
       let parts = start.split(separator: "/").map(String.init)
       path = parts.indices.map { parts[...$0].joined(separator: "/") }
@@ -111,6 +111,7 @@ struct CloudFolderPicker: View {
           }
         }
       }
+      .barsOnTop()
   }
 }
 

@@ -40,11 +40,10 @@ struct FloatingButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(title, systemImage: symbol, action: action)
+    // The label has the whole size, since only what's in it can be tapped.
+    Button(action: action) { Label(title, systemImage: symbol).frame(width: size, height: size).contentShape(.circle) }
       .labelStyle(.iconOnly)
       .font(.system(size: size * 0.4, weight: .semibold))
-      .frame(width: size, height: size)
-      .contentShape(.circle)
       .buttonStyle(.plain)
       .glassEffect(.regular.interactive(), in: .circle)
       // Its symbol doesn't grow with the text. With very large text, holding a finger on it shows it large.

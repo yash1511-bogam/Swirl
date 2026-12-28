@@ -29,6 +29,7 @@ struct SwipeRow<ID: Hashable, Content: View>: View {
   @State private var width: CGFloat = 360
   @State private var isArmed = false
   @State private var presented = Presented()
+  @Environment(\.folds) private var folds
 
   private static var button: CGFloat { 76 }
   private static var gap: CGFloat { 8 }
@@ -52,7 +53,7 @@ struct SwipeRow<ID: Hashable, Content: View>: View {
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
       .gesture(
         SidewaysPan(
-          isEnabled: isEnabled, allows: { rightwards in offset != 0 || !(rightwards ? leading : trailing).isEmpty }, onBegan: begin,
+          isEnabled: isEnabled, border: folds ? 24 : 0, allows: { rightwards in offset != 0 || !(rightwards ? leading : trailing).isEmpty }, onBegan: begin,
           onChanged: change, onEnded: end))
       .onChange(of: openRow) { _, new in if new != id, offset != 0 { settle(at: 0, velocity: 0) } }
       .onChange(of: isEnabled) { _, isEnabled in if !isEnabled, offset != 0 { settle(at: 0, velocity: 0) } }

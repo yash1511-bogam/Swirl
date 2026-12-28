@@ -5,6 +5,7 @@ struct FilterBar: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.isUnfolded) private var isUnfolded
 
   private var shown: [SidebarItem] {
     var items: [SidebarItem] = TransferFilter.allCases.filter { $0 == .all || (store.filterCounts[$0] ?? 0) > 0 }.map(SidebarItem.filter)
@@ -13,8 +14,8 @@ struct FilterBar: View {
   }
 
   var body: some View {
-    // The iPad's sidebar has them all.
-    if sizeClass != .regular {
+    // The iPad's sidebar has them all. A phone's inner display has tabs like the outer one.
+    if sizeClass != .regular || isUnfolded {
       ScrollViewReader { scroll in
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -43,6 +44,7 @@ struct FilterBar: View {
         }
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Metrics.margin)
+        .endsBeforeRail()
         .onChange(of: store.sidebarSelection, initial: true) { _, new in if let new { withAnimation(Motion.considerate(Motion.regular)) { scroll.scrollTo(new, anchor: .center) } } }
       }
     }
@@ -109,6 +111,7 @@ struct FilterSheet: View {
       .navigationTitle("Filters")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+      .barsOnTop()
     }
     .presentationDetents([.medium, .large])
   }

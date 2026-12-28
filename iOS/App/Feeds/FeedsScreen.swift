@@ -8,6 +8,7 @@ struct FeedsScreen: View {
   @State private var search = ""
   @State private var openRow: String?
   @State private var editing: Feed?
+  @State private var halves: Halves?
 
   var body: some View {
     @Bindable var store = store
@@ -57,6 +58,7 @@ struct FeedsScreen: View {
       .centredInFreeSpace()
     }
     .scrollBounceBehavior(.basedOnSize)
+    .besideTheFold(.bottom, flat: true)
   }
 
   private func list(_ items: [FeedItem]) -> some View {
@@ -84,6 +86,7 @@ struct FeedsScreen: View {
         }
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Metrics.margin)
+        .endsBeforeRail()
         if let feed = chosen.flatMap(feeds.feed) { rule(feed) }
         if items.isEmpty {
           if search.isEmpty {
@@ -92,7 +95,9 @@ struct FeedsScreen: View {
             ContentUnavailableView.search(text: search).centredInFreeSpace()
           }
         }
-        ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
+        CardColumns(halves: halves) {
+          ForEach(items) { FeedCard(item: $0, feedTitle: feeds.feed($0.feedID)?.title ?? "", openRow: $openRow) }
+        }
       }
       .padding(.horizontal, Metrics.margin)
       .padding(.bottom, Metrics.addButtonRoom)
@@ -100,6 +105,7 @@ struct FeedsScreen: View {
       .moves(with: items.map(\.id))
     }
     .refreshable { await feeds.refreshAll() }
+    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 
@@ -152,11 +158,10 @@ private struct FeedCard: View {
         if item.isDownloaded {
           Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green).frame(width: Metrics.touch, height: Metrics.touch).accessibilityLabel("Added")
         } else {
-          Button(downloadTitle, systemImage: "arrow.down", action: download)
+          Button(action: download) { Label(downloadTitle, systemImage: "arrow.down").fingerSized(width: Metrics.touch, height: Metrics.touch) }
             .labelStyle(.iconOnly)
             .font(.system(size: 16, weight: .bold))
             .foregroundStyle(.tint)
-            .frame(width: Metrics.touch, height: Metrics.touch)
             .background(Color.accentColor.opacity(0.13), in: .circle)
             .buttonStyle(.pressSmall)
             .disabled(!canDownload)
@@ -236,12 +241,13 @@ private struct FeedForm: View {
       .navigationTitle(feed?.title ?? String(localized: "Add Feed"))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+      .barsOnTop()
       .safeAreaInset(edge: .bottom) {
         BigButton(title: feed == nil ? "Subscribe" : "Save", action: save).disabled(feed == nil && URL(string: address)?.scheme?.hasPrefix("http") != true)
       }
     }
     .presentationDetents([.medium, .large])
-    .onAppear {
+    .whenOpened {
       filter = feed?.autoDownloadFilter ?? ""
       isTyping = feed == nil
     }

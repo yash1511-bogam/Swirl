@@ -1,0 +1,253 @@
+import XCTest
+
+/// An iPhone that folds, opened, bent and closed while the app is in front. Skipped on every other device. Pictures go to
+/// `build/screens/ios/duo/<pose>-<screen>.png`, or with TEST_RUNNER_SWIRL_STORE, those for the App Store to that folder in `build/store`.
+@MainActor
+final class FoldTests: XCTestCase {
+  private enum Pose: String {
+    case closed, closedAside = "closed-aside", open, openUpright = "open-upright", book = "half-book", laptop = "half-laptop"
+
+    var isInside: Bool { self != .closed && self != .closedAside }
+    var isWide: Bool { self == .closedAside || self == .open || self == .book }
+    var isBent: Bool { self == .book || self == .laptop }
+  }
+
+  /// A screen, and words that are on it in every pose.
+  private let screens: [(name: String, arguments: [String], words: String)] = [
+    ("transfers", [], "Ubuntu"), ("detail", ["-screen", "detail", "-section", "pieces"], "Verified"), ("empty", ["-screen", "empty"], "No Transfers"),
+    ("select", ["-screen", "select"], "3 selected"), ("media", ["-tab", "media"], "Downloads"), ("media-choices", ["-screen", "media-choices"], "Quality"),
+    ("cloud", ["-tab", "cloud"], "Add Storage"), ("browser", ["-screen", "browser"], "Sintel"), ("feeds", ["-tab", "feeds"], "All Feeds"),
+    ("settings", ["-tab", "settings"], "Appearance"), ("bandwidth", ["-screen", "settings", "-page", "bandwidth"], "Bandwidth"),
+    ("overview", ["-screen", "overview"], "Pause All"), ("sheet-torrent", ["-screen", "torrent"], "Add Torrent"), ("add", ["-screen", "add"], "Paste Link"),
+    ("toast", ["-screen", "toast"], "Ubuntu"), ("setup", ["-screen", "welcome", "-setup"], "Continue"),
+    ("film", ["-screen", "welcome", "-film", "-moment", "60"], "Get Started"),
+  ]
+
+  /// See `Scripts/store/listing.json`.
+  private let storeScreens: [(name: String, pose: Pose, arguments: [String])] = [
+    ("transfers", .open, ["-screen", "detail"]), ("video", .open, ["-tab", "media"]), ("cloud", .open, ["-screen", "browser"]),
+    ("overview", .open, ["-screen", "overview"]), ("feeds", .open, ["-tab", "feeds"]), ("details", .open, ["-screen", "detail", "-section", "pieces"]),
+    ("light", .open, ["-screen", "detail", "-light"]), ("cover-transfers", .closed, []), ("cover-details", .closed, ["-screen", "detail", "-section", "pieces"]),
+    ("cover-overview", .closed, ["-screen", "overview"]), ("half-transfers", .book, ["-screen", "detail"]),
+  ]
+
+  private var store: String? { ProcessInfo.processInfo.environment["SWIRL_STORE"] }
+  private var root: URL { URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build").standardized }
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    try XCTSkipIf(hinge == nil, "This device doesn't fold, or Xcode is older than 27.3")
+  }
+
+  override func tearDown() async throws {
+    guard hinge != nil else { return }
+    bend(to: 0)
+    XCUIDevice.shared.orientation = .portrait
+    XCUIDevice.shared.appearance = .light
+  }
+
+  // MARK: Tests
+
+  func testMainScreens() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    for screen in screens {
+      bend(to: 0)
+      let app = launch(screen.arguments)
+      for pose in [Pose.closed, .open, .book, .openUpright, .laptop, .closedAside, .closed] {
+        guard take(pose, app) else { continue }
+        XCTAssertEqual(app.state, .runningForeground, "\(screen.name) isn't in front anymore: \(pose.rawValue)")
+        XCTAssertTrue(words(screen.words, in: app).waitForExistence(timeout: 12), "\(screen.name) went somewhere else: \(pose.rawValue)")
+        if screen.name == "detail" { XCTAssertTrue(app.buttons["Pieces"].firstMatch.isSelected, "Another part of the transfer shows: \(pose.rawValue)") }
+        try picture("\(pose.rawValue)-\(screen.name)", pose)
+      }
+    }
+  }
+
+  /// The panel beside the list is only there with a transfer in it, whatever was open when the app was last used.
+  func testNoEmptyPanel() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    let before = launch(["-screen", "detail"])
+    XCTAssertTrue(take(.open, before))
+    XCTAssertTrue(before.buttons["Pause"].firstMatch.waitForExistence(timeout: 12))
+    bend(to: 0)
+    for screen in ["empty", "select"] {
+      let app = launch(["-screen", screen])
+      XCTAssertTrue(take(.open, app))
+      try picture("open-panel-\(screen)", .open)
+      let whole = app.windows.firstMatch.frame
+      if screen == "empty" { XCTAssertEqual(app.staticTexts["No Transfers"].firstMatch.frame.midX, (whole.width - 84) / 2, accuracy: 60, "There's an empty panel") }
+      bend(to: 0)
+    }
+  }
+
+  /// A sheet stays open with what's in it.
+  func testTextStays() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    let app = launch(["-screen", "magnet"])
+    for pose in [Pose.closed, .open, .book, .closed] {
+      guard take(pose, app) else { continue }
+      let link = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'btih'")).firstMatch
+      XCTAssertTrue(link.waitForExistence(timeout: 12), "The link is gone: \(pose.rawValue)")
+      try picture("\(pose.rawValue)-sheet-magnet", pose)
+    }
+  }
+
+  /// The film goes on, and its buttons keep out of the bend.
+  func testPlayer() throws {
+    // Long enough for a slow simulator: the player leaves when the film is over.
+    let film = root.appending(path: "screens/long.mp4")
+    try XCTSkipUnless(FileManager.default.fileExists(atPath: film.path), "There's no film at \(film.path)")
+    let app = launch(["-screen", "player", "-file", film.path, "-controls"])
+    for pose in store == nil ? [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop, .closed] : [.book, .laptop] {
+      guard take(pose, app) else { continue }
+      let forward = app.buttons["Forward 10 Seconds"].firstMatch
+      if !forward.waitForExistence(timeout: 12) { try picture("\(pose.rawValue)-player-failed", pose) }
+      XCTAssertTrue(forward.exists, "The controls don't show: \(pose.rawValue)")
+      let frame = forward.frame, whole = app.windows.firstMatch.frame
+      XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 44, "Too small to hit: \(pose.rawValue)")
+      let back = app.buttons["Back 10 Seconds"].firstMatch.frame
+      if pose == .open || pose == .book { XCTAssertGreaterThanOrEqual(back.minX, whole.midX + 24, "A button is at the fold") }
+      if pose == .open || pose == .book || pose == .openUpright { XCTAssertGreaterThan(back.minY, whole.height * 0.6, "The buttons are out of reach") }
+      if pose == .laptop { XCTAssertGreaterThan(back.minY, whole.midY, "A button is in the bend") }
+      try picture(store == nil ? "\(pose.rawValue)-player" : "\(pose.rawValue.replacing("half-", with: "half-player-"))", pose)
+      // A tap on the film takes them away, and the next one brings them back.
+      if store == nil, pose == .open {
+        let empty = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.4))
+        empty.tap()
+        XCTAssertTrue(forward.waitForNonExistence(timeout: 12), "A tap doesn't take the controls away")
+        empty.tap()
+        XCTAssertTrue(forward.waitForExistence(timeout: 12), "A tap doesn't bring the controls back")
+      }
+    }
+  }
+
+  /// Thumbs rest at the lower outer corners, so that's where the main things are, and nothing to tap is in the fold.
+  func testThumbsReach() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    let app = launch(["-screen", "detail"])
+    for pose in [Pose.closed, .open, .book] {
+      guard take(pose, app) else { continue }
+      let whole = app.windows.firstMatch.frame, pause = app.buttons["Pause"].firstMatch, remove = app.buttons["Remove"].firstMatch
+      XCTAssertTrue(pause.waitForExistence(timeout: 12), "No Pause: \(pose.rawValue)")
+      XCTAssertGreaterThan(pause.frame.minX, remove.frame.maxX, "Remove is where the thumb rests: \(pose.rawValue)")
+      var shown = [pause, remove, app.buttons["Verify Local Data"].firstMatch, app.buttons["Share…"].firstMatch]
+      if pose != .closed {
+        let add = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add Transfer'")).firstMatch
+        XCTAssertLessThan(add.frame.maxX, whole.width / 4, "The add button isn't in the outer corner: \(pose.rawValue)")
+        shown.append(add)
+      }
+      for (index, one) in shown.enumerated() {
+        let frame = one.frame
+        XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 44, "\(one.label) is too small: \(pose.rawValue)")
+        XCTAssertLessThan(frame.maxY, whole.maxY - 20, "\(one.label) is under the home indicator: \(pose.rawValue)")
+        if pose != .closed { XCTAssertFalse(frame.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX, y: frame.midY)), "\(one.label) is at the fold: \(pose.rawValue)") }
+        for other in shown[(index + 1)...] { XCTAssertFalse(frame.insetBy(dx: -7.5, dy: -7.5).intersects(other.frame), "\(one.label) and \(other.label) are too close") }
+      }
+      try picture("\(pose.rawValue)-thumbs", pose)
+    }
+  }
+
+  func testStorePictures() throws {
+    try XCTSkipIf(store == nil, "Set TEST_RUNNER_SWIRL_STORE for these")
+    for screen in storeScreens {
+      let app = launch(screen.arguments)
+      // Dark ones first of all, and one in light.
+      XCUIDevice.shared.appearance = screen.name.contains("light") ? .light : .dark
+      XCTAssertTrue(take(screen.pose, app), "The device can't be turned for \(screen.name)")
+      sleep(2)
+      XCTAssertEqual(app.state, .runningForeground, "\(screen.name) isn't in front")
+      try picture(screen.name, screen.pose)
+    }
+  }
+
+  // MARK: The device
+
+  /// `XCUIDevice.hinge`, which only Xcode 27.3 and later know. Asking for it by its name builds with older ones, too.
+  private var hinge: NSObject? {
+    let device = XCUIDevice.shared
+    return device.responds(to: NSSelectorFromString("hinge")) ? device.value(forKey: "hinge") as? NSObject : nil
+  }
+
+  /// In degrees, though the hinge counts in radians.
+  private func bend(to degrees: Double) {
+    hinge?.setValue(degrees * .pi / 180, forKey: "angle")
+    sleep(2)
+  }
+
+  /// False if the device can't be turned that way, which older simulators refuse.
+  private func take(_ pose: Pose, _ app: XCUIApplication) -> Bool {
+    // Bent from flat it stays on the inner display. Bent from closed it would only get there late.
+    bend(to: pose.isInside ? 180 : 0)
+    if pose.isBent { bend(to: 120) }
+    for side in [nil, UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+      if let side {
+        XCUIDevice.shared.orientation = side
+        sleep(2)
+      }
+      // The app itself always says it's upright.
+      let window = app.windows.firstMatch
+      for _ in 0..<8 {
+        // It can pass through another position on its way, so the size has to stay.
+        let frame = window.frame
+        sleep(2)
+        if window.frame == frame, (frame.width > frame.height) == pose.isWide { return true }
+      }
+    }
+    print("FoldTests: the device didn't turn for \(pose.rawValue)")
+    return false
+  }
+
+  // MARK: The app
+
+  /// The app says when it shows the sample. The first start after it was installed can be one of the system's, without the arguments.
+  private func launch(_ arguments: [String]) -> XCUIApplication {
+    let app = XCUIApplication(), ready = root.appending(path: "screens/ios/duo-ready")
+    app.launchArguments = ["-demo", "-ready", ready.path, "-AppleLanguages", "(en)", "-haptics", "NO"] + (store == nil ? [] : ["-store"]) + arguments
+    for _ in 0..<3 {
+      try? FileManager.default.removeItem(at: ready)
+      let often = XCTExpectedFailure.Options()
+      often.isStrict = false
+      XCTExpectFailure("Right after it was installed, the system can be starting the app itself", options: often) { app.launch() }
+      for _ in 0..<30 {
+        if FileManager.default.fileExists(atPath: ready.path) { return app }
+        sleep(1)
+      }
+    }
+    XCTFail("The sample doesn't show")
+    return app
+  }
+
+  private func words(_ text: String, in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR identifier CONTAINS %@", text, text)).firstMatch
+  }
+
+  /// Takes the picture of the display that's in use. After a start, simulators give black ones for a while.
+  private func picture(_ name: String, _ pose: Pose) throws {
+    let folder = root.appending(path: store.map { "store/\($0)" } ?? "screens/ios/duo")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let short: CGFloat = pose.isInside ? 2007 : 1398
+    for _ in 0..<40 {
+      var picture: XCUIScreenshot?
+      let often = XCTExpectedFailure.Options()
+      often.isStrict = false
+      XCTExpectFailure("While it changes from one display to the other, there's none to photograph", options: often) { picture = XCUIScreen.main.screenshot() }
+      if let picture, abs(min(picture.image.size.width, picture.image.size.height) * picture.image.scale - short) < 2, !isBlack(picture.image) {
+        return try picture.pngRepresentation.write(to: folder.appending(path: name + ".png"))
+      }
+      sleep(3)
+    }
+    XCTFail("There's no picture of \(name): the displays are \(XCUIScreen.screens.map { $0.screenshot().image.size })")
+  }
+
+  private func isBlack(_ image: UIImage) -> Bool {
+    let side = 24
+    guard let picture = image.cgImage,
+      let context = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return false }
+    context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
+    guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+    return (0..<side * side * 4).allSatisfy { $0 % 4 == 3 || bytes[$0] < 4 }
+  }
+}

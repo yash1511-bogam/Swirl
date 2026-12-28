@@ -57,14 +57,15 @@ private struct SpeedSummary: View {
       .buttonStyle(.plain)
       .accessibilityHint("Opens the session overview")
       let resumes = active.isEmpty && store.canResumeAny
-      Button(resumes ? "Resume All" : "Pause All", systemImage: resumes ? "play.fill" : "pause.fill") {
+      Button {
         Haptics.play(.tick)
         if resumes { app.resumeAll() } else { app.pauseAll() }
+      } label: {
+        Label(resumes ? "Resume All" : "Pause All", systemImage: resumes ? "play.fill" : "pause.fill").fingerSized(width: Metrics.touch, height: Metrics.touch)
       }
       .labelStyle(.iconOnly)
       .font(.system(size: 17, weight: .semibold))
       .contentTransition(.symbolEffect(.replace))
-      .frame(width: Metrics.touch, height: Metrics.touch)
       .buttonStyle(.pressSmall)
     }
     .padding(.leading, 16)
@@ -84,44 +85,65 @@ private struct SelectionActions: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
   let ids: [TorrentID]
+  /// Where the display folds, if the capsule lies across it.
+  @State private var crease: CGRect?
 
   var body: some View {
     let chosen = store.torrents.filter { ids.contains($0.id) }
+    let isSplit = crease.map { $0.height > $0.width } ?? false
     HStack(spacing: 0) {
-      if chosen.contains(where: \.canResume) {
-        button("Resume", "play.fill") { store.resume(ids) }
-      } else {
-        button("Pause", "pause.fill") { store.pause(ids) }
+      HStack(spacing: 0) {
+        if chosen.contains(where: \.canResume) {
+          button("Resume", "play.fill") { store.resume(ids) }
+        } else {
+          button("Pause", "pause.fill") { store.pause(ids) }
+        }
+        button("Force Start", "forward.end.fill") { store.forceStart(ids) }
+        button("Copy Magnet Link", "link") {
+          store.copyMagnetLinks(ids)
+          Haptics.play(.success)
+          navigator.say(String(localized: "Magnet link copied"), symbol: "link")
+        }
       }
-      button("Force Start", "forward.end.fill") { store.forceStart(ids) }
-      button("Copy Magnet Link", "link") {
-        store.copyMagnetLinks(ids)
-        Haptics.play(.success)
-        navigator.say(String(localized: "Magnet link copied"), symbol: "link")
+      // Three on either side of the fold, and nothing in it. Remove is next to it, away from both thumbs.
+      .frame(width: isSplit ? crease.map { max($0.midX - 24 - 8, 0) } : nil)
+      if isSplit { Color.clear.frame(width: 48, height: 1) }
+      HStack(spacing: 0) {
+        if !isSplit { share }
+        button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }
+        if isSplit { share }
+        more
       }
-      button("Share…", "square.and.arrow.up") { app.share(ids) }
-      button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }
-      Menu {
-        TransferMenu(ids: ids)
-      } label: {
-        Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).frame(maxWidth: .infinity, minHeight: Metrics.touch)
-      }
-      .accessibilityLabel("More")
     }
     .tint(.primary)
     .padding(.horizontal, 8)
     .disabled(ids.isEmpty)
     .opacity(ids.isEmpty ? 0.4 : 1)
+    .onGeometryChange(for: CGRect?.self) { $0.crease } action: { crease = $0 }
+  }
+
+  private var share: some View { button("Share…", "square.and.arrow.up") { app.share(ids) } }
+
+  private var more: some View {
+    Menu {
+      TransferMenu(ids: ids)
+    } label: {
+      Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).frame(maxWidth: .infinity, minHeight: Metrics.touch)
+    }
+    .accessibilityLabel("More")
   }
 
   private func button(_ title: LocalizedStringKey, _ symbol: String, tint: Color = .primary, action: @escaping () -> Void) -> some View {
-    Button(title, systemImage: symbol, action: action)
+    Button(action: action) {
+      Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: Metrics.touch).contentShape(.rect)
+    }
     .labelStyle(.iconOnly)
     .font(.system(size: 18, weight: .semibold))
     .foregroundStyle(tint)
     .contentTransition(.symbolEffect(.replace))
-    .frame(maxWidth: .infinity, minHeight: Metrics.touch)
     .buttonStyle(.pressSmall)
+    // So that a finger between two of them doesn't hit the wrong one.
+    .padding(.horizontal, 4)
   }
 }
 
@@ -131,75 +153,87 @@ struct SessionOverview: View {
   @Environment(TorrentStore.self) private var store
   @Environment(AppSettings.self) private var settings
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.rail) private var rail
+  @State private var halves: Halves?
 
   var body: some View {
     @Bindable var settings = settings
     let stats = store.statistics, active = app.active
+    // Two columns where the display is wide and folds, so that nothing lies in the fold and most of it fits without scrolling.
+    let columns = halves.map { AnyLayout(HStackLayout(alignment: .top, spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: 16))
     NavigationStack {
       ScrollView {
-        VStack(spacing: 16) {
-          VStack(spacing: 8) {
-            FillingAppIcon(progress: active.progress, size: 104)
-              .shadow(color: .black.opacity(0.22), radius: 16, y: 10)
-            Text(active.progress.map { Format.percent($0) } ?? "—")
-              .font(.system(.largeTitle, design: .rounded, weight: .bold))
-              .monospacedDigit()
-              .contentTransition(.numericText())
-            Text(active.eta.map { String(localized: "\(Format.eta($0)) remaining") } ?? (active.isEmpty ? String(localized: "Nothing is moving") : String(localized: "Sharing")))
-              .foregroundStyle(.secondary)
-          }
-          .padding(.top, 8)
-
-          VStack(spacing: 12) {
-            HStack {
-              Stat(title: "Download", value: Format.rate(store.downloadRate, idle: Format.zeroRate), symbol: "arrow.down", tint: .download)
-              Stat(title: "Upload", value: Format.rate(stats.uploadRate, idle: Format.zeroRate), symbol: "arrow.up", tint: .upload)
+        columns {
+          VStack(spacing: 16) {
+            VStack(spacing: 8) {
+              FillingAppIcon(progress: active.progress, size: 104)
+                .shadow(color: .black.opacity(0.22), radius: 16, y: 10)
+              Text(active.progress.map { Format.percent($0) } ?? "—")
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+              Text(active.eta.map { String(localized: "\(Format.eta($0)) remaining") } ?? (active.isEmpty ? String(localized: "Nothing is moving") : String(localized: "Sharing")))
+                .foregroundStyle(.secondary)
             }
-            SpeedChart(samples: app.history.samples).frame(height: 120).dynamicTypeSize(...DynamicTypeSize.xxLarge)
-          }
-          .padding(16)
-          .card()
+            .padding(.top, rail == nil ? 8 : Metrics.margin)
 
-          SideBySide(spacing: 8) {
-            bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
-            bigButton("Pause All", "pause.fill", isOn: store.canPauseAny) { app.pauseAll() }
-          }
-
-          Toggle(isOn: $settings.alternativeSpeedsEnabled) {
-            Label("Alternative Speed Limits", systemImage: settings.alternativeSpeedsEnabled ? "tortoise.fill" : "tortoise")
-          }
-          .padding(16)
-          .card(radius: 20)
-
-          if !active.items.isEmpty {
             VStack(spacing: 12) {
-              ForEach(active.items) { MovingRow(item: $0) }
+              HStack {
+                Stat(title: "Download", value: Format.rate(store.downloadRate, idle: Format.zeroRate), symbol: "arrow.down", tint: .download)
+                Stat(title: "Upload", value: Format.rate(stats.uploadRate, idle: Format.zeroRate), symbol: "arrow.up", tint: .upload)
+              }
+              SpeedChart(samples: app.history.samples).frame(height: 120).dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             .padding(16)
             .card()
-          }
 
-          StatGrid(spacing: 16) {
-            Stat(title: "Active", value: store.activeCount.formatted())
-            Stat(title: "Completed", value: store.completedCount.formatted())
-            Stat(title: "Peers", value: stats.connectedPeers.formatted())
-            Stat(title: "Downloaded", value: Format.bytes(stats.sessionDownloaded))
-            Stat(title: "Uploaded", value: Format.bytes(stats.sessionUploaded))
-            Stat(title: "DHT nodes", value: stats.dhtNodes.formatted())
+            SideBySide(spacing: 8) {
+              bigButton("Resume All", "play.fill", isOn: store.canResumeAny) { app.resumeAll() }
+              bigButton("Pause All", "pause.fill", isOn: store.canPauseAny) { app.pauseAll() }
+            }
           }
-          .padding(16)
-          .card()
-          StorageBar()
-          Text(stats.isListening
-            ? "Accepting connections on \(stats.listenPort.formatted(.number.grouping(.never)))" : "Not accepting incoming connections")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+          .frame(width: halves?.leading)
+
+          VStack(spacing: 16) {
+            Toggle(isOn: $settings.alternativeSpeedsEnabled) {
+              Label("Alternative Speed Limits", systemImage: settings.alternativeSpeedsEnabled ? "tortoise.fill" : "tortoise")
+            }
+            .padding(16)
+            .card(radius: 20)
+
+            if !active.items.isEmpty {
+              VStack(spacing: 12) {
+                ForEach(active.items) { MovingRow(item: $0) }
+              }
+              .padding(16)
+              .card()
+            }
+
+            StatGrid(spacing: 16) {
+              Stat(title: "Active", value: store.activeCount.formatted())
+              Stat(title: "Completed", value: store.completedCount.formatted())
+              Stat(title: "Peers", value: stats.connectedPeers.formatted())
+              Stat(title: "Downloaded", value: Format.bytes(stats.sessionDownloaded))
+              Stat(title: "Uploaded", value: Format.bytes(stats.sessionUploaded))
+              Stat(title: "DHT nodes", value: stats.dhtNodes.formatted())
+            }
+            .padding(16)
+            .card()
+            StorageBar()
+            Text(stats.isListening
+              ? "Accepting connections on \(stats.listenPort.formatted(.number.grouping(.never)))" : "Not accepting incoming connections")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+          .padding(.top, halves == nil ? 0 : Metrics.margin)
+          .frame(width: halves?.trailing)
         }
-        .frame(maxWidth: Metrics.readable)
+        .frame(maxWidth: halves == nil ? Metrics.readable : nil)
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
       }
+      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
       .onCanvas()
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
     }

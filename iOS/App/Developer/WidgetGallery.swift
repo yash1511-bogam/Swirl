@@ -80,7 +80,14 @@ struct WidgetGallery: View {
       .init(name: "Blender Studio – Open Movie Collection", isUpload: false, progress: 0.41, rate: 6_300_000),
       .init(name: "Fedora Workstation 44 Live", isUpload: true, progress: 0.62, rate: 2_100_000),
     ]
+    var paused = one, sharing = one
+    paused.isPaused = true
+    sharing.isUploading = true
     return VStack(spacing: 12) {
+      // What's in the island where it can't get wider.
+      HStack(spacing: 12) {
+        ForEach([one, paused, sharing], id: \.self) { RoundStatus(state: $0).padding(6).background(.black, in: .circle) }
+      }
       LockScreenActivity(state: one, isStale: false).background(.black.opacity(0.55), in: .rect(cornerRadius: 24))
       LockScreenActivity(state: several, isStale: false).background(.black.opacity(0.55), in: .rect(cornerRadius: 24))
     }

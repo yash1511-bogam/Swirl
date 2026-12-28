@@ -32,7 +32,7 @@ struct TransferActivityWidget: Widget {
       } compactLeading: {
         ActivityIcon(progress: state.progress)
       } compactTrailing: {
-        CompactStatus(state: state)
+        if #available(iOS 27.0, *) { FittingStatus(state: state) } else { CompactStatus(state: state) }
       } minimal: {
         ActivityIcon(progress: state.progress)
       }
@@ -72,6 +72,35 @@ private struct CompactStatus: View {
     .font(.system(size: 14, weight: .semibold, design: .rounded))
     .monospacedDigit()
     .contentTransition(.numericText())
+  }
+}
+
+/// The same as a circle where the island can't get wider: on its side, and on a phone that folds.
+@available(iOS 27.0, *)
+private struct FittingStatus: View {
+  let state: TransferActivityAttributes.ContentState
+  @Environment(\.isDynamicIslandLimitedInWidth) private var isLimited
+
+  var body: some View {
+    if isLimited { RoundStatus(state: state) } else { CompactStatus(state: state) }
+  }
+}
+
+struct RoundStatus: View {
+  let state: TransferActivityAttributes.ContentState
+
+  var body: some View {
+    let tint: Color = state.isPaused ? .secondary : state.isUploading ? .green : ArrowArtwork.layers[5].top.color
+    let progress = state.isUploading ? 1 : min(max(state.progress ?? 0, 0), 1)
+    ZStack {
+      Circle().inset(by: 1.5).stroke(tint.opacity(0.28), lineWidth: 3)
+      Circle().inset(by: 1.5).trim(from: 0, to: progress).stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+      Image(systemName: state.isPaused ? "pause.fill" : state.isUploading ? "arrow.up" : "arrow.down").font(.system(size: 10, weight: .bold)).foregroundStyle(tint)
+    }
+    .frame(width: 24, height: 24)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(state.isPaused ? "Paused" : state.isUploading ? "Uploading" : "Downloading")
+    .accessibilityValue(state.progress.map { Format.percent($0) } ?? "")
   }
 }
 

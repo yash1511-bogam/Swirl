@@ -44,12 +44,16 @@ final class Navigator {
 
   /// On an iPad with enough room.
   var hasSidebar = false
+  /// On the inner display of a phone that folds: a transfer opens beside the list there. Closed, it has a page of its own.
+  var opensBeside = false
+  /// The queue is being put in order.
+  var isReordering = false
 
   /// Pages opened from the transfers list.
   var transfers: [TorrentID] = []
   var cloud: [CloudLocation] = []
   var settings: [SettingsPage] = []
-  /// Which part of a transfer shows first.
+  /// Which part of a transfer shows first, and the one that was looked at last.
   var section: DetailSection = .general
 
   // Choosing several transfers.

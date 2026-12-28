@@ -10,6 +10,8 @@ struct PanState {
 /// A sideways drag that leaves scrolling alone: it only begins when the finger clearly moves sideways.
 struct SidewaysPan: UIGestureRecognizerRepresentable {
   var isEnabled = true
+  /// How far from the window's sides it has to begin. What begins closer belongs to the system, such as the way back.
+  var border: CGFloat = 0
   /// Whether a drag in this direction means anything here.
   var allows: @MainActor (_ rightwards: Bool) -> Bool = { _ in true }
   let onBegan: @MainActor () -> Void
@@ -18,10 +20,15 @@ struct SidewaysPan: UIGestureRecognizerRepresentable {
 
   final class Coordinator: NSObject, UIGestureRecognizerDelegate {
     var allows: @MainActor (Bool) -> Bool = { _ in true }
+    var border: CGFloat = 0
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
       guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
       let speed = pan.velocity(in: pan.view)
+      if border > 0, let window = pan.view?.window {
+        let start = pan.location(in: window).x - pan.translation(in: window).x
+        guard start >= border, start <= window.bounds.width - border else { return false }
+      }
       return abs(speed.x) > abs(speed.y) * 1.3 && allows(speed.x > 0)
     }
 
@@ -38,12 +45,14 @@ struct SidewaysPan: UIGestureRecognizerRepresentable {
     pan.maximumNumberOfTouches = 1
     pan.delegate = context.coordinator
     context.coordinator.allows = allows
+    context.coordinator.border = border
     return pan
   }
 
   func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
     recognizer.isEnabled = isEnabled
     context.coordinator.allows = allows
+    context.coordinator.border = border
   }
 
   func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

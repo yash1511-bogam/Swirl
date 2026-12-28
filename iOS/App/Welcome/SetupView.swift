@@ -10,6 +10,7 @@ struct SetupView: View {
   @Binding var arrowFrame: CGRect
   let onFinish: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.rail) private var rail
 
   private enum Card: Int, CaseIterable, Identifiable {
     case notifications, folder, network, background, haptics
@@ -28,25 +29,39 @@ struct SetupView: View {
   var body: some View {
     @Bindable var phone = phone
     GeometryReader { geometry in
-      // The cards need the room more than the words above them do.
-      let isShort = geometry.size.height < 560 || typeSize.isAccessibilitySize
-      VStack(spacing: 0) {
+      // On a display that's wide and folds, the words have one side and the cards the other.
+      let halves = typeSize.isAccessibilitySize ? nil : geometry.halves(margin: 0)
+      // Standing like a laptop, the cards have the upper half and the button the lower one.
+      let bend = halves == nil ? geometry.bend.flatMap { $0.width > $0.height ? $0 : nil } : nil
+      // The cards need the room more than the words above them do. Closed, a phone that folds is wide but not tall.
+      let isShort = halves == nil && (geometry.size.height < (rail == nil ? 560 : 700) || typeSize.isAccessibilitySize || bend != nil)
+      let sides = halves.map { AnyLayout(HStackLayout(spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: 0))
+      sides {
         if !isShort {
-          LayeredArrow(size: 84)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
-            .padding(.top, 8)
-          Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 16)
-          Text("Choose what Swirl can do. You can change any of these later in Settings.")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 36)
-            .padding(.top, 4)
+          VStack(spacing: 0) {
+            LayeredArrow(size: 84)
+              .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
+              .padding(.top, 8)
+            Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 16)
+            Text("Choose what Swirl can do. You can change any of these later in Settings.")
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .multilineTextAlignment(.center)
+              .padding(.horizontal, 36)
+              .padding(.top, 4)
+          }
+          .frame(width: halves?.leading)
         }
-        deck(margin: max(28, (geometry.size.width - Self.cardWidth) / 2))
-        dots.padding(.bottom, 16)
-        BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
-        Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+        VStack(spacing: 0) {
+          // Beside something else, the cards end where their side does.
+          deck(margin: max(28, ((halves?.trailing ?? geometry.size.width) - Self.cardWidth) / 2), isClipped: halves != nil || rail != nil)
+            .frame(height: bend?.minY)
+          if let bend { Spacer(minLength: bend.height) }
+          dots.padding(.bottom, 16)
+          BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
+          Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+        }
+        .frame(width: halves?.trailing)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -67,7 +82,7 @@ struct SetupView: View {
 
   private static let cardWidth: CGFloat = 420
 
-  private func deck(margin: CGFloat) -> some View {
+  private func deck(margin: CGFloat, isClipped: Bool) -> some View {
     ScrollView(.horizontal) {
       HStack(spacing: 12) {
         ForEach(Card.shown) { card in
@@ -89,7 +104,8 @@ struct SetupView: View {
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $card, anchor: .center)
     .scrollIndicators(.hidden)
-    .scrollClipDisabled()
+    .scrollClipDisabled(!isClipped)
+    .endsBeforeRail()
     .onScrollPhaseChange { _, phase in if phase == .interacting { isTouched = true } else if phase == .idle { isTouched = false } }
     .onChange(of: card) { if isTouched { Haptics.play(.tick) } }
   }

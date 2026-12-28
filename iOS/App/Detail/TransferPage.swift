@@ -37,6 +37,9 @@ struct TransferPage: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.rail) private var rail
+  @Environment(\.folds) private var folds
+  @Environment(\.isUnfolded) private var isUnfolded
   let id: TorrentID
   /// Beside the list on an iPad, instead of on a page of its own.
   var isInspector = false
@@ -51,6 +54,8 @@ struct TransferPage: View {
   @State private var scrolled: [DetailSection: CGFloat] = [:]
 
   private var torrent: TorrentSnapshot? { store.torrents.first { $0.id == id } }
+  /// Beside the list, the page begins at the fold, and what can be tapped begins a little further away from it.
+  private var leading: CGFloat { isInspector && isUnfolded && rail != nil ? 24 : Metrics.margin }
   private static let barHeight: CGFloat = 62
   private static var homeIndicator: CGFloat {
     UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0
@@ -75,6 +80,10 @@ struct TransferPage: View {
       }
     }
     .onChange(of: torrent == nil) { _, isGone in if isGone, !isInspector { dismiss() } }
+    // The part is remembered outside of this page, since opening or closing a phone that folds moves the transfer to another one.
+    .onChange(of: section) { if isTouched, let section { navigator.section = section } }
+    .onChange(of: navigator.section) { _, new in if new != section { section = new } }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { old, _ in if old > 0, section != navigator.section { section = navigator.section } }
   }
 
   private func page(_ torrent: TorrentSnapshot) -> some View {
@@ -84,32 +93,38 @@ struct TransferPage: View {
       parts(torrent)
       VStack(spacing: 0) {
         DetailHeader(torrent: torrent)
-          .padding(.horizontal, Metrics.margin)
-          .padding(.top, 4)
+          .padding(.leading, leading)
+          .padding(.trailing, Metrics.margin)
+          // Beside a rail there's no bar above it.
+          .padding(.top, rail == nil ? 4 : Metrics.margin)
           .padding(.bottom, 12)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
           .opacity(1 - Double(offset / headerHeight) * 1.4)
           .scaleEffect(Motion.isReduced ? 1 : 1 - 0.06 * offset / headerHeight, anchor: .top)
-        SectionBar(section: $section, position: position)
-          .padding(.horizontal, Metrics.margin)
+        SectionBar(section: $section, position: position) { navigator.section = $0 }
+          .padding(.leading, leading)
+          .padding(.trailing, Metrics.margin)
       }
       .offset(y: -offset)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       DetailActions(torrent: torrent)
-        .padding(.horizontal, Metrics.margin)
+        .padding(.leading, leading)
+        .padding(.trailing, Metrics.margin)
         .padding(.top, 8)
-        .padding(.bottom, isInspector ? 8 : max(Self.homeIndicator - 8, 12))
+        // Across a display that's wide but not tall, the home indicator is easily hit along with a button.
+        .padding(.bottom, isInspector ? 8 : max(Self.homeIndicator - (folds ? 0 : 8), 12))
         .frame(maxWidth: .infinity)
         .background { BarBackdrop() }
     }
     // The hidden tab bar still claims its place. The bar goes to the very bottom instead.
     .ignoresSafeArea(.container, edges: isInspector ? [] : .bottom)
-    .navigationTitle(isCollapsed ? torrent.name : "")
+    // Beside a rail there's no row for a title, and making one while the page scrolls would push everything down.
+    .navigationTitle(isCollapsed && rail == nil ? torrent.name : "")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       if !isInspector {
-        ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { TransferMenu(ids: [id], isOnDetailPage: true) } }
+        MoreMenu { TransferMenu(ids: [id], isOnDetailPage: true) }
       }
     }
   }
@@ -134,7 +149,8 @@ struct TransferPage: View {
               }
             }
             .frame(maxWidth: Metrics.readable)
-            .padding(.horizontal, Metrics.margin)
+            .padding(.leading, leading)
+            .padding(.trailing, Metrics.margin)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
           }
@@ -154,6 +170,7 @@ struct TransferPage: View {
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x / max($0.containerSize.width, 1) } action: { _, new in position = new }
     .onScrollPhaseChange { _, phase in if phase == .interacting { isTouched = true } else if phase == .idle { isTouched = false } }
     .onChange(of: section) { if isTouched { Haptics.play(.tick) } }
+    .endsBeforeRail()
   }
 }
 
@@ -234,6 +251,7 @@ struct ProgressRing: View {
 private struct SectionBar: View {
   @Binding var section: DetailSection?
   let position: CGFloat
+  let onChoose: (DetailSection) -> Void
   @State private var width: CGFloat = 340
 
   var body: some View {
@@ -278,45 +296,77 @@ private struct SectionBar: View {
   }
 
   private func go(to part: DetailSection) {
+    onChoose(part)
     withAnimation(Motion.considerate(.spring(duration: 0.38, bounce: 0.12))) { section = part }
   }
 }
 
-/// The things done most, on glass at the bottom where the thumb is.
+/// The things done most, on glass at the bottom where the thumb is. A phone that folds is held at its outer edge, so there the main one
+/// is at that end and Remove at the other, towards the hinge, where no thumb rests.
 private struct DetailActions: View {
   @Environment(AppModel.self) private var app
   @Environment(TorrentStore.self) private var store
+  @Environment(\.folds) private var folds
   let torrent: TorrentSnapshot
 
+  private var ids: [TorrentID] { [torrent.id] }
+
   var body: some View {
-    let resumes = torrent.canResume, ids = [torrent.id], isInCloud = torrent.destination != nil
     GlassEffectContainer(spacing: 8) {
       HStack(spacing: 8) {
-        Button {
-          Haptics.play(.tick)
-          store.togglePause(ids)
-        } label: {
-          Label(resumes ? "Resume" : "Pause", systemImage: resumes ? "play.fill" : "pause.fill")
-            .font(.body.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .contentTransition(.symbolEffect(.replace))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .contentShape(.capsule)
+        if folds {
+          remove
+          share
+          verify
+          files
+          pause
+        } else {
+          pause
+          files
+          verify
+          share
+          remove
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
-        FloatingButton(
-          title: isInCloud ? "Show in Cloud Storage" : "Show in Files", symbol: isInCloud ? "externaldrive.badge.icloud" : "folder", size: 50
-        ) { store.revealInFinder(ids) }
-        if !isInCloud { FloatingButton(title: "Verify Local Data", symbol: "checkmark.circle", size: 50) { store.recheck(ids) } }
-        FloatingButton(title: "Share…", symbol: "square.and.arrow.up", size: 50) { app.share(ids) }
-        FloatingButton(title: "Remove", symbol: "trash", size: 50) { store.requestRemoval(ids, deleteData: false) }.foregroundStyle(.red)
       }
     }
     .barText()
     .frame(maxWidth: Metrics.readable)
+  }
+
+  private var pause: some View {
+    let resumes = torrent.canResume
+    return Button {
+      Haptics.play(.tick)
+      store.togglePause(ids)
+    } label: {
+      Label(resumes ? "Resume" : "Pause", systemImage: resumes ? "play.fill" : "pause.fill")
+        .font(.body.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .contentTransition(.symbolEffect(.replace))
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+  }
+
+  private var files: some View {
+    let isInCloud = torrent.destination != nil
+    return FloatingButton(
+      title: isInCloud ? "Show in Cloud Storage" : "Show in Files", symbol: isInCloud ? "externaldrive.badge.icloud" : "folder", size: 50
+    ) { store.revealInFinder(ids) }
+  }
+
+  @ViewBuilder private var verify: some View {
+    if torrent.destination == nil { FloatingButton(title: "Verify Local Data", symbol: "checkmark.circle", size: 50) { store.recheck(ids) } }
+  }
+
+  private var share: some View { FloatingButton(title: "Share…", symbol: "square.and.arrow.up", size: 50) { app.share(ids) } }
+
+  private var remove: some View {
+    FloatingButton(title: "Remove", symbol: "trash", size: 50) { store.requestRemoval(ids, deleteData: false) }.foregroundStyle(.red)
   }
 }
 

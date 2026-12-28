@@ -25,6 +25,7 @@ struct CloudBrowser: View {
   @State private var deleting: [CloudItem] = []
   @State private var isDeleting = false
   @State private var problem: PresentedError?
+  @State private var halves: Halves?
 
   private var account: CloudAccount? { cloud.account(location.account) }
   private var drive: (any CloudDrive)? { cloud.drive(location.account) }
@@ -39,6 +40,7 @@ struct CloudBrowser: View {
     .navigationBarTitleDisplayMode(.inline)
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
     .toolbar { toolbar }
+    .keepsButtons(isSelecting)
     .task {
       await cloud.load()
       load()
@@ -85,7 +87,7 @@ struct CloudBrowser: View {
       LazyVStack(spacing: 8) {
         UploadList(account: location.account)
         if isUploading { nothing.padding(.top, 24) }
-        ForEach(shown) { row($0) }
+        CardColumns(halves: halves, spacing: 8) { ForEach(shown) { row($0) } }
       }
       .padding(.horizontal, Metrics.margin)
       .padding(.bottom, Metrics.margin)
@@ -94,7 +96,8 @@ struct CloudBrowser: View {
     }
     .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
     // In the middle of the page, unless uploads are in the list.
-    .overlay { if !isUploading { nothing } }
+    .overlay { if !isUploading { nothing.besideTheFold(.top) } }
+    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
   }
 
   private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }
@@ -171,7 +174,7 @@ struct CloudBrowser: View {
         Button("Delete", systemImage: "trash", role: .destructive) { deleting = folder.items.filter { selected.contains($0.id) } }
           .disabled(selected.isEmpty)
       }
-      ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { stopSelecting() } }
+      ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { stopSelecting() } }.staysInReach()
     } else {
       ToolbarItem(placement: .topBarTrailing) {
         Menu("Add", systemImage: "plus") {
@@ -183,12 +186,10 @@ struct CloudBrowser: View {
           Button("Upload Photos and Videos…", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
         }
       }
-      ToolbarItem(placement: .topBarTrailing) {
-        Menu("More", systemImage: "ellipsis") {
-          Button("Select", systemImage: "checkmark.circle") { Motion.run { isSelecting = true } }
-          Button("Refresh", systemImage: "arrow.clockwise", action: load)
-          if let account { Button("Edit Connection…", systemImage: "pencil") { edit(account) } }
-        }
+      MoreMenu {
+        Button("Select", systemImage: "checkmark.circle") { Motion.run { isSelecting = true } }
+        Button("Refresh", systemImage: "arrow.clockwise", action: load)
+        if let account { Button("Edit Connection…", systemImage: "pencil") { edit(account) } }
       }
     }
   }
@@ -202,6 +203,7 @@ struct CloudBrowser: View {
       Button("Try Again", action: load).buttonStyle(.borderedProminent)
       if let account { Button("Edit Connection…") { edit(account) } }
     }
+    .besideTheFold(.bottom, flat: true)
   }
 
   // MARK: Actions
@@ -321,6 +323,9 @@ private struct UploadList: View {
   }
 
   private func button(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
-    Button(title, systemImage: symbol, action: action).labelStyle(.iconOnly).font(.title3).frame(width: 40, height: Metrics.touch).buttonStyle(.pressSmall)
+    Button(action: action) { Label(title, systemImage: symbol).fingerSized(width: 40, height: Metrics.touch) }
+      .labelStyle(.iconOnly)
+      .font(.title3)
+      .buttonStyle(.pressSmall)
   }
 }

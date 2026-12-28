@@ -20,14 +20,14 @@ struct Greeting: View {
       }
       Spacer(minLength: 0)
       if !finished.isEmpty {
-        Button("Dismiss", systemImage: "xmark") {
+        Button {
           Motion.run { app.forgetWhatFinished() }
+        } label: {
+          Label("Dismiss", systemImage: "xmark").frame(width: 28, height: Metrics.touch).contentShape(.rect.inset(by: -8))
         }
         .labelStyle(.iconOnly)
         .font(.footnote.weight(.bold))
         .foregroundStyle(.secondary)
-        .frame(width: 28, height: Metrics.touch)
-        .contentShape(.rect.inset(by: -8))
         .buttonStyle(.pressSmall)
       }
     }

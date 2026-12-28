@@ -131,6 +131,7 @@ struct AddTorrentSheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
       }
+      .barsOnTop()
       .safeAreaInset(edge: .bottom) {
         BigButton(title: "Add", detail: String(localized: "\(Format.bytes(selectedSize)) will be downloaded."), symbol: "arrow.down") {
           if settings.asks(for: options.location) { isAsking = true } else { add(options.location) }
@@ -139,7 +140,7 @@ struct AddTorrentSheet: View {
       }
     }
     .modifier(AsksForFolder(isAsking: $isAsking, picked: add))
-    .onAppear { options = AddOptions(settings) }
+    .whenOpened { options = AddOptions(settings) }
   }
 
   private var files: some View {
@@ -173,13 +174,15 @@ struct AddTorrentSheet: View {
           .buttonStyle(.plain)
           .accessibilityAddTraits(isWanted ? .isSelected : [])
           if node.children != nil {
-            Button("Show Files", systemImage: "chevron.right") { Motion.run { closed.formSymmetricDifference([node.id]) } }
-              .labelStyle(.iconOnly)
-              .font(.footnote.weight(.bold))
-              .foregroundStyle(.tertiary)
-              .rotationEffect(.degrees(closed.contains(node.id) ? 0 : 90))
-              .frame(width: 34, height: Metrics.touch)
-              .buttonStyle(.borderless)
+            Button { Motion.run { closed.formSymmetricDifference([node.id]) } } label: {
+              Label("Show Files", systemImage: "chevron.right")
+                .rotationEffect(.degrees(closed.contains(node.id) ? 0 : 90))
+                .fingerSized(width: 34, height: Metrics.touch)
+            }
+            .labelStyle(.iconOnly)
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(.tertiary)
+            .buttonStyle(.borderless)
           }
         }
         .padding(.leading, CGFloat(row.depth) * 20)
@@ -281,6 +284,7 @@ struct AddMagnetSheet: View {
       .navigationTitle("Add Magnet Link")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+      .barsOnTop()
       .safeAreaInset(edge: .bottom) {
         BigButton(title: "Add", symbol: "arrow.down") {
           if settings.asks(for: options.location) { isAsking = true } else { add(options.location) }
@@ -289,7 +293,7 @@ struct AddMagnetSheet: View {
       }
     }
     .modifier(AsksForFolder(isAsking: $isAsking, picked: add))
-    .onAppear {
+    .whenOpened {
       options = AddOptions(settings)
       text = store.magnetDraft
       store.magnetDraft = ""
@@ -419,6 +423,7 @@ struct CreateTorrentSheet: View {
           }
         }
       }
+      .barsOnTop()
       .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.item], onCompletion: take)
       .safeAreaInset(edge: .bottom) {
         if let progress {

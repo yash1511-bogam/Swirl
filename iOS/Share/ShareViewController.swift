@@ -65,6 +65,7 @@ private struct ShareView: View {
         .frame(maxWidth: .infinity)
       }
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", action: close) } }
+      .modifier(BarOnTop())
       .safeAreaInset(edge: .bottom) {
         if !found.isEmpty, !isAdded {
           Button(action: add) {
@@ -151,5 +152,12 @@ private enum ShareTypes {
     return text?.split(whereSeparator: \.isWhitespace).map(String.init).first {
       $0.lowercased().hasPrefix("magnet:?") || $0.lowercased().hasPrefix("http://") || $0.lowercased().hasPrefix("https://")
     }
+  }
+}
+
+/// On an iPhone that folds, a single button isn't worth a rail that takes a fifth of the width.
+private struct BarOnTop: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 27.1, *) { content.toolbarVerticalBehavior(.disabled) } else { content }
   }
 }

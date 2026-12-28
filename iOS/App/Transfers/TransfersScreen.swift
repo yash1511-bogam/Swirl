@@ -10,20 +10,25 @@ struct TransfersScreen: View {
   @Environment(PhoneSettings.self) private var phone
   @Environment(Conditions.self) private var conditions
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.isUnfolded) private var isUnfolded
   @Namespace private var zoom
 
   @State private var openRow: TorrentID?
   @State private var frames: [TorrentID: CGRect] = [:]
   @State private var sweep: Sweep?
   @State private var isReordering = false
+  @State private var width: CGFloat = .infinity
+  @State private var halves: Halves?
 
-  private var isWide: Bool { sizeClass == .regular }
+  /// Half of an iPhone's inner display is too narrow for details beside the list, whatever its size class, and so is all of it when it's
+  /// held upright.
+  private var isWide: Bool { sizeClass == .regular && width >= (isUnfolded ? 760 : 600) }
 
   var body: some View {
     @Bindable var store = store
     @Bindable var navigator = navigator
     let rows = store.visibleTorrents.sorted(by: phone.sort, descending: phone.sortsDescending)
-    NavigationStack(path: $navigator.transfers) {
+    NavigationStack(path: Binding(get: { navigator.opensBeside ? [] : navigator.transfers }, set: { navigator.transfers = $0 })) {
       Group {
         if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers() } else { list(rows).softBottomEdge() }
       }
@@ -34,18 +39,14 @@ struct TransfersScreen: View {
       .searchField($store.searchText, prompt: "Search Transfers", isShown: !store.torrents.isEmpty && !isReordering)
       .searchPresentationToolbarBehavior(.avoidHidingContent)
       .toolbar { toolbar }
+      .keepsButtons(navigator.isSelecting || isReordering)
       .navigationDestination(for: TorrentID.self) { id in
         TransferPage(id: id).navigationTransition(.zoom(sourceID: id, in: zoom))
       }
     }
-    .inspector(isPresented: inspector) {
-      if let torrent = store.singleSelection {
-        TransferPage(id: torrent.id, isInspector: true)
-          .shares(app)
-          .id(torrent.id)
-          .inspectorColumnWidth(min: 340, ideal: 390, max: 480)
-      }
-    }
+    .modifier(Panel(isShown: wantsPanel) { store.selection = [] })
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .onChange(of: isReordering) { navigator.isReordering = isReordering }
     .onChange(of: phone.sort) { stopReordering() }
     #if DEBUG
     .onAppear { if Demo.value("-screen") == "reorder" { startReordering() } }
@@ -60,41 +61,44 @@ struct TransfersScreen: View {
   }
 
   /// The iPad shows details beside the list instead of on a page of their own.
-  private var inspector: Binding<Bool> {
-    Binding {
-      isWide && store.singleSelection != nil && !navigator.isSelecting && !isReordering
-    } set: { if !$0, isWide { store.selection = [] } }
-  }
+  private var wantsPanel: Bool { isWide && store.singleSelection != nil && !navigator.isSelecting && !isReordering }
 
   // MARK: The list
 
   private func list(_ rows: [TorrentSnapshot]) -> some View {
-    ScrollView {
-      LazyVStack(spacing: settings.compactRows ? 8 : Metrics.cardSpacing) {
-        if !isReordering {
-          if let reason = conditions.reason { ConditionsNotice(reason: reason).transition(.pop) }
-          if phone.greets, store.searchText.isEmpty, !navigator.isSelecting, store.sidebarSelection == .filter(.all) {
-            Greeting().transition(.opacity)
+    let spacing = settings.compactRows ? 8 : Metrics.cardSpacing
+    return ScrollViewReader { page in
+      ScrollView {
+        LazyVStack(spacing: spacing) {
+          if !isReordering {
+            if let reason = conditions.reason { ConditionsNotice(reason: reason).transition(.pop) }
+            if phone.greets, store.searchText.isEmpty, !navigator.isSelecting, store.sidebarSelection == .filter(.all) {
+              Greeting().transition(.opacity)
+            }
+            FilterBar()
           }
-          FilterBar()
+          if rows.isEmpty, store.hasLoaded { nothingHere }
+          if isReordering {
+            // The handles stay near what they move.
+            ReorderableQueue(rows: rows).frame(maxWidth: halves == nil ? nil : Metrics.readable)
+          } else {
+            CardColumns(halves: isUnfolded && wantsPanel ? nil : halves, spacing: spacing) { ForEach(rows) { row($0, rows) } }
+          }
         }
-        if rows.isEmpty, store.hasLoaded { nothingHere }
-        if isReordering {
-          ReorderableQueue(rows: rows)
-        } else {
-          ForEach(rows) { row($0, rows) }
-        }
+        .padding(.horizontal, Metrics.margin)
+        .padding(.bottom, navigator.isSelecting || isReordering ? Metrics.margin : Metrics.addButtonRoom)
+        .moves(with: rows.map(\.id))
+        .moves(with: conditions.reason == nil)
+        .coordinateSpace(.named("list"))
+        .gesture(
+          TwoFingerPan(isEnabled: !isReordering, onBegan: { beginSweep(at: $0, rows) }, onChanged: { sweep(to: $0, rows) }, onEnded: { sweep = nil }))
       }
-      .padding(.horizontal, Metrics.margin)
-      .padding(.bottom, navigator.isSelecting || isReordering ? Metrics.margin : Metrics.addButtonRoom)
-      .moves(with: rows.map(\.id))
-      .moves(with: conditions.reason == nil)
-      .coordinateSpace(.named("list"))
-      .gesture(
-        TwoFingerPan(isEnabled: !isReordering, onBegan: { beginSweep(at: $0, rows) }, onChanged: { sweep(to: $0, rows) }, onEnded: { sweep = nil }))
+      .scrollDismissesKeyboard(.immediately)
+      .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+      // With details beside it, the list has one column instead of two. The chosen card stays in sight.
+      .onChange(of: halves) { if let id = store.singleSelection?.id { Task { page.scrollTo(id) } } }
     }
-    .scrollDismissesKeyboard(.immediately)
-    .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
   }
 
   @ViewBuilder private var nothingHere: some View {
@@ -140,6 +144,7 @@ struct TransfersScreen: View {
       Haptics.play(.tick)
       Motion.run(Motion.light) { navigator.selected.formSymmetricDifference([id]) }
     } else if isWide {
+      navigator.section = .general
       Motion.run { store.selection = store.selection == [id] ? [] : [id] }
     } else {
       navigator.section = .general
@@ -196,7 +201,11 @@ struct TransfersScreen: View {
   }
 
   private func index(at point: CGPoint, _ rows: [TorrentSnapshot]) -> Int? {
-    rows.firstIndex { frames[$0.id].map { $0.minY - 6 <= point.y && point.y <= $0.maxY + 6 } == true }
+    rows.firstIndex { row in
+      guard let frame = frames[row.id]?.insetBy(dx: -6, dy: -6), frame.minY <= point.y, point.y <= frame.maxY else { return false }
+      // Two columns have another card at the same height.
+      return halves == nil || (frame.minX <= point.x && point.x <= frame.maxX)
+    }
   }
 
   private func beginSweep(at point: CGPoint, _ rows: [TorrentSnapshot]) {
@@ -240,11 +249,12 @@ struct TransfersScreen: View {
           Motion.run(Motion.light) { navigator.selected = navigator.selected == all ? [] : all }
         }
       }
-      ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { navigator.stopSelecting() } }
+      ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { navigator.stopSelecting() } }.staysInReach()
     } else if isReordering {
       ToolbarItem(placement: .confirmationAction) {
         Button("Done", systemImage: "checkmark") { Motion.run { isReordering = false } }
       }
+      .staysInReach()
     } else {
       ToolbarItem(placement: .topBarTrailing) {
         Button {
@@ -258,7 +268,7 @@ struct TransfersScreen: View {
         .accessibilityValue(settings.alternativeSpeedsEnabled ? "On" : "Off")
       }
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
-      ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { more } }
+      MoreMenu { more }
     }
   }
 
@@ -319,32 +329,70 @@ extension [TorrentSnapshot] {
   }
 }
 
+/// The chosen transfer beside the list. On a phone that folds it begins exactly at the fold. The system's own panel doesn't know about
+/// that, and sometimes leaves an empty column behind when such a phone is opened or closed.
+private struct Panel: ViewModifier {
+  let isShown: Bool
+  let close: () -> Void
+  @Environment(AppModel.self) private var app
+  @Environment(TorrentStore.self) private var store
+  @Environment(\.folds) private var folds
+  @State private var width: CGFloat?
+
+  func body(content: Content) -> some View {
+    if folds {
+      // The cards beside it end as far from the fold as its own words begin.
+      HStack(spacing: 8) {
+        content
+        if isShown, let width { page.frame(width: width).transition(Motion.isReduced ? .opacity : .move(edge: .trailing).combined(with: .opacity)) }
+      }
+      .onCanvas()
+      .onGeometryChange(for: CGFloat?.self) { $0.halves().map { $0.trailing + $0.gap / 2 + Metrics.margin } } action: { width = $0 }
+    } else {
+      content.inspector(isPresented: Binding(get: { isShown }, set: { if !$0, isShown { close() } })) { page.inspectorColumnWidth(min: 340, ideal: 390, max: 480) }
+    }
+  }
+
+  @ViewBuilder private var page: some View {
+    if let torrent = store.singleSelection { TransferPage(id: torrent.id, isInspector: true).shares(app).id(torrent.id) }
+  }
+}
+
 /// Nothing here yet: the mark, and the ways to begin.
 struct EmptyTransfers: View {
   @Environment(TorrentStore.self) private var store
   @Environment(Navigator.self) private var navigator
+  @State private var halves: Halves?
 
   var body: some View {
+    // Opened wide, the words are on one side of the fold and the choices on the other, where a thumb is.
+    let sides = halves.map { AnyLayout(HStackLayout(spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: 12))
     ScrollView {
-      VStack(spacing: 12) {
-        LayeredArrow(size: 96)
-        Text("No Transfers").font(.title2.weight(.bold))
-        Text("Open a torrent file or paste a magnet link to get started.")
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .padding(.bottom, 12)
+      sides {
+        VStack(spacing: 12) {
+          LayeredArrow(size: 96)
+          Text("No Transfers").font(.title2.weight(.bold))
+          Text("Open a torrent file or paste a magnet link to get started.")
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.bottom, halves == nil ? 12 : 0)
+        }
+        .frame(width: halves?.leading)
         VStack(spacing: 8) {
           choice("Open Torrent File…", "document.badge.plus") { navigator.isPickingTorrent = true }
           choice("Add Magnet Link…", "link.badge.plus") { store.isAddingMagnet = true }
           choice("Download Video or Audio…", "play.rectangle.on.rectangle") { store.downloadMedia() }
         }
         .frame(maxWidth: 480)
+        .frame(width: halves?.trailing)
       }
       .padding(.horizontal, Metrics.margin)
       .frame(maxWidth: .infinity)
       .containerRelativeFrame(.vertical) { height, _ in height * 0.86 }
     }
     .scrollBounceBehavior(.basedOnSize)
+    .onGeometryChange(for: Halves?.self) { $0.halves() } action: { halves = $0 }
+    .besideTheFold(.bottom, isSplit: true)
   }
 
   private func choice(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {

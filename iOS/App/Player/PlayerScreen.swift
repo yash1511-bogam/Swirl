@@ -7,6 +7,8 @@ struct PlayerScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(PhoneSettings.self) private var phone
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.rail) private var rail
+  @Environment(\.isUnfolded) private var isUnfolded
   let request: StreamRequest
 
   @State private var model: PlayerModel?
@@ -16,6 +18,7 @@ struct PlayerScreen: View {
   @State private var fills = false
   @State private var pinch: CGFloat = 1
   @State private var size: CGSize = .zero
+  @State private var stage = Stage()
   @State private var drag: Drag?
   @State private var pull: CGFloat = 0
   @State private var skips: Skips?
@@ -39,13 +42,18 @@ struct PlayerScreen: View {
   var body: some View {
     let away = min(max(pull / 400, 0), 1)
     ZStack {
-      Color.black.opacity(1 - away * 0.7).ignoresSafeArea()
+      Color.black.opacity(1 - away * 0.7)
+        .onGeometryChange(for: Stage.Display.self) { Stage.Display($0) } action: { old, new in
+          // Bending it moves things aside. Turning it is the system's to animate.
+          if old.size == new.size { withAnimation(Motion.considerate(Motion.regular)) { stage.display = new } } else { stage.display = new }
+        }
+        .ignoresSafeArea()
       Group {
         if let model {
           content(model)
           gestures(model)
           if let skips { skipHint(skips) }
-          if let drag { level(drag) }
+          if let drag { level(drag).frame(maxWidth: .infinity, maxHeight: .infinity).padding(stage.hints) }
           if showsControls, model.trouble == nil { controls(model).transition(.opacity) }
           if let trouble = model.trouble { troubleView(trouble, model) }
         }
@@ -53,7 +61,7 @@ struct PlayerScreen: View {
       // The whole thing comes along with the finger, and gets smaller like something moving away.
       .scaleEffect(Motion.isReduced ? 1 : 1 - away * 0.25)
       .offset(y: pull)
-      .clipShape(.rect(cornerRadius: pull > 0 ? 36 : 0, style: .continuous))
+      .clipShape(Sheet(radius: pull > 0 ? 36 : 0, overhang: rail != nil || isUnfolded ? stage.edges : EdgeInsets()))
     }
     .background { SystemVolume().frame(width: 1, height: 1).opacity(0.01).accessibilityHidden(true) }
     .presentationBackground(.clear)
@@ -61,6 +69,12 @@ struct PlayerScreen: View {
     .statusBarHidden(!showsControls)
     .persistentSystemOverlays(showsControls ? .automatic : .hidden)
     .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+    .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { stage.edges = $0 }
+    .onChange(of: stage.isLaptop) { _, isLaptop in
+      // Below the bend they're in nobody's way, so they stay.
+      if isLaptop { withAnimation(.easeInOut(duration: 0.2)) { showsControls = true } }
+      hideSoon()
+    }
     .task {
       let model = PlayerModel(request, app: app)
       self.model = model
@@ -78,12 +92,14 @@ struct PlayerScreen: View {
 
   @ViewBuilder private func content(_ model: PlayerModel) -> some View {
     if let player = model.player {
-      PlayerSurface(player: player, fills: fills, pip: pip).scaleEffect(pinch).ignoresSafeArea()
+      PlayerSurface(player: player, fills: fills, pip: pip).scaleEffect(pinch).padding(stage.film).ignoresSafeArea()
       if model.isAudio {
         VStack(spacing: 24) {
           FillingAppIcon(progress: model.duration > 0 ? model.time / model.duration : 0, size: 180).shadow(color: .black.opacity(0.5), radius: 30, y: 16)
           Text(request.name).font(.title3.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 40)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(stage.cover)
         .allowsHitTesting(false)
       }
     }
@@ -95,6 +111,8 @@ struct PlayerScreen: View {
           Text("Buffering… \(Format.bytes(model.buffered)) ready").font(.callout).monospacedDigit().foregroundStyle(.white.opacity(0.8))
         }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(stage.hints)
       .allowsHitTesting(false)
     }
   }
@@ -140,9 +158,10 @@ struct PlayerScreen: View {
   }
 
   private func doubleTap(at point: CGPoint, _ model: PlayerModel) {
-    let third = size.width / 3
+    // Taps are measured from the display's edge.
+    let width = stage.display.size.width, third = width / 3
     guard point.x < third || point.x > third * 2 else { return model.togglePlaying() }
-    let forward = point.x > size.width / 2
+    let forward = point.x > width / 2
     Haptics.play(.tick)
     model.skip(forward ? 10 : -10)
     // Tapping on adds up, as fast as the thumb likes.
@@ -155,13 +174,17 @@ struct PlayerScreen: View {
     }
   }
 
+  /// How far a finger can go up or down: half of the display when it stands like a laptop.
+  private var reach: CGFloat { stage.isLaptop ? size.height / 2 : size.height }
+
   private func move(_ value: DragGesture.Value, _ model: PlayerModel) {
     if drag == nil {
+      let width = stage.display.size.width
       if abs(value.translation.width) > abs(value.translation.height) {
         drag = .seek(from: model.time)
-      } else if value.startLocation.x < size.width * 0.22 {
+      } else if value.startLocation.x < width * 0.22 {
         drag = .brightness(from: screen?.brightness ?? 0.5)
-      } else if value.startLocation.x > size.width * 0.78 {
+      } else if value.startLocation.x > width * 0.78 {
         drag = .volume(from: SystemVolume.value)
       } else {
         drag = .leave
@@ -176,14 +199,14 @@ struct PlayerScreen: View {
       if Int(target / 5) != Int((model.scrubbing ?? start) / 5) { Haptics.play(.tick) }
       model.scrubbing = target
     case .brightness(let start):
-      screen?.brightness = min(max(start - value.translation.height / (size.height * 0.7), 0), 1)
+      screen?.brightness = min(max(start - value.translation.height / (reach * 0.7), 0), 1)
       step(to: Double(screen?.brightness ?? 0))
     case .volume(let start):
-      SystemVolume.value = min(max(start - Float(value.translation.height / (size.height * 0.7)), 0), 1)
-      step(to: Double(start) - value.translation.height / (size.height * 0.7))
+      SystemVolume.value = min(max(start - Float(value.translation.height / (reach * 0.7)), 0), 1)
+      step(to: Double(start) - value.translation.height / (reach * 0.7))
     case .leave:
       pull = value.translation.height > 0 ? value.translation.height : Motion.rubber(value.translation.height, limit: 60)
-      let isFar = pull > size.height * 0.35
+      let isFar = pull > reach * 0.35
       if isFar != isLeaving {
         isLeaving = isFar
         Haptics.play(isFar ? .arm : .disarm)
@@ -205,7 +228,7 @@ struct PlayerScreen: View {
       if let target = model.scrubbing { model.seek(to: target) }
       model.scrubbing = nil
     case .leave:
-      if Motion.landing(from: pull, velocity: value.velocity.height) > size.height * 0.35 {
+      if Motion.landing(from: pull, velocity: value.velocity.height) > reach * 0.35 {
         withAnimation(Motion.release(velocity: value.velocity.height, distance: size.height - pull, bounce: 0)) { pull = size.height }
         Task {
           try? await Task.sleep(for: .milliseconds(220))
@@ -243,6 +266,7 @@ struct PlayerScreen: View {
       }
       if !skips.forward { Spacer() }
     }
+    .padding(stage.film)
     .ignoresSafeArea()
     .allowsHitTesting(false)
     .transition(.opacity)
@@ -268,18 +292,28 @@ struct PlayerScreen: View {
 
   // MARK: Controls
 
+  /// Standing like a laptop, the middle of the lower half is the best place for them.
+  private var isLow: Bool { (isUnfolded || stage.isBook) && !stage.isLaptop }
+  private var small: CGFloat { isUnfolded ? 48 : Metrics.touch }
+
   private func controls(_ model: PlayerModel) -> some View {
     ZStack {
       // Dims the picture just enough to read white on it.
       LinearGradient(colors: [.black.opacity(0.5), .clear, .clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+        .opacity(stage.isLaptop ? 0 : 1)
         .ignoresSafeArea()
         .allowsHitTesting(false)
       VStack {
         HStack(spacing: 8) {
-          glassButton("Close", "chevron.down") { dismiss() }
-          Text(request.name).font(.headline).lineLimit(1).truncationMode(.middle).foregroundStyle(.white).frame(maxWidth: .infinity)
+          HStack(spacing: 8) {
+            glassButton("Close", "chevron.down") { dismiss() }
+            Text(request.name).font(.headline).lineLimit(1).truncationMode(.middle).foregroundStyle(.white).frame(maxWidth: .infinity)
+          }
+          // Of a book, the name has the first page and the buttons are at the end of the second one.
+          .frame(width: stage.firstPage.map { max($0 - 16, 0) })
+          if stage.isBook { Spacer(minLength: 0) }
           if !model.isAudio, pip.isPossible { glassButton("Picture in Picture", "pip.enter") { pip.toggle() } }
-          AirPlayButton().frame(width: 44, height: 44).glassEffect(.clear.interactive(), in: .circle).accessibilityLabel("AirPlay")
+          AirPlayButton().frame(width: small, height: small).glassEffect(.clear.interactive(), in: .circle).accessibilityLabel("AirPlay")
           options(model)
         }
         Spacer()
@@ -292,16 +326,21 @@ struct PlayerScreen: View {
           }
           glassButton("Forward 10 Seconds", "goforward.10", size: 58) { model.skip(10) }
         }
-        Spacer()
-        Scrubber(model: model) { hideSoon() }
+        // Opened, they're low on the trailing side, where the thumb is, rather than in the fold.
+        .frame(maxWidth: .infinity, alignment: isLow ? .trailing : .center)
+        .padding(stage.side)
+        if isLow { Spacer().frame(height: 8) } else { Spacer() }
+        Scrubber(model: model) { hideSoon() }.padding(stage.line)
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
+      .padding(.top, stage.below)
     }
   }
 
-  private func glassButton(_ title: LocalizedStringKey, _ symbol: String, size: CGFloat = 44, action: @escaping () -> Void) -> some View {
-    Button {
+  private func glassButton(_ title: LocalizedStringKey, _ symbol: String, size: CGFloat? = nil, action: @escaping () -> Void) -> some View {
+    let size = size ?? small
+    return Button {
       action()
       hideSoon()
     } label: {
@@ -341,7 +380,7 @@ struct PlayerScreen: View {
       }
       if let url = model.address, url.isFileURL { Button("Share…", systemImage: "square.and.arrow.up") { ShareSheet.present([url]) } }
     } label: {
-      Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle)
+      Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: small, height: small).contentShape(.circle)
     }
     .glassEffect(.clear.interactive(), in: .circle)
     .accessibilityLabel("More")
@@ -374,7 +413,9 @@ struct PlayerScreen: View {
         }
       }
       .foregroundStyle(.white)
+      .padding(stage.side)
     }
+    .padding(.top, stage.below)
   }
 
   private func toggleControls() {
@@ -384,11 +425,101 @@ struct PlayerScreen: View {
 
   private func hideSoon() {
     hiding?.cancel()
+    #if DEBUG
+    // For looking at them, which takes longer.
+    if Demo.has("-controls") { return }
+    #endif
     hiding = Task {
       try? await Task.sleep(for: .seconds(3.5))
-      guard !Task.isCancelled, model?.isPlaying == true, model?.scrubbing == nil, !UIAccessibility.isVoiceOverRunning else { return }
+      guard !Task.isCancelled, !stage.isLaptop, model?.isPlaying == true, model?.scrubbing == nil, !UIAccessibility.isVoiceOverRunning else { return }
       withAnimation(.easeInOut(duration: 0.35)) { showsControls = false }
     }
+  }
+}
+
+/// Where things go on a display that may have the clock on one side and a bend in the middle. Half open like a book, the film stays
+/// whole and what's touched moves to the second page. Standing like a laptop, the film is above the bend and the controls are below
+/// it, on the half that lies firmly on the table. Everywhere else all of this is zero.
+private struct Stage: Equatable {
+  struct Display: Equatable, Sendable {
+    var size = CGSize.zero
+    var bend: CGRect?
+    var hasCameraBelow = false
+
+    init() {}
+    init(_ place: GeometryProxy) { (size, bend, hasCameraBelow) = (place.size, place.bend, place.hasCameraBelow) }
+  }
+
+  var display = Display()
+  /// The safe area's distance from the display's edges.
+  var edges = EdgeInsets()
+
+  var isBook: Bool { display.bend.map { $0.height > $0.width } ?? false }
+  var isLaptop: Bool { display.bend.map { $0.width > $0.height } ?? false }
+
+  /// Moves what's in the safe area's middle to the display's, where the film's is.
+  private var even: EdgeInsets {
+    let less = min(edges.leading, edges.trailing)
+    return EdgeInsets(top: 0, leading: less - edges.leading, bottom: 0, trailing: less - edges.trailing)
+  }
+
+  /// The film's own place, from the edges of the display.
+  var film: EdgeInsets {
+    guard isLaptop, let bend = display.bend else { return EdgeInsets() }
+    return EdgeInsets(top: edges.top, leading: 0, bottom: display.size.height - bend.minY, trailing: 0)
+  }
+
+  // These are measured from the edges of the safe area.
+
+  /// Where buttons in the middle go.
+  var side: EdgeInsets {
+    var side = even
+    if isBook, let bend = display.bend { side.leading = bend.maxX + 8 - edges.leading }
+    return side
+  }
+
+  /// The line at the bottom is as wide as the film, unless the camera is there.
+  var line: EdgeInsets { display.hasCameraBelow && !isBook ? EdgeInsets() : side }
+
+  /// What a finger is changing, next to the buttons or on the film.
+  var hints: EdgeInsets {
+    var hints = side
+    hints.bottom = upperHalf
+    return hints
+  }
+
+  /// The picture of something that's only heard.
+  var cover: EdgeInsets {
+    var cover = even
+    if isBook, let bend = display.bend { cover.trailing = display.size.width - bend.minX - edges.trailing }
+    cover.bottom = upperHalf
+    return cover
+  }
+
+  /// Where the controls begin.
+  var below: CGFloat { isLaptop ? (display.bend?.maxY ?? 0) - edges.top : 0 }
+
+  /// How wide the first page of a book is.
+  var firstPage: CGFloat? { isBook ? display.bend.map { $0.minX - edges.leading } : nil }
+
+  private var upperHalf: CGFloat { isLaptop ? display.size.height - (display.bend?.minY ?? 0) - edges.bottom : 0 }
+}
+
+/// The player as a sheet that a finger pulls away, with everything that reaches beyond the safe area.
+private struct Sheet: Shape {
+  var radius: CGFloat
+  let overhang: EdgeInsets
+
+  var animatableData: CGFloat {
+    get { radius }
+    set { radius = newValue }
+  }
+
+  func path(in rect: CGRect) -> Path {
+    let whole = CGRect(
+      x: rect.minX - overhang.leading, y: rect.minY - overhang.top, width: rect.width + overhang.leading + overhang.trailing,
+      height: rect.height + overhang.top + overhang.bottom)
+    return Path(roundedRect: whole, cornerRadius: radius, style: .continuous)
   }
 }
 

@@ -74,6 +74,7 @@ struct ConnectionForm: View {
       .scrollDismissesKeyboard(.interactively)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+      .barsOnTop()
       .safeAreaInset(edge: .bottom) {
         if cannotDelete {
           BigButton(title: "Done", symbol: "checkmark") { finish() }

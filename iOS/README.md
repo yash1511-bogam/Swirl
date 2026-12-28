@@ -21,6 +21,10 @@ are the Mac app's own (`../App/Model`), with `#if os(macOS)` where the systems d
 xcrun simctl launch booted app.bitrig.swirl.ios -demo -screen detail -section files -dark
 ```
 
+**iPhones that fold.** `App/Look/Fold.swift` knows where the display bends, on which side the clock and the tabs are, and when two
+columns fit. `FoldTests` opens, bends and closes the simulator on every main screen. It needs Xcode 27.3, the first one that can move
+the hinge, and an iPhone Duo.
+
 **Words.** After adding text, build once and run `Scripts/strings.py <derived data>`. It fills the catalogs from the Mac
 app's translations and lists what's missing. Add that to `Scripts/new-strings.json` and run it again.
 

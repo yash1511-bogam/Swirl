@@ -8,36 +8,47 @@ struct MediaScreen: View {
   @State private var lookup = LinkLookup()
   @State private var search = ""
   @State private var openRow: String?
+  @State private var wide: Halves?
 
   var body: some View {
+    // Where the display is wide and folds, the links are on one side and what came of them is on the other.
+    let halves = search.isEmpty && !media.items.isEmpty ? wide : nil
+    let sides = halves.map { AnyLayout(HStackLayout(alignment: .top, spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: Metrics.cardSpacing))
+    // What's found takes both sides.
+    let found = search.isEmpty ? nil : wide?.columns()
     let items = media.items.filter {
       search.isEmpty || $0.title.localizedStandardContains(search) || $0.author?.localizedStandardContains(search) == true
     }
     NavigationStack {
       ScrollView {
-        LazyVStack(spacing: Metrics.cardSpacing) {
-          if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup) }
+        sides {
+          if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup).frame(width: halves?.leading) }
           if !media.items.isEmpty {
-            SideBySide(spacing: 4) {
-              GroupTitle("Downloads")
-              if media.items.contains(where: { $0.state == .finished }) {
-                Button("Clear Finished") {
-                  Motion.run { media.removeFinished() }
+            VStack(spacing: Metrics.cardSpacing) {
+              SideBySide(spacing: 4) {
+                GroupTitle("Downloads")
+                if media.items.contains(where: { $0.state == .finished }) {
+                  Button {
+                    Motion.run { media.removeFinished() }
+                  } label: {
+                    Text("Clear Finished").fingerSized()
+                  }
+                  .font(.subheadline)
+                  .fixedSize()
                 }
-                .font(.subheadline)
-                .fixedSize()
+              }
+              .padding(.trailing, 4)
+              .frame(minHeight: 32)
+              if items.isEmpty { ContentUnavailableView.search(text: search) }
+              // As many beside each other as fit: one on a phone, two or three on an iPad.
+              LazyVGrid(columns: found ?? [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
+                ForEach(items) { item in
+                  MediaRow(item: item, openRow: $openRow)
+                    .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+                }
               }
             }
-            .padding(.trailing, 4)
-            .frame(minHeight: 32)
-            if items.isEmpty { ContentUnavailableView.search(text: search) }
-            // As many beside each other as fit: one on a phone, two or three on an iPad.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
-              ForEach(items) { item in
-                MediaRow(item: item, openRow: $openRow)
-                  .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
-              }
-            }
+            .frame(width: halves?.trailing)
           }
         }
         .padding(.horizontal, Metrics.margin)
@@ -47,6 +58,7 @@ struct MediaScreen: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
+      .onGeometryChange(for: Halves?.self) { $0.halves() } action: { wide = $0 }
       .softBottomEdge()
       .onCanvas()
       // Out of the way while there are choices to make.
