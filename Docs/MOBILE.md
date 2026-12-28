@@ -68,6 +68,8 @@ menus, alerts, fields), `Group.kt` (cards and rows) and `Pages.kt` (titles and s
 - predictive back, edge to edge, per-app language, a themed (monochrome) launcher icon, and notifications in the system's own templates. The arrow on a
   notification's progress points the way the bar goes;
 - widgets follow the look that's chosen in the app.
+- the app icon has the colours of the wallpaper with Material You (`AppIcon.kt`): each of the two icons belongs to a name of its own for the same
+  activity in the manifest. It changes when the app is left, since some home screens close an app whose icon changes.
 
 ### Foldables
 Nothing asks which device it is or which way it's turned: only how large the window is, and where a fold runs through it. The shapes it's made for,
@@ -206,3 +208,21 @@ Debug builds without the library use `DemoEngine`, which implements the same int
   largest text size. `Android/tools/shots.sh` and the launch arguments of the iPhone app make the pictures again.
 - **What needs a real phone:** how haptics feel, how long iOS lets downloads go on in the background, and converting with the phone's own
   video hardware. Simulators and emulators have none of these.
+
+## What's shown outside the app
+
+What a widget, a notification or the system's own player says has to be true.
+
+- **Widgets** list torrents, videos and music. On Android they're drawn directly, every two seconds while the home screen can be seen (`Widgets.kt`), and not
+  in one of Glance's sessions, which only show what there was when they began. On Apple's devices the system decides how often a widget may be drawn anew, so each
+  time it gets the next ten minutes as well: the bars move and the time goes down (`SharedTransferState.timeline`). The app speaks up when something starts, stops
+  or finishes, and when what's shown would be noticeably wrong (`WidgetPace`).
+- **What's deleted stops playing**, and its notifications go: a file that's open could be read on after it was deleted (`Playing.kt`, `PlayerModel.isListed`,
+  `PlayerView`).
+
+## The welcome's cards, and the terms
+
+- The cards of the setup lie on top of each other (`CardStack.swift`, `CardStack.kt`). The one on top follows the finger, leans the way it's pulled and is
+  thrown aside. All of them are the same size, and their signs, words and buttons are on the same lines.
+- The terms and the privacy policy are in `App/Resources/Legal`, one file for each language, and all apps read the same ones. After a change, change the date in
+  every file. `LegalTest.kt` checks that no language has less than the others.

@@ -105,7 +105,7 @@ per second only while something is active and otherwise sleeps until woken.
   Links are looked up a few at a time, each with its own result or error.
 - **Settings** — a window with the same glass sidebar as the main one, in four groups: App
   (General, Appearance, Notifications, Widgets), Transfers (Downloads, Queue, Bandwidth), Network
-  (Connection, Privacy, Advanced) and About (Open Source). It shares its state with the main window, so
+  (Connection, Privacy, Advanced), About (Open Source) and Legal (Terms, Privacy Policy). It shares its state with the main window, so
   changes show in both. `WindowGrouping` attaches Settings, Help and Sparkle's windows to the main window:
   Mission Control shows them as one, and the front one keeps the focus until it closes.
 - **Updates** — Sparkle checks GitHub Releases. A newer version appears above the storage bar in the
@@ -164,8 +164,8 @@ app.
 ## Performance notes
 - Quitting hides the windows at once, waits for every save, and gives trackers at most 0.3 seconds.
 - No timers while idle: the session loop, Dock tile and menu bar only change on events.
-- The Dock tile redraws in half-percent steps; widgets reload on meaningful changes and at most
-  once a minute while active.
+- The Dock tile redraws in half-percent steps; widgets reload on meaningful changes, and
+  carry on by themselves in between (`WidgetPace`, `SharedTransferState.timeline`).
 - Bounded resources: connection budget, per-torrent peers, request queues, file descriptors,
   message sizes, DHT tables and stored peers.
 

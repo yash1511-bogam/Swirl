@@ -218,7 +218,7 @@ private fun Wide(state: WidgetState, room: Int, isLow: Boolean) = Row(GlanceModi
 private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
   val context = LocalContext.current
   Row(
-    GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java).setAction(Actions.SHOW_TRANSFER).putExtra(Actions.ID, row.id))),
+    GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java).setAction(if (row.isMedia) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER).putExtra(Actions.ID, row.id))),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(GlanceModifier.defaultWeight()) {
@@ -228,6 +228,7 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
           // The bar says as much, and the name needs what little room there is.
           !hasButton -> null
           row.isPaused -> word(R.string.paused)
+          row.isConverting -> word(R.string.converting)
           row.isUnknown -> "—"
           row.isComplete -> if (row.upload >= 1) "↑ " + Format.rate(row.upload) else word(R.string.done)
           row.eta != null -> Format.percent(row.progress) + " · " + Format.eta(row.eta, 1)
@@ -245,11 +246,13 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
       Spacer(GlanceModifier.width(8.dp))
       CircleIconButton(
         ImageProvider(if (row.isPaused) R.drawable.ic_play else R.drawable.ic_pause), word(if (row.isPaused) R.string.resume_named else R.string.pause_named, row.name),
-        actionSendBroadcast(CommandReceiver.plain(context, if (row.isPaused) Command.Resume else Command.Pause, row.id)), GlanceModifier.size(40.dp),
+        actionSendBroadcast(CommandReceiver.plain(context, command(row), row.id)), GlanceModifier.size(40.dp),
         backgroundColor = GlanceTheme.colors.secondaryContainer, contentColor = GlanceTheme.colors.onSecondaryContainer)
     }
   }
 }
+
+private fun command(row: WidgetState.Row) = if (row.isMedia) { if (row.isPaused) Command.ResumeMedia else Command.PauseMedia } else if (row.isPaused) Command.Resume else Command.Pause
 
 @Composable
 private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMaxSize()) {

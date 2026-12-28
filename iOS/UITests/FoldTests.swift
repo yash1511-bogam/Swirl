@@ -164,11 +164,12 @@ final class FoldTests: XCTestCase {
         measures.same(overview.maxY, settings.maxY + 2, "The row ends elsewhere than the tabs")
       }
       if pose.isInside || tabs != nil { measures.checkRow(row) }
+      // The fold is a little to the right of the middle.
       for one in row {
         XCTAssertGreaterThanOrEqual(min(one.width, one.height), 43.9, "Too small: \(pose.rawValue) \(one)")
         XCTAssertGreaterThan(one.midY, whole.midY, "In the upper half: \(pose.rawValue) \(one)")
         XCTAssertLessThan(one.maxY, whole.maxY - 20, "Under the home indicator: \(pose.rawValue) \(one)")
-        if pose == .open || pose == .book { XCTAssertFalse(one.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX, y: one.midY)), "At the fold: \(pose.rawValue) \(one)") }
+        if pose == .open || pose == .book { XCTAssertFalse(one.insetBy(dx: -23, dy: 0).contains(CGPoint(x: whole.midX + 4, y: one.midY)), "At the fold: \(pose.rawValue) \(one)") }
       }
       try picture("\(pose.rawValue)-thumbs", pose)
     }

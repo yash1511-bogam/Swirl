@@ -640,6 +640,8 @@
   <string name="welcome">Swirlへようこそ</string>
   <string name="flick_to_start">矢印を下にはじいてください</string>
   <string name="get_started">はじめる</string>
+  <string name="next_card">次のカード</string>
+  <string name="previous_card">前のカード</string>
   <string name="setup_detail">Swirlに許可する操作を選択してください。あとで「設定」でいつでも変更できます。</string>
   <string name="setup_notifications_detail">ダウンロードの完了や対応が必要なときに通知します。</string>
   <string name="setup_folder">ダウンロード先</string>
@@ -647,7 +649,6 @@
   <string name="setup_background">バックグラウンドでのダウンロード</string>
   <string name="setup_background_detail">Androidはアプリを離れると多くのアプリを停止します。許可するとSwirlはダウンロードを続け、その間はバッテリーを多く使います。することがなければ何も動きません。</string>
   <string name="setup_haptics_detail">触れたときにクリックや軽いタップを感じられます。</string>
-  <string name="no_analytics">Swirlが解析データを収集することはありません。</string>
   <string name="storage_permission">ストレージ</string>
   <string name="storage_permission_detail">Swirlがダウンロードフォルダに保存できるようにします。</string>
   <string name="cant_play_yet">まだ再生できません</string>
@@ -776,4 +777,11 @@
   <string name="hide_sidebar">サイドバーを非表示</string>
   <string name="gestures_menu_note">転送をタッチして押さえたままにすると選択でき、2本指でドラッグすると複数を選択できます。ドラッグして並べ替えるには、「…」メニューで「%1$s」を選びます。</string>
   <string name="subtitles">字幕</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">法的情報</string>
+  <string name="terms">利用規約</string>
+  <string name="privacy_policy">プライバシーポリシー</string>
+  <string name="last_updated">最終更新日: %1$s</string>
+  <string name="accept_terms">Swirlを使用すると、%1$sと%2$sに同意したものとみなされます。</string>
 </resources>

@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What notifications, widgets and tiles can do without opening the app. */
-enum class Command { PauseAll, ResumeAll, ToggleSlow, Pause, Resume, ResumeMedia }
+enum class Command { PauseAll, ResumeAll, ToggleSlow, Pause, Resume, PauseMedia, ResumeMedia }
 
 class CommandReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -55,6 +55,7 @@ class CommandReceiver : BroadcastReceiver() {
         Command.ToggleSlow -> settings.set(EngineSettings::alternativeSpeedsEnabled, !settings.values.alternativeSpeedsEnabled)
         Command.Pause -> transfers.pause(ids).join()
         Command.Resume -> transfers.resume(ids).join()
+        Command.PauseMedia -> id?.let { media.pause(it).join() }
         Command.ResumeMedia -> id?.let { media.retry(it).join() }
       }
       // Long enough for the next update, after which the service keeps the engine running if there's something to do.

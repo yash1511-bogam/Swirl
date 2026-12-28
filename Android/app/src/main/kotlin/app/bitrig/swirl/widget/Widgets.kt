@@ -1,19 +1,30 @@
 package app.bitrig.swirl.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.content.edit
+import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.runComposition
 import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.EngineClient
+import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.system.trace
 import app.bitrig.swirl.ui.transfers.Moving
 import app.bitrig.swirl.ui.transfers.downloadRate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /** What widgets show. It's saved, because they're often drawn when the app isn't running. */
@@ -35,7 +46,10 @@ data class WidgetState(
 ) {
   /** @property isUnknown Whether it isn't known yet how large it is. */
   @Serializable
-  data class Row(val id: String, val name: String, val progress: Double, val upload: Double, val eta: Double?, val isPaused: Boolean, val isComplete: Boolean, val isUnknown: Boolean = false)
+  data class Row(
+    val id: String, val name: String, val progress: Double, val upload: Double, val eta: Double?, val isPaused: Boolean, val isComplete: Boolean, val isUnknown: Boolean = false,
+    val isMedia: Boolean = false, val isConverting: Boolean = false, val isMoving: Boolean = false,
+  )
 
   /** Speeds that nothing has updated for a while mean that the app stopped without saying so. */
   fun now() = if (System.currentTimeMillis() - updated > 150_000) copy(download = 0.0, upload = 0.0) else this
@@ -51,38 +65,63 @@ data class WidgetState(
   }
 }
 
-/** Keeps widgets up to date without drawing them more often than anyone would notice. */
+/**
+ * Keeps widgets up to date. They're drawn right here and handed to Android, rather than in one of Glance's sessions: such a session only shows
+ * what there was when it began, and Android allows it less and less time during a long download.
+ */
 object Widgets {
   private var lastSignature = ""
   private var lastDrawn = 0L
+  private val drawing = Mutex()
 
   private fun file(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
   fun read(context: Context): WidgetState? =
     file(context).getString("state", null)?.let { runCatching { EngineClient.json.decodeFromString(WidgetState.serializer(), it) }.getOrNull() }
 
-  /** Draws them right away when something started, stopped or finished, and once a minute for progress. */
-  fun publish(context: Context, swirl: Swirl) {
+  private fun write(context: Context, state: WidgetState) = file(context).edit { putString("state", EngineClient.json.encodeToString(WidgetState.serializer(), state)) }
+
+  /** Draws them right away when something started, stopped or finished, and every other second while its progress can be seen. */
+  fun publish(context: Context, swirl: Swirl, isAppVisible: Boolean) {
     val state = state(swirl)
-    val signature = state.transfers.joinToString { "${it.id}${it.isPaused}${it.isComplete}" } + state.isSlow + (state.download >= 1) + (state.upload >= 1) + state.finished
+    val signature = state.transfers.joinToString { "${it.id}${it.isPaused}${it.isComplete}${it.isUnknown}" } + state.isSlow + (state.download >= 1) + (state.upload >= 1) + state.finished
     val now = System.currentTimeMillis()
-    if (signature == lastSignature && now - lastDrawn < 60_000) return
+    val isNews = signature != lastSignature
+    if (!isNews && now - lastDrawn < pause(context, state, isAppVisible)) return
     lastSignature = signature
     lastDrawn = now
-    file(context).edit { putString("state", EngineClient.json.encodeToString(WidgetState.serializer(), state)) }
-    swirl.scope.launch { draw(context) }
+    write(context, state)
+    // One that's still being drawn is followed by the next one.
+    if (isNews || !drawing.isLocked) swirl.scope.launch { draw(context) }
+  }
+
+  /** How long the same transfers stay as they were drawn last. */
+  private fun pause(context: Context, state: WidgetState, isAppVisible: Boolean) = when {
+    state.download < 1 && state.upload < 1 && state.transfers.none { it.isMoving } -> 60_000
+    !context.getSystemService(PowerManager::class.java).isInteractive -> 60_000
+    // The app covers them, except beside another one.
+    isAppVisible -> 10_000
+    else -> 2_000
   }
 
   suspend fun refresh(context: Context) {
     lastDrawn = 0
     val swirl = Swirl.get(context)
-    if (swirl.transfers.state.value.hasLoaded) file(context).edit { putString("state", EngineClient.json.encodeToString(WidgetState.serializer(), state(swirl))) }
+    if (swirl.transfers.state.value.hasLoaded) write(context, state(swirl))
     draw(context)
   }
 
-  private suspend fun draw(context: Context) {
-    TransfersWidget().updateAll(context)
-    SlowWidget().updateAll(context)
+  @OptIn(ExperimentalGlanceApi::class)
+  private suspend fun draw(context: Context) = drawing.withLock {
+    withContext(Dispatchers.Default) {
+      val system = AppWidgetManager.getInstance(context)
+      val manager = GlanceAppWidgetManager(context)
+      for ((receiver, widget) in listOf(TransfersWidgetReceiver::class.java to TransfersWidget(), SlowWidgetReceiver::class.java to SlowWidget())) {
+        for (id in system.getAppWidgetIds(ComponentName(context, receiver))) attempt {
+          system.updateAppWidget(id, widget.runComposition(context, manager.getGlanceIdBy(id)).first())
+        }
+      }
+    }
   }
 
   /** Pictures of the widgets with sample transfers, which Android shows where widgets are chosen. */
@@ -95,18 +134,30 @@ object Widgets {
     }
   }
 
-  private fun state(swirl: Swirl): WidgetState {
-    val state = swirl.transfers.state.value
-    val media = swirl.media.items.value
+  internal fun state(swirl: Swirl) = state(swirl.transfers.state.value, swirl.media.items.value, swirl.settings.values.alternativeSpeedsEnabled, swirl.settings.values.widgetsIncludeCompleted)
+
+  /** Videos and music count as much as torrents do. */
+  internal fun state(state: Transfers, media: List<MediaItem>, isSlow: Boolean, includesFinished: Boolean): WidgetState {
     val moving = Moving.of(state, media)
-    val order = compareBy<Torrent>({ if (it.activity == Activity.downloading) 0 else if (it.activity.isActive) 1 else 2 }, { -(it.downloadRate + it.uploadRate) })
+    val rows = state.torrents.filter { !it.isComplete || it.activity.isActive }.map {
+      val rank = if (it.activity == Activity.downloading) 0 else if (it.activity.isActive) 1 else 2
+      Ranked(rank, it.downloadRate + it.uploadRate, WidgetState.Row(it.id, it.name, it.progress, it.uploadRate, it.eta, it.activity.isResting, it.isComplete, !it.hasMetadata, isMoving = it.activity.isActive))
+    } + media.filter { it.state != MediaItem.State.finished }.map {
+      val isConverting = it.state == MediaItem.State.converting
+      Ranked(
+        if (it.isRunning) 0 else 2, it.bytesPerSecond,
+        WidgetState.Row(it.id, it.title, if (isConverting) 1.0 else it.fraction ?: 0.0, 0.0, it.eta, !it.isActive, false, !isConverting && it.fraction == null, true, isConverting, it.isRunning))
+    }
     fun count(test: (Torrent) -> Boolean) = state.torrents.count(test)
+    val running = media.count { it.isRunning }
+    val finished = state.torrents.mapNotNull { torrent -> torrent.completedDate?.let { it to torrent.name } }.sortedByDescending { it.first }.map { it.second }
     return WidgetState(
-      System.currentTimeMillis(), downloadRate(state, media), state.statistics.uploadRate, count { it.activity.isActive },
-      count { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata }, count { it.activity == Activity.seeding }, count { it.activity.isQueued },
-      count { it.activity == Activity.paused || it.activity == Activity.stopped }, count { it.isComplete }, moving.progress.takeIf { moving.isDownloading }, swirl.settings.values.alternativeSpeedsEnabled,
-      state.torrents.filter { !it.isComplete || it.activity.isActive }.sortedWith(order).take(8)
-        .map { WidgetState.Row(it.id, it.name, it.progress, it.uploadRate, it.eta, it.activity.isResting, it.isComplete, !it.hasMetadata) },
-      if (!swirl.settings.values.widgetsIncludeCompleted) emptyList() else state.torrents.filter { it.completedDate != null }.sortedByDescending { it.completedDate }.take(4).map { it.name })
+      System.currentTimeMillis(), downloadRate(state, media), state.statistics.uploadRate, count { it.activity.isActive } + running,
+      count { it.activity == Activity.downloading || it.activity == Activity.fetchingMetadata } + running, count { it.activity == Activity.seeding },
+      count { it.activity.isQueued } + media.count { it.state == MediaItem.State.waiting }, count { it.activity == Activity.paused || it.activity == Activity.stopped } + media.count { it.state == MediaItem.State.paused },
+      count { it.isComplete } + media.count { it.state == MediaItem.State.finished }, moving.progress.takeIf { moving.isDownloading }, isSlow,
+      rows.sortedWith(compareBy<Ranked> { it.rank }.thenByDescending { it.rate }).take(8).map { it.row }, if (includesFinished) finished.take(4) else emptyList())
   }
+
+  private class Ranked(val rank: Int, val rate: Double, val row: WidgetState.Row)
 }

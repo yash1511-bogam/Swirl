@@ -663,6 +663,8 @@
   <string name="welcome">Swirl में आपका स्वागत है</string>
   <string name="flick_to_start">तीर को नीचे उछालें</string>
   <string name="get_started">शुरू करें</string>
+  <string name="next_card">अगला कार्ड</string>
+  <string name="previous_card">पिछला कार्ड</string>
   <string name="setup_detail">चुनें कि Swirl क्या कर सकता है। आप इन्हें बाद में सेटिंग्ज़ में बदल सकते हैं।</string>
   <string name="setup_notifications_detail">जानें कि डाउनलोड कब पूरा होता है या उस पर ध्यान देना है।</string>
   <string name="setup_folder">डाउनलोड स्थान</string>
@@ -670,7 +672,6 @@
   <string name="setup_background">बैकग्राउंड डाउनलोड</string>
   <string name="setup_background_detail">ऐप से बाहर जाने पर Android ज़्यादातर ऐप रोक देता है। इसके साथ Swirl डाउनलोड जारी रखता है और उस दौरान ज़्यादा बैटरी लेता है। करने को कुछ न हो तो कुछ नहीं चलता।</string>
   <string name="setup_haptics_detail">चीज़ें छूते समय क्लिक और हल्की थपकी महसूस करें।</string>
-  <string name="no_analytics">Swirl कभी ऐनालिटिक्स एकत्र नहीं करता।</string>
   <string name="storage_permission">स्टोरेज</string>
   <string name="storage_permission_detail">Swirl को आपके डाउनलोड फ़ोल्डर में सहेजने देता है।</string>
   <string name="cant_play_yet">अभी नहीं चलाया जा सकता</string>
@@ -805,4 +806,11 @@
   <string name="hide_sidebar">साइडबार छिपाएँ</string>
   <string name="gestures_menu_note">किसी ट्रांसफ़र को चुनने के लिए उसे दबाकर रखें, और कई चुनने के लिए दो उंगलियों से खींचें। ट्रांसफ़र को खींचकर क्रम में लगाने के लिए … मेनू में “%1$s” चुनें।</string>
   <string name="subtitles">सबटाइटल</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">कानूनी जानकारी</string>
+  <string name="terms">नियम और शर्तें</string>
+  <string name="privacy_policy">गोपनीयता नीति</string>
+  <string name="last_updated">पिछला अपडेट: %1$s</string>
+  <string name="accept_terms">Swirl का इस्तेमाल करके आप %1$s और %2$s को स्वीकार करते हैं।</string>
 </resources>

@@ -87,6 +87,7 @@ struct PlayerScreen: View {
         await model.open()
         hideSoon()
       }
+      .onChange(of: model?.isListed) { was, now in if was == true, now == false { dismiss() } }
       .onDisappear {
         UIApplication.shared.isIdleTimerDisabled = false
         model?.close()

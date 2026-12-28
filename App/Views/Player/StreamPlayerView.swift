@@ -61,8 +61,24 @@ private struct PlayerSurface: NSViewRepresentable {
 
 struct PlayerView: View {
   let request: StreamRequest
+  @Environment(TorrentStore.self) private var store
+  @Environment(MediaStore.self) private var media
+  @Environment(CloudStore.self) private var cloud
+  @Environment(\.dismiss) private var dismiss
+
+  /// Whether it's still in the app. A file that's open could be played on after it was deleted.
+  private var isListed: Bool {
+    if let location = request.cloud { return cloud.account(location.account) != nil }
+    if let id = request.mediaID { return media.items.contains { $0.id == id } }
+    return store.torrents.contains { $0.id.rawValue == request.torrentID }
+  }
 
   var body: some View {
+    // Its window closes with it, and that stops it.
+    player.onChange(of: isListed) { wasListed, isListed in if wasListed, !isListed { dismiss() } }
+  }
+
+  @ViewBuilder private var player: some View {
     if let location = request.cloud {
       CloudPlayerView(location: location, size: request.size, name: request.name)
     } else if let id = request.mediaID { MediaPlayerView(id: id, name: request.name) } else { StreamPlayerView(request: request) }
@@ -117,6 +133,7 @@ struct MediaPlayerView: View {
     }
     .onDisappear {
       player?.pause()
+      player?.replaceCurrentItem(with: nil)
       player = nil
     }
   }
@@ -202,6 +219,7 @@ struct CloudPlayerView: View {
     }
     .onDisappear {
       player?.pause()
+      player?.replaceCurrentItem(with: nil)
       player = nil
       if let address { Task { await cloud.playback.stop(address) } }
     }
@@ -305,7 +323,11 @@ struct StreamPlayerView: View {
         try? await Task.sleep(for: .milliseconds(500))
       }
     }
-    .onDisappear { player?.pause() }
+    .onDisappear {
+      player?.pause()
+      player?.replaceCurrentItem(with: nil)
+      player = nil
+    }
   }
 
   private func prepare() async {

@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/Sources/Swirl" "$work/Tests/SwirlTests"
 # What's tested. A test for something else needs its file here too.
-cp "$root/iOS/App/Feel/HapticPlan.swift" "$work/Sources/Swirl/"
+cp "$root/iOS/App/Feel/HapticPlan.swift" "$root/Shared/SharedContainer.swift" "$work/Sources/Swirl/"
 cp "$root"/iOS/Tests/*.swift "$work/Tests/SwirlTests/"
 cat > "$work/Package.swift" <<'END'
 // swift-tools-version: 6.2

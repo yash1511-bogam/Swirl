@@ -158,12 +158,17 @@ private struct FieldEdges: UIViewControllerRepresentable {
     }
 
     private func alignNow() {
-      guard let bar = navigationController?.navigationBar, let field = bar.topItem?.searchController?.searchBar else { return }
-      guard let window = view.window else { return }
-      // Beside another page, iOS also counts what's free at the display's edge, which this page doesn't reach.
-      let page = view.convert(view.bounds, to: window), isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-      let (left, right) = isMirrored ? (trailing, leading) : (leading, trailing)
-      let atLeft = abs(page.minX - left) < 1 ? left : 0, atRight = abs(page.maxX + right - window.bounds.maxX) < 1 ? right : 0
+      guard let navigation = navigationController, let field = navigation.navigationBar.topItem?.searchController?.searchBar, let window = view.window else { return }
+      let bar = navigation.navigationBar
+      // Beside another page, iOS also counts what's free at the display's edge, which this page doesn't reach. The bar would keep it free.
+      let page = navigation.view.convert(navigation.view.bounds, to: window), isMirrored = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let reachesLeft = page.minX < 1, reachesRight = page.maxX > window.bounds.maxX - 1
+      let own = navigation.additionalSafeAreaInsets, all = navigation.view.safeAreaInsets
+      let left = reachesLeft ? 0 : own.left - all.left, right = reachesRight ? 0 : own.right - all.right
+      if abs(own.left - left) > 0.5 || abs(own.right - right) > 0.5 {
+        navigation.additionalSafeAreaInsets = UIEdgeInsets(top: own.top, left: left, bottom: own.bottom, right: right)
+      }
+      let atLeft = reachesLeft ? (isMirrored ? trailing : leading) : 0, atRight = reachesRight ? (isMirrored ? leading : trailing) : 0
       let begin = (isMirrored ? atRight : atLeft) + Metrics.margin, end = (isMirrored ? atLeft : atRight) + Metrics.margin + rest
       // What the bar keeps free for a strip or the camera isn't always what the page does. The field takes the margins of the bar, too.
       for view in [bar, field] {

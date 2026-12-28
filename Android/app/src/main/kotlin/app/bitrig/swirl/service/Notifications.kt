@@ -94,7 +94,7 @@ class Notifier(private val context: Context, private val swirl: Swirl) {
     if (!isCloud && file != null && file.isFile) builder.addAction(0, words.getString(R.string.share), activity(Folders.shareIntent(context, listOf(file)), "share${ending.id}"))
     post(ending.id.hashCode(), builder.build())
     // One line for all of them, once there are several.
-    post(1, NotificationCompat.Builder(context, Channels.FINISHED_QUIET).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue))
+    post(SUMMARY, NotificationCompat.Builder(context, Channels.FINISHED_QUIET).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.swirl_blue))
       .setGroup(Channels.FINISHED).setGroupSummary(true).setAutoCancel(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setContentIntent(open(Intent.ACTION_MAIN, "")).build())
   }
 
@@ -108,6 +108,20 @@ class Notifier(private val context: Context, private val swirl: Swirl) {
         .setStyle(NotificationCompat.BigTextStyle().bigText("${ending.name}\n${ending.message.orEmpty()}")).setCategory(NotificationCompat.CATEGORY_ERROR).setAutoCancel(true)
         .setContentIntent(open(action, ending.id))
         .addAction(0, words.getString(R.string.try_again), CommandReceiver.intent(context, if (ending.isMedia) Command.ResumeMedia else Command.Resume, ending.id, notification = ending.id.hashCode())).build())
+  }
+
+  /** Takes away what was said about downloads that aren't there any more: there's nothing left to play, open or share. */
+  fun tidy(ids: Set<String>) {
+    val left = ids.mapTo(HashSet()) { it.hashCode() }
+    val shown = context.getSystemService(NotificationManager::class.java).activeNotifications
+      .filter { it.id != SUMMARY && it.notification.channelId in setOf(Channels.FINISHED, Channels.FINISHED_QUIET, Channels.FAILED) }
+    shown.forEach { if (it.id !in left) manager.cancel(it.id) }
+    if (shown.none { it.id in left }) manager.cancel(SUMMARY)
+  }
+
+  private companion object {
+    /** The line for all of them. */
+    const val SUMMARY = 1
   }
 
   private suspend fun file(id: String): File? {
@@ -159,7 +173,7 @@ object LiveUpdate {
     val speeds = listOfNotNull(
       words.getString(R.string.at_down, Format.rate(state.download)).takeIf { state.download >= 1 }, words.getString(R.string.at_up, Format.rate(state.upload)).takeIf { state.upload >= 1 },
       moving.eta?.let { words.getString(R.string.time_remaining, Format.eta(it)) }).joinToString("  ")
-    val color = context.getColor(R.color.swirl_blue)
+    val color = accent(context)
     val show = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE)
     val builder = NotificationCompat.Builder(context, Channels.PROGRESS)
       .setSmallIcon(R.drawable.ic_notification).setColor(color).setContentTitle(title).setContentText(speeds.ifEmpty { null }).setContentIntent(show)
@@ -200,6 +214,10 @@ object LiveUpdate {
       .addAction(0, words.getString(R.string.resume_all), CommandReceiver.intent(context, Command.ResumeAll, CommandReceiver.LIVE, PAUSED)).build()
     context.getSystemService(NotificationManager::class.java).notify(PAUSED, notification)
   }
+
+  /** The wallpaper's colour with Material You. */
+  private fun accent(context: Context) =
+    context.getColor(if (Build.VERSION.SDK_INT >= 31 && Swirl.get(context).prefs.values.usesMaterialYou) android.R.color.system_accent1_600 else R.color.swirl_blue)
 
   private var trackerIcon: Bitmap? = null
 

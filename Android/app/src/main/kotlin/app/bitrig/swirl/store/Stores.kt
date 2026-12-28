@@ -166,8 +166,14 @@ sealed interface SaveLocation {
 class MediaStore(private val context: StoreContext) {
   private val current = MutableStateFlow(emptyList<MediaItem>())
   val items: StateFlow<List<MediaItem>> = current
+  /** Before the engine has said what there is, an empty list means nothing. */
+  var hasLoaded = false
+    private set
 
-  internal fun apply(list: MediaList) { current.value = list.items }
+  internal fun apply(list: MediaList) {
+    hasLoaded = true
+    current.value = list.items
+  }
 
   suspend fun info(url: String): MediaInfo = context.client.call(MediaInfo.serializer(), "media.info", "url" to url)
 

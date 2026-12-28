@@ -78,6 +78,8 @@ android {
   // The licences are the Mac app's.
   sourceSets["main"].assets.directories += "../../App/Resources/Licenses"
   sourceSets["main"].assets.directories += "../../iOS/App/Resources/Licenses"
+  // The terms and the privacy policy are the same for all of them.
+  sourceSets["main"].assets.directories += "../../App/Resources/Legal"
   // Only the Mac app updates itself with it.
   androidResources.ignoreAssetsPatterns += "License-Sparkle.txt"
   packaging {

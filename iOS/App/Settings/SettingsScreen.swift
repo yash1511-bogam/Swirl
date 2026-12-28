@@ -8,6 +8,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
   case downloads, queue, bandwidth, power
   case connection, privacy, advanced
   case help, openSource
+  case terms, policy
 
   var id: String { rawValue }
   @MainActor static let app: [SettingsPage] =
@@ -15,6 +16,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
   static let transfers: [SettingsPage] = [.downloads, .queue, .bandwidth, .power]
   static let network: [SettingsPage] = [.connection, .privacy, .advanced]
   static let about: [SettingsPage] = [.help, .openSource]
+  static let legal: [SettingsPage] = [.terms, .policy]
 
   var title: String {
     switch self {
@@ -33,6 +35,8 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .advanced: String(localized: "Advanced")
     case .help: String(localized: "Swirl Help")
     case .openSource: String(localized: "Open Source")
+    case .terms: Legal.current.terms.title
+    case .policy: Legal.current.privacy.title
     }
   }
 
@@ -53,12 +57,14 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .advanced: "slider.horizontal.3"
     case .help: "questionmark.circle"
     case .openSource: "heart"
+    case .terms: "doc.text"
+    case .policy: "lock"
     }
   }
 
   var hue: Hue {
     switch self {
-    case .general, .advanced: .graphite
+    case .general, .advanced, .terms: .graphite
     case .appearance, .help: .amber
     case .touch, .openSource: .rose
     case .haptics: .orange
@@ -66,7 +72,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .widgets, .queue: .teal
     case .downloads, .privacy: .blue
     case .bandwidth, .connection: .sky
-    case .power: .green
+    case .power, .policy: .green
     }
   }
 }
@@ -128,6 +134,7 @@ struct SettingsScreen: View {
         section("Transfers", SettingsPage.transfers)
         section("Network", SettingsPage.network)
         section("About", SettingsPage.about)
+        section("Legal", SettingsPage.legal)
       }
       .softBottomEdge()
       .canvasForm()
@@ -193,6 +200,8 @@ struct SettingsDetail: View {
       case .advanced: AdvancedSettings()
       case .help: HelpPage()
       case .openSource: OpenSourcePage()
+      case .terms: LegalText(kind: .terms, card: Color.cardFill, margin: Metrics.margin).softBottomEdge().onCanvas()
+      case .policy: LegalText(kind: .privacy, card: Color.cardFill, margin: Metrics.margin).softBottomEdge().onCanvas()
       }
     }
     .pageTitle(page.title)

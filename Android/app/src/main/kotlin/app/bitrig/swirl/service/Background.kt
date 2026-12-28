@@ -1,8 +1,10 @@
 package app.bitrig.swirl.service
 
 import android.app.Application
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -19,6 +21,7 @@ import androidx.work.WorkerParameters
 import app.bitrig.swirl.MainActivity
 import app.bitrig.swirl.R
 import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.system.AppIcon
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.ui.Actions
@@ -71,6 +74,8 @@ object Background {
       override fun onStop(owner: LifecycleOwner) {
         isVisible = false
         swirl.release("interface")
+        // Not while the app is open: Android closes one whose icon changes.
+        AppIcon.follow(app, swirl.prefs.values)
       }
     })
 
@@ -83,10 +88,22 @@ object Background {
     }
     swirl.scope.launch { swirl.failed.collect(notifier::failed) }
     swirl.scope.launch {
+      combine(swirl.transfers.state, swirl.media.items) { transfers, media ->
+        if (transfers.hasLoaded && swirl.media.hasLoaded) transfers.torrents.mapTo(HashSet()) { it.id } + media.map { it.id } else null
+      }.distinctUntilChanged().collect { if (it != null) notifier.tidy(it) }
+    }
+    AppIcon.follow(app, swirl.prefs.values)
+    // The wallpaper has changed, or it's evening.
+    app.registerComponentCallbacks(object : ComponentCallbacks {
+      override fun onConfigurationChanged(newConfig: Configuration) { if (!isVisible) AppIcon.follow(app, swirl.prefs.values) }
+      @Deprecated("Android doesn't call it any more")
+      override fun onLowMemory() = Unit
+    })
+    swirl.scope.launch {
       combine(swirl.transfers.state, swirl.media.items) { _, _ -> }.conflate().collect {
         if (swirl.transfers.state.value.hasLoaded) {
           if (liveState(app).isMoving && swirl.isRunning.value) TransferService.start(app)
-          Widgets.publish(app, swirl)
+          Widgets.publish(app, swirl, isVisible)
         }
         delay(1_500)
       }

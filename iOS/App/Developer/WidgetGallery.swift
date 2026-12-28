@@ -16,7 +16,7 @@ struct WidgetGallery: View {
     let song = ActiveTransfers.Item(id: "song", name: "Sprite Fright – Soundtrack", direction: .download, progress: 1, rate: 0, goal: 8_100_000)
     return (SessionUpdate(torrents: torrents, statistics: statistics), ActiveTransfers(torrents, others: [video, song]))
   }()
-  private let state = WidgetBridge.state(for: Self.samples.update, active: Self.samples.active, alternativeSpeeds: false, includeCompleted: true)
+  private let state = SharedTransferState(Self.samples.update, media: [], active: Self.samples.active, alternativeSpeeds: false, includeCompleted: true)
   private var entry: TransfersEntry { TransfersEntry(date: .now, state: state) }
 
   var body: some View {

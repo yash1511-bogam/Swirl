@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -14,11 +15,20 @@ import androidx.media3.session.MediaSessionService
 import app.bitrig.swirl.R
 import app.bitrig.swirl.service.Channels
 import app.bitrig.swirl.store.Swirl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 
 /** Holds the player, so that sound goes on when the screen is off or another app is open. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
   private var session: MediaSession? = null
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   override fun onCreate() {
     super.onCreate()
@@ -35,6 +45,21 @@ class PlaybackService : MediaSessionService() {
     session = MediaSession.Builder(this, player).setSessionActivity(open()).build()
     setMediaNotificationProvider(
       DefaultMediaNotificationProvider.Builder(this).setChannelId(Channels.PLAYBACK).setChannelName(R.string.channel_playback).build().apply { setSmallIcon(R.drawable.ic_notification) })
+    scope.launch { watch(player) }
+  }
+
+  /** Ends with what it plays. Otherwise a deleted film goes on, and can be started again from the notification. */
+  private suspend fun watch(player: Player) {
+    val swirl = Swirl.get(this)
+    // Files can also be deleted by other apps, which nobody says anything about.
+    val ticks = flow { while (true) { emit(Unit); delay(1_000) } }
+    combine(swirl.playing, swirl.transfers.state, swirl.media.items, swirl.cloud.state, ticks) { playing, _, _, _, _ -> playing }.collect {
+      if (it == null || !it.isGone(swirl)) return@collect
+      player.stop()
+      player.clearMediaItems()
+      swirl.playing.value = null
+      stopSelf()
+    }
   }
 
   /** Goes back to the player that's already open. */
@@ -49,6 +74,8 @@ class PlaybackService : MediaSessionService() {
   }
 
   override fun onDestroy() {
+    scope.cancel()
+    Swirl.get(this).playing.value = null
     session?.run {
       player.release()
       release()

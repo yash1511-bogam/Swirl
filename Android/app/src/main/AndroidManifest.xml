@@ -52,10 +52,6 @@
         android:theme="@style/Theme.Swirl.Launch"
         android:windowSoftInputMode="adjustResize">
       <intent-filter>
-        <action android:name="android.intent.action.MAIN"/>
-        <category android:name="android.intent.category.LAUNCHER"/>
-      </intent-filter>
-      <intent-filter>
         <action android:name="android.intent.action.VIEW"/>
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
@@ -93,8 +89,34 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <data android:mimeType="application/x-bittorrent"/>
       </intent-filter>
-      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
+
+    <!-- The icon on the home screen, of which one is turned on. See AppIcon.kt. -->
+    <activity-alias
+        android:name=".Launcher"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher"
+        android:targetActivity=".MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherMaterial"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_material"
+        android:targetActivity=".MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+    </activity-alias>
+    <activity-alias android:name=".IconBell" android:enabled="false" android:exported="false" android:targetActivity=".MainActivity"/>
 
     <activity
         android:name=".player.PlayerActivity"

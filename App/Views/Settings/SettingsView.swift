@@ -11,12 +11,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
   case connection, privacy
   case advanced
   case openSource
+  case terms, policy
 
   static let storageKey = "settingsTab"
   static let app: [SettingsPane] = [.general, .appearance, .notifications, .widgets]
   static let transfers: [SettingsPane] = [.downloads, .queue, .bandwidth]
   static let network: [SettingsPane] = [.connection, .privacy, .advanced]
   static let about: [SettingsPane] = [.openSource]
+  static let legal: [SettingsPane] = [.terms, .policy]
 
   var id: String { rawValue }
   var title: String {
@@ -32,6 +34,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .privacy: String(localized: "Privacy")
     case .advanced: String(localized: "Advanced")
     case .openSource: String(localized: "Open Source")
+    case .terms: Legal.current.terms.title
+    case .policy: Legal.current.privacy.title
     }
   }
   /// Symbols of similar width, so the icons line up in the sidebar.
@@ -48,6 +52,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .privacy: "hand.raised"
     case .advanced: "slider.horizontal.3"
     case .openSource: "heart"
+    case .terms: "doc.text"
+    case .policy: "lock"
     }
   }
 }
@@ -56,13 +62,14 @@ extension SettingsPane {
   /// The same as on the other devices.
   var hue: Hue {
     switch self {
-    case .general, .advanced: .graphite
+    case .general, .advanced, .terms: .graphite
     case .appearance: .amber
     case .notifications: .coral
     case .widgets, .queue: .teal
     case .downloads, .privacy: .blue
     case .bandwidth, .connection: .sky
     case .openSource: .rose
+    case .policy: .green
     }
   }
 }
@@ -90,6 +97,8 @@ struct SettingsView: View {
       case .privacy: PrivacySettings()
       case .advanced: AdvancedSettings()
       case .openSource: OpenSourceSettings()
+      case .terms: LegalText(kind: .terms, card: Color(nsColor: .controlBackgroundColor), margin: 20)
+      case .policy: LegalText(kind: .privacy, card: Color(nsColor: .controlBackgroundColor), margin: 20)
       }
     }
     .frame(width: Self.formWidth)
@@ -128,6 +137,7 @@ private struct SettingsSidebar: View {
           Section("Transfers") { rows(SettingsPane.transfers) }
           Section("Network") { rows(SettingsPane.network) }
           Section("About") { rows(SettingsPane.about) }
+          Section("Legal") { rows(SettingsPane.legal) }
         }
         .panelSidebarList()
       }

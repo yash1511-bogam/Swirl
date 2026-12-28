@@ -686,6 +686,8 @@
   <string name="welcome">Bienvenue dans Swirl</string>
   <string name="flick_to_start">Lancez la flèche vers le bas</string>
   <string name="get_started">Commencer</string>
+  <string name="next_card">Carte suivante</string>
+  <string name="previous_card">Carte précédente</string>
   <string name="setup_detail">Choisissez ce que Swirl peut faire. Vous pourrez modifier ces choix dans Réglages.</string>
   <string name="setup_notifications_detail">Sachez quand un téléchargement se termine ou requiert votre attention.</string>
   <string name="setup_folder">Emplacement de téléchargement</string>
@@ -693,7 +695,6 @@
   <string name="setup_background">Téléchargements en arrière-plan</string>
   <string name="setup_background_detail">Android arrête la plupart des apps quand vous les quittez. Avec ceci, Swirl continue de télécharger et consomme alors plus de batterie. Rien ne tourne quand il n’y a rien à faire.</string>
   <string name="setup_haptics_detail">Ressentez des clics et de légers chocs au toucher.</string>
-  <string name="no_analytics">Swirl ne collecte jamais de données d’analyse.</string>
   <string name="storage_permission">Stockage</string>
   <string name="storage_permission_detail">Permet à Swirl d’enregistrer dans votre dossier de téléchargements.</string>
   <string name="cant_play_yet">Lecture pas encore possible</string>
@@ -834,4 +835,11 @@
   <string name="hide_sidebar">Masquer la barre latérale</string>
   <string name="gestures_menu_note">Touchez un transfert de façon prolongée pour le sélectionner, et faites glisser deux doigts pour en sélectionner plusieurs. Pour les ordonner en les faisant glisser, choisissez « %1$s » dans le menu « … ».</string>
   <string name="subtitles">Sous-titres</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">Mentions légales</string>
+  <string name="terms">Conditions générales d’utilisation</string>
+  <string name="privacy_policy">Politique de confidentialité</string>
+  <string name="last_updated">Dernière mise à jour : %1$s</string>
+  <string name="accept_terms">En utilisant Swirl, vous acceptez les documents suivants : %1$s et %2$s.</string>
 </resources>

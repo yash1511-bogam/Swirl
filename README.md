@@ -64,7 +64,7 @@ inside the app, so there's nothing else to install.
 - **iPhone and iPad** — Liquid Glass, Live Activities on the Lock Screen and in the Dynamic Island, widgets, Control
   Center controls and Shortcuts.
 - **Android** — the same look as on the iPhone, or Material You in the colours of your wallpaper if you turn it on, a live update on the lock screen and in the status bar, widgets
-  and Quick Settings tiles.
+  and Quick Settings tiles. With Material You, the app icon has the colours of your wallpaper, too.
 - **Haptics** that answer your touch, with a strength and kinds you choose.
 
 ## Install
@@ -149,6 +149,9 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 - [Releasing](Docs/RELEASE.md) — signing, notarization, updates and automatic builds
 
 ## Acknowledgements
+
+What Swirl may be used for, and what it does with your data, is in the app under **Settings › Legal** and in
+[`App/Resources/Legal`](App/Resources/Legal), in all of its languages. You alone are responsible for what you download and share.
 
 Swirl includes these open-source projects. Their licences are in the app under **Settings › Open Source**
 and in [`App/Resources/Licenses`](App/Resources/Licenses).

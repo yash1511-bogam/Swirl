@@ -13,7 +13,10 @@
 #   packages  Sparkle, until its version changes. It remembers the folder it's in, which is named after
 #             the repository, so a renamed repository starts a new one
 #   compiled  Xcode's compilation cache. It goes by what's in each file, so a new push only compiles
-#             the parts that changed. iPhones have their own, compiled-ios
+#             the parts that changed. iPhones have their own, compiled-ios, and so has Android,
+#             compiled-android, from Gradle
+#   native    What's in the Android app besides Kotlin: the engine, Python and FFmpeg, until something it's
+#             made of changes
 #   gradle    What Gradle downloads for Android, until a version changes
 name: Build
 
@@ -228,22 +231,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Everything in the app that isn't Kotlin: the engine, Python with yt-dlp, and FFmpeg. As long as nothing it's made of changes, the
+      # next steps have nothing to do, and the tools for it, 3 GB, don't have to be downloaded either.
+      - name: Restore the native part
+        id: native
+        uses: actions/cache/restore@v6
+        with:
+          path: Android/app/src/main/jniLibs
+          key: native-android-${{ hashFiles('Android/Bridge/**', 'App/Model/**', 'App/Integration/Cloud/CloudPump.swift', 'Packages/TorrentKit/Package.*', 'Packages/TorrentKit/Sources/**', 'Packages/TorrentKit/Android/**', 'Scripts/build-ffmpeg.sh', 'Scripts/fetch-media-tools.sh', 'Scripts/mobile-tools/**', 'Scripts/setup-android-build.sh') }}
+
       - name: Choose the newest Xcode
+        if: steps.native.outputs.cache-hit != 'true'
         run: |
           df -h /
           sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
           xcodebuild -version
 
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
       - name: Install the Swift SDK for Android and the NDK
+        if: steps.native.outputs.cache-hit != 'true'
         run: Scripts/setup-android-build.sh
 
       - name: Restore FFmpeg
         id: ffmpeg
+        if: steps.native.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -252,16 +262,33 @@ jobs:
           key: ffmpeg-android-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*') }}
 
       - name: Prepare Python, yt-dlp and FFmpeg
+        if: steps.native.outputs.cache-hit != 'true'
         run: Scripts/mobile-tools/prepare.sh android
 
       - name: Save FFmpeg
-        if: always() && steps.ffmpeg.outputs.cache-hit != 'true' && hashFiles('Vendor/Mobile/android/version') != ''
+        if: always() && steps.ffmpeg.outputs.cache-primary-key != '' && steps.ffmpeg.outputs.cache-hit != 'true' && hashFiles('Vendor/Mobile/android/version') != ''
         uses: actions/cache/save@v6
         with:
           path: |
             Vendor/Mobile/android
             Vendor/Mobile/libs-android
           key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: Build the engine
+        if: steps.native.outputs.cache-hit != 'true'
+        run: Android/Bridge/build.sh release
+
+      - name: Save the native part
+        if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: Android/app/src/main/jniLibs
+          key: ${{ steps.native.outputs.cache-primary-key }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
 
       - name: Restore Gradle's downloads
         id: gradle
@@ -272,11 +299,21 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('Android/gradle/libs.versions.toml', 'Android/gradle/wrapper/gradle-wrapper.properties') }}
 
+      # Every run saves its own copy, and the next one starts from the newest.
+      - name: Restore compiled code
+        id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: compiled-android-${{ hashFiles('Android/gradle/libs.versions.toml', 'Android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compiled-android-${{ hashFiles('Android/gradle/libs.versions.toml', 'Android/gradle/wrapper/gradle-wrapper.properties') }}-
+
       - name: Test, build and package
         env:
           # Sign the app. Scripts/setup-android-key.sh saves them.
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NATIVE_IS_READY: true
         run: Scripts/package-android-ci.sh "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release"
 
       - name: Save Gradle's downloads
@@ -287,6 +324,13 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
           key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+      - name: Save compiled code
+        if: always() && steps.compiled.outputs.cache-primary-key != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@v7
         with:

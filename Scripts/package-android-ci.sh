@@ -31,11 +31,16 @@ elif [ -n "${CI:-}" ]; then
   exit 1
 fi
 
-echo "▸ Preparing Python, yt-dlp and FFmpeg…"
-"$root/Scripts/mobile-tools/prepare.sh" android
+# The pipeline makes these on their own, or has them from an earlier run.
+if [ "${NATIVE_IS_READY:-}" = true ]; then
+  for part in libSwirlBridge libffmpeg libytdlp libmodules; do test -s "$root/Android/app/src/main/jniLibs/arm64-v8a/$part.so"; done
+else
+  echo "▸ Preparing Python, yt-dlp and FFmpeg…"
+  "$root/Scripts/mobile-tools/prepare.sh" android
 
-echo "▸ Building the engine…"
-"$root/Android/Bridge/build.sh" release
+  echo "▸ Building the engine…"
+  "$root/Android/Bridge/build.sh" release
+fi
 
 echo "▸ Testing, checking and building the app…"
 # The configuration isn't kept, because it would contain the key's password.

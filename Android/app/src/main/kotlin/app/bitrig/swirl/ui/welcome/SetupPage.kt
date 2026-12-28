@@ -65,6 +65,7 @@ import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
+import app.bitrig.swirl.ui.settings.Acceptance
 import app.bitrig.swirl.ui.settings.askForBackground
 import app.bitrig.swirl.ui.settings.isUnrestricted
 import app.bitrig.swirl.ui.settings.openNotificationSettings
@@ -178,9 +179,9 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
           Toggle(prefs.haptics.isOn, ::setHaptics)
         }
         if (hasMaterialYou) Step(5, isShown, R.drawable.ic_sign_appearance, stringResource(R.string.material_you), stringResource(R.string.material_you_detail), false) { Toggle(true, ::setMaterialYou) }
-        Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
-      Button(::finish, Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 60.dp)) { Text(stringResource(R.string.continue_button), style = MaterialTheme.typography.titleMedium) }
+      Button(::finish, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).heightIn(min = 60.dp)) { Text(stringResource(R.string.continue_button), style = MaterialTheme.typography.titleMedium) }
+      Acceptance(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp))
     }
   }
 }

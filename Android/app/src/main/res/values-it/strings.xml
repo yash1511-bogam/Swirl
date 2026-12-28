@@ -686,6 +686,8 @@
   <string name="welcome">Benvenuto in Swirl</string>
   <string name="flick_to_start">Lancia la freccia verso il basso</string>
   <string name="get_started">Inizia</string>
+  <string name="next_card">Scheda successiva</string>
+  <string name="previous_card">Scheda precedente</string>
   <string name="setup_detail">Scegli cosa può fare Swirl. Potrai modificare tutto in seguito nelle Impostazioni.</string>
   <string name="setup_notifications_detail">Scopri quando un download è completato o richiede attenzione.</string>
   <string name="setup_folder">Posizione dei download</string>
@@ -693,7 +695,6 @@
   <string name="setup_background">Download in background</string>
   <string name="setup_background_detail">Android interrompe la maggior parte delle app quando le lasci. Con questa opzione Swirl continua a scaricare, usando più batteria mentre lo fa. Se non c’è nulla da fare, non resta attivo nulla.</string>
   <string name="setup_haptics_detail">Senti clic e tocchi leggeri quando tocchi le cose.</string>
-  <string name="no_analytics">Swirl non raccoglie mai dati di analisi.</string>
   <string name="storage_permission">Archiviazione</string>
   <string name="storage_permission_detail">Permette a Swirl di salvare nella cartella dei download.</string>
   <string name="cant_play_yet">Non ancora riproducibile</string>
@@ -834,4 +835,11 @@
   <string name="hide_sidebar">Nascondi barra laterale</string>
   <string name="gestures_menu_note">Tocca e tieni premuto un trasferimento per selezionarlo e trascina con due dita per selezionarne diversi. Per ordinarli trascinandoli, scegli “%1$s” nel menu “…”.</string>
   <string name="subtitles">Sottotitoli</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">Note legali</string>
+  <string name="terms">Termini e condizioni</string>
+  <string name="privacy_policy">Informativa sulla privacy</string>
+  <string name="last_updated">Ultimo aggiornamento: %1$s</string>
+  <string name="accept_terms">Usando Swirl accetti quanto segue: %1$s e %2$s.</string>
 </resources>

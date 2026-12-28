@@ -68,6 +68,14 @@ class PlayerActivity : ComponentActivity() {
         if (request != null && controller.currentMediaItem?.mediaId != request.toString()) load()
       }, MoreExecutors.directExecutor())
     }
+    // What it plays was deleted. A small window over other apps closes too.
+    lifecycleScope.launch {
+      var last: Playing? = null
+      swirl.playing.collect {
+        if (it == null && last?.request == request) finishAndRemoveTask()
+        last = it
+      }
+    }
     setContent {
       val prefs by swirl.prefs.state.collectAsStateWithLifecycle()
       SwirlTheme(prefs, "dark", { swirl.prefs.values.haptics }) {
@@ -111,6 +119,7 @@ class PlayerActivity : ComponentActivity() {
           return@launch
         }
         address = found
+        swirl.playing.value = Playing(wanted, found)
         val position = if (hasRetried) player.currentPosition else 0
         player.setMediaItem(
           MediaItem.Builder().setMediaId(wanted.toString()).setUri(found.uri()).setMimeType(found.type.takeIf { it != "video/mp4" })
@@ -203,6 +212,7 @@ class PlayerActivity : ComponentActivity() {
         stop()
         clearMediaItems()
       }
+      swirl.playing.value = null
       stopStream()
     }
     player?.removeListener(events)

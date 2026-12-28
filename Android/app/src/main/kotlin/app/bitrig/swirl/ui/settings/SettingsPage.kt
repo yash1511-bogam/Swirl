@@ -62,6 +62,8 @@ enum class Pane(val title: Int, val icon: Int, val hue: Hue) {
   advanced(R.string.advanced, R.drawable.ic_sign_advanced, Hue.Graphite),
   help(R.string.swirl_help, R.drawable.ic_sign_help, Hue.Amber),
   openSource(R.string.open_source, R.drawable.ic_sign_source, Hue.Rose),
+  terms(R.string.terms, R.drawable.ic_sign_terms, Hue.Graphite),
+  policy(R.string.privacy_policy, R.drawable.ic_sign_policy, Hue.Green),
 }
 
 /** @param beside The page that's open beside this one, where there's room for it. */
@@ -77,6 +79,7 @@ fun SettingsPage(app: AppModel, beside: String?) {
     item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
     item("network") { Panes(app, beside, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
     item("about") { Panes(app, beside, R.string.about_section, listOf(Pane.help, Pane.openSource)) }
+    item("legal") { Panes(app, beside, R.string.legal_section, listOf(Pane.terms, Pane.policy)) }
     item("storage") { StorageRow(app, if (isMaterial) Modifier.readable().padding(horizontal = 16.dp, vertical = 8.dp) else Modifier.readable()) }
   }
 }
@@ -153,6 +156,8 @@ fun SettingsSection(app: AppModel, name: String, back: (() -> Unit)?) {
     Pane.advanced -> AdvancedSettings(app, back)
     Pane.help -> HelpPage(back)
     Pane.openSource -> OpenSourcePage(back)
+    Pane.terms -> TermsPage(back)
+    Pane.policy -> PolicyPage(back)
     null -> Unit
   }
 }

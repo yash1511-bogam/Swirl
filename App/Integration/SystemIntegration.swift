@@ -1,4 +1,5 @@
 import AppKit
+import MediaKit
 import SwiftUI
 import TorrentEngine
 import UserNotifications
@@ -64,68 +65,17 @@ enum DefaultTorrentApp {
   }
 }
 
-/// Publishes the shared transfer summary for widgets, the control and Shortcuts.
-///
-/// Respects WidgetKit's refresh budget: timelines reload immediately for meaningful changes
-/// (a transfer added, finished or paused) and at most once a minute for progress.
+/// Publishes the shared transfer summary for widgets, the control and Shortcuts. See `WidgetPace` for when.
 @MainActor
 final class WidgetBridge {
-  private var lastSignature = ""
-  private var lastWrite = Date.distantPast
-  private var lastReload = Date.distantPast
+  private let pace = WidgetPace()
 
-  func publish(_ update: SessionUpdate, alternativeSpeeds: Bool, includeCompleted: Bool) {
-    let torrents = update.torrents
-    func transfer(_ t: TorrentSnapshot) -> SharedTransferState.Transfer {
-      SharedTransferState.Transfer(
-        id: t.id.rawValue, name: t.name, progress: t.progress, downloadRate: t.downloadRate, uploadRate: t.uploadRate,
-        eta: t.eta, activity: t.activity.rawValue, isPaused: t.activity == .paused || t.activity == .stopped,
-        isComplete: t.isComplete)
-    }
-    let downloading = torrents.filter { $0.activity == .downloading || $0.activity == .fetchingMetadata }
-    let wanted = downloading.reduce(Int64(0)) { $0 + $1.wantedSize }
-    let ordered = torrents.sorted { a, b in
-      let ra = a.activity == .downloading ? 0 : (a.activity.isActive ? 1 : 2)
-      let rb = b.activity == .downloading ? 0 : (b.activity.isActive ? 1 : 2)
-      return ra != rb ? ra < rb : a.downloadRate + a.uploadRate > b.downloadRate + b.uploadRate
-    }
-    var state = SharedTransferState()
-    state.downloadRate = update.statistics.downloadRate
-    state.uploadRate = update.statistics.uploadRate
-    state.activeCount = torrents.filter { $0.activity.isActive }.count
-    state.downloadingCount = downloading.count
-    state.seedingCount = torrents.filter { $0.activity == .seeding }.count
-    state.queuedCount = torrents.filter { $0.activity.isQueued }.count
-    state.pausedCount = torrents.filter { $0.activity == .paused || $0.activity == .stopped }.count
-    state.completedCount = torrents.filter(\.isComplete).count
-    state.totalCount = torrents.count
-    state.overallProgress =
-      wanted > 0 ? Double(downloading.reduce(Int64(0)) { $0 + $1.completedSize }) / Double(wanted) : nil
-    state.alternativeSpeeds = alternativeSpeeds
-    state.sessionDownloaded = update.statistics.sessionDownloaded
-    state.sessionUploaded = update.statistics.sessionUploaded
-    state.appIsRunning = true
-    state.transfers = ordered.filter { !$0.isComplete || $0.activity.isActive }.prefix(8).map(transfer)
-    if includeCompleted {
-      state.recentlyCompleted = torrents.filter { $0.completedDate != nil }
-        .sorted { ($0.completedDate ?? .distantPast) > ($1.completedDate ?? .distantPast) }
-        .prefix(4).map(transfer)
-    }
-
-    let signature = torrents.map { "\($0.id.rawValue):\($0.activity.rawValue):\($0.isComplete)" }.joined(separator: ",")
-      + "|\(alternativeSpeeds)|\(includeCompleted)|\(state.downloadRate >= 1)|\(state.uploadRate >= 1)"
-    let now = Date()
-    let meaningful = signature != lastSignature
-    if meaningful || now.timeIntervalSince(lastWrite) > 10 {
-      state.write()
-      lastWrite = now
-    }
-    if meaningful || (state.activeCount > 0 && now.timeIntervalSince(lastReload) > 60) {
-      lastSignature = signature
-      lastReload = now
-      WidgetCenter.shared.reloadAllTimelines()
-      ControlCenter.shared.reloadAllControls()
-    }
+  func publish(_ update: SessionUpdate, media: [MediaItem], active: ActiveTransfers, alternativeSpeeds: Bool, includeCompleted: Bool) {
+    let state = SharedTransferState(update, media: media, active: active, alternativeSpeeds: alternativeSpeeds, includeCompleted: includeCompleted)
+    // They can lie on the desktop beside the app, where everyone sees whether both say the same.
+    guard pace.publish(state, pause: 15) else { return }
+    WidgetCenter.shared.reloadAllTimelines()
+    ControlCenter.shared.reloadAllControls()
   }
 
   /// Ends a widget process left over from before an update, then has the new one draw every widget again.
@@ -195,6 +145,18 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
 
   var authorizationStatus: UNAuthorizationStatus {
     get async { await center.notificationSettings().authorizationStatus }
+  }
+
+  /// Takes away what was said about downloads that aren't there any more: there's nothing left to play, open or share.
+  func tidy(_ ids: Set<String>) {
+    center.getDeliveredNotifications { shown in
+      let gone = shown.filter { note in
+        let info = note.request.content.userInfo
+        guard let id = info["torrent"] as? String ?? info["media"] as? String else { return false }
+        return !ids.contains(id)
+      }
+      if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier)) }
+    }
   }
 
   func post(title: String, body: String, id: TorrentID, sound: Bool, category: String? = nil) {

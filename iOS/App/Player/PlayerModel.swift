@@ -55,6 +55,16 @@ final class PlayerModel {
 
   var isAudio: Bool { request.isAudio }
 
+  /// Whether what it plays is still in the app. A file that's open could be played on after it was deleted, from the Lock Screen as well.
+  var isListed: Bool {
+    switch request.source {
+    case .file(let url): FileManager.default.fileExists(atPath: url.path)
+    case .torrent(let id, _): app.store.torrents.contains { $0.id.rawValue == id }
+    case .media(let id): app.media.items.contains { $0.id == id }
+    case .cloud(let location, _): app.cloud.account(location.account) != nil
+    }
+  }
+
   // MARK: Opening
 
   func open() async {
@@ -142,6 +152,7 @@ final class PlayerModel {
     if let observer { player?.removeTimeObserver(observer) }
     observer = nil
     player?.pause()
+    player?.replaceCurrentItem(with: nil)
     player = nil
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     let remote = MPRemoteCommandCenter.shared()

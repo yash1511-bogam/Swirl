@@ -2,6 +2,7 @@ package app.bitrig.swirl.ui.welcome
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,9 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,11 +44,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -59,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -70,13 +69,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
+import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.rubber
+import app.bitrig.swirl.feel.unless
+import app.bitrig.swirl.glass.LocalLight
 import app.bitrig.swirl.ui.parts.Button
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.Sign
@@ -84,36 +88,34 @@ import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.floats
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.paper
+import app.bitrig.swirl.ui.settings.Acceptance
 import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.LocalTones
 import app.bitrig.swirl.ui.theme.between
 import app.bitrig.swirl.ui.theme.table
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** One thing to choose before the app is used for the first time. */
 class SetupCard(val icon: Int, val hue: Hue, val title: String, val detail: String, val isDone: Boolean = false, val control: @Composable ColumnScope.() -> Unit)
 
-/** The first choices, one card at a time, as on the iPhone. On an open foldable the greeting has one side of the fold, and they have the other. */
+/** The first choices on a pile of cards, as on the iPhone. On an open foldable the greeting has one side of the fold, and they have the other. */
 @Composable
 fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> Unit, finish: () -> Unit) {
-  val haptics = LocalHaptics.current
   val scope = rememberCoroutineScope()
-  val pager = rememberPagerState { cards.size }
-  // The button moves them too, and that isn't felt.
-  LaunchedEffect(pager) {
-    var isTouched = false
-    launch { pager.interactionSource.interactions.collect { isTouched = true } }
-    snapshotFlow { pager.currentPage }.drop(1).collect { if (isTouched && pager.isScrollInProgress) haptics.select() }
-  }
+  val isReduced = LocalReduceMotion.current
+  val stack = rememberStack(cards.size)
+  // The pile comes up from below, once the arrow has arrived.
+  val arrival = remember { Animatable(0f) }
+  LaunchedEffect(isShown) { if (isShown) arrival.animateTo(1f, spring<Float>(0.8f, 160f).unless(isReduced)) }
   val greeting = @Composable {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      LayeredArrow(84.dp, Modifier.onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
-      Text(stringResource(R.string.welcome), Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+      LayeredArrow(76.dp, Modifier.onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
+      Text(stringResource(R.string.welcome), Modifier.padding(top = 14.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
       Text(
         stringResource(R.string.setup_detail), Modifier.widthIn(max = 420.dp).padding(horizontal = 36.dp).padding(top = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodyMedium)
@@ -130,100 +132,114 @@ fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> U
     BoxWithConstraints(
       when {
         fold == null -> Modifier.fillMaxSize().windowInsetsPadding(insets)
-        fold.isUpright -> Modifier.fillMaxSize().padding(start = fold.end).windowInsetsPadding(insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+        // A card that's thrown ends at the fold, not on the other side of it.
+        fold.isUpright -> Modifier.fillMaxSize().padding(start = fold.end).clipToBounds().windowInsetsPadding(insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
         else -> Modifier.fillMaxSize().padding(top = fold.end).windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
       }
     ) {
       // The cards need the room more than the words above them do.
-      val isShort = maxHeight < 600.dp || hasLargeText
+      val isShort = maxHeight < 620.dp || hasLargeText
       // Half of a foldable, or the small outside of a flip phone.
       val isLow = maxHeight < 480.dp
       val isTiny = maxHeight < 360.dp
-      val side = ((maxWidth - 420.dp) / 2).coerceAtLeast(28.dp)
+      val width = (maxWidth - 48.dp).coerceAtMost(400.dp)
       Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (fold != null) Unit
-        else if (!isShort) Box(Modifier.padding(top = 20.dp)) { greeting() }
+        else if (!isShort) Box(Modifier.padding(top = 16.dp)) { greeting() }
         else LaunchedEffect(Unit) { arrowPlaced(Rect.Zero) }
-        HorizontalPager(
-          pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = side), pageSpacing = 12.dp, beyondViewportPageCount = 1,
-          // A short push is enough for the next card. It arrives with the speed it was given and comes to rest without swinging.
-          flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = arriving, snapPositionalThreshold = 0.22f)) { page ->
-          // How far this card is from the middle, for each picture anew without making the card again.
-          fun away() = (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-          Box(Modifier.fillMaxSize(), Alignment.Center) {
-            DeckCard(cards[page], isLow, ::away, Modifier.graphicsLayer {
-              val far = away().absoluteValue
-              scaleX = 1 - far * 0.05f
-              scaleY = scaleX
-              alpha = 1 - far * 0.45f
-            })
-          }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+          val margin = if (isLow) 10.dp else 22.dp
+          val height = (maxHeight - stackRoom - margin * 2).coerceAtMost(520.dp)
+          CardStack(
+            stack, width, height, 32.dp, Modifier.fillMaxWidth().height(height + stackRoom).graphicsLayer {
+              translationY = (1 - arrival.value) * 90.dp.toPx()
+              alpha = arrival.value.coerceIn(0f, 1f)
+            }, stringResource(R.string.next_card), stringResource(R.string.previous_card)) { index, gone -> DeckCard(cards[index], isLow, height, index == stack.top, gone) }
         }
         // The dots go along with the finger, too.
         val here = MaterialTheme.colorScheme.primary
         val elsewhere = LocalTones.current.off
-        Canvas(Modifier.padding(bottom = if (isLow) 12.dp else 16.dp).size(16.dp * cards.size + 8.dp, 8.dp).clearAndSetSemantics {}) {
+        Canvas(Modifier.padding(bottom = if (isLow) 10.dp else 16.dp).size(16.dp * cards.size + 8.dp, 8.dp).clearAndSetSemantics {}) {
           val dot = 8.dp.toPx()
           var x = 0f
           cards.indices.forEach { index ->
-            val near = 1 - (pager.currentPage + pager.currentPageOffsetFraction - index).absoluteValue.coerceAtMost(1f)
+            val near = 1 - (stack.position - index).absoluteValue.coerceAtMost(1f)
             val wide = dot * (1 + near)
             drawRoundRect(lerp(elsewhere, here, near), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x - wide else x, 0f), Size(wide, dot), CornerRadius(dot / 2))
             x += wide + dot
           }
         }
-        val isLast = pager.currentPage == cards.lastIndex
+        val isLast = stack.top == cards.lastIndex
         Button(
-          {
-            if (isLast) finish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1, animationSpec = arriving) }
-          }, Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 58.dp)) { Text(stringResource(if (isLast) R.string.start_using else R.string.continue_button)) }
-        if (isTiny) Spacer(Modifier.height(12.dp))
-        else Text(stringResource(R.string.no_analytics), Modifier.padding(top = 12.dp, bottom = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+          { if (isLast) finish() else scope.launch { stack.show(stack.top + 1, isReduced) } },
+          Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = if (isTiny) 48.dp else 58.dp)) { Text(stringResource(if (isLast) R.string.start_using else R.string.continue_button)) }
+        Acceptance(Modifier.widthIn(max = 520.dp).padding(horizontal = 24.dp, vertical = if (isTiny) 6.dp else 12.dp))
       }
     }
   }
 }
 
-/** How a card comes to rest. */
-private val arriving = spring<Float>(dampingRatio = 0.92f, stiffness = 340f)
-
 /**
- * All of them are the same size, with their buttons on the same line, whatever they say.
+ * All of them are the same size, with their signs, words and buttons on the same lines, whatever they say.
  * @param isLow Puts the sign beside the words, where there isn't much height.
- * @param away How far it is from the middle, -1 to 1.
+ * @param isTop Whether it's the one that lies on top.
+ * @param gone How far it's from there: up to 1 while it goes, and below 0 while it waits.
  */
 @Composable
-private fun DeckCard(card: SetupCard, isLow: Boolean, away: () -> Float, modifier: Modifier) = BoxWithConstraints(Modifier.padding(vertical = if (isLow) 12.dp else 24.dp)) {
-  val edge = if (isLow) 20.dp else 24.dp
-  val tall = maxHeight.coerceAtMost(440.dp)
+private fun DeckCard(card: SetupCard, isLow: Boolean, height: Dp, isTop: Boolean, gone: () -> Float) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-  // The sign is a little nearer than the card, so it goes a little further.
-  val near = Modifier.graphicsLayer { translationX = -away() * 22.dp.toPx() }
-  Column(
-    modifier.height(tall).fillMaxWidth().paper(RoundedCornerShape(34.dp)).verticalScroll(rememberScrollState()).heightIn(min = tall).padding(edge),
-    Arrangement.SpaceBetween, Alignment.CenterHorizontally,
-  ) {
-    if (isLow) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-      Sign(card.icon, card.hue, near, 48.dp)
-      Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxSize().paper(RoundedCornerShape(32.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    if (isLow) Row(Modifier.weight(1f).fillMaxWidth().padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+      Sheets(card, 60.dp, isTop, gone, Modifier.padding(12.dp))
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
         Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
         Text(card.detail, color = quiet, style = MaterialTheme.typography.bodyMedium)
       }
     } else {
-      Spacer(Modifier)
-      Column(Modifier.padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Sign(card.icon, card.hue, near, 72.dp)
-        Text(card.title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
-        Text(card.detail, Modifier.padding(top = 8.dp), quiet, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+      Box(Modifier.fillMaxWidth().height(height * 0.42f).clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) {
+        Sheets(card, (height * 0.2f).coerceIn(64.dp, 104.dp), isTop, gone)
+      }
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 20.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+        Text(card.detail, Modifier.padding(top = 6.dp), quiet, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
       }
     }
-    if (card.isDone) {
-      Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+      if (card.isDone) Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val color = LocalStatusColors.current.upload
         Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(22.dp), color)
         Text(stringResource(R.string.allowed), color = color, style = MaterialTheme.typography.titleMedium)
-      }
-    } else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally, card.control)
+      } else card.control(this)
+    }
+  }
+}
+
+/**
+ * What a card is about, on sheets of paper that are twisted against each other, like the arrows of the icon. They fan out when the card comes to lie on
+ * top, turn on as it goes, and shift against each other as the phone is tilted.
+ */
+@Composable
+private fun Sheets(card: SetupCard, size: Dp, isTop: Boolean, gone: () -> Float, modifier: Modifier = Modifier) {
+  val color = card.hue.color
+  val isReduced = LocalReduceMotion.current
+  val light = LocalLight.current
+  val still = remember { light.value }
+  val fan by animateFloatAsState(if (isTop) 1f else 0.25f, spring<Float>(0.58f, 130f).unless(isReduced), label = "fan")
+  val shape = RoundedCornerShape(size * 0.3f)
+  Box(modifier, Alignment.Center) {
+    for (depth in 3 downTo 1) Box(
+      Modifier.size(size).graphicsLayer {
+        rotationZ = depth * (13f * fan + gone().coerceIn(-1f, 1f) * 18f)
+        scaleX = 1 + depth * 0.06f * fan
+        scaleY = scaleX
+        translationX = (light.value.x - still.x) * depth * 5.dp.toPx()
+        translationY = (light.value.y - still.y) * depth * 5.dp.toPx()
+      }.background(color.copy(alpha = 0.34f - depth * 0.07f), shape))
+    Box(
+      Modifier.size(size).graphicsLayer { rotationZ = gone().coerceIn(-1f, 1f) * 6f }
+        .dropShadow(shape, Shadow(radius = 14.dp, color = Color.Black, alpha = if (LocalIsDark.current) 0.35f else 0.14f, offset = DpOffset(0.dp, 5.dp)))
+        .background(if (LocalIsDark.current) MaterialTheme.colorScheme.surfaceContainerHighest else Color.White, shape), Alignment.Center,
+    ) { Sign(card.icon, card.hue, size = size * 0.54f) }
   }
 }
 

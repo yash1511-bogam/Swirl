@@ -40,6 +40,20 @@ struct SharedTransferState: Codable, Sendable, Hashable {
     var activity: String
     var isPaused: Bool
     var isComplete: Bool
+    /// A video or music from the web, rather than a torrent. Not in what an older version wrote.
+    var isMedia: Bool?
+
+    /// Opens it in the app.
+    var link: URL { URL(string: isMedia == true ? "swirl://media" : "swirl://transfer/\(id)") ?? URL(string: "swirl://open")! }
+
+    /// Where it will be if it goes on as it does now. It isn't there before the app says so.
+    func advanced(by seconds: TimeInterval) -> Transfer {
+      guard !isPaused, !isComplete, activity == "downloading", let eta, eta > 0 else { return self }
+      var next = self
+      next.progress = min(progress + (1 - progress) * min(seconds / eta, 1), max(progress, 0.99))
+      next.eta = max(eta - seconds, 1)
+      return next
+    }
   }
 
   static let version = 1
@@ -80,6 +94,35 @@ struct SharedTransferState: Codable, Sendable, Hashable {
     var state = self
     state.stop()
     return state
+  }
+
+  /// How long until everything has arrived that's on its way.
+  var remaining: TimeInterval? { transfers.filter { !$0.isComplete && !$0.isPaused }.compactMap(\.eta).max() }
+
+  /// Where everything will be if it goes on as it does now.
+  func advanced(by seconds: TimeInterval) -> SharedTransferState {
+    guard appIsRunning, seconds > 0 else { return self }
+    var state = self
+    for index in transfers.indices { state.transfers[index] = transfers[index].advanced(by: seconds) }
+    if let progress = overallProgress, let remaining, remaining > 0 {
+      state.overallProgress = min(progress + (1 - progress) * min(seconds / remaining, 1), max(progress, 0.99))
+    }
+    return state
+  }
+
+  /// Whether someone would notice that this isn't what's shown.
+  func isFar(from shown: SharedTransferState) -> Bool {
+    func differs(_ a: Double, _ b: Double) -> Bool { abs(a - b) > max(max(a, b) * 0.25, 20_000) }
+    if differs(downloadRate, shown.downloadRate) || differs(uploadRate, shown.uploadRate) || abs((overallProgress ?? 0) - (shown.overallProgress ?? 0)) > 0.02 { return true }
+    return zip(transfers.prefix(5), shown.transfers.prefix(5)).contains { $0.id != $1.id || abs($0.progress - $1.progress) > 0.02 }
+  }
+
+  /// What a widget shows from now on, until it hears from the app again: the bars move and the time goes down, without asking the app.
+  func timeline(from now: Date = .now) -> [(date: Date, state: SharedTransferState)] {
+    let state = current(at: now), age = max(now.timeIntervalSince(updated), 0)
+    guard state.appIsRunning, state.transfers.contains(where: { $0.advanced(by: 10) != $0 }) else { return [(now, state)] }
+    let steps = Array(stride(from: 0.0, to: 120, by: 10)) + Array(stride(from: 120.0, through: 600, by: 30))
+    return steps.map { (now + $0, state.advanced(by: age + $0)) }
   }
 
   /// The state once the app has quit.

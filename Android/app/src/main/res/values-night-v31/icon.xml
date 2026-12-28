@@ -1,0 +1,10 @@
+<resources>
+  <!-- The app icon in the colours of the wallpaper, in the dark. -->
+  <color name="icon_back">@android:color/system_accent1_800</color>
+  <color name="icon_layer_1">@android:color/system_accent1_600</color>
+  <color name="icon_layer_2">@android:color/system_accent1_500</color>
+  <color name="icon_layer_3">@android:color/system_accent1_400</color>
+  <color name="icon_layer_4">@android:color/system_accent1_300</color>
+  <color name="icon_layer_5">@android:color/system_accent1_200</color>
+  <color name="icon_layer_6">@android:color/system_accent1_50</color>
+</resources>

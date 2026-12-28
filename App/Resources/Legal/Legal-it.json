@@ -1,0 +1,241 @@
+{
+  "updated": "2026-12-28",
+  "terms": {
+    "title": "Termini e condizioni",
+    "intro": "I presenti Termini e condizioni disciplinano l’uso di Swirl su tutti i dispositivi per i quali è disponibile. Si prega di leggerli attentamente prima di utilizzare l’app.",
+    "sections": [
+      {
+        "title": "Accettazione dei Termini",
+        "body": [
+          "Installando, aprendo o utilizzando Swirl, l’utente conferma di aver letto, compreso e accettato i presenti Termini e l’Informativa sulla privacy. Se non li accetta, l’utente è tenuto a non utilizzare l’app e a rimuoverla dal proprio dispositivo.",
+          "Nei presenti Termini, «Swirl» e «l’app» indicano il software stesso, compresi i relativi widget, estensioni e aggiornamenti. «Noi» e «ci» indicano gli sviluppatori di Swirl. «Contenuti» indica qualsiasi file, flusso, link, feed o altro dato che l’utente trova, scarica, riproduce, archivia o condivide con l’app."
+        ]
+      },
+      {
+        "title": "Che cos’è Swirl",
+        "body": [
+          "Swirl è uno strumento di uso generale per il trasferimento di file. Supporta il protocollo BitTorrent, i download da siti web, i feed RSS e i servizi di archiviazione collegati dall’utente stesso.",
+          "Swirl non ospita, non indicizza, non fornisce, non consiglia, non vende e non esamina Contenuti. Non dispone di un catalogo né di un servizio di ricerca. È esclusivamente l’utente a decidere che cosa trasferire, da quale fonte e dove salvarlo."
+        ]
+      },
+      {
+        "title": "Licenza d’uso dell’app",
+        "body": [
+          "Concediamo all’utente una licenza personale, non esclusiva, revocabile e gratuita per installare e utilizzare Swirl in conformità ai presenti Termini.",
+          "Swirl contiene componenti open source. Ciascuno di essi resta soggetto alla propria licenza, consultabile in Impostazioni alla voce «Open source». Nessuna disposizione dei presenti Termini limita i diritti conferiti all’utente da tali licenze."
+        ]
+      },
+      {
+        "title": "Responsabilità dell’utente per i Contenuti",
+        "body": [
+          "L’utente è l’unico responsabile di tutti i Contenuti che scarica, carica, riproduce, archivia o condivide, nonché delle conseguenze che ne derivano. L’utente conferma che, per tutti questi Contenuti, ricorre almeno una delle seguenti condizioni:",
+          "- L’utente ne è proprietario o detiene i diritti necessari.",
+          "- Il titolare dei diritti ha concesso all’utente la propria autorizzazione, ad esempio mediante una licenza aperta.",
+          "- I Contenuti sono di pubblico dominio, oppure la legge applicabile all’utente consente espressamente l’uso che ne viene fatto."
+        ]
+      },
+      {
+        "title": "Rispetto della legge",
+        "body": [
+          "Le leggi in materia di condivisione di file, diritto d’autore, download, crittografia e materiali online variano da Paese a Paese e, in alcuni casi, da regione a regione. È responsabilità dell’utente conoscere e rispettare le leggi, i regolamenti e le disposizioni applicabili nel luogo in cui risiede e in quello in cui utilizza l’app, nonché le regole del proprio fornitore di accesso a Internet, datore di lavoro, istituto scolastico o gestore di rete.",
+          "Se nel luogo in cui l’utente si trova l’uso di software di questo tipo, o di una sua parte, è limitato o vietato, l’utente non deve utilizzarvi l’app o la parte in questione. Chi utilizza Swirl in modo illecito lo fa a proprio rischio e ne assume la responsabilità esclusiva, compresa ogni eventuale responsabilità civile o penale."
+        ]
+      },
+      {
+        "title": "Usi vietati",
+        "body": [
+          "È vietato utilizzare Swirl per:",
+          "- Violare il diritto d’autore, i marchi, la riservatezza o qualsiasi altro diritto di terzi.",
+          "- Procurarsi, archiviare o distribuire Contenuti illeciti, in particolare qualsiasi materiale che sfrutti sessualmente i minori o li metta in pericolo.",
+          "- Eludere sistemi di gestione dei diritti digitali, paywall, controlli di accesso o altre misure tecnologiche di protezione, ove ciò non sia consentito.",
+          "- Distribuire malware oppure compromettere il funzionamento di dispositivi, reti, account o servizi, sovraccaricarli o accedervi senza autorizzazione.",
+          "- Violare le condizioni di un sito web o di un servizio da cui si scaricano o su cui si caricano dati.",
+          "- Violare controlli sulle esportazioni, sanzioni o qualsiasi altra legge applicabile."
+        ]
+      },
+      {
+        "title": "Trasferimenti peer-to-peer",
+        "body": [
+          "BitTorrent è una tecnologia peer-to-peer. Finché un torrent è attivo, l’app si collega direttamente ad altri partecipanti e l’indirizzo IP dell’utente è visibile a questi ultimi, ai tracker e a chiunque monitori la rete.",
+          "Salvo che l’utente limiti o interrompa il caricamento, l’app carica inoltre parti di un torrent verso altri partecipanti, sia durante sia dopo il download. In molti Paesi il caricamento è considerato distribuzione ed è trattato con maggiore severità rispetto al download. Prima di avviare un torrent, l’utente deve accertarsi di avere il diritto di condividere i Contenuti."
+        ]
+      },
+      {
+        "title": "Download da siti web",
+        "body": [
+          "Swirl può salvare video, audio e altri file a partire dai link forniti dall’utente. La liceità di tale operazione dipende dalle condizioni del sito web, dai diritti sui Contenuti e dalla legge applicabile all’utente. È consentito scaricare solo ciò che si è autorizzati a scaricare.",
+          "I siti web possono modificare o bloccare l’accesso in qualsiasi momento. Non garantiamo che un determinato sito web sia o resti supportato; non siamo affiliati ad alcuno di essi, né da essi approvati."
+        ]
+      },
+      {
+        "title": "Spazio cloud e altri servizi",
+        "body": [
+          "Se l’utente collega un account di archiviazione, un server o un feed, il relativo uso è disciplinato dalle condizioni e dai prezzi del rispettivo fornitore. L’utente è responsabile del proprio account, delle autorizzazioni associate alle chiavi inserite, della loro custodia e di eventuali addebiti per archiviazione, richieste o traffico.",
+          "Non abbiamo alcun controllo su tali servizi e non rispondiamo della loro disponibilità, della loro sicurezza, di ciò che contengono o del loro operato."
+        ]
+      },
+      {
+        "title": "Costi dei dati, batteria e spazio di archiviazione",
+        "body": [
+          "I trasferimenti possono consumare grandi quantità di dati, batteria e spazio di archiviazione. L’operatore di telefonia mobile o il fornitore di accesso a Internet può addebitare all’utente il traffico dati. Per controllare i consumi, utilizzare le impostazioni relative ai dati mobili, ai limiti di velocità e all’attività in background."
+        ]
+      },
+      {
+        "title": "Sicurezza dei file",
+        "body": [
+          "Non controlliamo, non analizziamo e non verifichiamo i Contenuti. I file provenienti da Internet possono essere dannosi, ingannevoli o danneggiati. Si raccomanda di procurarseli solo da fonti attendibili, di utilizzare un software di sicurezza adeguato e di conservare copie di backup di tutto ciò che è importante.",
+          "Quando l’utente sceglie di eliminare i file insieme a un trasferimento, questi possono essere rimossi definitivamente e potrebbe non essere possibile recuperarli."
+        ]
+      },
+      {
+        "title": "Reclami in materia di diritto d’autore",
+        "body": [
+          "Rispettiamo la proprietà intellettuale e ci aspettiamo che chiunque utilizzi Swirl faccia altrettanto. Poiché l’app non ospita, non archivia e non indicizza Contenuti, non possiamo rimuoverli né bloccarli. I reclami relativi ai Contenuti devono essere rivolti a chi li ospita o li distribuisce."
+        ]
+      },
+      {
+        "title": "Requisiti di età",
+        "body": [
+          "L’utente deve avere l’età richiesta dalla legge del proprio Paese per accettare validamente i presenti Termini. In caso contrario, può utilizzare Swirl solo con il consenso e sotto la supervisione di un genitore o di un tutore legale, che accetta i presenti Termini per suo conto."
+        ]
+      },
+      {
+        "title": "Aggiornamenti e disponibilità",
+        "body": [
+          "Possiamo modificare, aggiungere, sospendere o rimuovere funzionalità, nonché cessare lo sviluppo o la distribuzione dell’app in qualsiasi momento. Gli aggiornamenti possono essere necessari per motivi di sicurezza o affinché l’app continui a funzionare. Non siamo tenuti a fornire assistenza, manutenzione o aggiornamenti."
+        ]
+      },
+      {
+        "title": "Esclusione di garanzie",
+        "body": [
+          "Swirl è fornito «così com’è» e «come disponibile», senza garanzie di alcun tipo, siano esse esplicite, implicite o previste dalla legge. Nella misura massima consentita dalla legge, tale esclusione comprende ogni garanzia di commerciabilità, idoneità a uno scopo particolare, accuratezza, non violazione di diritti altrui, sicurezza e funzionamento ininterrotto o privo di errori."
+        ]
+      },
+      {
+        "title": "Limitazione di responsabilità",
+        "body": [
+          "Nella misura massima consentita dalla legge, non rispondiamo di danni indiretti, incidentali, speciali, consequenziali o punitivi, né della perdita di dati, profitti, ricavi, reputazione o opportunità commerciali, derivanti da o connessi all’uso dell’app da parte dell’utente, all’impossibilità di utilizzarla oppure ai Contenuti o ai servizi a cui l’utente accede tramite l’app.",
+          "Quanto precede vale anche per le pretese, le multe, le sanzioni e le spese legali derivanti dall’uso illecito dell’app da parte dell’utente o dalla violazione dei presenti Termini da parte dello stesso."
+        ]
+      },
+      {
+        "title": "Manleva",
+        "body": [
+          "Nella misura consentita dalla legge, l’utente si impegna a manlevarci e a tenerci indenni da qualsiasi pretesa, danno, responsabilità, costo o spesa, comprese le spese legali ragionevoli, derivanti dai propri Contenuti, dal proprio uso dell’app, dalla violazione dei presenti Termini o dalla violazione di qualsiasi legge o dei diritti di terzi."
+        ]
+      },
+      {
+        "title": "Diritti previsti dalla legge",
+        "body": [
+          "Alcuni Paesi non ammettono determinate esclusioni o limitazioni. Nessuna disposizione dei presenti Termini esclude o limita la responsabilità che per legge non può essere esclusa o limitata, né i diritti inderogabili spettanti all’utente in qualità di consumatore nel luogo in cui risiede."
+        ]
+      },
+      {
+        "title": "Cessazione dell’uso",
+        "body": [
+          "L’utente può smettere di utilizzare Swirl in qualsiasi momento rimuovendolo dai propri dispositivi. In caso di violazione dei presenti Termini, la licenza d’uso dell’app cessa automaticamente e l’utente deve interromperne l’uso ed eliminarla. Restano in vigore le sezioni che per loro natura sono destinate a continuare ad applicarsi, come quelle relative a responsabilità dell’utente, garanzie, limitazione di responsabilità e manleva."
+        ]
+      },
+      {
+        "title": "Disposizioni generali",
+        "body": [
+          "Qualora una disposizione dei presenti Termini risulti invalida o inapplicabile, le restanti disposizioni rimangono in vigore. Se non facciamo valere una disposizione, ciò non costituisce rinuncia alla stessa. I presenti Termini e l’Informativa sulla privacy costituiscono l’intero accordo tra l’utente e noi in relazione all’app.",
+          "Possiamo aggiornare i presenti Termini. La versione vigente è sempre disponibile nell’app, insieme alla data dell’ultima modifica. Continuando a utilizzare Swirl dopo una modifica, l’utente accetta i Termini aggiornati. In caso di divergenza tra la versione inglese e una traduzione, prevale la versione inglese, salvo che la legge del luogo di residenza dell’utente disponga diversamente."
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Informativa sulla privacy",
+    "intro": "Swirl è progettato per funzionare senza conoscere l’identità dell’utente. La presente Informativa sulla privacy spiega che cosa resta sul dispositivo, che cosa ne esce e quali scelte ha a disposizione l’utente.",
+    "sections": [
+      {
+        "title": "In sintesi",
+        "body": [
+          "- Swirl non prevede account utente, pubblicità, strumenti di analisi né tracciamento.",
+          "- Non riceviamo, non raccogliamo, non vendiamo e non condividiamo i dati personali dell’utente.",
+          "- I trasferimenti, le impostazioni e le chiavi sono conservati sul dispositivo dell’utente.",
+          "- L’app si collega solo a ciò che è richiesto dai trasferimenti e dalle impostazioni dell’utente."
+        ]
+      },
+      {
+        "title": "Informazioni conservate sul dispositivo",
+        "body": [
+          "Per svolgere le proprie funzioni, l’app conserva sul dispositivo dell’utente quanto segue:",
+          "- I trasferimenti, compresi nomi, indirizzi, tracker, avanzamento e statistiche.",
+          "- I link e i dettagli dei video e degli audio scaricati.",
+          "- I feed, le etichette, le impostazioni e le preferenze.",
+          "- I collegamenti ai servizi di archiviazione dell’utente, comprese le chiavi inserite.",
+          "- I file scaricati, nella posizione scelta dall’utente.",
+          "Non abbiamo accesso a queste informazioni. I widget, le notifiche e la schermata di blocco ne mostrano una parte sul dispositivo, dove altre persone potrebbero vederle."
+        ]
+      },
+      {
+        "title": "Chiavi e password",
+        "body": [
+          "Le chiavi e le password dei servizi di archiviazione vengono cifrate sul dispositivo dell’utente prima di essere salvate e l’app non le mostra più. Sono inviate esclusivamente al servizio a cui si riferiscono, ai fini dell’accesso."
+        ]
+      },
+      {
+        "title": "Connessioni effettuate dall’app",
+        "body": [
+          "L’app si collega ad altri computer quando una funzione lo richiede. Come ogni connessione a Internet, ciò rivela alla controparte l’indirizzo IP dell’utente e alcuni dettagli tecnici:",
+          "- I torrent si collegano ai tracker, ad altri partecipanti e alla rete distribuita attraverso la quale i partecipanti si trovano a vicenda.",
+          "- I download, le anteprime e i feed si collegano ai siti web scelti dall’utente e ai server su cui tali siti conservano i propri file.",
+          "- Lo spazio cloud si collega direttamente ai servizi configurati dall’utente.",
+          "- La ricerca di partecipanti nelle vicinanze invia messaggi sulla rete locale, se l’utente lo consente.",
+          "- La verifica della disponibilità di aggiornamenti dell’app o dei suoi strumenti di download comporta una connessione a GitHub.",
+          "L’uso che tali soggetti fanno delle informazioni è disciplinato dalle rispettive informative sulla privacy, non dalla presente."
+        ]
+      },
+      {
+        "title": "Visibilità nelle reti peer-to-peer",
+        "body": [
+          "Finché un torrent è attivo, altri possono vedere l’indirizzo IP dell’utente e quale torrent è in corso di trasferimento. È così che funziona questa tecnologia e Swirl non può nasconderlo. La cifratura delle connessioni tra i partecipanti rende il traffico più difficile da riconoscere, ma non rende anonimo l’utente."
+        ]
+      },
+      {
+        "title": "Autorizzazioni",
+        "body": [
+          "A seconda del dispositivo, l’app può chiedere l’autorizzazione a inviare notifiche, a utilizzare la rete locale, a funzionare in background o ad accedere alle cartelle scelte dall’utente. Ogni autorizzazione è utilizzata esclusivamente per la funzione a cui si riferisce. L’utente può negarla, oppure revocarla in seguito nelle impostazioni del dispositivo."
+        ]
+      },
+      {
+        "title": "Backup",
+        "body": [
+          "Se l’utente esegue il backup del dispositivo, questo può contenere le impostazioni dell’app e l’elenco dei trasferimenti. Il fornitore del servizio di backup tratta tali dati secondo le proprie condizioni."
+        ]
+      },
+      {
+        "title": "App store e sistema operativo",
+        "body": [
+          "I produttori del dispositivo e del relativo sistema operativo, nonché lo store da cui è stata ottenuta l’app, possono raccogliere dati propri, ad esempio sui download e sugli arresti anomali, in conformità alle impostazioni dell’utente e alle rispettive politiche. Non abbiamo alcun controllo su tale raccolta."
+        ]
+      },
+      {
+        "title": "Minori",
+        "body": [
+          "Swirl non è rivolto ai minori e non raccogliamo consapevolmente dati di alcuno, minori compresi. I genitori e i tutori dovrebbero sorvegliare l’uso dell’app, poiché questa dà accesso a Contenuti che non selezioniamo né controlliamo."
+        ]
+      },
+      {
+        "title": "Conservazione ed eliminazione dei dati",
+        "body": [
+          "I dati restano sul dispositivo finché l’utente non li elimina. Singoli trasferimenti, download, feed e collegamenti possono essere rimossi nell’app in qualsiasi momento. La rimozione dell’app da un telefono o da un tablet ne elimina anche le impostazioni e gli elenchi. Su un computer, alcuni di essi possono rimanere nella cartella utente finché l’utente non li elimina. I file salvati al di fuori dell’app restano nella loro posizione."
+        ]
+      },
+      {
+        "title": "Diritti dell’utente",
+        "body": [
+          "A seconda del luogo di residenza, la legge può riconoscere all’utente il diritto di accedere ai propri dati personali, di rettificarli, cancellarli o trasferirli. Poiché tutti questi dati si trovano sul dispositivo dell’utente e noi non ne deteniamo alcuno, l’utente può esercitare tali diritti autonomamente, direttamente nell’app e sul proprio dispositivo."
+        ]
+      },
+      {
+        "title": "Modifiche alla presente Informativa",
+        "body": [
+          "Possiamo aggiornare la presente Informativa sulla privacy in caso di modifiche dell’app o della legge. La versione vigente è sempre disponibile nell’app, insieme alla data dell’ultima modifica."
+        ]
+      }
+    ]
+  }
+}

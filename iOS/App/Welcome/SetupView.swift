@@ -20,11 +20,11 @@ struct SetupView: View {
     @MainActor static let shown = allCases.filter { $0 != .haptics || Haptics.isAvailable }
   }
 
-  @State private var card: Card? = .notifications
+  @State private var index = 0
+  @State private var hasArrived = false
+  @State private var reading: Legal.Kind?
   @State private var status: UNAuthorizationStatus = .notDetermined
   @State private var isPicking = false
-  /// A finger is moving the cards, rather than the button.
-  @State private var isTouched = false
 
   var body: some View {
     @Bindable var phone = phone
@@ -53,13 +53,15 @@ struct SetupView: View {
           .frame(width: halves?.leading)
         }
         VStack(spacing: 0) {
-          // Beside something else, the cards end where their side does.
-          deck(margin: max(28, ((halves?.trailing ?? geometry.size.width) - Self.cardWidth) / 2), isClipped: halves != nil || rail != nil)
+          GeometryReader { room in deck(width: room.size.width, height: room.size.height) }
             .frame(height: bend?.minY)
+            .endsBeforeRail()
+            // Beside something else, a card that's thrown ends where its side does.
+            .clipShape(Sides(isClipped: halves != nil || rail != nil))
           if let bend { Spacer(minLength: bend.height) }
           dots.padding(.bottom, 16)
           BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
-          Text("Swirl never collects analytics.").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+          Acceptance { reading = $0 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 8)
         }
         .frame(width: halves?.trailing)
       }
@@ -68,8 +70,17 @@ struct SetupView: View {
     .onCanvas()
     .task { status = await app.notifier.status }
     #if DEBUG
-    .onAppear { if let number = Demo.value("-card").flatMap(Int.init) { card = Card(rawValue: number) } }
+    .onAppear { if let number = Demo.value("-card").flatMap(Int.init) { index = min(number, Card.shown.count - 1) } }
     #endif
+    .sheet(item: $reading) { kind in
+      NavigationStack {
+        LegalText(kind: kind, card: Color.cardFill)
+          .onCanvas()
+          .navigationTitle(Legal.current.document(kind).title)
+          .toolbarTitleDisplayMode(.inline)
+          .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { reading = nil } } }
+      }
+    }
     .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
       guard case .success(let url) = result else { return }
       FolderAccess.remember(url)
@@ -78,56 +89,49 @@ struct SetupView: View {
     }
   }
 
-  private var isLast: Bool { card == Card.shown.last }
+  private var isLast: Bool { index == Card.shown.count - 1 }
 
-  private static let cardWidth: CGFloat = 420
+  private var held: CGFloat? {
+    #if DEBUG
+    Demo.value("-held").flatMap(Double.init).map { CGFloat($0) }
+    #else
+    nil
+    #endif
+  }
 
-  private func deck(margin: CGFloat, isClipped: Bool) -> some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 12) {
-        ForEach(Card.shown) { card in
-          page(card)
-            .containerRelativeFrame(.horizontal) { width, _ in min(width, Self.cardWidth) }
-            // All of them are the same size, whatever they say.
-            .containerRelativeFrame(.vertical) { height, _ in min(height - 48, 440) }
-            .scrollTransition(axis: .horizontal) { content, phase in
-              content.scaleEffect(1 - abs(phase.value) * 0.05).opacity(1 - abs(phase.value) * 0.45)
-            }
-            .id(card)
-        }
-      }
-      .scrollTargetLayout()
-      .padding(.vertical, 24)
-    }
-    .contentMargins(.horizontal, margin, for: .scrollContent)
-    // A short push is enough for the next card, and it's never more than one.
-    .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
-    .scrollPosition(id: $card, anchor: .center)
-    .scrollIndicators(.hidden)
-    .scrollClipDisabled(!isClipped)
-    .endsBeforeRail()
-    .onScrollPhaseChange { _, phase in if phase == .interacting { isTouched = true } else if phase == .idle { isTouched = false } }
-    .onChange(of: card) { if isTouched { Haptics.play(.tick) } }
+  private func deck(width: CGFloat, height: CGFloat) -> some View {
+    let cards = Card.shown, margin: CGFloat = 22, tall = min(height - CardStack<EmptyView>.room - margin * 2, 520)
+    return CardStack(
+      count: cards.count, top: $index, size: CGSize(width: min(width - 48, 400), height: max(tall, 160)), radius: 32, color: .cardFill,
+      feel: { Haptics.play($0 == .passed ? .tick : .land) }, held: held
+    ) { index, gone in page(cards[index], height: tall, isTop: index == self.index, gone: gone) }
+      .padding(.vertical, margin)
+      .frame(maxHeight: .infinity)
+      // The pile comes up from below, once the arrow has arrived.
+      .offset(y: hasArrived ? 0 : 90)
+      .opacity(hasArrived ? 1 : 0)
+      .onAppear { withAnimation(Motion.considerate(.spring(duration: 0.6, bounce: 0.2).delay(0.08))) { hasArrived = true } }
   }
 
   private var dots: some View {
     HStack(spacing: 8) {
-      ForEach(Card.shown) { item in
+      ForEach(Card.shown.indices, id: \.self) { item in
         Capsule()
-          .fill(item == card ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
-          .frame(width: item == card ? 24 : 8, height: 8)
+          .fill(item == index ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+          .frame(width: item == index ? 24 : 8, height: 8)
       }
     }
-    .moves(Motion.light, with: card)
+    .moves(Motion.light, with: index)
     .accessibilityHidden(true)
   }
 
   // MARK: Cards
 
-  @ViewBuilder private func page(_ card: Card) -> some View {
+  @ViewBuilder private func page(_ card: Card, height: CGFloat, isTop: Bool, gone: CGFloat) -> some View {
+    let place = CardPlace(height: height, isTop: isTop, gone: gone)
     switch card {
     case .notifications:
-      SetupCard(symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
+      SetupCard(place: place, symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
         switch status {
         case .authorized, .provisional, .ephemeral: GrantedBadge()
         case .denied: SetupButton("Open Settings") { openSystemSettings() }
@@ -143,7 +147,7 @@ struct SetupView: View {
       }
     case .folder:
       SetupCard(
-        symbol: "folder", hue: .blue, title: "Download Location",
+        place: place, symbol: "folder", hue: .blue, title: "Download Location",
         detail: "Downloads are in the Files app, under Swirl. You can choose another folder, such as one in iCloud Drive or on a drive you connect."
       ) {
         VStack(spacing: 12) {
@@ -152,7 +156,7 @@ struct SetupView: View {
         }
       }
     case .network:
-      SetupCard(symbol: "network", hue: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. iOS will ask for permission.") {
+      SetupCard(place: place, symbol: "network", hue: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. iOS will ask for permission.") {
         if settings.localNetworkRequested { GrantedBadge(title: "Requested") } else {
           SetupButton("Allow") {
             Haptics.play(.success)
@@ -162,7 +166,7 @@ struct SetupView: View {
       }
     case .background:
       SetupCard(
-        symbol: "lock.iphone", hue: .green, title: "While You’re Away",
+        place: place, symbol: "lock.iphone", hue: .green, title: "While You’re Away",
         detail: "Downloads can carry on after you leave the app, and show how far they are on your Lock Screen and in the Dynamic Island."
       ) {
         @Bindable var phone = phone
@@ -174,7 +178,7 @@ struct SetupView: View {
         .font(.subheadline.weight(.medium))
       }
     case .haptics:
-      SetupCard(symbol: "hand.tap", hue: .rose, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
+      SetupCard(place: place, symbol: "hand.tap", hue: .rose, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
         @Bindable var phone = phone
         VStack(spacing: 12) {
           HapticTrack(isOn: phone.haptics)
@@ -185,8 +189,7 @@ struct SetupView: View {
   }
 
   private func next() {
-    guard let card, let following = Card(rawValue: card.rawValue + 1), Card.shown.contains(following) else { return finish() }
-    withAnimation(Motion.considerate(Motion.heavy)) { self.card = following }
+    if isLast { finish() } else { index += 1 }
   }
 
   private func finish() {
@@ -197,36 +200,63 @@ struct SetupView: View {
   }
 }
 
+/// Where a card is in the pile, and how tall.
+private struct CardPlace {
+  let height: CGFloat, isTop: Bool, gone: CGFloat
+}
+
+/// Only the sides: what a card throws up or down can be seen.
+private struct Sides: Shape {
+  let isClipped: Bool
+  func path(in rect: CGRect) -> Path { Path(isClipped ? rect.insetBy(dx: 0, dy: -200) : rect.insetBy(dx: -2000, dy: -2000)) }
+}
+
+/// All of them are the same size, with their signs, words and buttons on the same lines, whatever they say.
 private struct SetupCard<Control: View>: View {
+  let place: CardPlace
   let symbol: String
   let hue: Hue
   let title: LocalizedStringKey
   let detail: LocalizedStringKey
   @ViewBuilder let control: Control
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    ViewThatFits(in: .vertical) {
-      content
-      ScrollView { content }
+    // Where there isn't much height, the sign is beside the words.
+    let isLow = place.height < 330 || typeSize.isAccessibilitySize
+    VStack(spacing: 0) {
+      if isLow {
+        HStack(spacing: 16) {
+          if !typeSize.isAccessibilitySize { SignSheets(symbol: symbol, hue: hue, size: 60, isTop: place.isTop, gone: place.gone).padding(12) }
+          words(.leading)
+        }
+        .padding(8)
+      } else {
+        SignSheets(symbol: symbol, hue: hue, size: min(max(place.height * 0.2, 64), 104), isTop: place.isTop, gone: place.gone)
+          .frame(maxWidth: .infinity)
+          .frame(height: place.height * 0.42)
+          .background(hue.color(in: scheme).opacity(0.1), in: .rect(cornerRadius: 22, style: .continuous))
+        words(.center).padding(.horizontal, 12).padding(.top, 20)
+      }
+      Spacer(minLength: 12)
+      control.padding(.horizontal, 8).padding(.bottom, 4)
     }
-    .card(radius: 34)
+    .padding(12)
     .accessibilityElement(children: .contain)
   }
 
-  private var content: some View {
-    VStack(spacing: 0) {
-      Spacer(minLength: 0)
-      // The sign is a little nearer than the card, so it goes a little further.
-      Sign(symbol: symbol, hue: hue, size: 58)
-        .frame(height: 72)
-        .scrollTransition(axis: .horizontal) { content, phase in content.offset(x: phase.value * 22) }
-      Text(title).font(.title2.weight(.bold)).padding(.top, 20)
-      Text(detail).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-      Spacer(minLength: 16)
-      control
+  private func words(_ side: HorizontalAlignment) -> some View {
+    let text = VStack(alignment: side, spacing: 6) {
+      Text(title).font(.title2.weight(.bold))
+      Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
-    .padding(24)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .multilineTextAlignment(side == .center ? .center : .leading)
+    .frame(maxWidth: .infinity, alignment: side == .center ? .center : .leading)
+    return ViewThatFits(in: .vertical) {
+      text
+      ScrollView { text }
+    }
   }
 }
 

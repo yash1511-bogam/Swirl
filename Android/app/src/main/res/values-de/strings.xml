@@ -663,6 +663,8 @@
   <string name="welcome">Willkommen bei Swirl</string>
   <string name="flick_to_start">Wirf den Pfeil nach unten</string>
   <string name="get_started">Los geht’s</string>
+  <string name="next_card">Nächste Karte</string>
+  <string name="previous_card">Vorherige Karte</string>
   <string name="setup_detail">Lege fest, was Swirl darf. Du kannst alles später in den Einstellungen ändern.</string>
   <string name="setup_notifications_detail">Erfahre, wenn ein Download fertig ist oder Aufmerksamkeit braucht.</string>
   <string name="setup_folder">Speicherort für Downloads</string>
@@ -670,7 +672,6 @@
   <string name="setup_background">Downloads im Hintergrund</string>
   <string name="setup_background_detail">Android beendet die meisten Apps, wenn du sie verlässt. Hiermit lädt Swirl weiter und braucht dabei mehr Akku. Wenn es nichts zu tun gibt, läuft nichts.</string>
   <string name="setup_haptics_detail">Spüre Klicks und sanfte Stöße, wenn du etwas berührst.</string>
-  <string name="no_analytics">Swirl erfasst niemals Analysedaten.</string>
   <string name="storage_permission">Speicher</string>
   <string name="storage_permission_detail">Lässt Swirl in deinem Downloads-Ordner sichern.</string>
   <string name="cant_play_yet">Noch nicht abspielbar</string>
@@ -805,4 +806,11 @@
   <string name="hide_sidebar">Seitenleiste ausblenden</string>
   <string name="gestures_menu_note">Halte einen Transfer gedrückt, um ihn auszuwählen, und ziehe mit zwei Fingern, um mehrere auszuwählen. Um Transfers in eine Reihenfolge zu ziehen, wähle „%1$s“ im Menü „…“.</string>
   <string name="subtitles">Untertitel</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">Rechtliches</string>
+  <string name="terms">Nutzungsbedingungen</string>
+  <string name="privacy_policy">Datenschutzerklärung</string>
+  <string name="last_updated">Zuletzt aktualisiert: %1$s</string>
+  <string name="accept_terms">Mit der Nutzung von Swirl akzeptierst du Folgendes: %1$s und %2$s.</string>
 </resources>

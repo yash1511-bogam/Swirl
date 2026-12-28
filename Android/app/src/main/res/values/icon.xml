@@ -1,0 +1,10 @@
+<resources>
+  <!-- The app icon with Material You, from the outermost arrow to the one in front. Android 12 and later have the colours of the wallpaper: values-v31. -->
+  <color name="icon_back">#FFD9E7F7</color>
+  <color name="icon_layer_1">#FF1B5C96</color>
+  <color name="icon_layer_2">#FF3576B4</color>
+  <color name="icon_layer_3">#FF5492D0</color>
+  <color name="icon_layer_4">#FF77AEE6</color>
+  <color name="icon_layer_5">#FFA0CBF6</color>
+  <color name="icon_layer_6">#FFF2F8FF</color>
+</resources>

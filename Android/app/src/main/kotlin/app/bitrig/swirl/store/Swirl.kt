@@ -6,6 +6,7 @@ import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.*
 import app.bitrig.swirl.engine.demo.DemoEngine
+import app.bitrig.swirl.player.Playing
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.system.trace
 import app.swirl.bridge.ScriptRunner
@@ -60,6 +61,9 @@ class Swirl private constructor(private val context: Application) {
   val media = MediaStore(stores)
   val cloud = CloudStore(stores)
   val feeds = FeedStore(stores)
+
+  /** What the player has, if anything. */
+  val playing = MutableStateFlow<Playing?>(null)
 
   private val done = MutableSharedFlow<Ending>(extraBufferCapacity = 16)
   private val broken = MutableSharedFlow<Ending>(extraBufferCapacity = 16)

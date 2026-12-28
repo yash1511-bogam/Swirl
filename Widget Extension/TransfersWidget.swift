@@ -21,11 +21,13 @@ struct TransfersProvider: TimelineProvider {
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
     WidgetProcess.endIfReplaced()
-    let state = SharedTransferState.read()?.current()
+    let states = SharedTransferState.read()?.timeline() ?? []
+    let state = states.first?.state
     // The app reloads timelines when transfers change; this is only a fallback refresh.
     let active = (state?.activeCount ?? 0) > 0 && state?.appIsRunning == true
-    let next = Date.now.addingTimeInterval(active ? 5 * 60 : 30 * 60)
-    completion(Timeline(entries: [TransfersEntry(date: .now, state: state)], policy: .after(next)))
+    let next = Date.now.addingTimeInterval(active ? 10 * 60 : 30 * 60)
+    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state) }
+    completion(Timeline(entries: entries.isEmpty ? [TransfersEntry(date: .now)] : entries, policy: .after(next)))
   }
 }
 
@@ -158,6 +160,9 @@ private struct WidgetTransferRow: View {
   private var detail: String {
     if transfer.isPaused { return String(localized: "Paused") }
     if transfer.isComplete { return transfer.uploadRate >= 1 ? "↑ \(Format.rate(transfer.uploadRate))" : String(localized: "Done") }
+    if transfer.activity == "converting" { return String(localized: "Converting…") }
+    // Nothing is known about it yet.
+    if transfer.activity == "fetchingMetadata" || transfer.activity == "waiting" { return "—" }
     if let eta = transfer.eta { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
     return Format.percent(transfer.progress)
   }

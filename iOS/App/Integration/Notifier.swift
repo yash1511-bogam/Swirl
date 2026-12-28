@@ -51,6 +51,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   func clearDelivered() { center.removeAllDeliveredNotifications() }
 
+  /// Takes away what was said about downloads that aren't there any more: there's nothing left to play, open or share.
+  func tidy(_ ids: Set<String>) {
+    center.getDeliveredNotifications { shown in
+      let gone = shown.filter { note in
+        let info = note.request.content.userInfo
+        guard let id = info["torrent"] as? String ?? info["media"] as? String else { return false }
+        return !ids.contains(id)
+      }
+      if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier)) }
+    }
+  }
+
   /// - Parameter file: What was downloaded, for a picture of it.
   func finished(_ name: String, subject: Subject, file: URL?, isPlayable: Bool, sound: Bool) {
     Task {

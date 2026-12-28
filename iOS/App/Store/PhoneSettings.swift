@@ -109,7 +109,8 @@ final class PhoneSettings {
 
   init() {
     let defaults = self.defaults
-    func bool(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
+    // Asked for as one, it can also be a word, such as the YES of a launch argument.
+    func bool(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) == nil ? fallback : defaults.bool(forKey: key) }
     func choice<Value: RawRepresentable<String>>(_ key: String, _ fallback: Value) -> Value {
       defaults.string(forKey: key).flatMap { Value(rawValue: $0) } ?? fallback
     }

@@ -65,7 +65,8 @@ started
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard
 if [ -z "${KEEP:-}" ]; then
-  "$adb" install -r -g "$apk" | tail -1
+  # Android doesn't put an older version over a newer one, such as the one from a release build.
+  "$adb" install -r -g "$apk" 2>&1 | grep -E "^Success" || { "$adb" uninstall $app >/dev/null; "$adb" install -g "$apk" 2>&1 | tail -1; }
   # As a new phone would have it, whatever was looked at last time.
   "$adb" shell "pm clear $app; wm size reset; wm density reset; cmd uimode night no; settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put secure contrast_level 0.0; settings put global disable_window_blurs 0; cmd locale set-app-locales $app --locales ''"
   # Not every version of Android has all of them.

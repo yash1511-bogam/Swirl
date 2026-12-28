@@ -1,0 +1,241 @@
+{
+  "updated": "2026-12-28",
+  "terms": {
+    "title": "Nutzungsbedingungen",
+    "intro": "Diese Nutzungsbedingungen regeln die Nutzung von Swirl auf allen Geräten, für die die App verfügbar ist. Bitte lesen Sie sie sorgfältig durch, bevor Sie die App verwenden.",
+    "sections": [
+      {
+        "title": "Annahme dieser Nutzungsbedingungen",
+        "body": [
+          "Indem Sie Swirl installieren, öffnen oder nutzen, bestätigen Sie, dass Sie diese Nutzungsbedingungen und die Datenschutzerklärung gelesen und verstanden haben und sie akzeptieren. Wenn Sie damit nicht einverstanden sind, verwenden Sie die App nicht und entfernen Sie sie von Ihrem Gerät.",
+          "In diesen Nutzungsbedingungen bezeichnen „Swirl“ und „die App“ die Software selbst einschließlich ihrer Widgets, Erweiterungen und Updates. „Wir“ und „uns“ bezeichnen die Entwickler von Swirl. „Inhalte“ bezeichnet sämtliche Dateien, Streams, Links, Feeds und sonstigen Daten, die Sie mit der App finden, herunterladen, wiedergeben, speichern oder teilen."
+        ]
+      },
+      {
+        "title": "Beschreibung von Swirl",
+        "body": [
+          "Swirl ist ein universelles Werkzeug zur Übertragung von Dateien. Die App unterstützt das BitTorrent-Protokoll, Downloads von Websites, RSS-Feeds sowie Speicherdienste, die Sie selbst verbinden.",
+          "Swirl hostet, indexiert, liefert, empfiehlt, verkauft oder prüft keine Inhalte. Die App verfügt weder über einen Katalog noch über einen Suchdienst. Sie allein entscheiden, was übertragen wird, woher es stammt und wo es gespeichert wird."
+        ]
+      },
+      {
+        "title": "Recht zur Nutzung der App",
+        "body": [
+          "Wir räumen Ihnen ein persönliches, nicht ausschließliches, widerrufliches und unentgeltliches Recht ein, Swirl nach Maßgabe dieser Nutzungsbedingungen zu installieren und zu nutzen.",
+          "Swirl enthält Open-Source-Komponenten. Jede dieser Komponenten unterliegt weiterhin ihrer eigenen Lizenz, die Sie in den Einstellungen unter „Open Source“ einsehen können. Die Rechte, die Ihnen diese Lizenzen gewähren, werden durch diese Nutzungsbedingungen nicht eingeschränkt."
+        ]
+      },
+      {
+        "title": "Ihre Verantwortung für Inhalte",
+        "body": [
+          "Sie sind allein verantwortlich für sämtliche Inhalte, die Sie herunterladen, hochladen, wiedergeben, speichern oder teilen, sowie für die sich daraus ergebenden Folgen. Sie bestätigen, dass für alle diese Inhalte mindestens eine der folgenden Voraussetzungen erfüllt ist:",
+          "- Die Inhalte gehören Ihnen, oder Sie verfügen über die erforderlichen Rechte daran.",
+          "- Der Rechteinhaber hat Ihnen die Erlaubnis erteilt, beispielsweise durch eine offene Lizenz.",
+          "- Die Inhalte sind gemeinfrei, oder das für Sie geltende Recht erlaubt die jeweilige Nutzung ausdrücklich."
+        ]
+      },
+      {
+        "title": "Einhaltung geltenden Rechts",
+        "body": [
+          "Die Rechtsvorschriften zu Filesharing, Urheberrecht, Downloads, Verschlüsselung und Online-Inhalten unterscheiden sich von Land zu Land und mancherorts auch von Region zu Region. Es liegt in Ihrer Verantwortung, die Gesetze, Vorschriften und Richtlinien zu kennen und einzuhalten, die an Ihrem Wohnort und am Ort der Nutzung der App gelten. Dasselbe gilt für die Regeln Ihres Internetanbieters, Ihres Arbeitgebers, Ihrer Schule oder Ihres Netzbetreibers.",
+          "Ist die Nutzung derartiger Software oder eines Teils davon an Ihrem Aufenthaltsort eingeschränkt oder verboten, dürfen Sie die App beziehungsweise den betreffenden Teil dort nicht nutzen. Wenn Sie Swirl rechtswidrig nutzen, geschieht dies auf Ihr eigenes Risiko und in Ihrer alleinigen Verantwortung, einschließlich einer etwaigen zivil- oder strafrechtlichen Haftung."
+        ]
+      },
+      {
+        "title": "Unzulässige Nutzung",
+        "body": [
+          "Sie dürfen Swirl nicht zu folgenden Zwecken verwenden:",
+          "- Verletzung von Urheberrechten, Markenrechten, der Privatsphäre oder sonstiger Rechte Dritter.",
+          "- Beschaffung, Speicherung oder Verbreitung rechtswidriger Inhalte, insbesondere von Material, das Kinder sexuell ausbeutet oder gefährdet.",
+          "- Umgehung von digitaler Rechteverwaltung, Bezahlschranken, Zugriffskontrollen oder anderen technischen Schutzmaßnahmen, soweit dies nicht gestattet ist.",
+          "- Verbreitung von Schadsoftware sowie Störung oder Überlastung von Geräten, Netzwerken, Konten oder Diensten oder unbefugter Zugriff darauf.",
+          "- Verstoß gegen die Bedingungen von Websites oder Diensten, von denen Sie etwas herunterladen oder auf die Sie etwas hochladen.",
+          "- Verstoß gegen Exportkontrollen, Sanktionen oder sonstiges anwendbares Recht."
+        ]
+      },
+      {
+        "title": "Peer-to-Peer-Übertragungen",
+        "body": [
+          "BitTorrent ist eine Peer-to-Peer-Technologie. Solange ein Torrent aktiv ist, verbindet sich die App direkt mit anderen Teilnehmern. Ihre IP-Adresse ist dabei für diese Teilnehmer, für Tracker und für alle sichtbar, die das Netzwerk überwachen.",
+          "Sofern Sie dies nicht begrenzen oder beenden, lädt die App sowohl während des Downloads als auch danach Teile eines Torrents zu anderen Teilnehmern hoch. In vielen Ländern gilt das Hochladen als Verbreitung und wird strenger behandelt als das Herunterladen. Vergewissern Sie sich, dass Sie zum Teilen der Inhalte berechtigt sind, bevor Sie einen Torrent starten."
+        ]
+      },
+      {
+        "title": "Downloads von Websites",
+        "body": [
+          "Swirl kann Videos, Audiodateien und andere Dateien über Links speichern, die Sie angeben. Ob Sie dazu berechtigt sind, hängt von den Bedingungen der Website, den Rechten an den Inhalten und dem für Sie geltenden Recht ab. Laden Sie nur herunter, was Sie herunterladen dürfen.",
+          "Websites können den Zugriff jederzeit ändern oder sperren. Wir übernehmen keine Gewähr dafür, dass eine bestimmte Website unterstützt wird oder künftig unterstützt bleibt. Wir stehen mit keiner dieser Websites in geschäftlicher Verbindung und werden von keiner von ihnen empfohlen."
+        ]
+      },
+      {
+        "title": "Cloud-Speicher und andere Dienste",
+        "body": [
+          "Wenn Sie ein Speicherkonto, einen Server oder einen Feed verbinden, gelten für dessen Nutzung die Bedingungen und Preise des jeweiligen Anbieters. Sie sind verantwortlich für Ihr Konto, für die Berechtigungen der von Ihnen eingegebenen Schlüssel, für deren sichere Aufbewahrung sowie für alle Kosten, die für Speicherplatz, Anfragen oder Datenverkehr anfallen.",
+          "Wir haben keinen Einfluss auf diese Dienste und sind für deren Verfügbarkeit, Sicherheit, Inhalte oder Verhalten nicht verantwortlich."
+        ]
+      },
+      {
+        "title": "Datenkosten, Batterie und Speicherplatz",
+        "body": [
+          "Übertragungen können viel Datenvolumen, Batterieleistung und Speicherplatz beanspruchen. Ihr Mobilfunk- oder Internetanbieter kann Ihnen das Datenvolumen in Rechnung stellen. Mit den Einstellungen für mobile Daten, Geschwindigkeitslimits und Hintergrundaktivität können Sie den Verbrauch steuern."
+        ]
+      },
+      {
+        "title": "Sicherheit von Dateien",
+        "body": [
+          "Wir prüfen, scannen oder verifizieren keine Inhalte. Dateien aus dem Internet können schädlich, irreführend oder beschädigt sein. Beziehen Sie sie nur aus Quellen, denen Sie vertrauen, verwenden Sie geeignete Sicherheitssoftware und erstellen Sie Sicherungskopien von allem, was Ihnen wichtig ist.",
+          "Wenn Sie sich dafür entscheiden, zusammen mit einer Übertragung auch deren Dateien zu löschen, können diese endgültig entfernt werden und möglicherweise nicht wiederherstellbar sein."
+        ]
+      },
+      {
+        "title": "Beschwerden wegen Urheberrechtsverletzungen",
+        "body": [
+          "Wir achten geistiges Eigentum und erwarten dies auch von allen, die Swirl nutzen. Da die App keine Inhalte hostet, speichert oder indexiert, können wir Inhalte weder entfernen noch sperren. Beschwerden über Inhalte sind an diejenigen zu richten, die sie hosten oder verbreiten."
+        ]
+      },
+      {
+        "title": "Altersanforderungen",
+        "body": [
+          "Sie müssen nach dem Recht Ihres Landes alt genug sein, um diesen Nutzungsbedingungen wirksam zustimmen zu können. Ist dies nicht der Fall, dürfen Sie Swirl nur mit Einwilligung und unter Aufsicht eines Elternteils oder eines gesetzlichen Vertreters nutzen, der diese Nutzungsbedingungen in Ihrem Namen akzeptiert."
+        ]
+      },
+      {
+        "title": "Updates und Verfügbarkeit",
+        "body": [
+          "Wir können jederzeit Funktionen ändern, hinzufügen, aussetzen oder entfernen sowie die Entwicklung oder Verbreitung der App einstellen. Updates können aus Sicherheitsgründen oder für die weitere Funktionsfähigkeit der App erforderlich sein. Wir sind nicht verpflichtet, Support, Wartung oder Updates bereitzustellen."
+        ]
+      },
+      {
+        "title": "Gewährleistungsausschluss",
+        "body": [
+          "Swirl wird „wie besehen“ und „wie verfügbar“ ohne jegliche Gewährleistung bereitgestellt, sei sie ausdrücklich, stillschweigend oder gesetzlich. Im größtmöglichen gesetzlich zulässigen Umfang gilt dies auch für jede Gewährleistung der Marktgängigkeit, der Eignung für einen bestimmten Zweck, der Richtigkeit, der Nichtverletzung von Rechten Dritter, der Sicherheit sowie eines ununterbrochenen oder fehlerfreien Betriebs."
+        ]
+      },
+      {
+        "title": "Haftungsbeschränkung",
+        "body": [
+          "Im größtmöglichen gesetzlich zulässigen Umfang haften wir weder für mittelbare, beiläufig entstandene oder besondere Schäden, für Folgeschäden oder auf Strafschadensersatz noch für den Verlust von Daten, Gewinnen, Einnahmen, Ansehen oder Geschäftsmöglichkeiten, soweit diese aus oder im Zusammenhang mit Ihrer Nutzung der App, der Unmöglichkeit ihrer Nutzung oder den Inhalten oder Diensten entstehen, auf die Sie mit der App zugreifen.",
+          "Dies umfasst auch Ansprüche, Bußgelder, Strafen und Rechtskosten, die aus Ihrer rechtswidrigen Nutzung der App oder aus Ihrem Verstoß gegen diese Nutzungsbedingungen entstehen."
+        ]
+      },
+      {
+        "title": "Freistellung",
+        "body": [
+          "Soweit gesetzlich zulässig, verpflichten Sie sich, uns von sämtlichen Ansprüchen, Schäden, Verbindlichkeiten, Kosten und Aufwendungen einschließlich angemessener Rechtsanwaltskosten freizustellen und schadlos zu halten, die sich aus Ihren Inhalten, Ihrer Nutzung der App, Ihrem Verstoß gegen diese Nutzungsbedingungen oder Ihrer Verletzung geltenden Rechts oder der Rechte Dritter ergeben."
+        ]
+      },
+      {
+        "title": "Ihre gesetzlichen Rechte",
+        "body": [
+          "In einigen Ländern sind bestimmte Ausschlüsse oder Beschränkungen nicht zulässig. Eine Haftung, die gesetzlich nicht ausgeschlossen oder beschränkt werden darf, sowie zwingende Rechte, die Ihnen als Verbraucher an Ihrem Wohnort zustehen, werden durch diese Nutzungsbedingungen weder ausgeschlossen noch beschränkt."
+        ]
+      },
+      {
+        "title": "Beendigung der Nutzung",
+        "body": [
+          "Sie können die Nutzung von Swirl jederzeit beenden, indem Sie die App von Ihren Geräten entfernen. Ihr Recht zur Nutzung der App erlischt automatisch, wenn Sie gegen diese Nutzungsbedingungen verstoßen. In diesem Fall müssen Sie die Nutzung einstellen und die App löschen. Abschnitte, die ihrem Wesen nach fortgelten sollen, etwa die Abschnitte zu Verantwortung, Gewährleistung, Haftung und Freistellung, bleiben wirksam."
+        ]
+      },
+      {
+        "title": "Allgemeine Bestimmungen",
+        "body": [
+          "Erweist sich eine Bestimmung dieser Nutzungsbedingungen als unwirksam oder undurchsetzbar, bleiben die übrigen Bestimmungen wirksam. Setzen wir eine Bestimmung nicht durch, bedeutet dies keinen Verzicht auf sie. Diese Nutzungsbedingungen und die Datenschutzerklärung bilden die gesamte Vereinbarung zwischen Ihnen und uns über die App.",
+          "Wir können diese Nutzungsbedingungen aktualisieren. Die aktuelle Fassung ist stets in der App zu finden, zusammen mit dem Datum ihrer letzten Änderung. Indem Sie Swirl nach einer Änderung weiter nutzen, akzeptieren Sie die aktualisierten Nutzungsbedingungen. Weichen die englische Fassung und eine Übersetzung voneinander ab, gilt die englische Fassung, sofern das Recht an Ihrem Wohnort nichts anderes vorschreibt."
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Datenschutzerklärung",
+    "intro": "Swirl ist so konzipiert, dass die App funktioniert, ohne zu wissen, wer Sie sind. Diese Datenschutzerklärung erläutert, was auf Ihrem Gerät bleibt, was es verlässt und welche Wahlmöglichkeiten Sie haben.",
+    "sections": [
+      {
+        "title": "Zusammenfassung",
+        "body": [
+          "- Swirl kommt ohne Benutzerkonten, Werbung, Analysedienste und Tracking aus.",
+          "- Wir erhalten, erheben und verkaufen keine personenbezogenen Daten von Ihnen und geben auch keine weiter.",
+          "- Ihre Übertragungen, Einstellungen und Schlüssel werden auf Ihrem Gerät gespeichert.",
+          "- Die App stellt nur die Verbindungen her, die für Ihre Übertragungen und Einstellungen erforderlich sind."
+        ]
+      },
+      {
+        "title": "Auf Ihrem Gerät gespeicherte Informationen",
+        "body": [
+          "Um ihre Aufgaben zu erfüllen, speichert die App Folgendes auf Ihrem Gerät:",
+          "- Ihre Übertragungen einschließlich Namen, Adressen, Trackern, Fortschritt und Statistiken.",
+          "- Links und Angaben zu den Videos und Audiodateien, die Sie herunterladen.",
+          "- Ihre Feeds, Etiketten, Einstellungen und Präferenzen.",
+          "- Verbindungen zu Ihren Speicherdiensten einschließlich der von Ihnen eingegebenen Schlüssel.",
+          "- Dateien, die Sie herunterladen, an dem von Ihnen gewählten Speicherort.",
+          "Wir haben keinen Zugriff auf diese Informationen. Widgets, Mitteilungen und Anzeigen auf dem Sperrbildschirm zeigen Teile davon auf Ihrem Gerät an, wo andere sie möglicherweise sehen können."
+        ]
+      },
+      {
+        "title": "Schlüssel und Passwörter",
+        "body": [
+          "Die Schlüssel und Passwörter für Ihre Speicherdienste werden vor dem Speichern auf Ihrem Gerät verschlüsselt und von der App nicht wieder angezeigt. Sie werden ausschließlich zur Anmeldung und nur an den Dienst übermittelt, zu dem sie gehören."
+        ]
+      },
+      {
+        "title": "Verbindungen, die die App herstellt",
+        "body": [
+          "Die App stellt Verbindungen zu anderen Computern her, wenn eine Funktion dies erfordert. Wie bei jeder Internetverbindung werden der Gegenseite dabei Ihre IP-Adresse und technische Angaben bekannt:",
+          "- Torrents stellen Verbindungen zu Trackern, zu anderen Teilnehmern und zu dem verteilten Netzwerk her, über das die Teilnehmer einander finden.",
+          "- Downloads, Vorschauen und Feeds stellen Verbindungen zu den von Ihnen gewählten Websites und zu den Servern her, auf denen diese Websites ihre Dateien speichern.",
+          "- Der Cloud-Speicher verbindet sich direkt mit den Diensten, die Sie einrichten.",
+          "- Bei der Suche nach Teilnehmern in der Nähe werden Nachrichten in Ihrem lokalen Netzwerk gesendet, sofern Sie dies erlauben.",
+          "- Bei der Suche nach Updates für die App oder ihre Download-Werkzeuge wird eine Verbindung zu GitHub hergestellt.",
+          "Wie diese Stellen mit den Informationen umgehen, richtet sich nach deren eigenen Datenschutzerklärungen, nicht nach dieser."
+        ]
+      },
+      {
+        "title": "Sichtbarkeit in Peer-to-Peer-Netzwerken",
+        "body": [
+          "Solange ein Torrent aktiv ist, können andere Ihre IP-Adresse sehen und erkennen, welchen Torrent Sie übertragen. Dies liegt in der Funktionsweise der Technologie begründet, und Swirl kann es nicht verbergen. Die Verschlüsselung der Verbindungen zwischen den Teilnehmern erschwert es, den Datenverkehr zu erkennen, macht Sie jedoch nicht anonym."
+        ]
+      },
+      {
+        "title": "Berechtigungen",
+        "body": [
+          "Je nach Gerät kann die App um die Erlaubnis bitten, Mitteilungen zu senden, Ihr lokales Netzwerk zu verwenden, im Hintergrund zu arbeiten oder auf von Ihnen gewählte Ordner zuzugreifen. Jede Berechtigung wird nur für die Funktion verwendet, nach der sie benannt ist. Sie können sie verweigern oder später in den Einstellungen Ihres Geräts widerrufen."
+        ]
+      },
+      {
+        "title": "Datensicherungen",
+        "body": [
+          "Wenn Sie Ihr Gerät sichern, kann die Datensicherung die Einstellungen der App und die Liste der Übertragungen enthalten. Der Anbieter Ihres Sicherungsdienstes verarbeitet diese Daten nach seinen eigenen Bedingungen."
+        ]
+      },
+      {
+        "title": "App-Stores und Ihr Betriebssystem",
+        "body": [
+          "Die Hersteller Ihres Geräts und seines Betriebssystems sowie die Betreiber des Stores, über den Sie die App bezogen haben, können entsprechend Ihren Einstellungen und ihren eigenen Richtlinien selbst Daten erheben, etwa zu Downloads und Abstürzen. Darauf haben wir keinen Einfluss."
+        ]
+      },
+      {
+        "title": "Kinder",
+        "body": [
+          "Swirl richtet sich nicht an Kinder, und wir erheben wissentlich von niemandem Daten, auch nicht von Kindern. Eltern und Erziehungsberechtigte sollten die Nutzung der App beaufsichtigen, da sie Zugang zu Inhalten bietet, die wir weder auswählen noch prüfen."
+        ]
+      },
+      {
+        "title": "Aufbewahrung und Löschung Ihrer Daten",
+        "body": [
+          "Daten bleiben auf Ihrem Gerät, bis Sie sie löschen. Einzelne Übertragungen, Downloads, Feeds und Verbindungen können Sie jederzeit in der App entfernen. Wenn Sie die App von einem Smartphone oder Tablet entfernen, werden auch ihre Einstellungen und Listen gelöscht. Auf einem Computer können einige davon in Ihrem Benutzerordner verbleiben, bis Sie sie löschen. Außerhalb der App gespeicherte Dateien bleiben an ihrem Speicherort."
+        ]
+      },
+      {
+        "title": "Ihre Rechte",
+        "body": [
+          "Je nach Wohnort können Ihnen gesetzliche Rechte auf Auskunft, Berichtigung, Löschung oder Übertragbarkeit Ihrer personenbezogenen Daten zustehen. Da sich alle diese Daten auf Ihrem Gerät befinden und uns keine davon vorliegen, können Sie diese Rechte selbst ausüben, direkt in der App und auf Ihrem Gerät."
+        ]
+      },
+      {
+        "title": "Änderungen dieser Datenschutzerklärung",
+        "body": [
+          "Wir können diese Datenschutzerklärung aktualisieren, wenn sich die App oder die Rechtslage ändert. Die aktuelle Fassung ist stets in der App zu finden, zusammen mit dem Datum ihrer letzten Änderung."
+        ]
+      }
+    ]
+  }
+}

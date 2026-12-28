@@ -19,11 +19,13 @@ struct TransfersProvider: TimelineProvider {
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
-    let state = SharedTransferState.read()?.current()
+    let states = SharedTransferState.read()?.timeline() ?? []
+    let state = states.first?.state
     // The app reloads timelines when transfers change; this is only for when it can't.
     let isActive = state.map { $0.appIsRunning && ($0.activeCount > 0 || $0.downloadRate >= 1) } ?? false
     let relevance = TimelineEntryRelevance(score: isActive ? 100 : 0, duration: isActive ? 10 * 60 : 0)
-    completion(Timeline(entries: [TransfersEntry(date: .now, state: state, relevance: relevance)], policy: .after(.now + (isActive ? 5 * 60 : 30 * 60))))
+    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state, relevance: relevance) }
+    completion(Timeline(entries: entries.isEmpty ? [TransfersEntry(date: .now)] : entries, policy: .after(.now + (isActive ? 10 * 60 : 30 * 60))))
   }
 }
 
@@ -204,7 +206,7 @@ private struct Row: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
+      Link(destination: transfer.link) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(transfer.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
@@ -227,8 +229,9 @@ private struct Row: View {
   private var detail: String {
     if transfer.isPaused { return String(localized: "Paused") }
     if transfer.isComplete { return transfer.uploadRate >= 1 ? "↑ \(Format.rate(transfer.uploadRate))" : String(localized: "Done") }
+    if transfer.activity == "converting" { return String(localized: "Converting…") }
     // Nothing is known about it yet.
-    if transfer.activity == "fetchingMetadata" { return "—" }
+    if transfer.activity == "fetchingMetadata" || transfer.activity == "waiting" { return "—" }
     if let eta = transfer.eta, !isNarrow { return "\(Format.percent(transfer.progress)) · \(Format.eta(eta))" }
     return Format.percent(transfer.progress)
   }
@@ -353,7 +356,7 @@ struct StandByWidget: View {
   private func rows(_ transfers: ArraySlice<SharedTransferState.Transfer>) -> some View {
     VStack(spacing: 14) {
       ForEach(transfers) { transfer in
-        Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
+        Link(destination: transfer.link) {
           VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
               Text(transfer.name).lineLimit(1)

@@ -709,6 +709,8 @@
   <string name="welcome">Добро пожаловать в Swirl</string>
   <string name="flick_to_start">Смахните стрелку вниз</string>
   <string name="get_started">Начать</string>
+  <string name="next_card">Следующая карточка</string>
+  <string name="previous_card">Предыдущая карточка</string>
   <string name="setup_detail">Выберите, что разрешено Swirl. Это можно изменить позже в настройках.</string>
   <string name="setup_notifications_detail">Узнавайте, когда загрузка завершится или потребует внимания.</string>
   <string name="setup_folder">Папка загрузок</string>
@@ -716,7 +718,6 @@
   <string name="setup_background">Загрузки в фоне</string>
   <string name="setup_background_detail">Android останавливает большинство приложений, когда вы из них выходите. С этим разрешением Swirl продолжит загружать, расходуя больше заряда. Когда делать нечего, ничего не работает.</string>
   <string name="setup_haptics_detail">Щелчки и мягкие касания под пальцами.</string>
-  <string name="no_analytics">Swirl никогда не собирает аналитику.</string>
   <string name="storage_permission">Хранилище</string>
   <string name="storage_permission_detail">Позволяет Swirl сохранять в папку загрузок.</string>
   <string name="cant_play_yet">Пока нельзя воспроизвести</string>
@@ -863,4 +864,11 @@
   <string name="hide_sidebar">Скрыть боковое меню</string>
   <string name="gestures_menu_note">Нажмите и удерживайте загрузку, чтобы выбрать её, и проведите двумя пальцами, чтобы выбрать несколько. Чтобы менять порядок перетаскиванием, выберите «%1$s» в меню «…».</string>
   <string name="subtitles">Субтитры</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">Правовая информация</string>
+  <string name="terms">Условия использования</string>
+  <string name="privacy_policy">Политика конфиденциальности</string>
+  <string name="last_updated">Последнее обновление: %1$s</string>
+  <string name="accept_terms">Используя Swirl, вы принимаете следующие документы: %1$s и %2$s.</string>
 </resources>

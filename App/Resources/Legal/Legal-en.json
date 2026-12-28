@@ -1,0 +1,241 @@
+{
+  "updated": "2026-12-28",
+  "terms": {
+    "title": "Terms and Conditions",
+    "intro": "These Terms and Conditions govern your use of Swirl on every device it is available for. Please read them carefully before you use the app.",
+    "sections": [
+      {
+        "title": "Acceptance of These Terms",
+        "body": [
+          "By installing, opening or using Swirl, you confirm that you have read, understood and accepted these Terms and the Privacy Policy. If you do not agree with them, do not use the app and remove it from your device.",
+          "In these Terms, “Swirl” and “the app” mean the software itself, including its widgets, extensions and updates. “We” and “us” mean the developers of Swirl. “Content” means any file, stream, link, feed or other data that you find, download, play, store or share with the app."
+        ]
+      },
+      {
+        "title": "What Swirl Is",
+        "body": [
+          "Swirl is a general-purpose tool for transferring files. It supports the BitTorrent protocol, downloads from websites, RSS feeds and storage services that you connect yourself.",
+          "Swirl does not host, index, supply, recommend, sell or review Content. It has no catalogue and no search service. You alone decide what is transferred, where it comes from and where it is saved."
+        ]
+      },
+      {
+        "title": "Permission to Use the App",
+        "body": [
+          "We grant you a personal, non-exclusive, revocable and free-of-charge permission to install and use Swirl in accordance with these Terms.",
+          "Swirl contains open-source components. Each of them remains subject to its own licence, which you can read in Settings under Open Source. Nothing in these Terms limits the rights that those licences give you."
+        ]
+      },
+      {
+        "title": "Your Responsibility for Content",
+        "body": [
+          "You are solely responsible for all Content that you download, upload, play, store or share, and for the consequences of doing so. You confirm that, for all such Content, at least one of the following applies:",
+          "- You own it or hold the necessary rights to it.",
+          "- The rights holder has given you permission, for example through an open licence.",
+          "- It is in the public domain, or the law that applies to you expressly allows what you do with it."
+        ]
+      },
+      {
+        "title": "Compliance with the Law",
+        "body": [
+          "Laws on file sharing, copyright, downloading, encryption and online content differ from country to country and, in some places, from region to region. It is your responsibility to know and follow the laws, regulations and policies that apply where you live and where you use the app, as well as the rules of your internet provider, employer, school or network operator.",
+          "If using such software, or a part of it, is restricted or prohibited where you are, you must not use the app, or that part of it, there. If you use Swirl unlawfully, you do so at your own risk and bear sole responsibility for it, including any civil or criminal liability."
+        ]
+      },
+      {
+        "title": "Prohibited Uses",
+        "body": [
+          "You must not use Swirl to:",
+          "- Infringe copyright, trademarks, privacy or any other right of another person.",
+          "- Obtain, store or distribute Content that is unlawful, in particular any material that sexually exploits or endangers children.",
+          "- Circumvent digital rights management, paywalls, access controls or other technical protection measures where this is not permitted.",
+          "- Distribute malware, or disrupt, overload or gain unauthorised access to any device, network, account or service.",
+          "- Breach the terms of a website or service from which you download, or to which you upload.",
+          "- Violate export controls, sanctions or any other applicable law."
+        ]
+      },
+      {
+        "title": "Peer-to-Peer Transfers",
+        "body": [
+          "BitTorrent is a peer-to-peer technology. While a torrent is active, the app connects directly to other participants, and your IP address is visible to them, to trackers and to anyone who monitors the network.",
+          "Unless you limit or stop it, the app also uploads parts of a torrent to other participants, both during and after the download. In many countries, uploading counts as distribution and is treated more strictly than downloading. Make sure that you are entitled to share the Content before you start a torrent."
+        ]
+      },
+      {
+        "title": "Downloads from Websites",
+        "body": [
+          "Swirl can save video, audio and other files from links that you provide. Whether you may do so depends on the website’s terms, the rights in the Content and the law that applies to you. Download only what you are permitted to download.",
+          "Websites can change or block access at any time. We do not guarantee that any website is or will remain supported, and we are not affiliated with or endorsed by any of them."
+        ]
+      },
+      {
+        "title": "Cloud Storage and Other Services",
+        "body": [
+          "If you connect a storage account, server or feed, your use of it is governed by its provider’s own terms and prices. You are responsible for your account, for the permissions of the keys you enter, for keeping them safe, and for any charges for storage, requests or traffic.",
+          "We do not control such services and are not responsible for their availability, security, content or conduct."
+        ]
+      },
+      {
+        "title": "Data Charges, Battery and Storage",
+        "body": [
+          "Transfers can use large amounts of data, battery and storage. Your mobile or internet provider may charge you for data. Use the settings for mobile data, speed limits and background activity to control how much is used."
+        ]
+      },
+      {
+        "title": "Safety of Files",
+        "body": [
+          "We do not check, scan or verify Content. Files from the internet can be harmful, misleading or damaged. Obtain them only from sources that you trust, use appropriate security software and keep backups of everything that matters to you.",
+          "When you choose to delete files with a transfer, they may be permanently removed and may not be recoverable."
+        ]
+      },
+      {
+        "title": "Copyright Complaints",
+        "body": [
+          "We respect intellectual property and expect everyone who uses Swirl to do the same. Because the app does not host, store or index Content, we cannot remove or block it. Complaints about Content have to be addressed to whoever hosts or distributes it."
+        ]
+      },
+      {
+        "title": "Age Requirements",
+        "body": [
+          "You must be old enough to enter into these Terms under the law of your country. If you are not, you may use Swirl only with the consent and under the supervision of a parent or legal guardian, who accepts these Terms on your behalf."
+        ]
+      },
+      {
+        "title": "Updates and Availability",
+        "body": [
+          "We may change, add, suspend or remove features, and we may stop developing or distributing the app at any time. Updates can be needed for security or for the app to continue working. We are under no obligation to provide support, maintenance or updates."
+        ]
+      },
+      {
+        "title": "No Warranty",
+        "body": [
+          "Swirl is provided “as is” and “as available”, without warranties of any kind, whether express, implied or statutory. To the fullest extent permitted by law, this includes any warranty of merchantability, fitness for a particular purpose, accuracy, non-infringement, security, or uninterrupted or error-free operation."
+        ]
+      },
+      {
+        "title": "Limitation of Liability",
+        "body": [
+          "To the fullest extent permitted by law, we are not liable for any indirect, incidental, special, consequential or punitive damages, or for any loss of data, profits, revenue, reputation or business, arising from or connected with your use of the app, your inability to use it, or Content or services that you access with it.",
+          "This includes claims, fines, penalties and legal costs that result from your unlawful use of the app or from your breach of these Terms."
+        ]
+      },
+      {
+        "title": "Indemnity",
+        "body": [
+          "To the extent permitted by law, you agree to indemnify and hold us harmless from any claim, damage, liability, cost or expense, including reasonable legal fees, that arises from your Content, your use of the app, your breach of these Terms, or your violation of any law or of the rights of another person."
+        ]
+      },
+      {
+        "title": "Your Statutory Rights",
+        "body": [
+          "Some countries do not allow certain exclusions or limitations. Nothing in these Terms excludes or limits liability that cannot be excluded or limited by law, or any mandatory right that you have as a consumer where you live."
+        ]
+      },
+      {
+        "title": "Ending Your Use",
+        "body": [
+          "You can stop using Swirl at any time by removing it from your devices. Your permission to use the app ends automatically if you breach these Terms, and you must then stop using it and delete it. Sections that by their nature should continue to apply, such as those on responsibility, warranty, liability and indemnity, remain in effect."
+        ]
+      },
+      {
+        "title": "General Provisions",
+        "body": [
+          "If a provision of these Terms is found to be invalid or unenforceable, the remaining provisions stay in effect. If we do not enforce a provision, this does not mean that we waive it. These Terms and the Privacy Policy are the entire agreement between you and us about the app.",
+          "We may update these Terms. The current version is always in the app, together with the date of its last change. By continuing to use Swirl after a change, you accept the updated Terms. If the English version and a translation differ, the English version applies, unless the law where you live requires otherwise."
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "intro": "Swirl is designed to work without knowing who you are. This Privacy Policy explains what stays on your device, what leaves it, and the choices that you have.",
+    "sections": [
+      {
+        "title": "Summary",
+        "body": [
+          "- Swirl has no user accounts, no advertising, no analytics and no tracking.",
+          "- We do not receive, collect, sell or share your personal data.",
+          "- Your transfers, settings and keys are stored on your device.",
+          "- The app connects only to what your transfers and settings require."
+        ]
+      },
+      {
+        "title": "Information Stored on Your Device",
+        "body": [
+          "To do its work, the app stores the following on your device:",
+          "- Your transfers, including names, addresses, trackers, progress and statistics.",
+          "- Links and details of the video and audio that you download.",
+          "- Your feeds, labels, settings and preferences.",
+          "- Connections to your storage services, including the keys that you enter.",
+          "- Files that you download, in the location that you choose.",
+          "We have no access to this information. Widgets, notifications and lock screen displays show parts of it on your device, where others may be able to see them."
+        ]
+      },
+      {
+        "title": "Keys and Passwords",
+        "body": [
+          "The keys and passwords for your storage services are encrypted on your device before they are saved, and the app does not show them again. They are sent only to the service that they belong to, in order to sign in."
+        ]
+      },
+      {
+        "title": "Connections the App Makes",
+        "body": [
+          "The app connects to other computers when a function requires it. Like every internet connection, this reveals your IP address and technical details to the other side:",
+          "- Torrents connect to trackers, to other participants and to the distributed network through which participants find each other.",
+          "- Downloads, previews and feeds connect to the websites that you choose and to the servers on which those websites store their files.",
+          "- Cloud storage connects directly to the services that you set up.",
+          "- Finding participants nearby sends messages on your local network, if you allow it.",
+          "- Checking for updates of the app or its download tools connects to GitHub.",
+          "What these parties do with the information is governed by their own privacy policies, not by this one."
+        ]
+      },
+      {
+        "title": "Visibility in Peer-to-Peer Networks",
+        "body": [
+          "While a torrent is active, others can see your IP address and which torrent you are transferring. This is how the technology works, and Swirl cannot hide it. The encryption of connections between participants makes the traffic harder to recognise, but it does not make you anonymous."
+        ]
+      },
+      {
+        "title": "Permissions",
+        "body": [
+          "Depending on the device, the app may ask for permission to send notifications, to use your local network, to work in the background or to access folders that you choose. Each permission is used only for the function that it is named for. You can refuse it, or withdraw it later in the settings of your device."
+        ]
+      },
+      {
+        "title": "Backups",
+        "body": [
+          "If you back up your device, the backup may contain the app’s settings and list of transfers. The provider of your backup service processes that data under its own terms."
+        ]
+      },
+      {
+        "title": "App Stores and Your Operating System",
+        "body": [
+          "The makers of your device, its operating system and the store from which you obtained the app may collect data of their own, such as downloads and crash reports, in accordance with your settings and their policies. We have no control over this."
+        ]
+      },
+      {
+        "title": "Children",
+        "body": [
+          "Swirl is not directed at children, and we do not knowingly collect data from anyone, including children. Parents and guardians should supervise the use of the app, because it gives access to Content that we do not select or check."
+        ]
+      },
+      {
+        "title": "Keeping and Deleting Your Data",
+        "body": [
+          "Data stays on your device until you delete it. You can remove individual transfers, downloads, feeds and connections in the app at any time. Removing the app from a phone or tablet also deletes its settings and lists. On a computer, some of them may remain in your user folder until you delete them. Files saved outside the app remain in their location."
+        ]
+      },
+      {
+        "title": "Your Rights",
+        "body": [
+          "Depending on where you live, you may have legal rights to access, correct, delete or transfer your personal data. Because all such data is on your device and we hold none of it, you can exercise these rights yourself, directly in the app and on your device."
+        ]
+      },
+      {
+        "title": "Changes to This Policy",
+        "body": [
+          "We may update this Privacy Policy when the app or the law changes. The current version is always in the app, together with the date of its last change."
+        ]
+      }
+    ]
+  }
+}

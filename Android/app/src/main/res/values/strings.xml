@@ -664,6 +664,8 @@
   <string name="welcome">Welcome to Swirl</string>
   <string name="flick_to_start">Flick the arrow down</string>
   <string name="get_started">Get Started</string>
+  <string name="next_card">Next card</string>
+  <string name="previous_card">Previous card</string>
   <string name="setup_detail">Choose what Swirl can do. You can change any of these later in Settings.</string>
   <string name="setup_notifications_detail">Know when a download finishes or needs attention.</string>
   <string name="setup_folder">Download Location</string>
@@ -671,7 +673,6 @@
   <string name="setup_background">Background Downloads</string>
   <string name="setup_background_detail">Android stops most apps when you leave them. With this, Swirl keeps downloading, which uses more battery while it does. Nothing runs when there’s nothing to do.</string>
   <string name="setup_haptics_detail">Feel clicks and soft taps as you touch things.</string>
-  <string name="no_analytics">Swirl never collects analytics.</string>
   <string name="storage_permission">Storage</string>
   <string name="storage_permission_detail">Lets Swirl save to your downloads folder.</string>
   <string name="cant_play_yet">Can’t Play Yet</string>
@@ -806,4 +807,11 @@
   <string name="hide_sidebar">Hide Sidebar</string>
   <string name="gestures_menu_note">Touch and hold a transfer to select it, and drag with two fingers to select several. To drag transfers into order, choose “%1$s” in the … menu.</string>
   <string name="subtitles">Subtitles</string>
+
+  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="legal_section">Legal</string>
+  <string name="terms">Terms and Conditions</string>
+  <string name="privacy_policy">Privacy Policy</string>
+  <string name="last_updated">Last updated: %1$s</string>
+  <string name="accept_terms">By using Swirl, you accept the %1$s and the %2$s.</string>
 </resources>

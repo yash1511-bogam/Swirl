@@ -23,6 +23,8 @@ final class AppModel {
   @ObservationIgnored let background = BackgroundTransfers()
   @ObservationIgnored let liveActivity = LiveActivityController()
   @ObservationIgnored let widgets = WidgetBridge()
+  /// Every transfer there is, to notice when one was removed.
+  @ObservationIgnored private var known: Set<String> = []
 
   /// What's moving now, for the capsule above the tab bar.
   private(set) var active = ActiveTransfers([])
@@ -174,7 +176,13 @@ final class AppModel {
     liveActivity.update(active, uploadRate: update.statistics.uploadRate, isEnabled: settings.showLiveActivity, wasPaused: wasPausedByPerson)
     if active.isDownloading, phone.continuesInBackground { background.begin(active) }
     background.update(active.isDownloading ? active : ActiveTransfers([]))
-    widgets.publish(update, active: active, alternativeSpeeds: settings.alternativeSpeedsEnabled, includeCompleted: settings.widgetsIncludeCompleted)
+    // What's gone isn't offered to be played or shared any more.
+    let ids = Set(update.torrents.map(\.id.rawValue) + media.items.map(\.id))
+    if ids != known {
+      known = ids
+      notifier.tidy(ids)
+    }
+    widgets.publish(update, media: media.items, active: active, alternativeSpeeds: settings.alternativeSpeedsEnabled, includeCompleted: settings.widgetsIncludeCompleted)
   }
 
   /// What's transferring now. Uploads come and go as peers ask for pieces, so one that just went quiet still
@@ -280,8 +288,9 @@ final class AppModel {
       case .resumeAll: resumeAll()
       case .setAlternativeSpeeds(let isOn): settings.alternativeSpeedsEnabled = isOn
       case .toggleAlternativeSpeeds: settings.alternativeSpeedsEnabled.toggle()
-      case .pause(let id): store.pause([TorrentID(rawValue: id)])
-      case .resume(let id): store.resume([TorrentID(rawValue: id)])
+      // Videos and music from the web are in the widgets, too.
+      case .pause(let id): if media.items.contains(where: { $0.id == id }) { media.pause(id) } else { store.pause([TorrentID(rawValue: id)]) }
+      case .resume(let id): if media.items.contains(where: { $0.id == id }) { media.resume(id) } else { store.resume([TorrentID(rawValue: id)]) }
       case .addMagnet(let link):
         // From Shortcuts, where nobody may be there to answer a question.
         var options = AddTorrentOptions()

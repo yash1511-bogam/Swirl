@@ -99,7 +99,8 @@ The commit message is shown in the update window. The run fails before publishin
 belongs to another key.
 
 Compiled code, packages and the media tools are cached between runs, so a push only compiles what
-changed. To start over, delete the caches under Actions › Caches.
+changed. For Android, the engine, Python and FFmpeg are kept as they are until something they're made of changes, and then the tools
+for building them aren't downloaded either. To start over, delete the caches under Actions › Caches.
 
 To try it on your Mac: `Scripts/package-ci.sh 1`, `Scripts/package-ios-ci.sh 1` and `Scripts/package-android-ci.sh 1`.
 
