@@ -45,7 +45,9 @@ class ListsTest {
   }
 
   @Test fun filters() {
-    assertTrue(Filter.Kind.Downloading.matches(Torrent("a", activity = Activity.queuedForDownload)))
+    assertTrue(Filter.Kind.Downloading.matches(Torrent("a", activity = Activity.downloading)))
+    // One that's waiting has a filter of its own, as on the Mac.
+    assertFalse(Filter.Kind.Downloading.matches(Torrent("a", activity = Activity.queuedForDownload)))
     assertTrue(Filter.Kind.Paused.matches(Torrent("a", activity = Activity.stopped)))
     assertFalse(Filter.Kind.Active.matches(Torrent("a", activity = Activity.seeding)))
     assertTrue(Filter.Label("x").matches(Torrent("a", labels = listOf("x"))))

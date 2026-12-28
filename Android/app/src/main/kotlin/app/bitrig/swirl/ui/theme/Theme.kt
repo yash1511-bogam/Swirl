@@ -101,6 +101,7 @@ fun SwirlTheme(prefs: PrefValues, appearance: String, hapticSettings: () -> Hapt
     LocalReduceMotion provides device.removesAnimations,
     LocalGlassQuality provides quality,
     LocalFolds provides rememberFolds(),
+    LocalIsLeftHanded provides prefs.isLeftHanded,
     LocalLight provides rememberLight(prefs.followsTilt && !device.savesPower && !device.removesAnimations && quality != GlassQuality.Solid),
   ) {
     MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = if (isMaterial) Typography() else appleTypography) {

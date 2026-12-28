@@ -156,6 +156,7 @@
   <string name="dht_nodes">DHTノード</string>
   <string name="connected_peers">接続中のピア</string>
   <string name="free_space">空き容量 %1$s</string>
+  <string name="storage_open">ストレージの設定を開く</string>
   <string name="overview_open">概要を表示</string>
   <string name="download_speed">ダウンロード速度</string>
   <string name="upload_speed">アップロード速度</string>
@@ -563,8 +564,8 @@
   <string name="notify_completion">ダウンロード完了時に通知</string>
   <string name="play_sound">サウンドを再生</string>
   <string name="notify_errors">エラーで転送が停止したときに通知</string>
+  <string name="allow_notifications">通知を許可</string>
   <string name="notifications_off">Swirlの通知はオフです</string>
-  <string name="notifications_on">通知は許可されています</string>
   <string name="sounds_and_more">サウンドと重要度</string>
   <string name="include_completed">最近完了した転送を含める</string>
   <string name="add_widget">ウィジェットを追加</string>
@@ -575,6 +576,8 @@
   <string name="tile_added">クイック設定に追加しました</string>
   <string name="haptics">触覚フィードバック</string>
   <string name="haptics_detail">ものが収まるときにクリックや軽いタップを感じられます。</string>
+  <string name="left_handed">左手モード</string>
+  <string name="left_handed_note">メニューとよく使うボタンを左側、左手の親指が届く場所に移動します。</string>
   <string name="swipe_right">右にスワイプ</string>
   <string name="swipe_left">左にスワイプ</string>
   <string name="swipe_note">転送を横にスワイプして使います。指を離してよいときにクリック感があります。</string>
@@ -602,6 +605,8 @@
   <string name="about_borel">手書きのウェルカムメッセージの字形</string>
   <string name="about_android">画面、プレーヤー、ウィジェット</string>
   <string name="about_icons">アイコン</string>
+  <string name="about_python">yt-dlpを動かします</string>
+  <string name="about_openssl">通信を保護します</string>
   <string name="about_swift">エンジンを動かします</string>
   <string name="open_website">Webサイトを開く</string>
   <string name="help_adding">転送の追加</string>
@@ -703,7 +708,8 @@
   <string name="local_network">ローカルネットワーク</string>
   <string name="setup_network_detail">自分のネットワーク上のピアやサーバを見つけて、転送を速くします。</string>
   <string name="buffering">バッファリング中…</string>
-  <string name="haptics_phone">スマートフォン本体のタッチフィードバック設定が常に優先されます。</string>
+  <string name="haptics_phone">スマートフォンの設定でタッチ操作のフィードバックがオフでも、Swirlは振動します。バッテリーセーバーがオンのときは振動しないことがあります。</string>
+  <string name="haptics_saver">バッテリーセーバーがオンのため、Swirlの振動が止まることがあります。</string>
   <string name="haptic_strength">強さ</string>
   <string name="haptic_subtle">控えめ</string>
   <string name="haptic_standard">標準</string>

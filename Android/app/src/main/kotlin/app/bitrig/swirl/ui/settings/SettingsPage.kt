@@ -1,5 +1,6 @@
 package app.bitrig.swirl.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,65 +32,74 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Release
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.AppModel
-import app.bitrig.swirl.ui.parts.Badge
 import app.bitrig.swirl.ui.parts.Button
 import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
+import app.bitrig.swirl.ui.parts.Sign
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.shell.StorageRow
+import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 
 /** The panes of the Mac app's settings, and two that only a phone needs. */
-/** @property tint The colour of its sign, the same as on the iPhone. */
-enum class Pane(val title: Int, val icon: Int, val tone: Int, val tint: Color) {
-  general(R.string.general, R.drawable.ic_settings, 0, Color(0xFF8E8E93)),
-  appearance(R.string.appearance, R.drawable.ic_contrast, 1, Color(0xFF6155F5)),
-  touch(R.string.touch_feel, R.drawable.ic_touch, 2, Color(0xFFFF2D55)),
-  haptics(R.string.haptics, R.drawable.ic_vibration, 1, Color(0xFFFF8D28)),
-  notifications(R.string.notifications, R.drawable.ic_notifications, 1, Color(0xFFFF383C)),
-  widgets(R.string.widgets, R.drawable.ic_widgets, 0, Color(0xFFCB30E0)),
-  downloads(R.string.downloads, R.drawable.ic_download, 0, Color(0xFF007AFF)),
-  queue(R.string.queue, R.drawable.ic_queue, 1, Color(0xFF00B5C3)),
-  bandwidth(R.string.bandwidth, R.drawable.ic_speed, 2, Color(0xFF6155F5)),
-  battery(R.string.network_battery, R.drawable.ic_battery, 2, Color(0xFF34C759)),
-  connection(R.string.connection, R.drawable.ic_connection, 0, Color(0xFF00B0D8)),
-  privacy(R.string.privacy, R.drawable.ic_privacy, 1, Color(0xFF007AFF)),
-  advanced(R.string.advanced, R.drawable.ic_tune, 2, Color(0xFF8E8E93)),
-  help(R.string.swirl_help, R.drawable.ic_help, 0, Color(0xFF007AFF)),
-  openSource(R.string.open_source, R.drawable.ic_favorite, 1, Color(0xFFFF2D55)),
+enum class Pane(val title: Int, val icon: Int, val hue: Hue) {
+  general(R.string.general, R.drawable.ic_sign_general, Hue.Graphite),
+  appearance(R.string.appearance, R.drawable.ic_sign_appearance, Hue.Amber),
+  touch(R.string.touch_feel, R.drawable.ic_sign_touch, Hue.Rose),
+  haptics(R.string.haptics, R.drawable.ic_sign_haptics, Hue.Orange),
+  notifications(R.string.notifications, R.drawable.ic_sign_notifications, Hue.Coral),
+  widgets(R.string.widgets, R.drawable.ic_sign_widgets, Hue.Teal),
+  downloads(R.string.downloads, R.drawable.ic_sign_downloads, Hue.Blue),
+  queue(R.string.queue, R.drawable.ic_sign_queue, Hue.Teal),
+  bandwidth(R.string.bandwidth, R.drawable.ic_sign_bandwidth, Hue.Sky),
+  battery(R.string.network_battery, R.drawable.ic_sign_battery, Hue.Green),
+  connection(R.string.connection, R.drawable.ic_sign_connection, Hue.Sky),
+  privacy(R.string.privacy, R.drawable.ic_sign_privacy, Hue.Blue),
+  advanced(R.string.advanced, R.drawable.ic_sign_advanced, Hue.Graphite),
+  help(R.string.swirl_help, R.drawable.ic_sign_help, Hue.Amber),
+  openSource(R.string.open_source, R.drawable.ic_sign_source, Hue.Rose),
 }
 
+/** @param beside The page that's open beside this one, where there's room for it. */
 @Composable
-fun SettingsPage(app: AppModel) {
+fun SettingsPage(app: AppModel, beside: String?) {
   val update by Updates.available.collectAsStateWithLifecycle()
   val hasMotor = LocalHaptics.current.isAvailable
   val isMaterial = isMaterial
   ListPage(stringResource(R.string.settings), null) {
     update?.let { item("update") { UpdateNotice(it) } }
     if (!isMaterial) item("swirl") { About(app) }
-    item("app") { Panes(app, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
-    item("transfers") { Panes(app, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
-    item("network") { Panes(app, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
-    item("about") { Panes(app, R.string.about_section, listOf(Pane.help, Pane.openSource)) }
+    item("app") { Panes(app, beside, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
+    item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
+    item("network") { Panes(app, beside, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
+    item("about") { Panes(app, beside, R.string.about_section, listOf(Pane.help, Pane.openSource)) }
     item("storage") { StorageRow(app, if (isMaterial) Modifier.readable().padding(horizontal = 16.dp, vertical = 8.dp) else Modifier.readable()) }
   }
 }
 
 @Composable
-private fun Panes(app: AppModel, title: Int, panes: List<Pane>) {
+private fun Panes(app: AppModel, beside: String?, title: Int, panes: List<Pane>) {
+  val (hasNotifications) = rememberNotificationsAllowed()
   Group(Modifier.readable(), stringResource(title)) {
     panes.forEach { pane ->
       row {
         val colors = MaterialTheme.colorScheme
+        val page = "settings/${pane.name}"
+        val isOpen = page == beside
         Row(
           stringResource(pane.title),
-          Modifier.clickable(role = Role.Button) { app.open("settings/${pane.name}") }.heightIn(min = 62.dp),
-          start = { PaneBadge(pane) },
-        ) { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp), colors.outline) }
+          Modifier.background(if (isOpen) colors.secondaryContainer else Color.Transparent).clickable(role = Role.Button) { if (beside == null) app.open(page) else app.openBeside(page, canClose = false) }
+            .semantics { if (beside != null) selected = isOpen }.heightIn(min = 62.dp),
+          start = { Sign(pane.icon, pane.hue) },
+        ) {
+          // So that it's found by who said no at first.
+          if (pane == Pane.notifications && !hasNotifications) Text(stringResource(R.string.off), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+          Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp), colors.outline)
+        }
       }
     }
   }
@@ -125,7 +136,7 @@ private fun UpdateNotice(shown: Release) {
 }
 
 @Composable
-fun SettingsSection(app: AppModel, name: String, back: () -> Unit) {
+fun SettingsSection(app: AppModel, name: String, back: (() -> Unit)?) {
   when (Pane.entries.firstOrNull { it.name == name }) {
     Pane.general -> GeneralSettings(app, back)
     Pane.appearance -> AppearanceSettings(app, back)
@@ -144,17 +155,4 @@ fun SettingsSection(app: AppModel, name: String, back: () -> Unit) {
     Pane.openSource -> OpenSourcePage(back)
     null -> Unit
   }
-}
-
-/** The pane's icon, in its own colour or in one of the theme's. */
-@Composable
-internal fun PaneBadge(pane: Pane) {
-  if (!isMaterial) return Badge(pane.icon, pane.tint, Color.White)
-  val colors = MaterialTheme.colorScheme
-  val (back: Color, front: Color) = when (pane.tone) {
-    0 -> colors.primaryContainer to colors.onPrimaryContainer
-    1 -> colors.secondaryContainer to colors.onSecondaryContainer
-    else -> colors.tertiaryContainer to colors.onTertiaryContainer
-  }
-  Badge(pane.icon, back, front)
 }

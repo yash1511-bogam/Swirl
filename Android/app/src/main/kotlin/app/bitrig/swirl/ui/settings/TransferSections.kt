@@ -72,7 +72,7 @@ import java.util.Calendar
 import kotlinx.coroutines.flow.drop
 
 @Composable
-fun DownloadSettings(app: AppModel, back: () -> Unit) {
+fun DownloadSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val haptics = LocalHaptics.current
   ListPage(stringResource(Pane.downloads.title), back) {
@@ -97,7 +97,7 @@ fun DownloadSettings(app: AppModel, back: () -> Unit) {
 }
 
 @Composable
-fun QueueSettings(app: AppModel, back: () -> Unit) {
+fun QueueSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val store = app.settings
   ListPage(stringResource(Pane.queue.title), back) {
@@ -128,7 +128,7 @@ private fun SpeedRow(title: String, value: Int, step: Int, change: (Int) -> Unit
   if (isMaterial) StepperRow(title, value, 1..1_000_000, step, stringResource(R.string.kbps_unit), change = change) else SpeedLimitLine(title, value, 20.dp, change)
 
 @Composable
-fun BandwidthSettings(app: AppModel, back: () -> Unit) {
+fun BandwidthSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val store = app.settings
   ListPage(stringResource(Pane.bandwidth.title), back) {
@@ -209,7 +209,7 @@ private fun DaysRow(days: Set<Int>, change: (Set<Int>) -> Unit) {
 }
 
 @Composable
-fun BatterySettings(app: AppModel, back: () -> Unit) {
+fun BatterySettings(app: AppModel, back: (() -> Unit)?) {
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var isFree by remember { mutableStateOf(isUnrestricted(context)) }
@@ -220,8 +220,8 @@ fun BatterySettings(app: AppModel, back: () -> Unit) {
   ListPage(stringResource(Pane.battery.title), back) {
     item {
       Group(modifier = Modifier.readable()) {
-        row { SwitchRow(stringResource(R.string.only_wifi), prefs.onlyWifi, stringResource(R.string.only_wifi_detail), R.drawable.ic_wifi) { app.swirl.prefs.update { copy(onlyWifi = it) } } }
-        row { SwitchRow(stringResource(R.string.low_battery), prefs.pausesOnLowBattery, stringResource(R.string.low_battery_detail), R.drawable.ic_battery) { app.swirl.prefs.update { copy(pausesOnLowBattery = it) } } }
+        row { SwitchRow(stringResource(R.string.only_wifi), prefs.onlyWifi, stringResource(R.string.only_wifi_detail), R.drawable.ic_sign_network) { app.swirl.prefs.update { copy(onlyWifi = it) } } }
+        row { SwitchRow(stringResource(R.string.low_battery), prefs.pausesOnLowBattery, stringResource(R.string.low_battery_detail), R.drawable.ic_sign_battery) { app.swirl.prefs.update { copy(pausesOnLowBattery = it) } } }
         row { SwitchRow(stringResource(R.string.keep_screen_on), prefs.keepsScreenOnWhilePlaying, icon = R.drawable.ic_brightness) { app.swirl.prefs.update { copy(keepsScreenOnWhilePlaying = it) } } }
       }
     }
@@ -248,7 +248,7 @@ fun askForBackground(context: Context) {
 }
 
 @Composable
-fun ConnectionSettings(app: AppModel, back: () -> Unit) {
+fun ConnectionSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val store = app.settings
@@ -289,7 +289,7 @@ private fun encryptionName(mode: String) = when (mode) {
 }
 
 @Composable
-fun PrivacySettings(app: AppModel, back: () -> Unit) {
+fun PrivacySettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val store = app.settings
   ListPage(stringResource(Pane.privacy.title), back) {
@@ -309,7 +309,7 @@ fun PrivacySettings(app: AppModel, back: () -> Unit) {
 }
 
 @Composable
-fun AdvancedSettings(app: AppModel, back: () -> Unit) {
+fun AdvancedSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val stats = state.statistics
@@ -319,7 +319,7 @@ fun AdvancedSettings(app: AppModel, back: () -> Unit) {
       Group(Modifier.readable(), stringResource(R.string.statistics)) {
         row { InfoRow(stringResource(R.string.downloaded_all_time), Format.bytes(stats.allTimeDownloaded), icon = R.drawable.ic_arrow_circle_down) }
         row { InfoRow(stringResource(R.string.uploaded_all_time), Format.bytes(stats.allTimeUploaded), icon = R.drawable.ic_arrow_circle_up) }
-        row { InfoRow(stringResource(R.string.dht_nodes), Format.number(stats.dhtNodes), icon = R.drawable.ic_connection) }
+        row { InfoRow(stringResource(R.string.dht_nodes), Format.number(stats.dhtNodes), icon = R.drawable.ic_sign_connection) }
         row { InfoRow(stringResource(R.string.connected_peers), Format.number(stats.connectedPeers), icon = R.drawable.ic_group) }
       }
     }

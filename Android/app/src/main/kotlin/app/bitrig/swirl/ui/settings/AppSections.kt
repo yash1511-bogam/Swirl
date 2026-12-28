@@ -62,12 +62,11 @@ import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SegmentedControl
 import app.bitrig.swirl.ui.parts.SwitchRow
-import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.title
-import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.theme.isFoldable
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.widget.SlowWidgetReceiver
 import app.bitrig.swirl.widget.TransfersWidgetReceiver
@@ -75,7 +74,7 @@ import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.launch
 
 @Composable
-fun GeneralSettings(app: AppModel, back: () -> Unit) {
+fun GeneralSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -122,7 +121,7 @@ fun GeneralSettings(app: AppModel, back: () -> Unit) {
     }
     item {
       Group(modifier = Modifier.readable(), footer = stringResource(R.string.review_setup_detail)) {
-        row { LinkRow(stringResource(R.string.swirl_help), icon = R.drawable.ic_help) { app.open("settings/help") } }
+        row { LinkRow(stringResource(R.string.swirl_help), icon = R.drawable.ic_sign_help) { app.open("settings/help") } }
         row {
           LinkRow(stringResource(R.string.default_app), stringResource(R.string.default_app_detail), R.drawable.ic_link, true) {
             Folders.start(context, Intent(if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS else Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
@@ -171,7 +170,7 @@ internal fun Framed(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AppearanceSettings(app: AppModel, back: () -> Unit) {
+fun AppearanceSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   ListPage(stringResource(Pane.appearance.title), back) {
@@ -179,7 +178,7 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
       Framed {
         Segments(
           listOf("system", "light", "dark"), settings.appearance, { stringResource(if (it == "light") R.string.light else if (it == "dark") R.string.dark else R.string.system) }, Modifier.readable(),
-          { if (it == "light") R.drawable.ic_light_mode else if (it == "dark") R.drawable.ic_dark_mode else R.drawable.ic_contrast }) { app.settings.set(EngineSettings::appearance, it) }
+          { if (it == "light") R.drawable.ic_light_mode else if (it == "dark") R.drawable.ic_dark_mode else R.drawable.ic_sign_appearance }) { app.settings.set(EngineSettings::appearance, it) }
       }
     }
     if (Build.VERSION.SDK_INT >= 31) item {
@@ -198,9 +197,15 @@ fun AppearanceSettings(app: AppModel, back: () -> Unit) {
 }
 
 @Composable
-fun TouchSettings(app: AppModel, back: () -> Unit) {
+fun TouchSettings(app: AppModel, back: (() -> Unit)?) {
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
+  val isFoldable = isFoldable
   ListPage(stringResource(Pane.touch.title), back) {
+    if (isFoldable) item {
+      Group(Modifier.readable(), footer = stringResource(R.string.left_handed_note)) {
+        row { SwitchRow(stringResource(R.string.left_handed), prefs.isLeftHanded, icon = R.drawable.ic_sign_touch) { app.swirl.prefs.update { copy(isLeftHanded = it) } } }
+      }
+    }
     item {
       Group(Modifier.readable(), stringResource(R.string.gestures), stringResource(R.string.swipe_note)) {
         row { ChoiceRow(stringResource(R.string.swipe_right), SwipeAction.entries, prefs.swipeRight, { stringResource(it.title) }, icon = prefs.swipeRight.icon) { app.swirl.prefs.update { copy(swipeRight = it) } } }
@@ -231,7 +236,7 @@ fun openNotificationSettings(context: Context, channel: String? = null) {
 }
 
 @Composable
-fun NotificationSettings(app: AppModel, back: () -> Unit) {
+fun NotificationSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val (isAllowed, allowed) = rememberNotificationsAllowed()
@@ -244,18 +249,17 @@ fun NotificationSettings(app: AppModel, back: () -> Unit) {
     item {
       Group(modifier = Modifier.readable()) {
         row {
-          if (isAllowed) Row(stringResource(R.string.notifications_on), icon = R.drawable.ic_check_circle, iconColor = LocalStatusColors.current.upload)
-          else Row(stringResource(R.string.notifications_off), icon = R.drawable.ic_notifications, iconColor = LocalStatusColors.current.warning) {
-            Button({ if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context) }) { Text(stringResource(R.string.allow)) }
+          SwitchRow(stringResource(R.string.allow_notifications), isAllowed, if (isAllowed) null else stringResource(R.string.notifications_off), R.drawable.ic_sign_notifications) { on ->
+            if (on && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context)
           }
         }
       }
     }
     item {
       Group(modifier = Modifier.readable()) {
-        row { SwitchRow(stringResource(R.string.notify_completion), settings.notifyOnCompletion) { app.settings.set(EngineSettings::notifyOnCompletion, it) } }
-        row { SwitchRow(stringResource(R.string.play_sound), settings.playCompletionSound, isEnabled = settings.notifyOnCompletion) { app.settings.set(EngineSettings::playCompletionSound, it) } }
-        row { SwitchRow(stringResource(R.string.notify_errors), settings.notifyOnErrors) { app.settings.set(EngineSettings::notifyOnErrors, it) } }
+        row { SwitchRow(stringResource(R.string.notify_completion), settings.notifyOnCompletion, isEnabled = isAllowed) { app.settings.set(EngineSettings::notifyOnCompletion, it) } }
+        row { SwitchRow(stringResource(R.string.play_sound), settings.playCompletionSound, isEnabled = isAllowed && settings.notifyOnCompletion) { app.settings.set(EngineSettings::playCompletionSound, it) } }
+        row { SwitchRow(stringResource(R.string.notify_errors), settings.notifyOnErrors, isEnabled = isAllowed) { app.settings.set(EngineSettings::notifyOnErrors, it) } }
         row { LinkRow(stringResource(R.string.sounds_and_more), icon = R.drawable.ic_volume, isOutside = true) { openNotificationSettings(context, Channels.FINISHED) } }
       }
     }
@@ -273,7 +277,7 @@ fun NotificationSettings(app: AppModel, back: () -> Unit) {
 }
 
 @Composable
-fun WidgetSettings(app: AppModel, back: () -> Unit) {
+fun WidgetSettings(app: AppModel, back: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -283,7 +287,7 @@ fun WidgetSettings(app: AppModel, back: () -> Unit) {
       Group(modifier = Modifier.readable(), footer = stringResource(R.string.widgets_note)) {
         row { SwitchRow(stringResource(R.string.include_completed), settings.widgetsIncludeCompleted) { app.settings.set(EngineSettings::widgetsIncludeCompleted, it) } }
         if (manager.isRequestPinAppWidgetSupported) {
-          row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.transfers), R.drawable.ic_widgets) { manager.requestPinAppWidget(ComponentName(context, TransfersWidgetReceiver::class.java), null, null) } }
+          row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.transfers), R.drawable.ic_sign_widgets) { manager.requestPinAppWidget(ComponentName(context, TransfersWidgetReceiver::class.java), null, null) } }
           row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.alternative_speeds), R.drawable.ic_turtle) { manager.requestPinAppWidget(ComponentName(context, SlowWidgetReceiver::class.java), null, null) } }
         }
         row { LinkRow(stringResource(R.string.refresh_widgets), icon = R.drawable.ic_refresh) { scope.launch { Widgets.refresh(context) } } }

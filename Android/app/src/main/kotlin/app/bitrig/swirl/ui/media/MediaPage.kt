@@ -19,10 +19,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +63,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,6 +88,7 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.MainButton
 import app.bitrig.swirl.ui.add.Note
 import app.bitrig.swirl.ui.add.PlaceRow
+import app.bitrig.swirl.ui.add.roomAround
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.DropdownMenuItem
@@ -92,7 +99,6 @@ import app.bitrig.swirl.ui.parts.FilterChip
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
-import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
 import app.bitrig.swirl.ui.parts.SectionTitle
@@ -106,6 +112,10 @@ import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.readableWidth
 import app.bitrig.swirl.ui.parts.titleLines
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.theme.isTinyWindow
@@ -122,37 +132,49 @@ fun MediaPage(app: AppModel) {
   val shown = items.matching(query.orEmpty())
   val isWelcoming = items.isEmpty()
 
-  PageFrame(
-    stringResource(R.string.video_audio),
-    actions = { if (items.isNotEmpty()) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
-  ) { padding ->
-    BoxWithConstraints {
-      // Every card has room for as many lines as the longest title needs, beside its picture and two buttons.
-      val room = (maxWidth - 32.dp).coerceAtMost(readableWidth) - 252.dp
-      val lines = titleLines(shown.map { it.title.keepingUnits() }, MaterialTheme.typography.titleSmall, room, if (hasLargeText) 4 else 2)
-      LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
-        // With nothing else on the page, what's there is in the middle.
-        verticalArrangement = Arrangement.spacedBy(8.dp, if (isWelcoming && composer.links.isEmpty()) Alignment.CenterVertically else Alignment.Top), horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        if (isWelcoming && composer.links.isEmpty()) item("welcome") {
-          Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem(), R.drawable.ic_video_library)
-        }
-        item("composer") { Composer(app, composer, isWelcoming, Modifier.readable()) }
-        if (items.isNotEmpty()) {
-          item("title") {
-            SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
-              if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
-            }
-          }
-          query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
-          if (shown.isEmpty()) item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
-          items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.readable().animateItem(), lines) }
-        }
+  // On both sides of a fold, what's wanted is on the first one, and what's there on the second.
+  val fold = LocalSides.current
+  val list = rememberLazyListState()
+  val welcome = @Composable { place: Modifier -> Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), place, R.drawable.ic_video_library) }
+  val downloads: LazyListScope.(Int) -> Unit = { lines ->
+    item("title") {
+      SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
+        if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
+      }
+    }
+    query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
+    if (shown.isEmpty()) item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
+    items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.readable().animateItem(), lines) }
+  }
+
+  Split({
+    SidePage { padding ->
+      if (isWelcoming) Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), Alignment.Center) { welcome(Modifier) }
+      else MediaList(list, padding, sideTop, shown, Arrangement.spacedBy(8.dp)) { downloads(it) }
+    }
+  }) {
+    PageFrame(
+      stringResource(R.string.video_audio),
+      actions = { if (items.isNotEmpty()) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
+    ) { padding ->
+      // With nothing else on the page, what's there is in the middle.
+      val isAlone = isWelcoming && composer.links.isEmpty() && fold == null
+      MediaList(if (fold == null) list else rememberLazyListState(), padding, 0.dp, shown, Arrangement.spacedBy(8.dp, if (isAlone) Alignment.CenterVertically else Alignment.Top)) { lines ->
+        if (isAlone) item("welcome") { welcome(Modifier.animateItem()) }
+        item("composer") { Composer(app, composer, isWelcoming || fold != null, Modifier.readable()) }
+        if (items.isNotEmpty() && fold == null) downloads(lines)
       }
     }
   }
+}
+
+/** @param content What's in it, with how many lines every title gets. */
+@Composable
+private fun MediaList(list: LazyListState, padding: PaddingValues, top: Dp, shown: List<MediaItem>, spacing: Arrangement.Vertical, content: LazyListScope.(Int) -> Unit) = BoxWithConstraints {
+  // Every card has room for as many lines as the longest title needs, beside its picture and two buttons.
+  val room = (maxWidth - 32.dp).coerceAtMost(readableWidth) - 252.dp
+  val lines = titleLines(shown.map { it.title.keepingUnits() }, MaterialTheme.typography.titleSmall, room, if (hasLargeText) 4 else 2)
+  LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, padding.calculateTopPadding() + top), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) { content(lines) }
 }
 
 internal fun List<MediaItem>.matching(query: String) = query.trim().let { words -> filter { it.title.contains(words, true) || it.author?.contains(words, true) == true } }

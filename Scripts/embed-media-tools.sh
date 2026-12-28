@@ -21,7 +21,7 @@ ditto "$source" "$destination"
 # runtime. Development builds keep the publishers' own signatures.
 if [ "$identity" != "-" ]; then
   find "$destination" -type f -print0 | while IFS= read -r -d '' file; do
-    if file -b "$file" | grep -q Mach-O; then
+    if grep -q Mach-O <<< "$(file -b "$file")"; then
       codesign --force --sign "$identity" --options runtime --timestamp --preserve-metadata=identifier "$file"
     fi
   done

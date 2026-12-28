@@ -171,6 +171,7 @@
   <string name="dht_nodes">Узлы DHT</string>
   <string name="connected_peers">Подключённые пиры</string>
   <string name="free_space">Свободно %1$s</string>
+  <string name="storage_open">Открыть настройки хранилища</string>
   <string name="overview_open">Показать обзор</string>
   <string name="download_speed">Скорость загрузки</string>
   <string name="upload_speed">Скорость отдачи</string>
@@ -632,8 +633,8 @@
   <string name="notify_completion">Уведомлять о завершении загрузки</string>
   <string name="play_sound">Воспроизводить звук</string>
   <string name="notify_errors">Уведомлять об остановке передачи из-за ошибки</string>
+  <string name="allow_notifications">Разрешить уведомления</string>
   <string name="notifications_off">Уведомления Swirl выключены</string>
-  <string name="notifications_on">Уведомления разрешены</string>
   <string name="sounds_and_more">Звуки и важность</string>
   <string name="include_completed">Включать недавно завершённые передачи</string>
   <string name="add_widget">Добавить виджет</string>
@@ -644,6 +645,8 @@
   <string name="tile_added">Добавлено в быстрые настройки</string>
   <string name="haptics">Виброотклик</string>
   <string name="haptics_detail">Щелчки и мягкие касания, когда все встает на место.</string>
+  <string name="left_handed">Режим для левой руки</string>
+  <string name="left_handed_note">Переносит меню и самые нужные кнопки влево, под большой палец левой руки.</string>
   <string name="swipe_right">Смахивание вправо</string>
   <string name="swipe_left">Смахивание влево</string>
   <string name="swipe_note">Смахните передачу в сторону. Щелчок подскажет, что можно отпускать.</string>
@@ -671,6 +674,8 @@
   <string name="about_borel">Задаёт форму рукописного приветствия</string>
   <string name="about_android">Интерфейс, плеер и виджеты</string>
   <string name="about_icons">Значки</string>
+  <string name="about_python">Запускает yt-dlp</string>
+  <string name="about_openssl">Защищает соединения</string>
   <string name="about_swift">Приводит в движение ядро</string>
   <string name="open_website">Открыть веб-сайт</string>
   <string name="help_adding">Добавление передач</string>
@@ -781,7 +786,8 @@
   <string name="local_network">Локальная сеть</string>
   <string name="setup_network_detail">Находите пиров и серверы в своей сети для более быстрых передач.</string>
   <string name="buffering">Буферизация…</string>
-  <string name="haptics_phone">Настройка тактильного отклика телефона всегда важнее.</string>
+  <string name="haptics_phone">Swirl вибрирует, даже если виброотклик выключен в настройках телефона. Режим энергосбережения может это отключить.</string>
+  <string name="haptics_saver">Включён режим энергосбережения, он может отключать вибрацию Swirl.</string>
   <string name="haptic_strength">Сила</string>
   <string name="haptic_subtle">Слабая</string>
   <string name="haptic_standard">Обычная</string>

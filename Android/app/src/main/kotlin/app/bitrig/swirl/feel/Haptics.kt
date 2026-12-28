@@ -1,7 +1,6 @@
 package app.bitrig.swirl.feel
 
 import android.os.SystemClock
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -9,23 +8,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Everything that can be felt goes through here, and `HapticRules` has the last word. */
-class Haptics(private val view: View?, private val player: HapticPlayer?, private val settings: () -> HapticSettings, private val isInFront: () -> Boolean) : HapticFeedback {
+class Haptics(private val player: HapticPlayer?, private val settings: () -> HapticSettings, private val isInFront: () -> Boolean) : HapticFeedback {
   /** Whether there's a motor at all. */
   val isAvailable get() = player != null
 
   fun play(haptic: Haptic, weight: Float = 1f) {
     val strength = rules.decide(haptic, settings(), isInFront(), SystemClock.uptimeMillis(), weight) ?: return
-    player?.play(haptic, strength, view)
+    player?.play(haptic, strength)
   }
 
   /** Plays it even if its kind is turned off, for trying it in Settings. */
   fun tryOut(haptic: Haptic, strength: HapticStrength = settings().strength) {
-    if (settings().isOn && isInFront()) player?.play(haptic, strength.scale, view)
+    if (settings().isOn && isInFront()) player?.play(haptic, strength.scale)
   }
 
   fun select() = play(Haptic.Select)
@@ -57,13 +56,13 @@ class Haptics(private val view: View?, private val player: HapticPlayer?, privat
   }
 }
 
-val LocalHaptics = staticCompositionLocalOf { Haptics(null, null, { HapticSettings(isOn = false) }, { false }) }
+val LocalHaptics = staticCompositionLocalOf { Haptics(null, { HapticSettings(isOn = false) }, { false }) }
 
 /** @param settings Asked every time, so that turning them on can be felt right away. */
 @Composable
 fun rememberHaptics(settings: () -> HapticSettings): Haptics {
-  val view = LocalView.current
+  val context = LocalContext.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   val current by rememberUpdatedState(settings)
-  return remember(view, lifecycle) { Haptics(view, HapticPlayer.of(view.context), { current() }, { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) }
+  return remember(context, lifecycle) { Haptics(HapticPlayer.of(context), { current() }, { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) }
 }

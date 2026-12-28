@@ -32,6 +32,8 @@ data class PrefValues(
   val haptics: HapticSettings = HapticSettings(),
   val swipeRight: SwipeAction = SwipeAction.pauseOrResume,
   val swipeLeft: SwipeAction = SwipeAction.remove,
+  /** The sections and the buttons that are used most are on the side of the hand that holds the device. */
+  val isLeftHanded: Boolean = false,
   val firstTab: Tab = Tab.transfers,
   val sort: SortKey = SortKey.queue,
   val isSortReversed: Boolean = false,

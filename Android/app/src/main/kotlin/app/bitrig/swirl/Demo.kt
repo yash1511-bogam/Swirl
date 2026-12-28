@@ -43,13 +43,17 @@ import kotlinx.serialization.json.JsonObject
  *     adb shell am start -n app.bitrig.swirl/.MainActivity --ez demo true --es tab media --es page transfer/0 --es sheet overview
  */
 object Demo {
-  /** For pictures of foldables that the emulator doesn't have: "flat", "book", "table" for one that stands like a laptop, or "thirds" for one that folds twice. */
+  /**
+   * For pictures of foldables that the emulator doesn't have: "flat" and "book" fold from top to bottom, "turned" and "table" from side to side, and "thirds" folds twice.
+   * Those that are "book" or "table", or end with it, are half open.
+   */
   var fold by mutableStateOf<String?>(null)
     private set
 
   fun folds(name: String, width: Dp, height: Dp): List<Fold> = when (name) {
-    "table" -> listOf(Fold(false, height / 2, height / 2, true, height))
-    "thirds" -> listOf(width / 3, width * 2 / 3).map { Fold(true, it, it, false, width) }
+    "turned", "table" -> listOf(Fold(false, height / 2, height / 2, name == "table", height))
+    "thirds", "thirds-book" -> listOf(width / 3, width * 2 / 3).map { Fold(true, it, it, name == "thirds-book", width) }
+    "thirds-turned", "thirds-table" -> listOf(height / 3, height * 2 / 3).map { Fold(false, it, it, name == "thirds-table", height) }
     else -> listOf(Fold(true, width / 2, width / 2, name == "book", width))
   }
 
@@ -68,6 +72,7 @@ object Demo {
       intent.getBooleanExtra("demo", false) || intent.getBooleanExtra("ready", false) -> prefs.update { copy(hasSeenFilm = true, hasFinishedSetup = true) }
     }
     intent.getStringExtra("fold")?.let { fold = it.takeIf { it != "none" } }
+    intent.getStringExtra("hand")?.let { hand -> prefs.update { copy(isLeftHanded = hand == "left") } }
     if (intent.hasExtra("material")) app.setMaterialYou(intent.getBooleanExtra("material", false))
     intent.getStringExtra("tab")?.let { name -> app.show(Tab.valueOf(name)) }
     intent.getStringExtra("filter")?.let { app.filter = Filter.Kind.valueOf(it) }

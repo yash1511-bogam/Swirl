@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -41,10 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
@@ -63,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
+import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.LocalTones
 import app.bitrig.swirl.ui.theme.isMaterial
@@ -301,13 +299,9 @@ fun NumberDialog(title: String, value: Int, range: IntRange, unit: String?, dism
     })
 }
 
-/** An icon in a coloured shape, for the start of a row. */
+/** What a row or a card is about, as a sign in its colour. */
 @Composable
-fun Badge(@DrawableRes icon: Int, color: Color, onColor: Color, modifier: Modifier = Modifier) {
-  // The iPhone has white signs on rounded squares.
-  if (isMaterial) Box(modifier.size(40.dp).clip(CircleShape).background(color), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(22.dp), onColor) }
-  else Box(modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.18f), color))), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(19.dp), onColor) }
-}
+fun Sign(@DrawableRes icon: Int, hue: Hue, modifier: Modifier = Modifier, size: Dp = 26.dp) = Icon(painterResource(icon), null, modifier.size(size), hue.color)
 
 /** A button that's only an icon, with words for those who can't see it. */
 @Composable

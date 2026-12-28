@@ -162,6 +162,7 @@
   <string name="dht_nodes">DHT nodes</string>
   <string name="connected_peers">Connected peers</string>
   <string name="free_space">%1$s free</string>
+  <string name="storage_open">Open Storage Settings</string>
   <string name="overview_open">Show Overview</string>
   <string name="download_speed">Download speed</string>
   <string name="upload_speed">Upload speed</string>
@@ -587,8 +588,8 @@
   <string name="notify_completion">Notify when a download completes</string>
   <string name="play_sound">Play a sound</string>
   <string name="notify_errors">Notify when a transfer stops with an error</string>
+  <string name="allow_notifications">Allow Notifications</string>
   <string name="notifications_off">Notifications are off for Swirl</string>
-  <string name="notifications_on">Notifications are allowed</string>
   <string name="sounds_and_more">Sounds and Importance</string>
   <string name="include_completed">Include recently completed transfers</string>
   <string name="add_widget">Add Widget</string>
@@ -599,6 +600,8 @@
   <string name="tile_added">Added to Quick Settings</string>
   <string name="haptics">Haptics</string>
   <string name="haptics_detail">Feel clicks and soft taps as things move into place.</string>
+  <string name="left_handed">Left-Handed Mode</string>
+  <string name="left_handed_note">Moves the menu and the buttons you use most to the left, within reach of your left thumb.</string>
   <string name="swipe_right">Swipe Right</string>
   <string name="swipe_left">Swipe Left</string>
   <string name="swipe_note">Swipe a transfer sideways to use these. It clicks when it’s ready to let go.</string>
@@ -626,6 +629,8 @@
   <string name="about_borel">Shapes the handwritten welcome</string>
   <string name="about_android">The interface, player and widgets</string>
   <string name="about_icons">The icons</string>
+  <string name="about_python">Runs yt-dlp</string>
+  <string name="about_openssl">Keeps connections private</string>
   <string name="about_swift">Runs the engine</string>
   <string name="open_website">Open Website</string>
   <string name="help_adding">Adding Transfers</string>
@@ -730,7 +735,8 @@
   <string name="local_network">Local Network</string>
   <string name="setup_network_detail">Find peers and servers on your own network, for faster transfers.</string>
   <string name="buffering">Buffering…</string>
-  <string name="haptics_phone">Your phone’s own setting for touch feedback always wins.</string>
+  <string name="haptics_phone">Swirl vibrates even if touch feedback is off in your phone’s settings. Battery Saver can silence it.</string>
+  <string name="haptics_saver">Battery Saver is on and may silence Swirl’s vibrations.</string>
   <string name="haptic_strength">Strength</string>
   <string name="haptic_subtle">Subtle</string>
   <string name="haptic_standard">Standard</string>

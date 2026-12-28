@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -100,6 +101,10 @@ import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
@@ -115,9 +120,34 @@ fun FeedsPage(app: AppModel) {
   val items = (feed?.let { state.items[it.id].orEmpty() } ?: state.items.values.flatten())
     .filter { it.title.contains(query.orEmpty().trim(), true) }.sortedByDescending { it.published ?: 0.0 }
   val pull = rememberPullToRefreshState()
-  if (!isMaterial) return AppleFeedsPage(app, state, feed, items, query.orEmpty(), { query = it }) { chosen = it }
+  val list = rememberLazyListState()
+  val second = rememberLazyListState()
+  // On both sides of a fold, the second half is on the other one, and so is what there is to say where there's nothing.
+  val fold = LocalSides.current
+  val half = if (fold == null) items.size else items.size / 2
+  if (!isMaterial) return AppleFeedsPage(app, state, feed, items, half, list, second, query.orEmpty(), { query = it }) { chosen = it }
 
-  PageFrame(
+  val beginning = @Composable { place: Modifier ->
+    Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), place, R.drawable.ic_rss) { Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) } }
+  }
+  val nothing = @Composable { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) }
+  val card = @Composable { item: FeedItem, place: Modifier ->
+    val colors = MaterialTheme.colorScheme
+    SwipeRow(
+      if (item.isDownloaded) null else SwipeOption(R.drawable.ic_download, colors.primary, colors.onPrimary) { app.download(item) },
+      SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read, colors.tertiary, colors.onTertiary) { store.mark(item, !item.isRead) },
+      MaterialTheme.shapes.largeIncreased, place) { ItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty().takeIf { feed == null }) }
+  }
+
+  Split({
+    SidePage { padding ->
+      LazyColumn(Modifier.fillMaxSize(), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.feeds.isEmpty()) item("beginning") { Centered { beginning(Modifier) } }
+        else if (items.isEmpty()) item("empty") { Centered { nothing() } }
+        items(items.drop(half), { it.feedID + it.id }) { item -> card(item, Modifier.animateItem()) }
+      }
+    }
+  }) { PageFrame(
     stringResource(R.string.feeds), if (state.unread > 0) "${Format.number(state.unread)} ${stringResource(R.string.unread).lowercase()}" else null,
     actions = {
       if (state.feeds.isNotEmpty()) {
@@ -127,43 +157,53 @@ fun FeedsPage(app: AppModel) {
       ActionIcon(R.drawable.ic_add, stringResource(R.string.add_feed)) { app.sheet = SheetContent.Feed() }
     },
   ) { padding ->
-    if (state.feeds.isEmpty()) return@PageFrame Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-      Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), Modifier.padding(bottom = 80.dp), R.drawable.ic_rss) {
-        Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) }
-      }
-    }
+    if (state.feeds.isEmpty()) return@PageFrame Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { if (fold == null) beginning(Modifier.padding(bottom = 80.dp)) }
     PullToRefreshBox(
       state.isRefreshing, { store.refreshAll() }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(), pull,
       indicator = { PullToRefreshDefaults.LoadingIndicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter)) },
     ) {
       LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
+        Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds), Modifier.readable()) { query = null } } }
         item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread, choose = { chosen = it }) }
         if (feed != null) item("rule") { FeedRule(app, feed) { chosen = null } }
-        if (items.isEmpty()) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) } }
-        items(items, { it.feedID + it.id }) { item ->
-          val colors = MaterialTheme.colorScheme
-          SwipeRow(
-            if (item.isDownloaded) null else SwipeOption(R.drawable.ic_download, colors.primary, colors.onPrimary) { app.download(item) },
-            SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read, colors.tertiary, colors.onTertiary) { store.mark(item, !item.isRead) },
-            MaterialTheme.shapes.largeIncreased, Modifier.readable().animateItem()) { ItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty().takeIf { feed == null }) }
-        }
+        if (items.isEmpty() && fold == null) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { nothing() } }
+        items(items.take(half), { it.feedID + it.id }) { item -> card(item, Modifier.readable().animateItem()) }
       }
     }
-  }
+  } }
 }
 
-/** In Swirl's own look, over the whole width. New feeds come from the button that adds everything. */
+/**
+ * In Swirl's own look, over the whole width. New feeds come from the button that adds everything.
+ * @param half How many are on this side of a fold.
+ */
 @Composable
-private fun AppleFeedsPage(app: AppModel, state: FeedState, feed: Feed?, items: List<FeedItem>, query: String, search: (String) -> Unit, choose: (String?) -> Unit) {
+private fun AppleFeedsPage(
+  app: AppModel, state: FeedState, feed: Feed?, items: List<FeedItem>, half: Int, list: LazyListState, second: LazyListState, query: String, search: (String) -> Unit, choose: (String?) -> Unit,
+) {
   val store = app.swirl.feeds
   val haptics = LocalHaptics.current
   var editing by remember { mutableStateOf<Feed?>(null) }
   var leaving by remember { mutableStateOf<Feed?>(null) }
-  WidePage(
+  val fold = LocalSides.current
+  val beginning = @Composable { Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), icon = R.drawable.ic_rss) { Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) } } }
+  val nothing = @Composable {
+    if (query.isBlank()) Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_line_tray)
+    else Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search)
+  }
+  val card = @Composable { item: FeedItem, place: Modifier -> AppleItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty(), place) }
+  Split({
+    SidePage { padding ->
+      LazyColumn(Modifier.fillMaxSize(), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.feeds.isEmpty()) item("beginning") { Centered { beginning() } }
+        else if (items.isEmpty()) item("empty") { Centered { nothing() } }
+        items(items.drop(half), { it.feedID + it.id }) { item -> card(item, Modifier.animateItem()) }
+      }
+    }
+  }) { WidePage(
     stringResource(R.string.feeds),
     actions = {
       // As far from the edge as the cards.
@@ -173,11 +213,9 @@ private fun AppleFeedsPage(app: AppModel, state: FeedState, feed: Feed?, items: 
       }
     },
   ) { padding ->
-    if (state.feeds.isEmpty()) return@WidePage Box(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingSpace.current).verticalScroll(rememberScrollState()), Alignment.Center) {
-      Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), icon = R.drawable.ic_rss) { Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) } }
-    }
+    if (state.feeds.isEmpty()) return@WidePage Box(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingSpace.current).verticalScroll(rememberScrollState()), Alignment.Center) { if (fold == null) beginning() }
     Refreshable(state.isRefreshing, { store.refreshAll() }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
-      LazyColumn(Modifier.fillMaxSize(), contentPadding = roomAround(padding, 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      LazyColumn(Modifier.fillMaxSize(), list, contentPadding = roomAround(padding, 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("search") { FindField(query, search, stringResource(R.string.search_feeds)) }
         item("feeds") { FeedChips(state.feeds, feed?.id, { state.unread(it) }, state.unread, Modifier.fillMaxWidth().acrossPage().takes(44.dp), choose) { feed, close ->
           MenuItem(R.drawable.ic_bolt, stringResource(R.string.auto_downloads)) { close(); editing = feed }
@@ -185,16 +223,11 @@ private fun AppleFeedsPage(app: AppModel, state: FeedState, feed: Feed?, items: 
           MenuItem(R.drawable.ic_delete, stringResource(R.string.unsubscribe), isDangerous = true) { close(); leaving = feed }
         } }
         if (feed != null) item("rule") { RuleRow(feed, Modifier.animateItem()) { editing = feed } }
-        if (items.isEmpty()) item("empty") {
-          Centered(120.dp) {
-            if (query.isBlank()) Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_line_tray)
-            else Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search)
-          }
-        }
-        items(items, { it.feedID + it.id }) { item -> AppleItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty(), Modifier.animateItem()) }
+        if (items.isEmpty() && fold == null) item("empty") { Centered(120.dp) { nothing() } }
+        items(items.take(half), { it.feedID + it.id }) { item -> card(item, Modifier.animateItem()) }
       }
     }
-  }
+  } }
   editing?.let { chosen -> FeedSheet(app, chosen, { editing = null }) { choose(null) } }
   leaving?.let { chosen ->
     LeaveDialog(chosen, { leaving = null }) {

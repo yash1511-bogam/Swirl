@@ -71,9 +71,10 @@ private class Page(val name: String, val origin: Rect?) {
  * Pages on top of what's below, each grown from its card or slid in from the side. The back gesture holds the
  * page: it shrinks and moves with the finger, and from there either goes back to its card or springs open.
  * @param names The open pages, the last one on top.
+ * @param elsewhere The page that's shown beside these from now on. It's gone from here at once, so that it can take everything it has along.
  */
 @Composable
-fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modifier, isBackEnabled: Boolean = true, below: @Composable () -> Unit, page: @Composable (String) -> Unit) {
+fun PageStack(names: List<String>, elsewhere: String?, onBack: () -> Unit, modifier: Modifier = Modifier, isBackEnabled: Boolean = true, below: @Composable () -> Unit, page: @Composable (String) -> Unit) {
   val origins = LocalOrigins.current
   val reduceMotion = LocalReduceMotion.current
   val pages = remember { mutableStateListOf<Page>().apply { names.forEach { add(Page(it, null).also { page -> page.shown.updateBounds(null, null) }) } } }
@@ -89,6 +90,7 @@ fun PageStack(names: List<String>, onBack: () -> Unit, modifier: Modifier = Modi
   names.forEach { name ->
     if (pages.none { it.name == name && !it.isLeaving }) pages.add(Page(name, origins.bounds[name]?.takeIf { it.width > 0 && it.height > 0 }))
   }
+  if (elsewhere != null && pages.removeAll { it.name == elsewhere }) origins.open.remove(elsewhere)
   pages.forEach { if (it.name !in names) it.isLeaving = true }
 
   PredictiveBackHandler(enabled = isBackEnabled && names.isNotEmpty()) { events ->

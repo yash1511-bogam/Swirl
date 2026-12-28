@@ -8,49 +8,45 @@ import android.os.VibrationEffect
 import android.os.VibrationEffect.Composition
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.annotation.RequiresApi
 
 /** One click of a composed effect, and how long it waits after the one before. */
 private class Beat(val primitive: Int, val scale: Float, val delay: Int = 0)
 
 /**
- * Plays haptics with the motor's own clicks and thuds, at the strength that was chosen. Motors that don't have
- * those play the closest effect of their own, and otherwise the view asks Android for one. All of them count as
- * touch feedback, so the phone's own setting for that always wins.
+ * Plays haptics with the motor's own clicks and thuds, at the strength that was chosen. Motors that don't have those play the closest
+ * effect of their own, and the rest a plain push, so that no phone with a motor stays still.
+ *
+ * It doesn't count as the phone's touch feedback, which many phones have off and which would silence all of it without a word. Swirl has
+ * a setting of its own for this, right at the start.
  */
 class HapticPlayer(private val vibrator: Vibrator) {
-  fun play(haptic: Haptic, strength: Float, view: View?) {
+  fun play(haptic: Haptic, strength: Float) {
     val composed = if (Build.VERSION.SDK_INT >= 30) composed(haptic, strength) else null
-    val effect = composed ?: predefined(haptic, strength)
-    if (effect == null) {
-      view?.performHapticFeedback(constant(haptic))
-      return
-    }
-    if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+    val effect = composed ?: predefined(haptic, strength) ?: plain(haptic, strength)
+    if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
     else {
-      @Suppress("DEPRECATION") // Its successor starts with version 33. This usage follows the setting for touch feedback.
-      vibrator.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+      @Suppress("DEPRECATION") // Its successor starts with version 33.
+      vibrator.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
     }
   }
 
   @RequiresApi(30)
   private fun composed(haptic: Haptic, strength: Float): VibrationEffect? {
     val click = Composition.PRIMITIVE_CLICK
-    val tick = Composition.PRIMITIVE_TICK
-    // Heavier and softer ones came with version 31.
+    // The strongest ones are clicks, since a tick can't get any heavier.
+    val tick = if (strength > 0.9f) click else Composition.PRIMITIVE_TICK
+    // A heavier one came with version 31.
     val thud = if (Build.VERSION.SDK_INT >= 31) Composition.PRIMITIVE_THUD else click
-    val low = if (Build.VERSION.SDK_INT >= 31) Composition.PRIMITIVE_LOW_TICK else tick
     val beats = when (haptic) {
-      Haptic.Select -> listOf(Beat(tick, 0.8f))
-      Haptic.Step -> listOf(Beat(low, 0.7f))
+      Haptic.Select -> listOf(Beat(tick, 0.9f))
+      Haptic.Step -> listOf(Beat(tick, 0.8f))
       Haptic.SwitchOn -> listOf(Beat(tick, 1f))
-      Haptic.SwitchOff -> listOf(Beat(tick, 0.6f))
+      Haptic.SwitchOff -> listOf(Beat(tick, 0.7f))
       Haptic.Arm -> listOf(Beat(click, 0.9f))
-      Haptic.Disarm -> listOf(Beat(tick, 0.6f))
+      Haptic.Disarm -> listOf(Beat(tick, 0.7f))
       Haptic.Lift -> listOf(Beat(Composition.PRIMITIVE_QUICK_RISE, 0.5f), Beat(tick, 0.8f))
-      Haptic.Swap -> listOf(Beat(tick, 0.7f))
+      Haptic.Swap -> listOf(Beat(tick, 0.8f))
       Haptic.Land -> listOf(Beat(thud, 0.8f))
       Haptic.Success -> listOf(Beat(tick, 0.7f), Beat(click, 1f, 90))
       Haptic.Warning -> listOf(Beat(click, 0.9f), Beat(click, 0.6f, 140))
@@ -58,7 +54,7 @@ class HapticPlayer(private val vibrator: Vibrator) {
     }
     if (!vibrator.areAllPrimitivesSupported(*beats.map { it.primitive }.distinct().toIntArray())) return null
     val composition = VibrationEffect.startComposition()
-    beats.forEach { composition.addPrimitive(it.primitive, (it.scale * strength).coerceIn(0.05f, 1f), it.delay) }
+    beats.forEach { composition.addPrimitive(it.primitive, (it.scale * strength).coerceIn(0.2f, 1f), it.delay) }
     return composition.compose()
   }
 
@@ -77,21 +73,14 @@ class HapticPlayer(private val vibrator: Vibrator) {
     })
   }
 
+  /** Only what the motor says it has. Some say nothing, and then Android's own stand-in may be too soft to notice. */
   private fun known(effect: Int): VibrationEffect? =
-    if (Build.VERSION.SDK_INT >= 30 && vibrator.areEffectsSupported(effect).first() == Vibrator.VIBRATION_EFFECT_SUPPORT_NO) null else VibrationEffect.createPredefined(effect)
+    if (Build.VERSION.SDK_INT >= 30 && vibrator.areEffectsSupported(effect).first() != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) null else VibrationEffect.createPredefined(effect)
 
-  private fun constant(haptic: Haptic): Int = when (haptic) {
-    Haptic.Select, Haptic.Swap -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
-    Haptic.Step -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
-    Haptic.SwitchOn -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.CONTEXT_CLICK
-    Haptic.SwitchOff -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.CLOCK_TICK
-    Haptic.Arm -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK
-    Haptic.Disarm -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else HapticFeedbackConstants.CLOCK_TICK
-    Haptic.Lift -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS
-    Haptic.Land -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.GESTURE_END else HapticFeedbackConstants.VIRTUAL_KEY
-    Haptic.Success -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
-    Haptic.Warning -> HapticFeedbackConstants.LONG_PRESS
-    Haptic.Failure -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+  private fun plain(haptic: Haptic, strength: Float): VibrationEffect {
+    val pulses = haptic.pulses(strength, vibrator.hasAmplitudeControl())
+    return VibrationEffect.createWaveform(
+      pulses.flatMap { listOf(it.wait, it.length) }.toLongArray(), pulses.flatMap { listOf(0, (it.power * 255).toInt().coerceIn(1, 255)) }.toIntArray(), -1)
   }
 
   companion object {

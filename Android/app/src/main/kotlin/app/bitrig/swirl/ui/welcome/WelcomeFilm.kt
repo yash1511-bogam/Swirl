@@ -24,6 +24,7 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -40,13 +41,16 @@ class WelcomeFilm(isDark: Boolean) {
   /** Gliding into the page that comes next: 0 to 1, and where its arrow is. */
   class Handoff(val progress: Float, val arrow: Rect)
 
-  /** @param pull How far the finger has the waiting arrow from its place, in pixels. */
-  fun draw(scope: DrawScope, time: Float, pull: Float = 0f, handoff: Handoff? = null) = with(scope) {
+  /**
+   * @param pull How far the arrow is from where it waits, in pixels.
+   * @param speed How fast it moves, in pixels a second.
+   */
+  fun draw(scope: DrawScope, time: Float, pull: Float = 0f, speed: Float = 0f, handoff: Handoff? = null) = with(scope) {
     if (handoff != null) return@with leave(handoff)
     drawRect(ground)
     // The last colour stays until the tunnel fills the screen.
     if (time < FLOODED) flood(time) else if (time < 6.6f) drawRect(flat(ArrowArtwork.layers[5]))
-    herald(time, pull)
+    if (time < FLOODED) herald(time, pull, speed)
     dive(time)
     shine(time)
     write(time, 1f)
@@ -77,35 +81,34 @@ class WelcomeFilm(isDark: Boolean) {
   ) {
     if (scale <= 0 || opacity <= 0) return
     // A soft shade on whatever is behind it, like cut paper.
-    if (shade > 0) for ((grow, dark) in shades) {
+    // Around a small one it can't be seen, and a line even less.
+    val seen = scale * TALL
+    if (shade > 0 && seen > 26 * density) for ((grow, dark) in shades) {
       placed(Offset(point.x, point.y + scale * 6), scale * grow, scale * grow, turn) { drawPath(ArrowArtwork.outline, Color.Black.copy(alpha = dark * shade)) }
     }
     placed(point, scale / sqrt(stretch), scale * stretch, turn) {
       if (scale * TALL > this@arrow.size.height * 4) drawPath(ArrowArtwork.outline, lerp(top, bottom, 0.92f), opacity)
       else drawPath(ArrowArtwork.outline, Brush.verticalGradient(listOf(top, bottom), TOP, TOP + TALL), opacity)
-      if (edge > 0) drawPath(ArrowArtwork.outline, Color.White, edge * opacity, Stroke(min(5f, edgeWidth * density / scale)))
+      if (edge > 0 && seen > 14 * density) drawPath(ArrowArtwork.outline, Color.White, edge * opacity, Stroke(min(5f, edgeWidth * density / scale)))
     }
   }
 
-  /** One gold arrow drops in, waits, and dives. */
-  private fun DrawScope.herald(time: Float, pull: Float) {
-    if (time <= 0.25f || time >= 1.78f) return
+  /** One gold arrow drops in and waits. From then on it's where the finger has it, or where it was thrown. */
+  private fun DrawScope.herald(time: Float, pull: Float, speed: Float) {
+    if (time <= 0.25f) return
     val gold = ArrowArtwork.layers[5]
     val tall = min(size.width, size.height) * 0.15f
-    val scale = tall / TALL
     val drop = part(time, 0.25f, 1.15f)
-    val coil = sin(part(time, 1.12f, 1.42f) * PI.toFloat() / 2)
-    val go = part(time, 1.40f, 1.78f)
     val landed = 1 - exp(-6.5f * drop) * cos(1.5f * PI.toFloat() * drop)
-    val y = mix(-tall * 1.2f, size.height * 0.5f, landed) - coil * tall * 0.34f * (1 - go) + go * go * go * (size.height * 0.75f + tall) + pull * (1 - go * go)
-    // Pulling it stretches it a little, as if it hung on something.
-    val speed = max(go * go, min(0.4f, abs(pull) / size.height * 1.4f) * (1 - go))
-    if (go > 0.14f) for (ghost in 7 downTo 1) {
-      arrow(
-        gold.top, gold.bottom, Offset(size.width / 2, y - ghost * tall * 0.44f * speed), scale * (1 - ghost * 0.03f), opacity = 0.16f * (1 - ghost / 8f) * min(1f, speed * 3),
-        edge = 0f)
+    val y = mix(-tall * 1.2f, size.height * 0.5f, landed) + pull
+    val fast = (abs(speed) / (size.height * 4)).coerceAtMost(1f)
+    if (y - tall * (1 + fast * 4) > size.height) return
+    val scale = tall / TALL
+    // It leaves a trail when it's fast, and pulling it stretches it a little, as if it hung on something.
+    if (fast > 0.12f) for (ghost in 5 downTo 1) {
+      arrow(gold.top, gold.bottom, Offset(size.width / 2, y - ghost * tall * 0.5f * fast * sign(speed)), scale * (1 - ghost * 0.04f), opacity = 0.18f * (1 - ghost / 6f) * fast, edge = 0f)
     }
-    arrow(gold.top, gold.bottom, Offset(size.width / 2, y), scale, 1 - coil * 0.16f * (1 - go) + speed * 0.55f)
+    arrow(gold.top, gold.bottom, Offset(size.width / 2, y), scale, 1 + max(fast * 0.45f, (pull / size.height * 0.7f).coerceIn(-0.12f, 0.2f)))
   }
 
   private fun DrawScope.flood(time: Float) {
@@ -238,8 +241,8 @@ class WelcomeFilm(isDark: Boolean) {
   companion object {
     /** The gold arrow has landed. It hangs there until it's flicked. */
     const val WAITS = 1.12f
-    /** It starts to fall. */
-    const val FALLS = 1.40f
+    /** The first colour is about to pour in, right after the arrow. */
+    const val POURS = 1.5f
     /** The icon has arrived and the writing is about to begin, which is where Skip goes. */
     const val ARRIVES = 8.2f
     val ends = Handwriting.ends + 0.1f
@@ -254,6 +257,9 @@ class WelcomeFilm(isDark: Boolean) {
     private val meeting = Offset(512f, 764f)
     private const val TOP = ArrowArtwork.TOP
     private const val TALL = ArrowArtwork.HEIGHT
+
+    /** Works out what takes a moment before it's needed, so that no picture has to wait for it. */
+    fun prepare() = edge.isNotEmpty() && Handwriting.strokes.isNotEmpty()
 
     /** Points around the arrow, to find out whether it covers the screen. */
     private val edge: List<Offset> by lazy {

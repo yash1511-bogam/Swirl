@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -77,7 +74,6 @@ import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
-import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.Ring
@@ -88,14 +84,13 @@ import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.shell.ActionRow
+import app.bitrig.swirl.ui.shell.LocalSeat
 import app.bitrig.swirl.ui.shell.SoftEdge
 import app.bitrig.swirl.ui.shell.barEnd
 import app.bitrig.swirl.ui.shell.fitsWords
 import app.bitrig.swirl.ui.shell.glassTint
 import app.bitrig.swirl.ui.shell.rowHeight
 import app.bitrig.swirl.ui.theme.LocalStatusColors
-import app.bitrig.swirl.ui.theme.isBroadWindow
-import app.bitrig.swirl.ui.theme.isLowWindow
 import app.bitrig.swirl.ui.theme.isMaterial
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,7 +103,7 @@ enum class Section(val title: Int, val icon: Int) {
 
 /** @param isBeside Whether it's beside the list on a tablet, instead of a page of its own. */
 @Composable
-fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean = false) {
+fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   var last by remember { mutableStateOf(app.transfers.find(id)) }
   state.torrents.firstOrNull { it.id == id }?.let { last = it }
@@ -135,7 +130,7 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean = 
     app.lastSection = pager.currentPage
   }
   val backdrop = rememberBackdrop()
-  val isRow = isBeside || isBroadWindow
+  val seat = LocalSeat.current
 
   Box(Modifier.fillMaxSize().background(canvas)) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
@@ -158,11 +153,11 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean = 
         }
       }
       // The same as under the list beside it.
-      val bars = if (isRow) barEnd() + rowHeight else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 76.dp
-      SoftEdge(bars, Modifier.align(Alignment.BottomCenter))
+      SoftEdge(barEnd() + rowHeight + seat.lift, Modifier.align(Alignment.BottomCenter))
     }
-    if (isRow) DetailRow(app, torrent, backdrop, !isLowWindow, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, bottom = barEnd()).readable())
-    else DetailActions(app, torrent, backdrop, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(bottom = 12.dp))
+    DetailRow(
+      app, torrent, backdrop,
+      Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp + seat.start, end = 16.dp + seat.end, bottom = barEnd() + seat.lift).readable())
   }
 }
 
@@ -187,7 +182,7 @@ private fun SectionTabs(chosen: Int, choose: (Int) -> Unit) {
 /** The list every section is, with room at its end for the actions that float over it. */
 @Composable
 fun SectionList(content: LazyListScope.() -> Unit) {
-  val bottom = if (isBroadWindow) barEnd() + rowHeight + 24.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+  val bottom = barEnd() + rowHeight + LocalSeat.current.lift + 24.dp
   LazyColumn(
     Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottom),
     verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
@@ -227,39 +222,9 @@ private fun Stat(title: String, value: String, modifier: Modifier, icon: Int? = 
   }
 }
 
-/** The most important actions, on glass. */
+/** The most important actions, each on a piece of glass of its own. */
 @Composable
-private fun DetailActions(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifier: Modifier) {
-  val haptics = LocalHaptics.current
-  val glow = rememberTouchGlow()
-  val interaction = remember { MutableInteractionSource() }
-  val ids = setOf(torrent.id)
-  val isResting = torrent.activity.isResting
-  val label = stringResource(if (isResting) R.string.resume else R.string.pause)
-  Row(modifier.height(64.dp).lightsUpWhenTouched(glow).glass(backdrop, glassTint(), glow = glow).padding(8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-    Row(
-      Modifier.fillMaxHeight().sinks(interaction, 0.94f).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
-        .clickable(interaction, null, role = Role.Button) {
-          haptics.switched(isResting)
-          app.transfers.togglePause(ids)
-        }
-        .padding(horizontal = 24.dp).semantics { contentDescription = label },
-      Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-      Icon(painterResource(if (isResting) R.drawable.ic_play else R.drawable.ic_pause), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onPrimary)
-      Text(label, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
-    }
-    if (torrent.destination == null) ActionIcon(R.drawable.ic_folder, stringResource(R.string.show_in_files)) { app.reveal(torrent.id) }
-    else ActionIcon(R.drawable.ic_cloud, stringResource(R.string.show_in_cloud)) { app.reveal(torrent.id) }
-    if (torrent.destination == null) ActionIcon(R.drawable.ic_verify, stringResource(R.string.verify_data)) { app.transfers.recheck(ids) }
-    ActionIcon(R.drawable.ic_delete, stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
-    ActionIcon(R.drawable.ic_more, stringResource(R.string.more)) { app.sheet = SheetContent.Actions(ids) }
-  }
-}
-
-/** The same in the row at the end of a wide window, each on a piece of glass of its own. */
-@Composable
-private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, isTurned: Boolean, modifier: Modifier) {
+private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifier: Modifier) {
   val haptics = LocalHaptics.current
   val interaction = remember { MutableInteractionSource() }
   val ids = setOf(torrent.id)
@@ -275,7 +240,8 @@ private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, isTur
       if (isInCloud) null else { { RowAction(R.drawable.ic_verify, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
       { RowAction(R.drawable.ic_more, stringResource(R.string.more), backdrop) { app.sheet = SheetContent.Actions(ids) } },
       { RowAction(R.drawable.ic_delete, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
-    ActionRow(rounds, isTurned, modifier) { place, wide ->
+    // Checking again is in the menu, too.
+    ActionRow(rounds, 1, modifier) { place, wide ->
       val word = words[if (isResting) 1 else 0]
       val hasWord = wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)
       Row(

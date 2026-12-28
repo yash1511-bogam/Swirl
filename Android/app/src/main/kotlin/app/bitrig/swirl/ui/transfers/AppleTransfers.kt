@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -90,6 +91,7 @@ import app.bitrig.swirl.ui.add.MenuLine
 import app.bitrig.swirl.ui.add.MoreIcon
 import app.bitrig.swirl.ui.add.WidePage
 import app.bitrig.swirl.ui.add.captionStyle
+import app.bitrig.swirl.ui.add.roomAround
 import app.bitrig.swirl.ui.add.takes
 import app.bitrig.swirl.ui.add.touchCard
 import app.bitrig.swirl.ui.parts.ActionIcon
@@ -103,6 +105,10 @@ import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.floats
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalTones
 import app.bitrig.swirl.ui.theme.isTinyWindow
 import app.bitrig.swirl.ui.title
@@ -144,9 +150,10 @@ fun name(filter: Filter): String = when (filter) {
  * The transfers in Swirl's own look: iOS/App/Transfers/TransfersScreen.swift.
  * @param isWide Whether the filters are in the sidebar, as on an iPad.
  * @param hasPanes Whether a transfer opens beside the list instead of over it.
+ * @param openSidebar Opens the sidebar of a foldable that has room for one.
  */
 @Composable
-fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boolean, pickTorrent: () -> Unit) {
+fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boolean, openSidebar: (() -> Unit)?, pickTorrent: () -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
@@ -156,6 +163,9 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
   val haptics = LocalHaptics.current
   val focus = LocalFocusManager.current
   val list = rememberLazyListState()
+  // On both sides of a fold, the cards go on on the other one.
+  val fold = LocalSides.current
+  val second = rememberLazyListState()
   // Pulling the list down goes to the search field at its top.
   val search = remember { FocusRequester() }
   // Outside a flip phone the transfers come first, and the field only comes with the pull.
@@ -210,26 +220,52 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
         haptics.select()
         app.toggle(id)
       }
-      hasPanes -> {
-        // Touching the one that's open closes it again.
-        val isOpen = app.pages.lastOrNull() == page
-        while (app.pages.isNotEmpty()) app.back()
-        if (!isOpen) app.open(page)
-      }
+      hasPanes -> app.openBeside(page, canClose = true)
       else -> app.open(page)
     }
   }
+  val half = if (fold == null || mode.isReordering) shown.size else shown.size / 2
+  val selects = @Composable { which: LazyListState ->
+    Modifier.selectsWithTwoFingers(which, haptics, {
+      if (!app.isSelecting) app.startSelecting()
+      app.selectionBefore = app.selection
+    }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } }
+  }
+  val card = @Composable { index: Int, torrent: Torrent, place: Modifier ->
+    val id = torrent.id
+    val actions = CardActions(
+      open = { touch(id) }, hold = { if (app.isSelecting) app.toggle(id) else app.startSelecting(id) }, toggle = { app.transfers.togglePause(listOf(id)) },
+      remove = { app.requestRemoval(setOf(id)) })
+    if (mode.isReordering) {
+      val isHeld = reorder.isLifted(id)
+      AppleCard(torrent, true, actions, place.reorderable(reorder, id), CardMode.Ordering(index + 1, isHeld), spoken = moves(app, id, index, shown.size)) {
+        Box(Modifier.dragHandle(reorder, id).size(58.dp), Alignment.Center) {
+          Icon(painterResource(R.drawable.ic_line_handle), stringResource(R.string.drag_to_reorder), Modifier.size(24.dp), if (isHeld) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+        }
+      }
+    } else SwipeRow(option(prefs.swipeRight, torrent, app), option(prefs.swipeLeft, torrent, app), RoundedCornerShape(if (isCompact) 18.dp else 24.dp), place, !app.isSelecting) {
+      AppleCard(
+        torrent, isCompact, actions, Modifier.opensInto("transfer/$id"), if (app.isSelecting) CardMode.Choosing(id in app.selection) else CardMode.Usual,
+        isOpen = hasPanes && !app.isSelecting && app.pages.lastOrNull() == "transfer/$id")
+    }
+  }
 
-  WidePage(title, { HeaderActions(app, state, rows, mode) }) { padding ->
+  Split({
+    SidePage { padding ->
+      LazyColumn(Modifier.fillMaxSize().then(selects(second)), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)) {
+        if (isEmpty) item("beginnings") { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Beginnings(app, pickTorrent) } }
+        else if (state.hasLoaded && shown.isEmpty()) item("empty") { Centered { NothingHere(app, Modifier) } }
+        itemsIndexed(shown.drop(half), { _, torrent -> torrent.id }, { _, _ -> "transfer" }) { index, torrent -> card(half + index, torrent, Modifier.animateItem()) }
+      }
+    }
+  }) { WidePage(title, { HeaderActions(app, state, rows, mode, openSidebar) }) { padding ->
     val direction = LocalLayoutDirection.current
     val sides = Modifier.padding(start = 16.dp + padding.calculateLeftPadding(direction), end = 16.dp + padding.calculateRightPadding(direction))
     val content = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current)
+    if (isEmpty && fold != null) return@WidePage
     if (isEmpty) return@WidePage LazyColumn(Modifier.fillMaxSize(), contentPadding = content) { item { Box(Modifier.fillParentMaxSize().then(sides), Alignment.Center) { Beginnings(app, pickTorrent) } } }
     LazyColumn(
-      Modifier.fillMaxSize().then(if (mode.isReordering) Modifier else Modifier.nestedScroll(pull).graphicsLayer { translationY = pull.offset }.selectsWithTwoFingers(list, haptics, {
-        if (!app.isSelecting) app.startSelecting()
-        app.selectionBefore = app.selection
-      }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } }),
+      Modifier.fillMaxSize().then(if (mode.isReordering) Modifier else Modifier.nestedScroll(pull).graphicsLayer { translationY = pull.offset }.then(selects(list))),
       list, contentPadding = content, verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
     ) {
       // There's nothing to look for or filter until the engine has said what there is.
@@ -248,28 +284,12 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
         // An iPad has them all in its sidebar.
         if (!isWide) item("filters") { FilterBar(app, state, padding.calculateLeftPadding(direction), Modifier.animateItem()) }
       }
-      if (shown.isEmpty()) item("empty") { Centered(if (isWide) 116.dp else 172.dp) { NothingHere(app, sides) } }
-      itemsIndexed(shown, { _, torrent -> torrent.id }, { _, _ -> if (mode.isReordering) "place" else "transfer" }) { index, torrent ->
-        val id = torrent.id
-        val actions = CardActions(
-          open = { touch(id) }, hold = { if (app.isSelecting) app.toggle(id) else app.startSelecting(id) }, toggle = { app.transfers.togglePause(listOf(id)) },
-          remove = { app.requestRemoval(setOf(id)) })
-        val place = sides.then(if (reorder.isLifted(id)) Modifier else Modifier.animateItem())
-        if (mode.isReordering) {
-          val isHeld = reorder.isLifted(id)
-          AppleCard(torrent, true, actions, place.reorderable(reorder, id), CardMode.Ordering(index + 1, isHeld), spoken = moves(app, id, index, shown.size)) {
-            Box(Modifier.dragHandle(reorder, id).size(58.dp), Alignment.Center) {
-              Icon(painterResource(R.drawable.ic_line_handle), stringResource(R.string.drag_to_reorder), Modifier.size(24.dp), if (isHeld) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-            }
-          }
-        } else SwipeRow(option(prefs.swipeRight, torrent, app), option(prefs.swipeLeft, torrent, app), RoundedCornerShape(if (isCompact) 18.dp else 24.dp), place, !app.isSelecting) {
-          AppleCard(
-            torrent, isCompact, actions, Modifier.opensInto("transfer/$id"), if (app.isSelecting) CardMode.Choosing(id in app.selection) else CardMode.Usual,
-            isOpen = hasPanes && !app.isSelecting && app.pages.lastOrNull() == "transfer/$id")
-        }
+      if (shown.isEmpty() && fold == null) item("empty") { Centered(if (isWide) 116.dp else 172.dp) { NothingHere(app, sides) } }
+      itemsIndexed(shown.take(half), { _, torrent -> torrent.id }, { _, _ -> if (mode.isReordering) "place" else "transfer" }) { index, torrent ->
+        card(index, torrent, sides.then(if (reorder.isLifted(torrent.id)) Modifier else Modifier.animateItem()))
       }
     }
-  }
+  } }
 }
 
 /** Another place in the queue, for those who can't drag. */
@@ -287,7 +307,7 @@ private fun moves(app: AppModel, id: String, index: Int, count: Int): List<Custo
 // Beside the title
 
 @Composable
-private fun HeaderActions(app: AppModel, state: Transfers, rows: List<Torrent>, mode: ListMode) {
+private fun HeaderActions(app: AppModel, state: Transfers, rows: List<Torrent>, mode: ListMode, openSidebar: (() -> Unit)?) {
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val haptics = LocalHaptics.current
   // As far from the edge as the cards.
@@ -304,6 +324,7 @@ private fun HeaderActions(app: AppModel, state: Transfers, rows: List<Torrent>, 
     } else if (mode.isReordering) {
       FilledIconButton({ mode.isReordering = false }) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.done), Modifier.size(24.dp)) }
     } else {
+      if (openSidebar != null) ActionIcon(R.drawable.ic_line_sidebar, stringResource(R.string.show_sidebar), act = openSidebar)
       val isSlow = settings.alternativeSpeedsEnabled
       val now = stringResource(if (isSlow) R.string.on else R.string.off)
       ActionIcon(

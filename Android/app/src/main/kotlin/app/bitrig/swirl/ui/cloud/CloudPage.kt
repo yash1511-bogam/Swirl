@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -75,25 +77,21 @@ import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.logo
 import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
 import app.bitrig.swirl.ui.shell.foldMargin
-import app.bitrig.swirl.ui.theme.LocalFolds
-import app.bitrig.swirl.ui.theme.isInMiddle
+import app.bitrig.swirl.ui.shell.isOverFold
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.isMaterial
 
-/** Every connected service, and those that can be added. */
+/** Every connected service, and those that can be added. On both sides of a fold, what's connected is on the first one. */
 @Composable
 fun CloudPage(app: AppModel) {
   val state by app.swirl.cloud.state.collectAsStateWithLifecycle()
   if (!isMaterial) return AppleCloudPage(app, state)
-  ListPage(stringResource(R.string.cloud_storage), null) {
-    state.problem?.let { item("problem") { Note(it, isWarning = true, modifier = Modifier.readable()) } }
-    if (state.accounts.isEmpty()) item("welcome") { Empty(stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail), icon = R.drawable.ic_cloud_upload) }
-    else item("connected") {
-      Column(Modifier.readable(), Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.connected))
-        state.accounts.forEach { ConnectionCard(app, it) }
-      }
-    }
+  val fold = LocalSides.current
+  val add: LazyListScope.() -> Unit = {
     item("add") {
       Group(Modifier.readable(), stringResource(R.string.add_storage)) {
         CloudProvider.entries.forEach { provider ->
@@ -110,10 +108,23 @@ fun CloudPage(app: AppModel) {
         }
       }
     }
-    item("note") {
-      Row(Modifier.readable().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+  }
+  Split({ SidePage { padding -> LazyColumn(Modifier.fillMaxSize(), contentPadding = roomAround(padding, padding.calculateTopPadding() + sideTop), horizontalAlignment = Alignment.CenterHorizontally, content = add) } }) {
+    ListPage(stringResource(R.string.cloud_storage), null) {
+      state.problem?.let { item("problem") { Note(it, isWarning = true, modifier = Modifier.readable()) } }
+      if (state.accounts.isEmpty()) item("welcome") { Empty(stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail), icon = R.drawable.ic_cloud_upload) }
+      else item("connected") {
+        Column(Modifier.readable(), Arrangement.spacedBy(8.dp)) {
+          SectionTitle(stringResource(R.string.connected))
+          state.accounts.forEach { ConnectionCard(app, it) }
+        }
+      }
+      if (fold == null) add()
+      item("note") {
+        Row(Modifier.readable().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
+          Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
       }
     }
   }
@@ -121,21 +132,29 @@ fun CloudPage(app: AppModel) {
 
 /** In Swirl's own look, as many cards beside each other as fit. */
 @Composable
-private fun AppleCloudPage(app: AppModel, state: CloudState) = WidePage(stringResource(R.string.cloud)) { padding ->
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(roomAround(padding)), Arrangement.spacedBy(24.dp)) {
-    state.problem?.let { problem -> Box(Modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).padding(vertical = 16.dp)) { Note(problem, isWarning = true) } }
-    if (state.accounts.isEmpty()) Introduction(R.drawable.ic_cloud_upload, stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail))
-    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      GroupTitle(stringResource(R.string.connected))
-      Columns(320.dp, 8.dp) { state.accounts.forEach { account -> key(account.id) { AppleConnectionCard(app, account) } } }
-    }
+private fun AppleCloudPage(app: AppModel, state: CloudState) {
+  val fold = LocalSides.current
+  val add = @Composable {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       GroupTitle(stringResource(R.string.add_storage))
       Columns(if (hasLargeText) 280.dp else 150.dp, 12.dp) { CloudProvider.entries.forEach { AddCard(app, it) } }
     }
-    Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
-      Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+  }
+  Split({ SidePage { padding -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(roomAround(padding, padding.calculateTopPadding() + sideTop))) { add() } } }) {
+    WidePage(stringResource(R.string.cloud)) { padding ->
+      Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(roomAround(padding)), Arrangement.spacedBy(24.dp)) {
+        state.problem?.let { problem -> Box(Modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).padding(vertical = 16.dp)) { Note(problem, isWarning = true) } }
+        if (state.accounts.isEmpty()) Introduction(R.drawable.ic_cloud_upload, stringResource(R.string.cloud_title), stringResource(R.string.cloud_detail))
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          GroupTitle(stringResource(R.string.connected))
+          Columns(320.dp, 8.dp) { state.accounts.forEach { account -> key(account.id) { AppleConnectionCard(app, account) } } }
+        }
+        if (fold == null) add()
+        Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
+          Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+      }
     }
   }
 }
@@ -143,7 +162,7 @@ private fun AppleCloudPage(app: AppModel, state: CloudState) = WidePage(stringRe
 /** As many columns as fit, all equally wide and equally tall. */
 @Composable
 private fun Columns(narrowest: Dp, spacing: Dp, content: @Composable () -> Unit) {
-  val isFolded = LocalFolds.current.isInMiddle
+  val isFolded = isOverFold
   Layout(content) { measurables, constraints ->
     val across = 12.dp.roundToPx()
     val down = spacing.roundToPx()

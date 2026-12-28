@@ -1,5 +1,10 @@
 package app.bitrig.swirl.ui.shell
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Environment
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -40,6 +45,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItem
@@ -83,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
@@ -110,13 +117,12 @@ import app.bitrig.swirl.ui.parts.logo
 import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.shortTitle
 import app.bitrig.swirl.ui.parts.title
-import app.bitrig.swirl.ui.theme.LocalFolds
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.transfers.sign
-import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -142,8 +148,7 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
     // A phone on its side only has room for the chosen one's name.
     val isLow = maxHeight < 520.dp
     Column(
-      // On a foldable it's at the lower corner, under the thumb of the hand that holds it.
-      Modifier.then(if (LocalFolds.current.isEmpty()) Modifier else Modifier.align(Alignment.BottomCenter)).verticalScroll(rememberScrollState()).padding(8.dp).width(80.dp),
+      Modifier.verticalScroll(rememberScrollState()).padding(8.dp).width(80.dp),
       Arrangement.spacedBy(if (isLow) 0.dp else 8.dp), Alignment.CenterHorizontally,
     ) {
       AddButton(choices)
@@ -162,20 +167,25 @@ fun Rail(app: AppModel, choices: List<PlusChoice>) {
   }
 }
 
-/** Everything the Mac app's sidebar has, for large screens. */
+/**
+ * Everything the Mac app's sidebar has, for large screens.
+ * @param choices What its button adds, if there's none beside it.
+ * @param close Puts it away, on a foldable that has the sections elsewhere.
+ */
 @Composable
-fun Sidebar(app: AppModel, choices: List<PlusChoice>) {
+fun Sidebar(app: AppModel, choices: List<PlusChoice>?, width: Dp = 276.dp, close: (() -> Unit)? = null) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
   val cloud by app.swirl.cloud.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   Column(
-    Modifier.width(276.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
+    Modifier.width(width).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
   ) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
       LayeredArrow(34.dp)
       Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
-      AddButton(choices)
+      if (choices != null) AddButton(choices)
+      if (close != null) IconButton(close) { Icon(painterResource(R.drawable.ic_line_sidebar), stringResource(R.string.hide_sidebar), Modifier.size(24.dp)) }
     }
     LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
       item { SectionTitle(stringResource(R.string.transfers)) }
@@ -223,30 +233,68 @@ private fun Item(icon: Int, title: String, count: Int, isChosen: Boolean, hasOwn
   }
 }
 
-/** Free space where downloads go. */
+/** What's connected to the device. It's looked up again whenever something is plugged in or taken out. */
+@Composable
+private fun rememberDrives(): List<Folders.Space> {
+  val context = LocalContext.current
+  val drives by produceState(emptyList<Folders.Space>(), context) {
+    val changes = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        changes.trySend(Unit)
+      }
+    }
+    val filter = IntentFilter().apply {
+      listOf(Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL, Intent.ACTION_MEDIA_EJECT).forEach(::addAction)
+      addDataScheme("file")
+    }
+    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    try {
+      for (change in changes) {
+        value = withContext(Dispatchers.IO) { Folders.drives(context) }
+        delay(500)
+      }
+    } finally {
+      context.unregisterReceiver(receiver)
+    }
+  }
+  return drives
+}
+
+/** Free space on the device and on everything that's connected to it. A touch opens the phone's own page about it. */
 @Composable
 fun StorageRow(app: AppModel, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val space by produceState<Folders.Space?>(null, settings.downloadFolderPath) {
     while (true) {
-      value = withContext(Dispatchers.IO) { Folders.space(context, settings.downloadFolderPath) }?.let { if (Swirl.demoIsForStores) it.copy(free = 128_000_000_000, total = 256_000_000_000) else it }
+      value = withContext(Dispatchers.IO) { Folders.space(context, Environment.getExternalStorageDirectory().path) }?.let { if (Swirl.demoIsForStores) it.copy(free = 128_000_000_000, total = 256_000_000_000) else it }
       delay(60_000)
     }
   }
-  space?.let { shown ->
-    if (!isMaterial) return@let AppleStorage(shown, modifier)
-    val isTight = shown.free.toDouble() / shown.total < 0.1
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(R.drawable.ic_hard_drive), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(shown.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(stringResource(R.string.free_space, Format.bytes(shown.free)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-      }
-      LinearProgressIndicator(
-        { 1 - (shown.free.toDouble() / shown.total).toFloat() }, Modifier.fillMaxWidth(), if (isTight) LocalStatusColors.current.warning else MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.surfaceVariant, drawStopIndicator = {})
+  val label = stringResource(R.string.storage_open)
+  val all = listOfNotNull(space) + rememberDrives()
+  Column(modifier.fillMaxWidth(), Arrangement.spacedBy(if (isMaterial) 16.dp else 8.dp)) {
+    all.forEach { shown -> if (isMaterial) MaterialStorage(shown, label) { Folders.openStorage(context) } else AppleStorage(shown, label) { Folders.openStorage(context) } }
+  }
+}
+
+/** How much is free, or only that it's there. */
+@Composable
+private fun room(space: Folders.Space) = if (space.total > 0) stringResource(R.string.free_space, Format.bytes(space.free)) else stringResource(R.string.connected)
+
+@Composable
+private fun MaterialStorage(space: Folders.Space, label: String, open: () -> Unit) {
+  val isTight = space.free.toDouble() / space.total < 0.1
+  Column(Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = open), Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Icon(painterResource(R.drawable.ic_sign_drive), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(space.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(room(space), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
+    if (space.total > 0) LinearProgressIndicator(
+      { 1 - (space.free.toDouble() / space.total).toFloat() }, Modifier.fillMaxWidth(), if (isTight) LocalStatusColors.current.warning else MaterialTheme.colorScheme.primary,
+      MaterialTheme.colorScheme.surfaceVariant, drawStopIndicator = {})
   }
 }
 
@@ -400,16 +448,20 @@ fun TopTabs(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mo
 
 /** The same on a card, with the bar in grey until there's hardly any room left. */
 @Composable
-private fun AppleStorage(space: Folders.Space, modifier: Modifier) {
+private fun AppleStorage(space: Folders.Space, label: String, open: () -> Unit) {
+  val interaction = remember { MutableInteractionSource() }
   val isTight = space.free.toDouble() / space.total < 0.05
   val status = LocalStatusColors.current
-  Column(modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).semantics(mergeDescendants = true) {}.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+  Column(
+    Modifier.fillMaxWidth().sinks(interaction).paper(RoundedCornerShape(20.dp)).clickable(interaction, null, onClickLabel = label, role = Role.Button, onClick = open).padding(16.dp),
+    Arrangement.spacedBy(8.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(painterResource(R.drawable.ic_hard_drive), null, Modifier.size(20.dp))
+      Icon(painterResource(R.drawable.ic_sign_drive), null, Modifier.size(20.dp))
       Text(space.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = if (hasLargeText) 3 else 1, overflow = TextOverflow.Ellipsis)
+      Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), MaterialTheme.colorScheme.outline)
     }
-    Bar(1 - space.free.toDouble() / space.total, if (isTight) status.warning else status.resting)
+    if (space.total > 0) Bar(1 - space.free.toDouble() / space.total, if (isTight) status.warning else status.resting)
     // Android's name for its own storage is too long to have anything beside it.
-    Text(stringResource(R.string.free_space, Format.bytes(space.free)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
+    Text(room(space), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
   }
 }

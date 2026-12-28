@@ -14,13 +14,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
@@ -105,6 +106,10 @@ import app.bitrig.swirl.ui.parts.groupShape
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import java.io.File
@@ -180,7 +185,43 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
     if (!isMaterial) isSelecting = true
   }
 
-  PageFrame(
+  val own = uploads.items.filter { it.accountId == id }
+  // On both sides of a fold, the second half is on the other one, and so is what there is to say about an empty folder.
+  val fold = LocalSides.current
+  val list = rememberLazyListState()
+  val second = rememberLazyListState()
+  val half = if (fold == null) shown.orEmpty().size else shown.orEmpty().size / 2
+  val message: LazyListScope.(Dp) -> Unit = { above ->
+    val failure = problem
+    when {
+      failure != null -> item("problem") {
+        Centered(above) { Empty(stringResource(R.string.couldnt_open_folder), failure, icon = R.drawable.ic_cloud_off) { RetryButtons({ attempt++ }) { app.open("connect/edit/$id") } } }
+      }
+      shown == null -> item("loading") { if (isMaterial) Skeleton(Modifier.readable()) else Centered { LoadingIndicator() } }
+      shown.isEmpty() && query.isNullOrBlank() -> item("empty") {
+        Centered(above) { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = if (isMaterial) R.drawable.ic_folder_open else R.drawable.ic_line_folder) }
+      }
+      shown.isEmpty() -> item("none") { Centered(56.dp) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) } }
+    }
+  }
+  /** Those of the first or of the second side. */
+  val entries: LazyListScope.(List<CloudItem>) -> Unit = { some ->
+    if (problem == null) itemsIndexed(some, { _, item -> item.path }) { index, item ->
+      if (isMaterial) ItemRow(
+        item, item.path in selection, selection.isNotEmpty(), Modifier.readable().animateItem().clip(groupShape(index, some.size)), toggle = { toggle(item) }, open = { use(item) }) { deleting = listOf(item) }
+      else AppleItem(item, item.path in selection, isSelecting || selection.isNotEmpty(), Modifier.animateItem(), { toggle(item) }, { use(item) }) { deleting = listOf(item) }
+    }
+  }
+  val spacing = Arrangement.spacedBy(if (isMaterial) 2.dp else 8.dp)
+
+  Split({
+    SidePage { padding ->
+      LazyColumn(Modifier.fillMaxSize(), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) {
+        message(0.dp)
+        entries(shown.orEmpty().drop(half))
+      }
+    }
+  }) { PageFrame(
     when {
       selection.isNotEmpty() -> pluralStringResource(R.plurals.selected_count, selection.size, selection.size)
       isMaterial || path.isEmpty() -> account.name
@@ -221,41 +262,32 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
     },
     isWide = !isMaterial,
   ) { padding ->
-    val own = uploads.items.filter { it.accountId == id }
+    val place = Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()
     if (!isMaterial) return@PageFrame Refreshable(
       isPulled && isLoading,
       {
         isPulled = true
         attempt++
-      }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(),
+      }, place,
     ) {
-      AppleItems(app, account, shown, own, problem, query.orEmpty(), { query = it }, selection, isSelecting || selection.isNotEmpty(), roomAround(padding, 4.dp), { attempt++ }, ::toggle, ::use) { deleting = listOf(it) }
+      // Every item is a card.
+      LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, 4.dp), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (problem == null && (!shown.isNullOrEmpty() || !query.isNullOrEmpty())) item("search") { FindField(query.orEmpty(), { query = it }, stringResource(R.string.search), Modifier.padding(bottom = 4.dp)) }
+        if (own.isNotEmpty()) item("uploads") { UploadCard(app, own) }
+        if (fold == null) message(0.dp)
+        entries(shown.orEmpty().take(half))
+      }
     }
-    PullToRefreshBox(isLoading && all != null, { attempt++ }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
-      LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
+    PullToRefreshBox(isLoading && all != null, { attempt++ }, place) {
+      LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, 0.dp), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) {
         item("path") { PathBar(account.name, path, Modifier.readable().padding(bottom = 8.dp), ::open) }
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable().padding(bottom = 8.dp)) { query = null } } }
         if (own.isNotEmpty()) item("uploads") { UploadGroup(app, own) }
-        val failure = problem
-        when {
-          failure != null -> item("problem") {
-            Centered(56.dp) { Empty(stringResource(R.string.couldnt_open_folder), failure, icon = R.drawable.ic_cloud_off) { RetryButtons({ attempt++ }) { app.open("connect/edit/$id") } } }
-          }
-          shown == null -> item("loading") { Skeleton(Modifier.readable()) }
-          shown.isEmpty() && query.isNullOrBlank() -> item("empty") { Centered(56.dp) { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = R.drawable.ic_folder_open) } }
-          shown.isEmpty() -> item("none") { Centered(56.dp) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) } }
-          else -> itemsIndexed(shown, { _, item -> item.path }) { index, item ->
-            ItemRow(
-              item, item.path in selection, selection.isNotEmpty(), Modifier.readable().animateItem().clip(groupShape(index, shown.size)),
-              toggle = { toggle(item) }, open = { use(item) }) { deleting = listOf(item) }
-          }
-        }
+        if (fold == null) message(56.dp)
+        entries(shown.orEmpty().take(half))
       }
     }
-  }
+  } }
 
   if (isNaming) TextDialog(stringResource(R.string.new_folder), "", stringResource(R.string.name), stringResource(R.string.create), { isNaming = false }) { name ->
     isNaming = false
@@ -299,28 +331,12 @@ private fun AddToFolderMenu(name: () -> Unit, photos: () -> Unit, upload: () -> 
   }
 }
 
-/** A folder in Swirl's own look, where every item is a card. */
 @Composable
-private fun AppleItems(
-  app: AppModel, account: CloudAccount, shown: List<CloudItem>?, uploads: List<Upload>, problem: String?, query: String, search: (String) -> Unit, selection: Set<String>, isSelecting: Boolean, room: PaddingValues,
-  retry: () -> Unit, toggle: (CloudItem) -> Unit, open: (CloudItem) -> Unit, delete: (CloudItem) -> Unit,
-) {
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = room, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (problem == null && (!shown.isNullOrEmpty() || query.isNotEmpty())) item("search") { FindField(query, search, stringResource(R.string.search), Modifier.padding(bottom = 4.dp)) }
-    if (uploads.isNotEmpty()) item("uploads") { UploadCard(app, uploads) }
-    when {
-      problem != null -> item("problem") { Centered { Empty(stringResource(R.string.couldnt_open_folder), problem, icon = R.drawable.ic_cloud_off) { RetryButtons(retry) { app.open("connect/edit/${account.id}") } } } }
-      shown == null -> item("loading") { Centered { LoadingIndicator() } }
-      shown.isEmpty() && query.isBlank() -> item("empty") { Centered { Empty(stringResource(R.string.empty_folder), stringResource(R.string.empty_folder_detail), icon = R.drawable.ic_line_folder) } }
-      shown.isEmpty() -> item("none") { Centered(56.dp) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) } }
-      else -> items(shown, { it.path }) { item ->
-        val colors = MaterialTheme.colorScheme
-        SwipeRow(
-          if (isPlayable(item.name) && !item.isFolder) SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary) { open(item) } else null, SwipeOption(R.drawable.ic_delete, colors.error, colors.onError) { delete(item) },
-          RoundedCornerShape(18.dp), Modifier.animateItem(), !isSelecting) { AppleItemCard(item, item.path in selection, isSelecting, { toggle(item) }, { open(item) }) { delete(item) } }
-      }
-    }
-  }
+private fun AppleItem(item: CloudItem, isSelected: Boolean, isSelecting: Boolean, modifier: Modifier, toggle: () -> Unit, open: () -> Unit, delete: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  SwipeRow(
+    if (isPlayable(item.name) && !item.isFolder) SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary, open) else null, SwipeOption(R.drawable.ic_delete, colors.error, colors.onError, delete),
+    RoundedCornerShape(18.dp), modifier, !isSelecting) { AppleItemCard(item, isSelected, isSelecting, toggle, open, delete) }
 }
 
 @Composable

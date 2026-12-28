@@ -6,8 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -69,7 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.mix
@@ -86,8 +90,8 @@ import app.bitrig.swirl.ui.parts.shortTitle
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.isMaterial
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** How strongly glass is coloured, so what's on it stays readable. */
 @Composable
@@ -115,9 +119,10 @@ internal fun lensColor(): Color = if (LocalIsDark.current) Color(0xFF141416) els
  * @param isLow Puts the names beside the icons, for a phone on its side.
  * @param hasNames Whether there's room for the names. They're read out either way.
  * @param tall How tall it is. In the row of a wide window it's as tall as everything else there.
+ * @param isUpright Whether the sections are one above the other. It's as wide as `tall` then.
  */
 @Composable
-fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Modifier = Modifier, isLow: Boolean = false, hasNames: Boolean = true, tall: Dp = if (isLow) 48.dp else 62.dp, choose: (Tab) -> Unit) {
+fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Modifier, isLow: Boolean, hasNames: Boolean, tall: Dp, isUpright: Boolean, choose: (Tab) -> Unit) {
   val isMaterial = isMaterial
   val haptics = LocalHaptics.current
   val scope = rememberCoroutineScope()
@@ -127,7 +132,8 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
   val lift = remember { Animatable(0f) }
   var held by remember { mutableStateOf(false) }
   var over by remember { mutableIntStateOf(chosen.ordinal) }
-  var width by remember { mutableIntStateOf(1) }
+  /** From the first section to the last. */
+  var length by remember { mutableIntStateOf(1) }
   val pick by rememberUpdatedState(choose)
   val now by rememberUpdatedState(chosen)
   val content = rememberGraphicsLayer()
@@ -138,36 +144,40 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
     if (!held) at.animateTo(chosen.ordinal.toFloat(), Springs.medium())
   }
 
-  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val isMirrored = !isUpright && LocalLayoutDirection.current == LayoutDirection.Rtl
   val bounds: Density.() -> LensBounds = {
-    val step = width / tabs.size.toFloat()
+    val step = length / tabs.size.toFloat()
     val grow = mix(1f, 1.16f, lift.value)
     // The iPhone's leaves the same room all around it.
-    val size = if (isMaterial) Size((step - 6.dp.toPx()) * grow, (tall - 10.dp).toPx() * grow) else Size(step * grow, (tall - 8.dp).toPx() * grow)
-    LensBounds(Offset((if (isMirrored) tabs.size - 1 - at.value else at.value) * step + step / 2 - size.width / 2, tall.toPx() / 2 - size.height / 2), size, lift.value)
+    val along = (if (isMaterial) step - 6.dp.toPx() else step) * grow
+    val across = (if (isMaterial) tall - 10.dp else tall - 8.dp).toPx() * grow
+    val middle = (if (isMirrored) tabs.size - 1 - at.value else at.value) * step + step / 2
+    if (isUpright) LensBounds(Offset(tall.toPx() / 2 - across / 2, middle - along / 2), Size(across, along), lift.value)
+    else LensBounds(Offset(middle - along / 2, tall.toPx() / 2 - across / 2), Size(along, across), lift.value)
   }
 
-  Box(modifier.height(tall).testTag("tabs").lightsUpWhenTouched(glow)) {
+  Box((if (isUpright) modifier.width(tall) else modifier.height(tall)).testTag("tabs").lightsUpWhenTouched(glow)) {
     // Beside the lens rather than around it, so the lens can rise past its edge.
     Box(if (isMaterial) Modifier.matchParentSize().glass(backdrop, glassTint(), glow = glow) else Modifier.matchParentSize().appleGlass(backdrop, glow))
     Box(
-      Modifier.fillMaxSize().padding(horizontal = 4.dp)
-        .onSizeChanged { width = it.width }
-        .pointerInput(width, isMirrored) {
-          val step = width / tabs.size.toFloat()
-          fun across(x: Float) = if (isMirrored) width - x else x
+      Modifier.fillMaxSize().then(if (isUpright) Modifier.padding(vertical = 4.dp) else Modifier.padding(horizontal = 4.dp))
+        .onSizeChanged { length = if (isUpright) it.height else it.width }
+        .pointerInput(length, isMirrored, isUpright) {
+          val step = length / tabs.size.toFloat()
+          fun along(finger: Offset) = if (isUpright) finger.y else if (isMirrored) length - finger.x else finger.x
           awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+            val slop = (if (isUpright) awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() })
+              ?: return@awaitEachGesture
             val velocity = VelocityTracker()
             held = true
             haptics.lift()
             scope.launch { lift.animateTo(1f, Springs.light()) }
-            scope.launch { at.animateTo((across(slop.position.x) / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
-            val done = horizontalDrag(slop.id) { change ->
+            scope.launch { at.animateTo((along(slop.position) / step - 0.5f).coerceIn(-0.2f, tabs.size - 0.8f), Springs.light()) }
+            val follow = { change: PointerInputChange ->
               velocity.addPointerInputChange(change)
               if (change.positionChange() != Offset.Zero) change.consume()
-              val place = (across(change.position.x) / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
+              val place = (along(change.position) / step - 0.5f).coerceIn(-0.25f, tabs.size - 0.75f)
               scope.launch { at.snapTo(place) }
               val nearest = place.roundToInt().coerceIn(tabs.indices)
               if (nearest != over) {
@@ -175,32 +185,43 @@ fun TabBar(chosen: Tab, badges: Map<Tab, Int>, backdrop: Backdrop, modifier: Mod
                 haptics.select()
               }
             }
+            val done = if (isUpright) verticalDrag(slop.id, follow) else horizontalDrag(slop.id, follow)
             held = false
             haptics.land(0.6f)
             scope.launch { lift.animateTo(0f, Springs.medium()) }
             val target = if (done) over else now.ordinal
-            scope.launch { at.animateTo(target.toFloat(), Springs.medium(), velocity.calculateVelocity().x / step * (if (isMirrored) -1 else 1)) }
+            scope.launch { at.animateTo(target.toFloat(), Springs.medium(), (if (isUpright) velocity.calculateVelocity().y else velocity.calculateVelocity().x) / step * (if (isMirrored) -1 else 1)) }
             if (done) pick(tabs[target]) else over = target
           }
         }
         .drawBehind {
           val lies = bounds()
-          drawRoundRect(lens.copy(alpha = mix(0.85f, 0.35f, lies.lift)), lies.topLeft, lies.size, CornerRadius(lies.size.height / 2))
+          drawRoundRect(lens.copy(alpha = mix(0.85f, 0.35f, lies.lift)), lies.topLeft, lies.size, CornerRadius(lies.size.minDimension / 2))
         },
     ) {
-      Row(
-        Modifier.fillMaxSize().selectableGroup().drawWithContent {
-          content.record { this@drawWithContent.drawContent() }
-          drawLayer(content)
-        },
-      ) {
-        // What's in the bar doesn't follow very large text sizes: five of them have to fit.
-        val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { tabs.forEach { tab -> TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, isLow, hasNames, if (isMaterial) 24.dp else if (hasNames && tall < 62.dp && !isLow) 26.dp else 30.dp, Modifier.weight(1f)) { pick(tab) } } }
+      val drawn = Modifier.fillMaxSize().selectableGroup().drawWithContent {
+        content.record { this@drawWithContent.drawContent() }
+        drawLayer(content)
+      }
+      val item = @Composable { tab: Tab, place: Modifier ->
+        TabItem(tab, (if (held) tabs[over] else chosen) == tab, badges[tab] ?: 0, isLow, hasNames, if (isMaterial) 24.dp else if (isUpright || hasNames && tall < 62.dp && !isLow) 26.dp else 30.dp, place) { pick(tab) }
+      }
+      // What's in the bar doesn't follow very large text sizes: five of them have to fit.
+      val density = LocalDensity.current
+      CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+        if (isUpright) Column(drawn) { tabs.forEach { item(it, Modifier.fillMaxWidth().weight(1f)) } } else Row(drawn) { tabs.forEach { item(it, Modifier.fillMaxHeight().weight(1f)) } }
       }
       Box(Modifier.fillMaxSize().magnifies(content, bounds, lens))
     }
   }
+}
+
+/** Whether the names of all sections can be read in a row that's this wide. Where they'd be cut or tiny, their icons say enough. */
+@Composable
+internal fun fitsNames(room: Dp): Boolean {
+  val density = LocalDensity.current
+  val style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isMaterial) FontWeight.Bold else FontWeight.SemiBold)
+  return fitsWords(Tab.entries.map { stringResource(it.shortTitle) }, style, 9.5.sp, (room - 8.dp) / Tab.entries.size - 8.dp, Density(density.density, density.fontScale.coerceAtMost(1.15f)))
 }
 
 @Composable
@@ -211,7 +232,7 @@ private fun TabItem(tab: Tab, isChosen: Boolean, badge: Int, isLow: Boolean, has
   val color by animateColorAsState(
     if (isMaterial) (if (isChosen) colors.onSecondaryContainer else colors.onSurfaceVariant) else if (isChosen) colors.primary else colors.onSurface, Springs.light(), label = "tab")
   val name = stringResource(tab.title)
-  val touch = modifier.fillMaxHeight().selectable(isChosen, null, null, role = Role.Tab) {
+  val touch = modifier.selectable(isChosen, null, null, role = Role.Tab) {
     if (!isChosen) haptics.select()
     choose()
   }.semantics { contentDescription = name }

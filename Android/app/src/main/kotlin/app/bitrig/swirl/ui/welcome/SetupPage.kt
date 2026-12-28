@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -71,6 +70,7 @@ import app.bitrig.swirl.ui.settings.isUnrestricted
 import app.bitrig.swirl.ui.settings.openNotificationSettings
 import app.bitrig.swirl.ui.settings.rememberNotificationsAllowed
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
+import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.theme.offTheFold
@@ -128,25 +128,25 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
   if (!isMaterial) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val cards = listOfNotNull(
-      SetupCard(R.drawable.ic_notifications_active, Color(0xFFFF383C), stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) { Ask(::askForNotifications) },
-      if (hasStorage) null else SetupCard(R.drawable.ic_hard_drive, Color(0xFFFF8D28), stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail)) {
+      SetupCard(R.drawable.ic_sign_notifications, Hue.Coral, stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) { Ask(::askForNotifications) },
+      if (hasStorage) null else SetupCard(R.drawable.ic_sign_drive, Hue.Orange, stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail)) {
         Ask { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
       },
-      SetupCard(R.drawable.ic_folder, Color(0xFF007AFF), stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder))) {
+      SetupCard(R.drawable.ic_sign_folder, Hue.Blue, stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder))) {
         FilledTonalButton(pickFolder) { Text(stringResource(R.string.choose)) }
       },
-      if (Build.VERSION.SDK_INT < 37) null else SetupCard(R.drawable.ic_wifi, Color(0xFF00B5C3), stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
+      if (Build.VERSION.SDK_INT < 37) null else SetupCard(R.drawable.ic_sign_network, Hue.Teal, stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
         Ask { askNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
       },
-      SetupCard(R.drawable.ic_battery, Color(0xFF6155F5), stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) {
+      SetupCard(R.drawable.ic_sign_battery, Hue.Green, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail), isFree) {
         Text(stringResource(R.string.battery_how), color = quiet, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Ask { askForBackground(context) }
       },
-      if (!haptics.isAvailable) null else SetupCard(R.drawable.ic_touch, Color(0xFFFF2D55), stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail)) {
+      if (!haptics.isAvailable) null else SetupCard(R.drawable.ic_sign_haptics, Hue.Rose, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail)) {
         HapticTrack(prefs.haptics.isOn)
         SetupSwitch(stringResource(R.string.haptics), prefs.haptics.isOn, ::setHaptics)
       },
-      if (!hasMaterialYou) null else SetupCard(R.drawable.ic_palette, Color(0xFFCB30E0), stringResource(R.string.appearance), stringResource(R.string.setup_look_detail)) {
+      if (!hasMaterialYou) null else SetupCard(R.drawable.ic_sign_appearance, Hue.Amber, stringResource(R.string.appearance), stringResource(R.string.setup_look_detail)) {
         SetupSwitch(stringResource(R.string.material_you), false, ::setMaterialYou)
       })
     return SetupDeck(cards, isShown, arrowPlaced, ::finish)
@@ -161,23 +161,23 @@ fun SetupPage(app: AppModel, isShown: Boolean, arrowPlaced: (Rect) -> Unit) {
           stringResource(R.string.setup_detail), Modifier.padding(bottom = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
           style = MaterialTheme.typography.bodyLarge)
 
-        Step(0, isShown, R.drawable.ic_notifications_active, stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) {
+        Step(0, isShown, R.drawable.ic_sign_notifications, stringResource(R.string.notifications), stringResource(R.string.setup_notifications_detail), hasNotifications) {
           Ask(::askForNotifications)
         }
-        if (!hasStorage) Step(1, isShown, R.drawable.ic_hard_drive, stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail), false) {
+        if (!hasStorage) Step(1, isShown, R.drawable.ic_sign_drive, stringResource(R.string.storage_permission), stringResource(R.string.storage_permission_detail), false) {
           Ask { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
         }
-        Step(1, isShown, R.drawable.ic_folder, stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder)), false) {
+        Step(1, isShown, R.drawable.ic_sign_folder, stringResource(R.string.setup_folder), stringResource(R.string.setup_folder_detail, Folders.title(context, folder)), false) {
           FilledTonalButton(pickFolder) { Text(stringResource(R.string.choose)) }
         }
-        if (Build.VERSION.SDK_INT >= 37) Step(2, isShown, R.drawable.ic_wifi, stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
+        if (Build.VERSION.SDK_INT >= 37) Step(2, isShown, R.drawable.ic_sign_network, stringResource(R.string.local_network), stringResource(R.string.setup_network_detail), hasNetwork) {
           Ask { askNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
         }
-        Step(3, isShown, R.drawable.ic_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail) + " " + stringResource(R.string.battery_how), isFree) { Ask { askForBackground(context) } }
-        if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_vibration, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
+        Step(3, isShown, R.drawable.ic_sign_battery, stringResource(R.string.setup_background), stringResource(R.string.setup_background_detail) + " " + stringResource(R.string.battery_how), isFree) { Ask { askForBackground(context) } }
+        if (haptics.isAvailable) Step(4, isShown, R.drawable.ic_sign_haptics, stringResource(R.string.haptics), stringResource(R.string.setup_haptics_detail), false) {
           Toggle(prefs.haptics.isOn, ::setHaptics)
         }
-        if (hasMaterialYou) Step(5, isShown, R.drawable.ic_palette, stringResource(R.string.material_you), stringResource(R.string.material_you_detail), false) { Toggle(true, ::setMaterialYou) }
+        if (hasMaterialYou) Step(5, isShown, R.drawable.ic_sign_appearance, stringResource(R.string.material_you), stringResource(R.string.material_you_detail), false) { Toggle(true, ::setMaterialYou) }
         Text(stringResource(R.string.no_analytics), Modifier.padding(vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
       Button(::finish, Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 60.dp)) { Text(stringResource(R.string.continue_button), style = MaterialTheme.typography.titleMedium) }

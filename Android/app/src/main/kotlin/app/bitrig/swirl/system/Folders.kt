@@ -4,10 +4,12 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
@@ -103,6 +105,19 @@ object Folders {
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(DocumentsContract.buildDocumentUri(DOCUMENTS, id), DocumentsContract.Document.MIME_TYPE_DIR)
     return start(context, view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) || start(context, Intent("android.intent.action.VIEW_DOWNLOADS"))
   }
+
+  /** Sticks, disks and cards that are connected right now. Of some, Android only says that they're there, and then their size is 0. */
+  fun drives(context: Context): List<Space> = context.getSystemService(StorageManager::class.java).storageVolumes
+    .filter { !it.isPrimary && (it.state == Environment.MEDIA_MOUNTED || it.state == Environment.MEDIA_MOUNTED_READ_ONLY) }
+    .map { volume ->
+      val root = if (Build.VERSION.SDK_INT >= 30) volume.directory else context.getExternalFilesDirs(null).firstOrNull { folder -> volume.uuid?.let { folder?.path?.contains("/$it/") } == true }
+      val stats = runCatching { root?.let { StatFs(it.path) } }.getOrNull()
+      Space(volume.getDescription(context), stats?.availableBytes ?: 0, stats?.totalBytes ?: 0)
+    }
+
+  /** The phone's own page about its storage: what takes how much, and what can go. Not every phone has the same one. */
+  fun openStorage(context: Context) =
+    listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_MEMORY_CARD_SETTINGS, Settings.ACTION_SETTINGS).any { start(context, Intent(it)) }
 
   fun start(context: Context, intent: Intent): Boolean = try {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

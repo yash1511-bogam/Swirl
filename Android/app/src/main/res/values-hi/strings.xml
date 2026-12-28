@@ -161,6 +161,7 @@
   <string name="dht_nodes">DHT नोड</string>
   <string name="connected_peers">कनेक्टेड पीयर</string>
   <string name="free_space">%1$s ख़ाली</string>
+  <string name="storage_open">स्टोरेज सेटिंग खोलें</string>
   <string name="overview_open">सारांश दिखाएँ</string>
   <string name="download_speed">डाउनलोड गति</string>
   <string name="upload_speed">अपलोड गति</string>
@@ -586,8 +587,8 @@
   <string name="notify_completion">डाउनलोड पूरा होने पर सूचित करें</string>
   <string name="play_sound">ध्वनि चलाएँ</string>
   <string name="notify_errors">त्रुटि से ट्रांसफ़र रुकने पर सूचित करें</string>
+  <string name="allow_notifications">सूचनाओं की अनुमति दें</string>
   <string name="notifications_off">Swirl की सूचनाएँ बंद हैं</string>
-  <string name="notifications_on">सूचनाओं की अनुमति है</string>
   <string name="sounds_and_more">ध्वनियाँ और अहमियत</string>
   <string name="include_completed">हाल में पूर्ण ट्रांसफ़र शामिल करें</string>
   <string name="add_widget">विजेट जोड़ें</string>
@@ -598,6 +599,8 @@
   <string name="tile_added">क्विक सेटिंग्ज़ में जोड़ा गया</string>
   <string name="haptics">हैप्टिक</string>
   <string name="haptics_detail">चीज़ें अपनी जगह पर आते ही क्लिक और हल्की थपकी महसूस करें।</string>
+  <string name="left_handed">बाएँ हाथ का मोड</string>
+  <string name="left_handed_note">मेन्यू और सबसे ज़्यादा इस्तेमाल होने वाले बटन बाईं ओर ले जाता है, ताकि बायाँ अंगूठा वहाँ पहुँचे।</string>
   <string name="swipe_right">दाएँ स्वाइप</string>
   <string name="swipe_left">बाएँ स्वाइप</string>
   <string name="swipe_note">इन्हें इस्तेमाल करने के लिए ट्रांसफ़र को बग़ल में स्वाइप करें। छोड़ने का समय होने पर क्लिक महसूस होगा।</string>
@@ -625,6 +628,8 @@
   <string name="about_borel">हाथ से लिखे स्वागत संदेश को आकार देता है</string>
   <string name="about_android">इंटरफ़ेस, प्लेयर और विजेट</string>
   <string name="about_icons">आइकन</string>
+  <string name="about_python">yt-dlp को चलाता है</string>
+  <string name="about_openssl">कनेक्शन को सुरक्षित रखता है</string>
   <string name="about_swift">इंजन चलाता है</string>
   <string name="open_website">वेबसाइट खोलें</string>
   <string name="help_adding">ट्रांसफ़र जोड़ना</string>
@@ -729,7 +734,8 @@
   <string name="local_network">लोकल नेटवर्क</string>
   <string name="setup_network_detail">तेज़ ट्रांसफ़र के लिए अपने नेटवर्क पर पीयर और सर्वर खोजें।</string>
   <string name="buffering">बफ़र हो रहा है…</string>
-  <string name="haptics_phone">स्पर्श फ़ीडबैक के लिए आपके फ़ोन की सेटिंग हमेशा पहले आती है।</string>
+  <string name="haptics_phone">फ़ोन की सेटिंग में टच फ़ीडबैक बंद होने पर भी Swirl वाइब्रेट करता है। बैटरी सेवर इसे रोक सकता है।</string>
+  <string name="haptics_saver">बैटरी सेवर चालू है और Swirl के वाइब्रेशन रोक सकता है।</string>
   <string name="haptic_strength">तीव्रता</string>
   <string name="haptic_subtle">हल्की</string>
   <string name="haptic_standard">सामान्य</string>

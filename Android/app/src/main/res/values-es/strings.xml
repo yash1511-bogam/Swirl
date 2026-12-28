@@ -166,6 +166,7 @@
   <string name="dht_nodes">Nodos DHT</string>
   <string name="connected_peers">Pares conectados</string>
   <string name="free_space">%1$s libres</string>
+  <string name="storage_open">Abrir ajustes de almacenamiento</string>
   <string name="overview_open">Mostrar resumen</string>
   <string name="download_speed">Velocidad de descarga</string>
   <string name="upload_speed">Velocidad de subida</string>
@@ -609,8 +610,8 @@
   <string name="notify_completion">Avisar cuando se complete una descarga</string>
   <string name="play_sound">Reproducir un sonido</string>
   <string name="notify_errors">Avisar cuando una transferencia se detenga por un error</string>
+  <string name="allow_notifications">Permitir notificaciones</string>
   <string name="notifications_off">Las notificaciones de Swirl están desactivadas</string>
-  <string name="notifications_on">Las notificaciones están permitidas</string>
   <string name="sounds_and_more">Sonidos e importancia</string>
   <string name="include_completed">Incluir transferencias completadas recientemente</string>
   <string name="add_widget">Añadir widget</string>
@@ -621,6 +622,8 @@
   <string name="tile_added">Añadido a Ajustes rápidos</string>
   <string name="haptics">Vibración</string>
   <string name="haptics_detail">Siente clics y toques suaves cuando las cosas encajan.</string>
+  <string name="left_handed">Modo para zurdos</string>
+  <string name="left_handed_note">Mueve el menú y los botones que más usas a la izquierda, al alcance del pulgar izquierdo.</string>
   <string name="swipe_right">Deslizar a la derecha</string>
   <string name="swipe_left">Deslizar a la izquierda</string>
   <string name="swipe_note">Desliza una transferencia hacia un lado para usarlas. Hace clic cuando puedes soltar.</string>
@@ -648,6 +651,8 @@
   <string name="about_borel">Da forma a la bienvenida manuscrita</string>
   <string name="about_android">La interfaz, el reproductor y los widgets</string>
   <string name="about_icons">Los iconos</string>
+  <string name="about_python">Ejecuta yt-dlp</string>
+  <string name="about_openssl">Protege las conexiones</string>
   <string name="about_swift">Hace funcionar el motor</string>
   <string name="open_website">Abrir sitio web</string>
   <string name="help_adding">Añadir transferencias</string>
@@ -755,7 +760,8 @@
   <string name="local_network">Red local</string>
   <string name="setup_network_detail">Encuentra pares y servidores en tu propia red para transferir más rápido.</string>
   <string name="buffering">Cargando…</string>
-  <string name="haptics_phone">El ajuste de respuesta táctil del teléfono siempre tiene prioridad.</string>
+  <string name="haptics_phone">Swirl vibra aunque la respuesta táctil esté desactivada en los ajustes del teléfono. El ahorro de batería puede silenciarla.</string>
+  <string name="haptics_saver">El ahorro de batería está activado y puede silenciar las vibraciones de Swirl.</string>
   <string name="haptic_strength">Intensidad</string>
   <string name="haptic_subtle">Sutil</string>
   <string name="haptic_standard">Estándar</string>

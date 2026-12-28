@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,12 +19,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -40,7 +38,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +47,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -94,7 +93,6 @@ import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.PageContent
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.cloud.CloudPage
-import app.bitrig.swirl.ui.detail.DetailPage
 import app.bitrig.swirl.ui.feeds.FeedsPage
 import app.bitrig.swirl.ui.media.ComposerModel
 import app.bitrig.swirl.ui.media.MediaPage
@@ -106,10 +104,10 @@ import app.bitrig.swirl.ui.parts.floats
 import app.bitrig.swirl.ui.parts.readableWidth
 import app.bitrig.swirl.ui.settings.SettingsPage
 import app.bitrig.swirl.ui.theme.LocalFolds
-import app.bitrig.swirl.ui.theme.between
+import app.bitrig.swirl.ui.theme.isFoldable
+import app.bitrig.swirl.ui.theme.isHandAtEnd
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.theme.isTinyWindow
-import app.bitrig.swirl.ui.theme.table
 import app.bitrig.swirl.ui.transfers.AppleTransfers
 import app.bitrig.swirl.ui.transfers.ListMode
 import app.bitrig.swirl.ui.transfers.Moving
@@ -117,8 +115,29 @@ import app.bitrig.swirl.ui.transfers.TransfersPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-/** How the window is laid out: a tab bar on phones, a rail in landscape and on small tablets, and a sidebar beside two panes on large ones. */
-enum class Layout { Phone, Rail, Sidebar }
+/** Where a transfer's buttons are, and what's above its page, when it's on one side of a foldable. */
+@Immutable
+data class Seat(val isBelow: Boolean = false, val start: Dp = 0.dp, val end: Dp = 0.dp, val lift: Dp = 0.dp)
+
+val LocalSeat = compositionLocalOf { Seat() }
+
+/** What the sections have to know about what's around them. */
+private data class Around(val mode: ListMode, val isWide: Boolean, val hasPanes: Boolean, val beside: String?, val pick: () -> Unit, val openSidebar: (() -> Unit)?)
+
+private typealias TabContent = @Composable (Around) -> Unit
+
+/**
+ * @param elsewhere The page that's beside these.
+ * @param top What they leave above them for the tabs of a tablet.
+ */
+private typealias Pages = @Composable (pages: List<String>, elsewhere: String?, top: Dp, below: @Composable () -> Unit) -> Unit
+
+/** Open pages take everything they have along when they move, as when the device is folded: how far they were scrolled, and what was typed. */
+private class OpenPages(private val app: AppModel) {
+  private val all = mutableMapOf<String, @Composable (Boolean) -> Unit>()
+
+  operator fun get(page: String) = all.getOrPut(page) { movableContentOf { isBeside: Boolean -> PageContent(app, page, app::back, isBeside) } }
+}
 
 @Composable
 fun Shell(app: AppModel) {
@@ -127,74 +146,54 @@ fun Shell(app: AppModel) {
     // Many providers don't know the type of torrent files, so anything can be picked.
     pickTorrent.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*"))
   }
-  // Open pages keep everything they have when the look is changed, which is done on one of them.
-  val sections = remember(app) { movableContentOf { layout: Layout, pick: () -> Unit -> Sections(app, layout, pick) } }
+  // Open pages and the sections keep everything they have when the look is changed, which is done on one of them.
+  val open = remember(app) { OpenPages(app) }
+  val tabs = remember(app) { movableContentOf { around: Around -> TabPages(app, around) } }
   val stack = remember(app) {
-    movableContentOf { pages: List<String>, room: Dp, top: Dp, below: @Composable () -> Unit ->
-      PageStack(pages, app::back, below = below) { page -> OpenPage(app, page, if (page.startsWith(TRANSFER)) 0.dp else room, if (page.startsWith(TRANSFER)) 0.dp else top) }
+    movableContentOf { pages: List<String>, elsewhere: String?, top: Dp, below: @Composable () -> Unit ->
+      PageStack(pages, elsewhere, app::back, below = below) { page -> Box(Modifier.fillMaxSize().background(canvas).padding(top = if (page.startsWith(TRANSFER)) 0.dp else top)) { open[page](false) } }
     }
   }
-  val folds = LocalFolds.current
+  val isFoldable = isFoldable
   BoxWithConstraints(Modifier.fillMaxSize().background(canvas)) {
-    if (!isMaterial) return@BoxWithConstraints AppleShell(app, stack, maxWidth, maxHeight, pick)
-    val layout = when {
-      maxHeight < 500.dp && maxWidth < 840.dp -> Layout.Phone
-      // Standing like a laptop, everything that's touched is within reach at the end.
-      maxWidth < 600.dp || (maxWidth < 1040.dp && folds.table != null) -> Layout.Phone
-      maxWidth >= 1040.dp -> Layout.Sidebar
-      else -> Layout.Rail
-    }
-    val width = maxWidth
-    if (layout == Layout.Phone) {
-      stack(app.pages.toList(), 0.dp, 0.dp) { sections(layout, pick) }
-    } else {
-      Row(Modifier.fillMaxSize()) {
-        if (layout == Layout.Rail) Rail(app, choices(app, pick)) else Sidebar(app, choices(app, pick))
-        val bar = if (layout == Layout.Rail) 96.dp else 276.dp
-        val fold = folds.between(bar)
-        val hasTwoPanes = app.tab == Tab.transfers && (fold != null || width - bar >= 740.dp)
-        val beside = if (fold != null) width - fold.start else if (layout == Layout.Rail) 390.dp else 440.dp
-        val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
-        Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start).clipToBounds()) {
-          if (hasTwoPanes) TwoPanes(app, beside, fold?.hinge) { sections(layout, pick) }
-          else stack(app.pages.toList(), 0.dp, 0.dp) { sections(layout, pick) }
-        }
-      }
-    }
+    // Android's own design has a rail on a tablet, or a sidebar. Everything else is where it is in Swirl's own look.
+    val isTablet = isMaterial && !isFoldable && maxWidth >= 600.dp && maxHeight >= 500.dp
+    if (isTablet) MaterialTablet(app, stack, tabs, maxWidth, pick) else FullShell(app, stack, tabs, open, maxWidth, maxHeight, pick)
     Dialogs(app)
   }
 }
 
-/**
- * @param room What the page leaves at its end for the bars.
- * @param top What it leaves above it for the tabs of a tablet.
- */
+/** Android's own design on a tablet: a rail on small ones, and a sidebar beside two panes on large ones. */
 @Composable
-private fun OpenPage(app: AppModel, page: String, room: Dp, top: Dp) = CompositionLocalProvider(LocalFloatingSpace provides room) {
-  Box(Modifier.fillMaxSize().background(canvas).padding(top = top)) { PageContent(app, page, app::back) }
+private fun MaterialTablet(app: AppModel, stack: Pages, tabs: TabContent, width: Dp, pick: () -> Unit) {
+  val hasSidebar = width >= 1040.dp
+  Row(Modifier.fillMaxSize()) {
+    if (hasSidebar) Sidebar(app, choices(app, pick)) else Rail(app, choices(app, pick))
+    val hasPanes = app.tab == Tab.transfers && width - (if (hasSidebar) 276.dp else 96.dp) >= 740.dp
+    val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+    Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start).clipToBounds()) {
+      if (hasPanes) TwoPanes(app, if (hasSidebar) 440.dp else 390.dp) { TabletSections(app, tabs, pick) }
+      else stack(app.pages.toList(), null, 0.dp) { TabletSections(app, tabs, pick) }
+    }
+  }
 }
-
-private typealias Pages = @Composable (pages: List<String>, room: Dp, top: Dp, below: @Composable () -> Unit) -> Unit
 
 /**
  * The list, and the chosen transfer beside it.
- * @param width How much the transfer gets, with what the hinge takes away from it.
- * @param hinge What that is, if there's a fold between the two.
+ * @param width How much the transfer gets.
  */
 @Composable
-private fun TwoPanes(app: AppModel, width: Dp, hinge: Dp?, list: @Composable () -> Unit) {
+private fun TwoPanes(app: AppModel, width: Dp, list: @Composable () -> Unit) {
   BackHandler(app.pages.isNotEmpty(), app::back)
   Row(Modifier.fillMaxSize()) {
-    val away = if (hinge != null) foldMargin - pageMargin else 0.dp
-    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = away)) {
+    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) {
       list()
       SideFade(Modifier.align(Alignment.CenterEnd))
     }
-    Box(Modifier.width(width).fillMaxHeight().padding(start = (hinge ?: 0.dp) + away).clipToBounds()) {
+    Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
       val page = app.pages.lastOrNull()
       AnimatedContent(page, transitionSpec = { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "detail") { name ->
-        if (name != null && name.startsWith(TRANSFER)) DetailPage(app, name.substringAfter('/'), app::back, isBeside = true)
-        else if (name != null) PageContent(app, name, app::back)
+        if (name != null) PageContent(app, name, app::back, isBeside = true)
         else Box(Modifier.fillMaxSize().background(canvas), Alignment.Center) {
           Empty(stringResource(R.string.no_selection), stringResource(R.string.no_selection_detail), icon = R.drawable.ic_info)
         }
@@ -203,108 +202,41 @@ private fun TwoPanes(app: AppModel, width: Dp, hinge: Dp?, list: @Composable () 
   }
 }
 
-/** The current section, with everything that floats over it. */
+/** The current section, with the speeds over it. What adds things is in the rail or the sidebar. */
 @Composable
-private fun Sections(app: AppModel, layout: Layout, pick: () -> Unit) {
+private fun TabletSections(app: AppModel, tabs: TabContent, pick: () -> Unit) {
   val backdrop = rememberBackdrop()
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
-  val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
-  val settings by app.settings.state.collectAsStateWithLifecycle()
-  val holder = rememberSaveableStateHolder()
-  val reduceMotion = LocalReduceMotion.current
-  var isAdding by remember { mutableStateOf(false) }
-  LaunchedEffect(app.sheet, app.pages.size) { isAdding = false }
+  val composer = viewModel<ComposerModel>()
+  val moving = remember(state, media) { Moving.of(state, media) }
+  val mode = remember { ListMode() }
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(Unit) { app.news.collect { snackbar.showSnackbar(it) } }
-
+  val kind = capsule(app, moving).whileComposing(app, composer)
   // Nothing floats over the keyboard, so there's room for what's being searched.
-  val keyboard = WindowInsets.ime
-  val density = LocalDensity.current
-  val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
-  val isTiny = isTinyWindow
-  val composer = viewModel<ComposerModel>()
-  val kind = capsule(app, state, media).whileComposing(app, composer).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
+  val isTyping = isTyping()
   val end = barEnd()
   val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val choose = { tab: Tab ->
-    isAdding = false
-    app.tab = tab
-  }
-  val badges = mapOf(Tab.feeds to feeds.unread, Tab.media to media.count { it.isActive })
+  val floating = if (isTyping || kind == Capsule.None) 0.dp else end + rowHeight - inset + listEnd
   BoxWithConstraints(Modifier.fillMaxSize()) {
-    val direction = LocalLayoutDirection.current
-    val inner = maxWidth - pageMargin * 2 - (if (layout == Layout.Phone) WindowInsets.safeDrawing.asPaddingValues().run { calculateStartPadding(direction) + calculateEndPadding(direction) } else 0.dp)
-    // A wide window has everything in one row, as Swirl's own look does.
-    val isRow = !isTiny && (layout != Layout.Phone || fitsInOneRow(inner + pageMargin * 2))
-    val floating = when {
-      isTyping -> 0.dp
-      isRow -> if (layout == Layout.Phone || kind != Capsule.None) end + rowHeight - inset else 0.dp
-      else -> (if (layout == Layout.Phone) 70.dp else 0.dp) + kind.height
-    }
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
-      CompositionLocalProvider(LocalFloatingSpace provides floating) {
-        AnimatedContent(
-          app.tab,
-          transitionSpec = {
-            val side = if (targetState.ordinal > initialState.ordinal) 1 else -1
-            if (reduceMotion) fadeIn() togetherWith fadeOut()
-            else (slideInHorizontally(Springs.medium()) { it / 7 * side } + fadeIn(Springs.medium())) togetherWith (slideOutHorizontally(Springs.medium()) { -it / 7 * side } + fadeOut(Springs.light()))
-          },
-          label = "section",
-        ) { tab ->
-          holder.SaveableStateProvider(tab.name) {
-            Box(Modifier.fillMaxSize().background(canvas)) {
-              when (tab) {
-                Tab.transfers -> TransfersPage(app, pick)
-                Tab.media -> MediaPage(app)
-                Tab.cloud -> CloudPage(app)
-                Tab.feeds -> FeedsPage(app)
-                Tab.settings -> SettingsPage(app)
-              }
-            }
-          }
-        }
-      }
-      if (floating > 0.dp) SoftEdge(floating + inset, Modifier.align(Alignment.BottomCenter))
+      CompositionLocalProvider(LocalFloatingSpace provides floating) { tabs(Around(mode, isWide = true, hasPanes = false, beside = null, pick, null)) }
+      if (floating > 0.dp) SoftEdge(end + rowHeight, Modifier.align(Alignment.BottomCenter))
     }
-    PlusMenu(
-      isAdding, choices(app, pick), backdrop,
-      Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(if (isRow) Modifier.padding(end = pageMargin + ((inner - readableWidth) / 2).coerceAtLeast(0.dp), bottom = end - inset + rowHeight + 12.dp, top = 20.dp) else Modifier.padding(end = 12.dp, bottom = 84.dp, top = 20.dp))) { isAdding = false }
-    if (isRow) {
-      val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-      val moving = remember(state, media) { Moving.of(state, media) }
-      val overview = @Composable { place: Modifier -> Appearing(kind != Capsule.None && !isAdding, place) { RowBar(app, last(kind), state, media, moving, composer, backdrop, rowHeight) } }
-      Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) } }
-      // The page is as wide as is good to read, and the row as wide as the page.
-      val room = inner.coerceAtMost(readableWidth)
-      if (!isTyping) Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end).width(room)) {
-        if (layout != Layout.Phone) overview(Modifier.width(overviewWidth(room)))
-        else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(rowGap), Alignment.CenterVertically) {
-          TabBar(app.tab, badges, backdrop, if (kind == Capsule.None) Modifier.weight(1f) else Modifier.width(tabsWidth(room - rowHeight - rowGap)), tall = rowHeight, choose = choose)
-          if (kind != Capsule.None) overview(Modifier.weight(1f))
-          PlusButton(isAdding, backdrop, diameter = rowHeight) { isAdding = !isAdding }
-        }
-      }
-    } else Column(
-      Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) }
-      if (!isAdding && !isTyping && (!isTiny || kind == Capsule.Actions)) FloatingCapsule(app, kind, state, media, composer, settings.alternativeSpeedsEnabled, backdrop)
-      if (layout == Layout.Phone && !isTyping) {
-        Row(Modifier.widthIn(max = 520.dp).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-          TabBar(app.tab, badges, backdrop, Modifier.weight(1f), choose = choose)
-          PlusButton(isAdding, backdrop) { isAdding = !isAdding }
-        }
-      }
+    val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) } }
+    // The page is as wide as is good to read, and the row begins where the page does.
+    val room = (maxWidth - pageMargin * 2).coerceAtMost(readableWidth)
+    if (!isTyping) Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end).width(room)) {
+      Appearing(kind != Capsule.None, Modifier.width(overviewWidth(room))) { SpeedBar(app, last(kind), state, media, moving, composer, backdrop) }
     }
   }
 }
 
 @Composable
-private fun RowBar(app: AppModel, kind: Capsule, state: Transfers, media: List<MediaItem>, moving: Moving, composer: ComposerModel, backdrop: Backdrop, tall: Dp) =
-  if (kind == Capsule.Download) DownloadBar(composer, backdrop, tall = tall) else OverviewBar(app, kind, state, media, moving, backdrop, tall = tall)
+private fun SpeedBar(app: AppModel, kind: Capsule, state: Transfers, media: List<MediaItem>, moving: Moving, composer: ComposerModel, backdrop: Backdrop) =
+  if (kind == Capsule.Download) DownloadBar(composer, backdrop) else OverviewBar(app, kind, state, media, moving, backdrop)
 
 /** The last that was there, for what shouldn't change while it leaves. */
 @Composable
@@ -314,43 +246,50 @@ private fun last(kind: Capsule): Capsule {
   return last
 }
 
-// Swirl's own look
-
-/** How the app is laid out the way it is on an iPhone and iPad. The bars lie over everything but a transfer's page, which has its own. */
+/** Whether the keyboard is there. */
 @Composable
-private fun AppleShell(app: AppModel, stack: Pages, width: Dp, height: Dp, pick: () -> Unit) {
+private fun isTyping(): Boolean {
+  val density = LocalDensity.current
+  val keyboard = WindowInsets.ime
+  val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+  return isTyping
+}
+
+/** Lists leave 16 at their end by themselves. With this they end where what's under the bars begins to fade. */
+private val listEnd = 8.dp
+
+/** What's beside the list of the settings until something is chosen. */
+private const val FIRST_PANE = "settings/general"
+private const val SETTINGS = "settings/"
+private const val BROWSER = "cloud/"
+
+/** Phones, foldables, and tablets in Swirl's own look, the way it is on an iPhone and iPad. The bars lie over everything but a transfer's page, which has its own. */
+@Composable
+private fun FullShell(app: AppModel, stack: Pages, tabs: TabContent, open: OpenPages, width: Dp, height: Dp, pick: () -> Unit) {
   val folds = LocalFolds.current
-  // A phone on its side is as wide as a small tablet, and so is the outside of a wide foldable. They're still phones.
-  val isWide = width >= 600.dp && height >= 500.dp
-  val isLow = !isWide && (width >= 560.dp || height < 480.dp)
-  val hasRoom = isWide && width >= 1040.dp
-  // Where there's room for it, the sidebar is there. Elsewhere it comes over the page when it's asked for.
-  var hasSidebar by rememberSaveable(hasRoom) { mutableStateOf(hasRoom) }
-  // On a device that folds twice, the sidebar, the list and the transfer have a part each.
-  val side = folds.firstOrNull { it.isUpright && it.start in 260.dp..400.dp }?.start ?: sidebarWidth
-  val taken = if (hasRoom && hasSidebar) side else 0.dp
-  // Where the sidebar ends at a fold, both sides keep away from it.
-  val isSideOnFold = taken > 0.dp && folds.any { it.isUpright && it.start == side }
-  val origin = if (isSideOnFold) taken + foldMargin - pageMargin else taken
-  val fold = folds.between(taken)
-  val panel = if (fold != null) Panel(width - fold.start, fold.hinge, true) else Panel(390.dp, 0.dp, false)
-  val hasPanes = isWide && app.tab == Tab.transfers && (fold != null || width - taken >= 740.dp)
-  // An open foldable is held at both sides. Its lower corners are within reach of the thumbs, and its top and middle aren't, so the sections
-  // are at the end, too: in the first half of it, with what's moving in the other.
-  val hasTabsBelow = !isWide || (folds.isNotEmpty() && taken == 0.dp)
-  val halves = if (hasTabsBelow && isWide) folds.filter { it.isUpright }.takeIf { it.isNotEmpty() }?.let { Halves(it.first().start, it.last().after) } else null
+  val isFoldable = isFoldable
+  val isHandAtEnd = isHandAtEnd
+  val direction = LocalLayoutDirection.current
+  val safe = WindowInsets.safeDrawing.asPaddingValues()
+  val startInset = safe.calculateStartPadding(direction)
+  val endInset = safe.calculateEndPadding(direction)
+  val canHaveSidebar = plan(width, height, folds, isFoldable, isHandAtEnd).canHaveSidebar
+  // Where there's room for it, the sidebar is there, and on a foldable when it's asked for. Elsewhere it comes over the page.
+  var hasSidebar by rememberSaveable(canHaveSidebar) { mutableStateOf(canHaveSidebar && !isFoldable) }
+  val plan = plan(width, height, folds, isFoldable, isHandAtEnd, hasSidebar, startInset, endInset)
+  // It keeps its width while it leaves.
+  var side by remember { mutableStateOf(sidebarWidth) }
+  if (plan.sidebar > 0.dp) side = plan.sidebar
   val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
   Row(Modifier.fillMaxSize()) {
-    AnimatedVisibility(hasRoom && hasSidebar, enter = expandHorizontally(Springs.medium()) + fadeIn(), exit = shrinkHorizontally(Springs.medium()) + fadeOut()) {
-      AppleSidebar(app, { hasSidebar = false }, side, if (isSideOnFold) foldMargin else pageMargin)
+    AnimatedVisibility(plan.sidebar > 0.dp, enter = expandHorizontally(Springs.medium()) + fadeIn(), exit = shrinkHorizontally(Springs.medium()) + fadeOut()) {
+      if (isMaterial) Sidebar(app, null, side) { hasSidebar = false } else AppleSidebar(app, { hasSidebar = false }, side, if (plan.origin > plan.sidebar) foldMargin else pageMargin)
     }
-    Box(Modifier.weight(1f).fillMaxHeight().then(if (hasRoom && hasSidebar) Modifier.consumeWindowInsets(start).padding(start = origin - taken) else Modifier).clipToBounds()) {
-      val crease = folds.firstOrNull { it.isUpright && it.start > origin }?.let { it.start - origin }
-      AppleSections(app, stack, width - origin, height, isWide, isLow, panel.takeIf { hasPanes }, halves, crease, hasTabsBelow, !hasTabsBelow && taken == 0.dp, pick) { hasSidebar = true }
+    Box(Modifier.weight(1f).fillMaxHeight().then(if (plan.sidebar > 0.dp) Modifier.consumeWindowInsets(start).padding(start = plan.origin - plan.sidebar) else Modifier).clipToBounds()) {
+      FullSections(app, stack, tabs, open, plan, height, startInset, endInset, isFoldable, pick) { hasSidebar = true }
     }
   }
-  if (!hasTabsBelow && !hasRoom) SidebarOver(app, hasSidebar, side) { hasSidebar = false }
-  Dialogs(app)
+  if (plan.tabs == Tabs.Top && !canHaveSidebar) SidebarOver(app, hasSidebar, side) { hasSidebar = false }
 }
 
 /** The sidebar over the page, which waits in the dark meanwhile. */
@@ -366,27 +305,17 @@ private fun SidebarOver(app: AppModel, isOpen: Boolean, width: Dp, close: () -> 
 }
 
 /**
- * The room for a transfer's page beside the list.
- * @property hinge What's lost of it at its start.
- */
-private data class Panel(val width: Dp, val hinge: Dp, val isOnFold: Boolean)
-
-/** How wide the parts of an open foldable are, for the thumb on each side. */
-private data class Halves(val start: Dp, val end: Dp)
-
-/**
  * The current section with its open pages, and the bars and buttons that float over them.
- * @param wide How wide all of that is.
- * @param panel What a transfer's page has beside the list, if there's room for that.
- * @param halves The parts that the bars keep to, so that nothing that's touched is on the fold.
- * @param crease Where the first fold runs through it.
+ * @param tall How tall all of that is.
  */
 @Composable
-private fun AppleSections(
-  app: AppModel, stack: Pages, wide: Dp, tall: Dp, isWide: Boolean, isLow: Boolean, panel: Panel?, halves: Halves?, crease: Dp?, hasTabsBelow: Boolean, hasTabsAtTop: Boolean,
-  pick: () -> Unit, openSidebar: () -> Unit,
+private fun FullSections(
+  app: AppModel, stack: Pages, tabs: TabContent, open: OpenPages, plan: Plan, tall: Dp, startInset: Dp, endInset: Dp, isFoldable: Boolean, pick: () -> Unit, openSidebar: () -> Unit,
 ) {
-  val hasPanes = panel != null
+  val sides = plan.sides
+  val isHandAtEnd = isHandAtEnd
+  val hasTabsBelow = plan.tabs != Tabs.Top && plan.tabs != Tabs.Sidebar
+  val hasTabsAtTop = plan.tabs == Tabs.Top
   val backdrop = rememberBackdrop()
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
@@ -398,11 +327,29 @@ private fun AppleSections(
   var isAdding by remember { mutableStateOf(false) }
   LaunchedEffect(app.sheet, app.pages.size, app.tab) { isAdding = false }
 
-  val pages = if (hasPanes) app.pages.filter { !it.startsWith(TRANSFER) } else app.pages.toList()
-  val beside = app.pages.lastOrNull()?.takeIf { hasPanes && it.startsWith(TRANSFER) && !app.isSelecting && !mode.isReordering }
+  // What's beside the section. On a fold everything opens on the other side of it, except for a folder in the cloud, which has something for both.
+  val hasPanes = sides != null && app.tab == Tab.transfers
+  val hasPanesInSettings = sides != null && isFoldable && app.tab == Tab.settings
+  fun opensBeside(page: String) = when {
+    page.startsWith(TRANSFER) -> hasPanes
+    page.startsWith(BROWSER) -> false
+    else -> sides?.isOnFold == true || hasPanesInSettings
+  }
+  val chosen = app.pages.lastOrNull()?.takeIf(::opensBeside)
+  val beside = when {
+    chosen?.startsWith(TRANSFER) == true -> chosen.takeIf { !app.isSelecting && !mode.isReordering }
+    chosen != null -> chosen
+    else -> FIRST_PANE.takeIf { hasPanesInSettings && app.pages.isEmpty() }
+  }
+  val pages = app.pages.filterNot { opensBeside(it) || (sides == null && it == app.byItself) }
+  val hasOpen = beside?.startsWith(TRANSFER) == true
+  OpensFirst(app, mode, sides, state.torrents.isNotEmpty())
+
   val isCovered = pages.lastOrNull()?.startsWith(TRANSFER) == true
+  // With a transfer below the list, its buttons are in the row with the sections.
+  val isShared = hasOpen && (plan.tabs == Tabs.Bar || plan.tabs == Tabs.Row)
   // On an iPhone it's only where something can be added, and not where the page itself is about that.
-  val hasAddButton = pages.isEmpty() && when (app.tab) {
+  val hasAddButton = pages.isEmpty() && !isShared && when (app.tab) {
     Tab.transfers -> state.torrents.isNotEmpty() && !app.isSelecting && !mode.isReordering
     Tab.media -> composer.links.isEmpty()
     Tab.feeds -> feeds.feeds.isNotEmpty()
@@ -411,126 +358,129 @@ private fun AppleSections(
   // On the outside of a flip phone there's one row of bars, so that there's a page to see. The page itself says how it's going.
   val isTiny = isTinyWindow
   val kind = capsule(app, moving).whileComposing(app, composer).takeIf { !isTiny || it == Capsule.Actions } ?: Capsule.None
+  val hasOverview = kind != Capsule.None && !isShared
 
   // Nothing floats over the keyboard, so there's room for what's being searched.
-  val density = LocalDensity.current
-  val keyboard = WindowInsets.ime
-  val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+  val isTyping = isTyping()
   val end = barEnd()
   val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val direction = LocalLayoutDirection.current
-  val safe = WindowInsets.safeDrawing.asPaddingValues()
-  // The sidebar has the one at the start, if it's there.
-  val startInset = if (hasTabsBelow || hasTabsAtTop) safe.calculateStartPadding(direction) else 0.dp
-  val endInset = safe.calculateEndPadding(direction)
-  // A wide window has everything in one row: the sections, what's moving and the + button, or a transfer's own buttons below it.
-  val isRow = !isTiny && (halves != null || !hasTabsBelow || fitsInOneRow(wide - startInset - endInset))
-  // An open transfer says itself how fast it is, and has its buttons where the speeds are otherwise.
-  val hasOverview = kind != Capsule.None && !(isRow && hasTabsBelow && beside != null)
-  val tabs = if (!hasTabsBelow) 0.dp else if (isLow) 48.dp else 62.dp
-  val bars = end + when {
-    !isRow -> tabs + (if (tabs > 0.dp && hasOverview) 8.dp else 0.dp) + if (hasOverview) overviewHeight else 0.dp
-    hasTabsBelow || hasOverview || hasAddButton -> rowHeight
-    else -> 0.dp
-  }
-  // Lists leave 16 at their end by themselves.
-  val roomOnPages = if (isTyping) 0.dp else bars - inset
-  val room = if (isTyping) 0.dp else roomOnPages + if (hasAddButton && !isTiny && !isRow) addSize + addGap - 8.dp else 0.dp
+  // Opened pages and the settings are as wide as is good to read, in the middle. The row begins where they do.
+  val isNarrow = pages.lastOrNull()?.let { !it.startsWith(BROWSER) } ?: (app.tab == Tab.settings)
+  val narrowed = if (!hasTabsBelow && isNarrow) ((plan.wide - (if (plan.sidebar > 0.dp) 0.dp else startInset) - endInset - pageMargin * 2 - readableWidth) / 2).coerceAtLeast(0.dp) else 0.dp
+  val bars = bars(plan, isHandAtEnd, end, hasOverview, hasAddButton, hasOpen, isTiny, narrowed, startInset, endInset)
+  val room = if (isTyping) 0.dp else bars.top - inset + listEnd
   val top = if (hasTabsAtTop) topTabsRoom else 0.dp
   val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
   val hasBars = !isTyping && !isCovered
   // What's above the bars follows them when one comes or goes.
-  val reach by animateDpAsState(bars, Springs.medium(), label = "bars")
-  val taken by animateDpAsState(if (beside != null && panel != null) panel.width else 0.dp, Springs.medium(), label = "beside")
-  // Everything keeps away from the fold that a transfer's page begins at.
-  val listEnd = if (beside != null && panel?.isOnFold == true) foldMargin else pageMargin
-  val listEdge by animateDpAsState(listEnd, Springs.medium(), label = "fold")
+  val reach by animateDpAsState(bars.top, Springs.medium(), label = "bars")
+  val speedsStart by animateDpAsState(bars.speeds.start, Springs.medium(), label = "speeds start")
+  val speedsWidth by animateDpAsState(bars.speeds.width, Springs.medium(), label = "speeds")
+  val addStart by animateDpAsState(bars.add.start, Springs.medium(), label = "add")
+  val tabsStart by animateDpAsState(bars.tabs?.start ?: 0.dp, Springs.medium(), label = "tabs start")
+  val tabsWidth by animateDpAsState(bars.tabs?.width ?: 0.dp, Springs.medium(), label = "tabs")
 
-  // The row
-  val addRoom = if (hasAddButton) rowHeight + rowGap else 0.dp
-  val inner = wide - startInset - (if (beside != null && panel != null) panel.width else endInset) - pageMargin - listEnd
-  // Opened pages and the settings are as wide as is good to read, in the middle. The row begins where they do.
-  val isNarrow = pages.lastOrNull()?.let { !it.startsWith("cloud/") } ?: (app.tab == Tab.settings)
-  val narrowed = if (!hasTabsBelow && isNarrow) ((inner - readableWidth) / 2).coerceAtLeast(0.dp) else 0.dp
-  val tabsRoom = when {
-    halves != null -> halves.start - startInset - pageMargin - foldMargin - addRoom
-    hasOverview -> tabsWidth(inner - addRoom)
-    else -> inner - addRoom
+  // The upright bar has a strip of its own, which the pages end before.
+  val isStrip = plan.tabs == Tabs.Strip
+  val isStripAtStart = isStrip && !isHandAtEnd
+  val lead = if (isStripAtStart) (if (plan.sidebar > 0.dp) 0.dp else startInset) + stripRoom else 0.dp
+  val besideStrip = when {
+    !isStrip -> Modifier
+    isHandAtEnd -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = stripRoom)
+    else -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).padding(start = stripRoom)
   }
-  val overviewStart = pageMargin + when {
-    halves != null -> wide - halves.end - startInset + foldMargin - pageMargin
-    hasTabsBelow -> tabsRoom + rowGap
-    else -> narrowed
-  }
-  val overviewRoom = when {
-    halves != null -> halves.end - foldMargin - pageMargin - endInset
-    hasTabsBelow -> inner - addRoom - tabsRoom - rowGap
-    else -> (inner - addRoom - narrowed * 2).coerceAtMost(crease?.let { it - pageMargin - foldMargin }?.takeIf { it >= 240.dp } ?: Dp.Infinity)
-  }
-  val rowTabs by animateDpAsState(tabsRoom.coerceAtLeast(0.dp), Springs.medium(), label = "row tabs")
-  val rowOverviewStart by animateDpAsState(overviewStart.coerceAtLeast(0.dp), Springs.medium(), label = "row start")
-  val rowOverview by animateDpAsState(overviewWidth(overviewRoom), Springs.medium(), label = "row overview")
-  // Beside the sections, with its middle on theirs.
-  val addEnd = if (isTiny) end - (addSize - 48.dp) / 2 else reach + addGap
-  val besideTabs by animateDpAsState(if (isTiny && hasAddButton) 16.dp + addSize + 8.dp else pageMargin, Springs.medium(), label = "tabs")
+  val pageSides = sides?.copy(first = sides.first - lead)
+  val pageWidth = plan.wide - lead - if (isStrip && isHandAtEnd) stripRoom + endInset else 0.dp
+  // The page beside the list keeps showing what it had while it goes away, unless it's only somewhere else now.
+  var kept by remember { mutableStateOf(beside) }
+  if (beside != null) kept = beside
+  val part = animateFloatAsState(if (beside != null) 1f else 0f, Springs.medium(), label = "beside")
+  val isLeaving by remember { derivedStateOf { part.value > 0.01f } }
+  val second = beside ?: kept?.takeIf { isLeaving && sides != null && !sides.isOnFold && it !in pages }
 
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
-      stack(pages, roomOnPages, top) {
-        Row(Modifier.fillMaxSize().background(canvas).padding(top = top)) {
-          Box(Modifier.weight(1f).fillMaxHeight().padding(end = (listEdge - pageMargin).coerceAtLeast(0.dp)).clipToBounds()) { CompositionLocalProvider(LocalFloatingSpace provides room) { TabPages(app, mode, isWide && !hasTabsBelow, hasPanes, pick) }
-            if (beside != null) SideFade(Modifier.align(Alignment.CenterEnd))
+      Box(besideStrip.fillMaxSize()) {
+        CompositionLocalProvider(LocalFloatingSpace provides room) {
+          Split(
+            pageSides,
+            if (second == null) null else {
+              {
+                val seat = bars.actions.takeIf { isShared }?.let { Seat(true, it.start - startInset - pageMargin, plan.wide - endInset - pageMargin - it.end, it.bottom - end) } ?: Seat(sides?.isUpright == false)
+                CompositionLocalProvider(LocalSeat provides seat) { Beside(app, second, open, Modifier.padding(top = top)) }
+              }
+            }, part = { if (sides?.isOnFold == true) 1f else part.value },
+          ) {
+            CompositionLocalProvider(LocalSides provides pageSides?.takeIf { it.isOnFold && beside == null }) {
+              stack(pages, beside, top) {
+                Box(Modifier.fillMaxSize().background(canvas).padding(top = top).clipToBounds()) {
+                  tabs(Around(mode, plan.isWide && !hasTabsBelow, hasPanes, beside, pick, openSidebar.takeIf { isStrip && plan.canHaveSidebar && plan.sidebar == 0.dp }))
+                  if (second != null && sides?.isUpright == true) SideFade(Modifier.align(Alignment.CenterEnd))
+                }
+              }
+            }
           }
-          Beside(app, beside, panel)
         }
+        // What scrolls under the bars fades, so that its words don't mix with theirs. A transfer beside the list has the same above its own buttons.
+        val under = if (pageSides?.isUpright == true && (pageSides.isOnFold || second != null)) pageSides.first else pageWidth
+        Appearing(hasBars && !isShared, Modifier.align(Alignment.BottomStart)) { Box(Modifier.width(under)) { SoftEdge(reach) } }
       }
-      // What scrolls under the bars fades, so that its words don't mix with theirs.
-      // The page beside the list has the same above its own buttons.
-      Appearing(hasBars, Modifier.align(Alignment.BottomStart).padding(end = taken.coerceAtLeast(0.dp))) { SoftEdge(reach) }
       Appearing(isAdding && hasAddButton && hasBars) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)).pointerInput(Unit) { detectTapGestures { isAdding = false } }) }
     }
-    val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-    Kept(
-      hasAddButton && hasBars,
-      when {
-        !isRow -> Modifier.align(Alignment.BottomEnd).then(sides).padding(end = 16.dp, bottom = addEnd)
-        // Beside the sections, on this side of the fold.
-        halves != null -> Modifier.align(Alignment.BottomStart).padding(bottom = end).width(halves.start).padding(end = foldMargin)
-        else -> Modifier.align(Alignment.BottomEnd).then(sides).padding(end = listEdge.coerceAtLeast(0.dp) + (taken - endInset).coerceAtLeast(0.dp), bottom = end)
-        // Opened it lies over the bars beside it.
-      }.zIndex(1f),
-    ) {
-      Box(if (isRow && halves != null) Modifier.fillMaxWidth() else Modifier, Alignment.BottomEnd) {
-        val above = if (isTiny) addEnd else if (isRow) end else bars + addGap
-        AddMenu(isAdding, ways(app, pick), backdrop, tall - topInset - top - 8.dp - above, diameter = if (isRow) rowHeight else addSize) { isAdding = it }
+    val atStart = Modifier.align(Alignment.BottomStart)
+    // It grows away from the edge that it's at. Opened it lies over what's beside it.
+    val isAddAtEnd = bars.add.start + rowHeight / 2 > plan.wide / 2
+    val addPlace = if (isAddAtEnd) Modifier.align(Alignment.BottomEnd).padding(end = (plan.wide - addStart - rowHeight).coerceAtLeast(0.dp)) else atStart.padding(start = addStart.coerceAtLeast(0.dp))
+    Kept(hasAddButton && hasBars, addPlace.padding(bottom = bars.add.bottom).zIndex(1f)) {
+      val above = if (sides?.isUpright == false) sides.first + sides.hinge else topInset + top
+      AddMenu(isAdding, ways(app, pick), backdrop, tall - above - 8.dp - bars.add.bottom, isAddAtEnd) { isAdding = it }
+    }
+    bars.tabs?.let { place ->
+      val isRow = plan.tabs == Tabs.Row
+      Kept(hasBars, atStart.padding(start = tabsStart.coerceAtLeast(0.dp), bottom = place.bottom).width(tabsWidth.coerceAtLeast(0.dp))) {
+        val size = if (isStrip) Modifier.height(place.height) else Modifier.fillMaxWidth()
+        TabBar(app.tab, badges, backdrop, size, plan.isLow && !isRow && !isTiny, !isTiny && !isStrip && (!isRow || fitsNames(place.width)), if (isStrip) place.width else place.height, isStrip) {
+          isAdding = false
+          // Touching the section that's open goes back to its start.
+          if (it != app.tab || app.pages.isNotEmpty()) app.show(it)
+        }
       }
     }
-    val overview = @Composable { Appearing(hasOverview) { RowBar(app, last(kind), state, media, moving, composer, backdrop, if (isRow) rowHeight else overviewHeight) } }
-    val sections = @Composable {
-      TabBar(app.tab, badges, backdrop, Modifier.fillMaxWidth(), isLow && !isRow, !isTiny, if (isRow) rowHeight else tabs) {
-        isAdding = false
-        // Touching the section that's open goes back to its start.
-        if (it != app.tab || app.pages.isNotEmpty()) app.show(it)
-      }
+    Kept(hasBars, atStart.padding(start = speedsStart.coerceAtLeast(0.dp), bottom = bars.speeds.bottom).width(speedsWidth.coerceAtLeast(0.dp))) {
+      Appearing(hasOverview) { SpeedBar(app, last(kind), state, media, moving, composer, backdrop) }
     }
-    if (isRow) {
-      if (hasTabsBelow) Kept(hasBars, Modifier.align(Alignment.BottomStart).then(sides).padding(start = pageMargin, bottom = end).width(rowTabs.coerceAtLeast(0.dp))) { sections() }
-      Kept(hasBars, Modifier.align(Alignment.BottomStart).then(sides).padding(start = rowOverviewStart.coerceAtLeast(0.dp), bottom = end).width(rowOverview.coerceAtLeast(0.dp))) { overview() }
-    } else Kept(hasBars, Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end)) {
-      Column(Modifier.widthIn(max = if (hasTabsBelow) 680.dp else Dp.Infinity).padding(start = pageMargin, end = besideTabs.coerceAtLeast(pageMargin)), Arrangement.spacedBy(8.dp)) {
-        overview()
-        if (hasTabsBelow) sections()
-      }
-    }
-    if (isWide) Appearing(hasTabsAtTop && !isCovered, Modifier.align(Alignment.TopCenter).then(sides).padding(top = topInset).padding(horizontal = 16.dp)) {
+    val across = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    if (hasTabsAtTop) Appearing(!isCovered, Modifier.align(Alignment.TopCenter).then(across).padding(top = topInset).padding(horizontal = 16.dp)) {
       TopTabs(app.tab, badges, backdrop, openSidebar = openSidebar) {
         // It stands for all of them, as in the sidebar.
         if (it == Tab.transfers) app.filter = Filter.Kind.All
         if (it != app.tab || app.pages.isNotEmpty()) app.show(it)
       }
     }
-    News(app, Modifier.align(Alignment.TopCenter).then(sides).padding(top = topInset + 8.dp))
+    // Where dialogs are, too: on the second side of one that's held like a book.
+    val aside = if (sides?.isHalfOpen == true && sides.isUpright) Modifier.padding(start = sides.first + sides.hinge) else Modifier
+    if (isMaterial) MaterialNews(app, Modifier.align(Alignment.BottomCenter).then(across).then(aside).padding(bottom = if (isTyping) 0.dp else reach))
+    else News(app, Modifier.align(Alignment.TopCenter).then(across).then(aside).padding(top = topInset + 8.dp))
   }
+}
+
+/**
+ * Half folded, there are two sides to see, so the first transfer of the list opens by itself. If it's closed, it stays closed until the
+ * device is folded again. It goes by itself, too, where there's only room for one.
+ */
+@Composable
+private fun OpensFirst(app: AppModel, mode: ListMode, sides: Sides?, hasTransfers: Boolean) {
+  var hasOpened by rememberSaveable { mutableStateOf(false) }
+  val isHalfOpen = sides?.isHalfOpen == true
+  LaunchedEffect(isHalfOpen, app.tab, hasTransfers) {
+    if (!isHalfOpen) hasOpened = false
+    else if (app.tab == Tab.transfers && hasTransfers && !hasOpened) {
+      hasOpened = true
+      val prefs = app.swirl.prefs.values
+      if (!app.isSelecting && !mode.isReordering) app.shown(app.transfers.state.value.torrents, prefs.sort, prefs.isSortReversed).firstOrNull()?.let { app.openByItself(TRANSFER + it.id) }
+    }
+  }
+  LaunchedEffect(sides == null) { if (sides == null && app.byItself != null && app.pages.lastOrNull() == app.byItself) app.back() }
 }
 
 private const val TRANSFER = "transfer/"
@@ -580,7 +530,7 @@ private fun SideFade(modifier: Modifier) {
 
 /** The page of the current section. Where each one was scrolled to is remembered. */
 @Composable
-private fun TabPages(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boolean, pick: () -> Unit) {
+private fun TabPages(app: AppModel, around: Around) {
   val holder = rememberSaveableStateHolder()
   val reduceMotion = LocalReduceMotion.current
   AnimatedContent(
@@ -595,31 +545,30 @@ private fun TabPages(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: B
     holder.SaveableStateProvider(tab.name) {
       Box(Modifier.fillMaxSize().background(canvas)) {
         when (tab) {
-          Tab.transfers -> AppleTransfers(app, mode, isWide, hasPanes, pick)
+          Tab.transfers -> if (isMaterial) TransfersPage(app, around.hasPanes, around.openSidebar, around.pick) else AppleTransfers(app, around.mode, around.isWide, around.hasPanes, around.openSidebar, around.pick)
           Tab.media -> MediaPage(app)
           Tab.cloud -> CloudPage(app)
           Tab.feeds -> FeedsPage(app)
-          Tab.settings -> SettingsPage(app)
+          Tab.settings -> SettingsPage(app, around.beside)
         }
       }
     }
   }
 }
 
-/** The chosen transfer beside the list, if there is one. */
+/** What's open beside the section. */
 @Composable
-private fun RowScope.Beside(app: AppModel, page: String?, panel: Panel?) {
-  BackHandler(page != null, app::back)
-  // It keeps showing what it had while it goes away.
-  var last by remember { mutableStateOf(page) }
-  if (page != null) last = page
-  var room by remember { mutableStateOf(panel ?: Panel(390.dp, 0.dp, false)) }
-  if (panel != null) room = panel
-  AnimatedVisibility(page != null, enter = expandHorizontally(Springs.medium(), Alignment.Start) + fadeIn(), exit = shrinkHorizontally(Springs.medium(), Alignment.Start) + fadeOut()) {
-    AnimatedContent(last, Modifier.width(room.width).fillMaxHeight().padding(start = room.hinge + if (room.isOnFold) foldMargin - pageMargin else 0.dp).clipToBounds(), { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "beside") { name ->
-      if (name != null) DetailPage(app, name.substringAfter('/'), app::back, isBeside = true)
-    }
-  }
+private fun Beside(app: AppModel, page: String, open: OpenPages, modifier: Modifier) {
+  BackHandler(app.pages.lastOrNull() == page, app::back)
+  AnimatedContent(page, modifier.fillMaxSize().clipToBounds(), { fadeIn(Springs.medium()) togetherWith fadeOut(Springs.light()) }, label = "beside") { name -> Box(Modifier.fillMaxSize().background(canvas)) { open[name](true) } }
+}
+
+/** Android's own way to say something, above the bars. */
+@Composable
+private fun MaterialNews(app: AppModel, modifier: Modifier) {
+  val snackbar = remember { SnackbarHostState() }
+  LaunchedEffect(app) { app.news.collect { snackbar.showSnackbar(it) } }
+  SnackbarHost(snackbar, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
 }
 
 /** A few words that come down from the top and leave again by themselves. */

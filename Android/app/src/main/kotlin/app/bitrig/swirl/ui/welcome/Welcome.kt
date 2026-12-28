@@ -31,13 +31,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +66,12 @@ import app.bitrig.swirl.feel.rubber
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.theme.LocalIsDark
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Phase { Playing, Written, Leaving }
 
@@ -75,13 +82,15 @@ fun Welcome(app: AppModel) {
   var isPlaying by rememberSaveable { mutableStateOf(!prefs.hasSeenFilm) }
   var arrow by remember { mutableStateOf<Rect?>(null) }
   LaunchedEffect(Unit) { app.swirl.prefs.update { copy(hasSeenFilm = true) } }
-  if (!prefs.hasFinishedSetup) SetupPage(app, !isPlaying) { arrow = it }
-  if (isPlaying) Film({ arrow }) { isPlaying = false }
+  // The page under the film is made when the film stands still at its end.
+  var isWritten by rememberSaveable { mutableStateOf(prefs.hasSeenFilm) }
+  if (!prefs.hasFinishedSetup && isWritten) SetupPage(app, !isPlaying) { arrow = it }
+  if (isPlaying) Film({ arrow }, { isWritten = true }) { isPlaying = false }
 }
 
 /** Plays the film. It counts frames instead of asking the clock, so when the phone is busy it waits rather than skips. */
 @Composable
-private fun Film(arrow: () -> Rect?, done: () -> Unit) {
+private fun Film(arrow: () -> Rect?, written: () -> Unit, done: () -> Unit) {
   val haptics = LocalHaptics.current
   val scope = rememberCoroutineScope()
   val reduceMotion = LocalReduceMotion.current
@@ -92,6 +101,14 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   var phase by remember { mutableStateOf(if (reduceMotion) Phase.Written else Phase.Playing) }
   var time by remember { mutableFloatStateOf(if (reduceMotion) WelcomeFilm.rest else 0f) }
   var isFlicked by remember { mutableStateOf(false) }
+  /** The colours follow the arrow. */
+  var isPouring by remember { mutableStateOf(false) }
+  // Only what changes with them is made again, and not the whole page for every picture of the film.
+  val hasLanded by remember { derivedStateOf { time > 1f } }
+  val canSkip by remember { derivedStateOf { time < WelcomeFilm.ARRIVES - 0.2f } }
+  val currentWritten by rememberUpdatedState(written)
+  LaunchedEffect(phase) { if (phase == Phase.Written) currentWritten() }
+  LaunchedEffect(Unit) { withContext(Dispatchers.Default) { WelcomeFilm.prepare() } }
   /** Where the arrow is drawn, and where the finger is, compared to where it hangs. */
   val pull = remember { Animatable(0f) }
   var pulled by remember { mutableFloatStateOf(0f) }
@@ -106,7 +123,7 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
       val before = time
       val step = ((now - last) / 1e9f).coerceIn(0f, 0.034f)
       last = now
-      time = if (isFlicked) before + step else minOf(before + step, WelcomeFilm.WAITS)
+      time = if (isPouring) before + step else minOf(before + step, WelcomeFilm.WAITS)
       fun passes(moment: Float) = before < moment && time >= moment
       WelcomeFilm.pours.forEachIndexed { index, pour -> if (passes(pour + 0.42f)) haptics.land(0.35f + index * 0.1f) }
       if (passes(8.3f)) haptics.land(1f)
@@ -117,12 +134,21 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
     }
   }
 
-  fun flick(byHand: Boolean = true) {
+  /** It keeps the speed it was let go with and falls out of the screen, and the colours pour in behind it. */
+  fun flick(velocity: Float = 0f, byHand: Boolean = true) {
     if (isFlicked) return
     isFlicked = true
-    if (byHand) haptics.armed()
-    // It's in the finger's way already, so it needn't gather strength first.
-    time = maxOf(time, WelcomeFilm.FALLS)
+    if (byHand) haptics.land(0.5f)
+    scope.launch {
+      // Without a finger it gathers strength first.
+      if (velocity <= 0f && pull.value < 1f) pull.animateTo(-size.height * 0.03f, spring(1f, 500f))
+      launch {
+        snapshotFlow { pull.value }.first { it > size.height * 0.16f }
+        time = maxOf(time, WelcomeFilm.POURS)
+        isPouring = true
+      }
+      pull.animateTo(size.height * 0.95f, spring(1f, 70f), velocity.coerceAtLeast(size.height * 0.9f))
+    }
   }
   fun leave() {
     if (phase != Phase.Written) return
@@ -140,12 +166,18 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
   }
   BackHandler { activity?.moveTaskToBack(true) }
 
+  /** Letting go from here on makes it fall. */
+  fun reach() = size.height * 0.13f
+  var isArmed by remember { mutableStateOf(false) }
   val drag = rememberDraggableState { delta ->
     pulled += delta
-    // Down it comes along; up it resists.
+    // Down it comes along, exactly under the finger; up it resists.
     val shown = if (pulled > 0) pulled else rubber(pulled, 1f, 0.35f).coerceAtLeast(-80f * density)
-    scope.launch { pull.snapTo(shown) }
-    if (pulled > size.height * 0.22f) flick()
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(shown) }
+    if ((pulled > reach()) != isArmed) {
+      isArmed = !isArmed
+      if (isArmed) haptics.armed() else haptics.disarmed()
+    }
   }
   val welcome = stringResource(R.string.welcome)
   val hint = stringResource(R.string.flick_to_start)
@@ -154,11 +186,14 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
     Modifier.fillMaxSize().onSizeChanged { size = it }.semantics { contentDescription = if (isWaiting) hint else welcome }
       .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = {
         isHeld = true
+        // It can be caught on its way back.
+        pulled = pull.value
         haptics.lift()
       }, onDragStopped = { velocity ->
         isHeld = false
-        if (velocity > 500 * density || pulled > size.height * 0.14f) flick() else scope.launch { pull.animateTo(0f, Springs.medium(), velocity) }
-        pulled = 0f
+        // Where it would come to rest decides, so a short, quick flick is as good as a long pull.
+        if (velocity > -200 * density && pulled + velocity * 0.12f > reach()) flick(velocity.coerceAtLeast(1f)) else scope.launch { pull.animateTo(0f, spring(0.55f, 260f), velocity) }
+        isArmed = false
       })
       // A tap is enough for anyone who can't flick.
       .clickable(remember { MutableInteractionSource() }, null, isWaiting, onClick = { flick() }),
@@ -167,13 +202,13 @@ private fun Film(arrow: () -> Rect?, done: () -> Unit) {
       if (phase == Phase.Leaving && !reduceMotion) {
         val target = arrow() ?: Rect(Offset(this.size.width / 2, this.size.height * 0.16f), 48.dp.toPx())
         film.draw(this, 0f, handoff = WelcomeFilm.Handoff(leaving.value, target))
-      } else film.draw(this, time, pull.value)
+      } else film.draw(this, time, pull.value, pull.velocity)
     }
     FlickHint(
-      isWaiting && time > 1f, film.ink,
+      isWaiting && hasLanded && !isHeld, film.ink,
       Modifier.align(Alignment.Center).offset { IntOffset(0, (size.height * 0.16f + pull.value.coerceAtLeast(0f)).toInt()) })
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-      AnimatedVisibility(phase == Phase.Playing && isFlicked && time < WelcomeFilm.ARRIVES - 0.2f, Modifier.align(Alignment.TopEnd), fadeIn(), fadeOut()) {
+      AnimatedVisibility(phase == Phase.Playing && isPouring && canSkip, Modifier.align(Alignment.TopEnd), fadeIn(), fadeOut()) {
         // Readable over any of the film's colours.
         Button({ time = maxOf(time, WelcomeFilm.ARRIVES) }, colors = ButtonDefaults.buttonColors(Color.Black.copy(alpha = 0.38f), Color.White)) { Text(stringResource(R.string.skip)) }
       }

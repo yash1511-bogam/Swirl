@@ -156,6 +156,7 @@
   <string name="dht_nodes">DHT 节点</string>
   <string name="connected_peers">已连接用户</string>
   <string name="free_space">可用 %1$s</string>
+  <string name="storage_open">打开存储设置</string>
   <string name="overview_open">显示概览</string>
   <string name="download_speed">下载速度</string>
   <string name="upload_speed">上传速度</string>
@@ -563,8 +564,8 @@
   <string name="notify_completion">下载完成时通知</string>
   <string name="play_sound">播放声音</string>
   <string name="notify_errors">任务因错误停止时通知</string>
+  <string name="allow_notifications">允许通知</string>
   <string name="notifications_off">Swirl 的通知已关闭</string>
-  <string name="notifications_on">已允许通知</string>
   <string name="sounds_and_more">声音和重要性</string>
   <string name="include_completed">包括最近完成的任务</string>
   <string name="add_widget">添加小组件</string>
@@ -575,6 +576,8 @@
   <string name="tile_added">已添加到快捷设置</string>
   <string name="haptics">触感</string>
   <string name="haptics_detail">物件就位时，你会感觉到咔嗒声和轻触。</string>
+  <string name="left_handed">左手模式</string>
+  <string name="left_handed_note">将菜单和最常用的按钮移到左侧，方便左手拇指触及。</string>
   <string name="swipe_right">向右轻扫</string>
   <string name="swipe_left">向左轻扫</string>
   <string name="swipe_note">向一侧轻扫任务即可使用。感觉到咔嗒一下时就可以松手。</string>
@@ -602,6 +605,8 @@
   <string name="about_borel">手写欢迎语的字形</string>
   <string name="about_android">界面、播放器和小组件</string>
   <string name="about_icons">图标</string>
+  <string name="about_python">运行 yt-dlp</string>
+  <string name="about_openssl">保护连接安全</string>
   <string name="about_swift">驱动引擎运行</string>
   <string name="open_website">打开网站</string>
   <string name="help_adding">添加任务</string>
@@ -703,7 +708,8 @@
   <string name="local_network">本地网络</string>
   <string name="setup_network_detail">在你自己的网络上查找用户和服务器，加快传输。</string>
   <string name="buffering">正在缓冲…</string>
-  <string name="haptics_phone">手机自身的触摸反馈设置始终优先。</string>
+  <string name="haptics_phone">即使在手机设置中关闭了触感反馈，Swirl 也会振动。省电模式可能会使其停止振动。</string>
+  <string name="haptics_saver">省电模式已开启，可能会让 Swirl 停止振动。</string>
   <string name="haptic_strength">强度</string>
   <string name="haptic_subtle">轻微</string>
   <string name="haptic_standard">标准</string>

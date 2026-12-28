@@ -1,6 +1,7 @@
 package app.bitrig.swirl.ui.theme
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -41,6 +43,21 @@ data class Fold(val isUpright: Boolean, val start: Dp, val end: Dp, val isHalfOp
 
 /** The folds of the window. Most have none, a foldable has one, and one that folds twice has two. */
 val LocalFolds = compositionLocalOf { emptyList<Fold>() }
+
+/** Whether the buttons are for the left hand. Only foldables have a setting for it, and nothing else follows it. */
+val LocalIsLeftHanded = compositionLocalOf { false }
+
+/** Whether that hand is where lines end. It's about the hand and not about the language, so in Arabic the right one is where they begin. */
+val isHandAtEnd: Boolean
+  @Composable get() = (LocalIsLeftHanded.current && isFoldable) == (LocalLayoutDirection.current == LayoutDirection.Rtl)
+
+/** Whether the device folds, also while its fold isn't in the window or Android hasn't said yet where it is. */
+val isFoldable: Boolean
+  @Composable get() {
+    val context = LocalContext.current
+    val hasHinge = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE) }
+    return hasHinge || LocalFolds.current.isNotEmpty()
+  }
 
 /** The fold of a device that stands like a laptop. What's touched belongs below it. */
 val List<Fold>.table: Fold? get() = firstOrNull { !it.isUpright && it.isHalfOpen }

@@ -77,6 +77,9 @@ android {
   sourceSets["main"].kotlin.directories += "../Bridge/kotlin"
   // The licences are the Mac app's.
   sourceSets["main"].assets.directories += "../../App/Resources/Licenses"
+  sourceSets["main"].assets.directories += "../../iOS/App/Resources/Licenses"
+  // Only the Mac app updates itself with it.
+  androidResources.ignoreAssetsPatterns += "License-Sparkle.txt"
   packaging {
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     // The tools for videos are programs, which have to be files to run.

@@ -4,27 +4,22 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -40,9 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -79,100 +72,27 @@ import app.bitrig.swirl.feel.mix
 import app.bitrig.swirl.feel.part
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.glass.Backdrop
-import app.bitrig.swirl.glass.glass
 import app.bitrig.swirl.glass.lightsUpWhenTouched
 import app.bitrig.swirl.glass.rememberTouchGlow
 import app.bitrig.swirl.ui.theme.LocalIsDark
+import app.bitrig.swirl.ui.theme.isMaterial
 import kotlin.math.roundToInt
 
 class PlusChoice(val icon: Int, val title: String, val act: () -> Unit)
 
-/** The round button that adds things. */
-@Composable
-fun PlusButton(isOpen: Boolean, backdrop: Backdrop, modifier: Modifier = Modifier, diameter: Dp = 62.dp, toggle: () -> Unit) {
-  val glow = rememberTouchGlow()
-  val interaction = remember { MutableInteractionSource() }
-  val turn = remember { Animatable(0f) }
-  LaunchedEffect(isOpen) { turn.animateTo(if (isOpen) 135f else 0f, Springs.medium()) }
-  val label = stringResource(R.string.add_transfer)
-  val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
-  Box(
-    modifier.size(diameter).sinks(interaction, 0.9f).lightsUpWhenTouched(glow)
-      .glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), glow = glow)
-      .clickable(interaction, null, role = Role.Button, onClick = toggle)
-      .semantics { contentDescription = label; stateDescription = state },
-    Alignment.Center,
-  ) { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(30.dp).rotate(turn.value), MaterialTheme.colorScheme.onPrimary) }
-}
-
-/** Everything that can be added, on a piece of glass that grows out of the button. */
-@Composable
-fun PlusMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, modifier: Modifier = Modifier, close: () -> Unit) {
-  val shown = remember { Animatable(0f) }
-  var isThere by remember { mutableStateOf(false) }
-  LaunchedEffect(isOpen) {
-    if (isOpen) isThere = true
-    shown.animateTo(if (isOpen) 1f else 0f, Springs.medium())
-    if (!isOpen) isThere = false
-  }
-  BackHandler(isOpen, close)
-  if (!isThere && !isOpen) return
-  Box(Modifier.fillMaxSize()) {
-    Box(
-      Modifier.fillMaxSize().graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.28f))
-        .pointerInput(Unit) { detectTapGestures { close() } })
-    Box(
-      modifier.graphicsLayer {
-        val k = shown.value.coerceAtLeast(0f)
-        transformOrigin = TransformOrigin(0.92f, 1f)
-        scaleX = 0.2f + 0.8f * k
-        scaleY = 0.12f + 0.88f * k
-        alpha = part(k, 0.02f, 0.25f)
-      }.width(312.dp).glass(backdrop, MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f), 30.dp, blur = 14.dp),
-    ) {
-      Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), Arrangement.spacedBy(2.dp)) {
-        choices.forEachIndexed { index, choice ->
-          Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased)
-              .clickable(role = Role.Button) {
-                close()
-                choice.act()
-              }
-              .graphicsLayer {
-                // The ones near the button arrive first.
-                val late = (choices.size - 1 - index) * 0.07f
-                val k = part(shown.value, 0.25f + late, 0.75f + late)
-                alpha = k
-                translationY = (1 - k) * 24f
-              }
-              .heightIn(min = 56.dp).padding(horizontal = 12.dp),
-            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-          ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
-              Icon(painterResource(choice.icon), null, Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Text(choice.title, style = MaterialTheme.typography.titleMedium)
-          }
-        }
-      }
-    }
-  }
-}
-
-/** How wide the round + button is on an iPhone, and how far it floats above the bars. */
-val addSize = 60.dp
-val addGap = 12.dp
-
 /**
- * The + button in Swirl's own look: iOS/App/Transfers/AddMenu.swift. It opens into its choices as one piece of glass. It works like a key
+ * The + button: iOS/App/Transfers/AddMenu.swift. It opens into its choices as one piece of glass. It works like a key
  * on a keyboard, too: press, slide to a choice and let go.
  * @param room The most height it may take up.
- * @param diameter How large the button is. In the row of a wide window it's as tall as everything else there.
+ * @param isAtEnd Whether the button stays at the end of what grows out of it, as where it's at the end of the page.
  */
 @Composable
-fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room: Dp, modifier: Modifier = Modifier, diameter: Dp = addSize, set: (Boolean) -> Unit) {
+fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room: Dp, isAtEnd: Boolean, set: (Boolean) -> Unit) {
   val haptics = LocalHaptics.current
   val isDark = LocalIsDark.current
+  val isMaterial = isMaterial
+  val colors = MaterialTheme.colorScheme
+  val diameter = rowHeight
   val shown = remember { Animatable(0f) }
   LaunchedEffect(isOpen) { shown.animateTo(if (isOpen) 1f else 0f, Springs.medium()) }
   BackHandler(isOpen) { set(false) }
@@ -180,9 +100,10 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   // While it's closed, everything behind it can be seen through it.
-  val tint by animateColorAsState(if (isOpen) glassTint() else if (isDark) Color(0xFF303033).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.34f), label = "tint")
-  val anchor = Alignment.BottomEnd
-  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val tint by animateColorAsState(if (isOpen) glassTint() else if (isMaterial) colors.primary.copy(alpha = 0.72f) else if (isDark) Color(0xFF303033).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.34f), label = "tint")
+  val sign by animateColorAsState(if (isMaterial && !isOpen) colors.onPrimary else colors.onSurface, label = "sign")
+  val anchor = if (isAtEnd) Alignment.BottomEnd else Alignment.BottomStart
+  val isAtRight = isAtEnd != (LocalLayoutDirection.current == LayoutDirection.Rtl)
   val row = 52.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
   val tall = (row * choices.size + diameter + 12.dp).coerceAtMost(room)
   val wide = 288.dp
@@ -202,7 +123,7 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
   val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
 
   Box(
-    modifier.layout { measurable, _ ->
+    Modifier.layout { measurable, _ ->
       val k = shown.value.coerceAtLeast(0f)
       val width = mix(diameter.toPx(), wide.toPx(), k).roundToInt()
       val height = mix(diameter.toPx(), tall.toPx(), k).roundToInt()
@@ -214,7 +135,7 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
       Modifier.align(anchor).padding(bottom = diameter).wrapContentSize(anchor, unbounded = true).width(wide).height(tall - diameter).graphicsLayer {
         val k = shown.value.coerceIn(0f, 1f)
         alpha = part(k, 0.25f, 0.85f)
-        transformOrigin = TransformOrigin(if (isMirrored) 0f else 1f, 1f)
+        transformOrigin = TransformOrigin(if (isAtRight) 1f else 0f, 1f)
         scaleX = mix(0.6f, 1f, k)
         scaleY = scaleX
       }.verticalScroll(rememberScrollState()).padding(top = 12.dp),
@@ -268,7 +189,7 @@ fun AddMenu(isOpen: Boolean, choices: List<PlusChoice>, backdrop: Backdrop, room
         .clickable(interaction, null, role = Role.Button) { change(!isOpenNow) }.semantics { contentDescription = label; stateDescription = state },
       Alignment.Center,
     ) {
-      Icon(painterResource(R.drawable.ic_add), null, Modifier.size(if (diameter < addSize) 30.dp else 34.dp).graphicsLayer { rotationZ = 135f * shown.value }, MaterialTheme.colorScheme.onSurface)
+      Icon(painterResource(R.drawable.ic_add), null, Modifier.size(30.dp).graphicsLayer { rotationZ = 135f * shown.value }, sign)
     }
   }
 }

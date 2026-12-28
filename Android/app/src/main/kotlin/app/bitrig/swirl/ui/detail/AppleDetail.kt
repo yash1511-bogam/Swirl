@@ -113,6 +113,7 @@ import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.shell.ActionRow
+import app.bitrig.swirl.ui.shell.LocalSeat
 import app.bitrig.swirl.ui.shell.SoftEdge
 import app.bitrig.swirl.ui.shell.appleGlass
 import app.bitrig.swirl.ui.shell.barEnd
@@ -189,12 +190,12 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
     }
   }
 
-  val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+  val seat = LocalSeat.current
+  val topInset = if (seat.isBelow) 0.dp else WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
   val top = topInset + if (isBeside) 0.dp else buttonsHeight
-  // On the same line as the row under the list. An upright phone has a little less room for the buttons.
-  val end = barEnd()
-  val isRow = isBeside || isBroadWindow
-  val tall = if (isRow) rowHeight else 50.dp
+  // On the same line as the row under the list.
+  val end = barEnd() + seat.lift
+  val tall = rowHeight
   // About right until it's measured.
   var header by remember { mutableFloatStateOf(with(density) { 206.dp.toPx() }) }
   fun goneIn(index: Int) = lists.getOrNull(index)?.run { if (firstVisibleItemIndex == 0) min(firstVisibleItemScrollOffset.toFloat(), header) else header } ?: 0f
@@ -209,7 +210,7 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
   val color = canvas
 
   Box(
-    Modifier.fillMaxSize().background(color).windowInsetsPadding(WindowInsets.safeDrawing.only(if (isBeside) WindowInsetsSides.End else WindowInsetsSides.Horizontal)), Alignment.TopCenter,
+    Modifier.fillMaxSize().background(color).windowInsetsPadding(WindowInsets.safeDrawing.only(if (isBeside && !seat.isBelow) WindowInsetsSides.End else WindowInsetsSides.Horizontal)), Alignment.TopCenter,
   ) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, color), Alignment.TopCenter) {
       HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0) { index ->
@@ -232,7 +233,7 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
     if (!isBeside) Buttons(app, torrent, isCollapsed, back, Modifier.padding(top = topInset))
     SectionBar(
       { pager.currentPage + pager.currentPageOffsetFraction }, aim ?: pager.currentPage, backdrop, Modifier.offset { IntOffset(0, (top.toPx() + header - gone()).toInt()) }.padding(horizontal = 16.dp).readable(), ::go)
-    Actions(app, torrent, backdrop, isRow, isRow && !isLowWindow, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = end).readable())
+    Actions(app, torrent, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp + seat.start, end = 16.dp + seat.end, bottom = end).readable())
   }
 }
 
@@ -289,9 +290,10 @@ private fun DetailHeader(torrent: Torrent, isBeside: Boolean, modifier: Modifier
   val quiet = if (torrent.errorMessage != null) status.error else MaterialTheme.colorScheme.onSurfaceVariant
   val density = LocalDensity.current
   // Beside the list it begins on the line of the round buttons there. Outside a flip phone the numbers that change most are enough, so that the parts can be
-  // seen without scrolling, and on a phone on its side they're beside the name.
-  val isTiny = isTinyWindow
-  val isLow = !isTiny && !isBeside && isLowWindow
+  // seen without scrolling, and on a phone on its side they're beside the name. The lower half of a foldable has as little room.
+  val isBelow = LocalSeat.current.isBelow
+  val isTiny = isTinyWindow || (isBelow && !isBroadWindow)
+  val isLow = !isTiny && (isBelow || (!isBeside && isLowWindow))
   val name = @Composable { place: Modifier ->
     Row(place, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
       val percent = Format.percent(torrent.shownProgress)
@@ -320,7 +322,7 @@ private fun DetailHeader(torrent: Torrent, isBeside: Boolean, modifier: Modifier
       Figure(stringResource(R.string.remaining), if (torrent.isComplete) "—" else Format.eta(torrent.eta)), Figure(stringResource(R.string.size), if (torrent.hasMetadata) Format.bytes(torrent.wantedSize) else "—"),
       Figure(stringResource(R.string.sort_seeds), count(torrent.connectedSeeds, torrent.swarmSeeds)), Figure(stringResource(R.string.sort_peers), count(torrent.connectedPeers, torrent.swarmLeechers))).take(if (isTiny || isLow) 3 else 6), place)
   }
-  val sides = modifier.padding(start = 16.dp, end = 16.dp, top = if (isTiny || isLow) 0.dp else if (isBeside) 8.dp else 4.dp, bottom = if (isTiny || isLow) 8.dp else 12.dp).readable()
+  val sides = modifier.padding(start = 16.dp, end = 16.dp, top = if (isTiny || isLow) 0.dp else if (isBeside) 8.dp else 4.dp, bottom = if (isTiny || isLow) 8.dp else 12.dp).then(if (isBelow) Modifier.fillMaxWidth() else Modifier.readable())
   if (isLow) Row(sides, Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
     name(Modifier.weight(1f))
     figures(Modifier.weight(1f))
@@ -403,14 +405,13 @@ private fun SectionBar(at: () -> Float, chosen: Int, backdrop: Backdrop, modifie
  * @param isTurned Whether the main one is at the outer edge. A phone has it first.
  */
 @Composable
-private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, isRow: Boolean, isTurned: Boolean, modifier: Modifier) {
+private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifier: Modifier) {
   val haptics = LocalHaptics.current
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
   val isInCloud = torrent.destination != null
-  val round = if (isRow) rowHeight else 50.dp
   val density = LocalDensity.current
   // The bar has one height, so its words don't follow the largest text sizes.
   CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
@@ -418,7 +419,7 @@ private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, isRow: 
     val words = listOf(stringResource(R.string.pause), stringResource(R.string.resume))
     val main = @Composable { place: Modifier, hasWord: Boolean ->
       Box(
-        place.height(round).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
+        place.height(rowHeight).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
           .clickable(interaction, null, role = Role.Button) {
             haptics.switched(isResting)
             app.transfers.togglePause(ids)
@@ -435,24 +436,21 @@ private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, isRow: 
       }
     }
     val rounds = listOfNotNull<@Composable () -> Unit>(
-      { RoundAction(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files), backdrop, round) { app.reveal(torrent.id) } },
-      if (isInCloud) null else { { RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop, round) { app.transfers.recheck(ids) } } },
-      { RoundAction(R.drawable.ic_line_share, stringResource(R.string.share), backdrop, round) { share(app, ids) } },
-      { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, round, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
-    if (isRow) ActionRow(rounds, isTurned, modifier) { place, wide -> main(place, wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)) }
-    else Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-      main(Modifier.weight(1f), true)
-      rounds.forEach { it() }
-    }
+      { RoundAction(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files), backdrop) { app.reveal(torrent.id) } },
+      if (isInCloud) null else { { RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
+      { RoundAction(R.drawable.ic_line_share, stringResource(R.string.share), backdrop) { share(app, ids) } },
+      { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
+    // Checking again is in the menu, too.
+    ActionRow(rounds, 1, modifier) { place, wide -> main(place, wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)) }
   }
 }
 
 @Composable
-private fun RoundAction(icon: Int, label: String, backdrop: Backdrop, size: Dp, color: Color = MaterialTheme.colorScheme.onSurface, act: () -> Unit) {
+private fun RoundAction(icon: Int, label: String, backdrop: Backdrop, color: Color = MaterialTheme.colorScheme.onSurface, act: () -> Unit) {
   val glow = rememberTouchGlow()
   val interaction = remember { MutableInteractionSource() }
   Box(
-    Modifier.size(size).sinks(interaction, 0.9f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).clickable(interaction, null, role = Role.Button, onClick = act).semantics { contentDescription = label },
+    Modifier.size(rowHeight).sinks(interaction, 0.9f).lightsUpWhenTouched(glow).appleGlass(backdrop, glow).clickable(interaction, null, role = Role.Button, onClick = act).semantics { contentDescription = label },
     Alignment.Center,
   ) { Icon(painterResource(icon), null, Modifier.size(25.dp), color) }
 }

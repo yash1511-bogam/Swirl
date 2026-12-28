@@ -50,9 +50,9 @@ class BottomRowTest {
 
   @Test fun sectionsAndSpeedsShareTheRow() {
     assertFalse(fitsInOneRow(411.dp))
-    assertFalse(fitsInOneRow(640.dp))
-    assertTrue(fitsInOneRow(668.dp))
-    for (window in 668..1_200) {
+    assertFalse(fitsInOneRow(627.dp))
+    assertTrue(fitsInOneRow(628.dp))
+    for (window in 628..1_200) {
       val room = window.dp - pageMargin * 2 - rowHeight - rowGap
       val tabs = tabsWidth(room)
       val overview = room - rowGap - tabs

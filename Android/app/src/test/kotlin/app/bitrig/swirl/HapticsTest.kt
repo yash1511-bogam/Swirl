@@ -5,6 +5,8 @@ import app.bitrig.swirl.feel.HapticKind
 import app.bitrig.swirl.feel.HapticRules
 import app.bitrig.swirl.feel.HapticSettings
 import app.bitrig.swirl.feel.HapticStrength
+import app.bitrig.swirl.feel.Pulse
+import app.bitrig.swirl.feel.pulses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -37,6 +39,21 @@ class HapticsTest {
     assertTrue(played[0] < played[1] && played[1] < played[2])
     assertEquals(1f, played[2], 0f)
     assertEquals(0.05f, HapticRules().decide(Haptic.Land, all, true, 0, 0.01f)!!, 0.001f)
+  }
+
+  @Test fun plainPushesCanAlwaysBeFelt() {
+    for (haptic in Haptic.entries) for (canVary in listOf(true, false)) {
+      val all = HapticStrength.entries.map { haptic.pulses(it.scale, canVary) }
+      for (pulses in all) {
+        assertEquals(0L, pulses.first().wait)
+        assertTrue(haptic.name, pulses.all { it.length in 10..60 && it.power in 0.3f..1f })
+        if (!canVary) assertTrue(haptic.name, pulses.all { it.length >= 20 && it.power == 1f })
+      }
+      // Stronger is never less.
+      fun List<Pulse>.force() = sumOf { it.length * it.power.toDouble() }
+      assertTrue(haptic.name, all[0].force() <= all[1].force() && all[1].force() <= all[2].force())
+      if (canVary) assertTrue(haptic.name, all[0].force() < all[2].force())
+    }
   }
 
   @Test fun resultsThatComeTogetherAreFeltOnce() {

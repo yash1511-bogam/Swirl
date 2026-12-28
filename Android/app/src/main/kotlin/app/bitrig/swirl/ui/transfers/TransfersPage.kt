@@ -16,12 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import app.bitrig.swirl.ui.parts.FilledTonalButton
-import app.bitrig.swirl.ui.parts.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,8 +62,11 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.SheetContent
+import app.bitrig.swirl.ui.add.roomAround
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Empty
+import app.bitrig.swirl.ui.parts.FilledTonalButton
+import app.bitrig.swirl.ui.parts.FilterChip
 import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.LocalPageSide
@@ -74,23 +76,33 @@ import app.bitrig.swirl.ui.parts.greeting
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.plus
 import app.bitrig.swirl.ui.parts.readable
-import app.bitrig.swirl.ui.sorted
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import java.util.Calendar
 
-/** The transfers in Android's own design, as cards that can be swiped, held, dragged and opened. */
+/**
+ * The transfers in Android's own design, as cards that can be swiped, held, dragged and opened.
+ * @param hasPanes Whether a transfer opens beside the list instead of over it.
+ * @param openSidebar Opens the sidebar of a foldable that has room for one.
+ */
 @Composable
-fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
+fun TransfersPage(app: AppModel, hasPanes: Boolean, openSidebar: (() -> Unit)?, pickTorrent: () -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val haptics = LocalHaptics.current
   val list = rememberLazyListState()
+  // On both sides of a fold, the cards go on on the other one.
+  val fold = LocalSides.current
+  val second = rememberLazyListState()
   val pull = rememberPullState { app.isSearching = true }
   val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed)
 
-  ListBackHandlers(app)
+  ListBackHandlers(app, app.pages.none { !hasPanes || !it.startsWith("transfer/") })
 
   // Dragging works on a copy of the order, which the engine hears about when it's let go.
   var dragged by remember { mutableStateOf<List<String>?>(null) }
@@ -107,9 +119,45 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
   }
   val shown = dragged?.let { order -> rows.sortedBy { order.indexOf(it.id) } } ?: rows
 
-  PageFrame(
+  val half = if (fold == null) shown.size else shown.size / 2
+  val selects = @Composable { which: LazyListState ->
+    Modifier.selectsWithTwoFingers(which, haptics, { app.selectionBefore = app.selection }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } }
+  }
+  val spacing = Arrangement.spacedBy(if (settings.compactRows) 4.dp else 8.dp)
+  val card = @Composable { torrent: Torrent, place: Modifier, isMovable: Boolean ->
+    val id = torrent.id
+    SwipeRow(option(prefs.swipeRight, torrent, app), option(prefs.swipeLeft, torrent, app), RoundedCornerShape(24.dp), place, !app.isSelecting) {
+      TransferCard(
+        torrent, id in app.selection, app.isSelecting, settings.compactRows,
+        CardActions(
+          open = { if (app.isSelecting) {
+            haptics.select()
+            app.toggle(id)
+          } else if (hasPanes) app.openBeside("transfer/$id", canClose = true) else app.open("transfer/$id") },
+          hold = { app.toggle(id) }, toggle = { app.transfers.togglePause(listOf(id)) }, remove = { app.requestRemoval(setOf(id)) }),
+        Modifier.opensInto("transfer/$id"),
+        if (!isMovable) null else {
+          {
+            Icon(
+              painterResource(R.drawable.ic_drag), stringResource(R.string.drag_to_reorder), // Reaches to the edge of the card, for a finger that isn't aimed.
+              Modifier.dragHandle(reorder, id).padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).size(24.dp),
+              MaterialTheme.colorScheme.outline)
+          }
+        })
+    }
+  }
+
+  Split({
+    SidePage { padding ->
+      LazyColumn(Modifier.fillMaxSize().then(selects(second)), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = spacing) {
+        if (state.hasLoaded && shown.isEmpty()) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }
+        items(shown.drop(half), { it.id }, { "transfer" }) { torrent -> card(torrent, Modifier.animateItem(), false) }
+      }
+    }
+  }) { PageFrame(
     stringResource(R.string.transfers), subtitle(app, state),
     actions = {
+      if (openSidebar != null) ActionIcon(R.drawable.ic_line_sidebar, stringResource(R.string.show_sidebar), act = openSidebar)
       ActionIcon(R.drawable.ic_search, stringResource(R.string.search_transfers)) { app.isSearching = !app.isSearching }
       ActionIcon(R.drawable.ic_sort, stringResource(R.string.sort_by)) { app.sheet = SheetContent.Sort }
       ActionIcon(R.drawable.ic_filter, stringResource(R.string.filters), color = if (app.filter == Filter.Kind.All) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) { app.sheet = SheetContent.Filters }
@@ -139,41 +187,19 @@ fun TransfersPage(app: AppModel, pickTorrent: () -> Unit) {
           }
         }
         LazyColumn(
-          Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }
-            .selectsWithTwoFingers(list, haptics, { app.selectionBefore = app.selection }) { keys -> app.selection = app.selectionBefore + keys.filterIsInstance<String>().filter { it.length > 8 } },
+          Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }.then(selects(list)),
           list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
-          verticalArrangement = Arrangement.spacedBy(if (settings.compactRows) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          if (state.hasLoaded && shown.isEmpty()) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }
-          items(shown, { it.id }, { "transfer" }) { torrent ->
-            val id = torrent.id
-            SwipeRow(
-              option(prefs.swipeRight, torrent, app), option(prefs.swipeLeft, torrent, app), RoundedCornerShape(24.dp),
-              Modifier.readable().then(if (reorder.isLifted(id)) Modifier else Modifier.animateItem()).reorderable(reorder, id), !app.isSelecting,
-            ) {
-              TransferCard(
-                torrent, id in app.selection, app.isSelecting, settings.compactRows,
-                CardActions(
-                  open = { if (app.isSelecting) {
-                    haptics.select()
-                    app.toggle(id)
-                  } else app.open("transfer/$id") },
-                  hold = { app.toggle(id) }, toggle = { app.transfers.togglePause(listOf(id)) }, remove = { app.requestRemoval(setOf(id)) }),
-                Modifier.opensInto("transfer/$id"),
-                if (!canReorder || rows.size < 2) null else {
-                  {
-                    Icon(
-                      painterResource(R.drawable.ic_drag), stringResource(R.string.drag_to_reorder), // Reaches to the edge of the card, for a finger that isn't aimed.
-                      Modifier.dragHandle(reorder, id).padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).size(24.dp),
-                      MaterialTheme.colorScheme.outline)
-                  }
-                })
-            }
+          if (state.hasLoaded && shown.isEmpty() && fold == null) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }
+          items(shown.take(half), { it.id }, { "transfer" }) { torrent ->
+            // Where the cards go on beside these, the order is changed while a transfer is open there.
+            card(torrent, Modifier.readable().then(if (reorder.isLifted(torrent.id)) Modifier else Modifier.animateItem()).reorderable(reorder, torrent.id), canReorder && rows.size > 1 && fold == null)
           }
         }
       }
     }
-  }
+  } }
 }
 
 /** What going back ends in the list. A page that lies over it comes first. */

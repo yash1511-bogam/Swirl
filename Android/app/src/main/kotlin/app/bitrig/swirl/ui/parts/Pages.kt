@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -191,9 +192,19 @@ fun Empty(title: String, detail: String, modifier: Modifier = Modifier, @Drawabl
   }
 }
 
-/** Where a sheet is on a foldable that's held like a book: on the second page, instead of over the fold. */
+/**
+ * Where a sheet is on a foldable that's half open: on the second page of a book, and on the lower half of a laptop, instead of over the
+ * fold. The keyboard takes most of that half, so what's typed is above it, over the fold.
+ */
 @Composable
-internal fun sheetPlace(): Modifier = LocalFolds.current.firstOrNull { it.isUpright && it.isHalfOpen }?.let { Modifier.padding(start = it.end) } ?: Modifier
+internal fun sheetPlace(): Modifier {
+  val fold = LocalFolds.current.firstOrNull { it.isHalfOpen } ?: return Modifier
+  if (fold.isUpright) return Modifier.padding(start = fold.end)
+  return Modifier.composed {
+    // Read in the window of the sheet, which is the one that has the keyboard.
+    if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) Modifier else Modifier.padding(top = fold.end + 8.dp)
+  }
+}
 
 /** A sheet that comes up from the bottom, with a title and scrolling content. */
 @Composable

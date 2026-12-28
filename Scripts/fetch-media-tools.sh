@@ -66,14 +66,14 @@ PYTHONHOME="$internal" PYTHONPATH="$internal/base_library.zip:$(echo "$internal"
 
 # Debugging symbols are of no use here, and removing them breaks each file's signature.
 find "$tools" -type f ! -name ffmpeg -print0 | while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q Mach-O; then
+  if grep -q Mach-O <<< "$(file -b "$file")"; then
     if [ "$(basename "$file")" != yt-dlp_macos ]; then strip -x -S "$file" 2> /dev/null; fi
     codesign --force --sign - "$file" 2> /dev/null
   fi
 done
 # It has to start, and to describe errors rather than crash on them.
-"$tools/yt-dlp/yt-dlp_macos" --version | grep -qx "$YTDLP"
-("$tools/yt-dlp/yt-dlp_macos" --ignore-config file:///nothing 2>&1 || true) | grep -q "^ERROR: "
+grep -qx "$YTDLP" <<< "$("$tools/yt-dlp/yt-dlp_macos" --version)"
+grep -q "^ERROR: " <<< "$("$tools/yt-dlp/yt-dlp_macos" --ignore-config file:///nothing 2>&1 || true)"
 
 echo "$stamp" > "$tools/versions"
 rm -rf "$out"

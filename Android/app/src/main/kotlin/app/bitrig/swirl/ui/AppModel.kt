@@ -37,12 +37,12 @@ import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.PastedLinks
 import app.bitrig.swirl.widget.Widgets
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Sheets that come up from the bottom, one at a time. */
 sealed interface SheetContent {
@@ -104,7 +104,36 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   /** Open pages, such as "transfer/…" and "settings/queue", the last one on top. */
   val pages = mutableStateListOf<String>().apply { saved.get<ArrayList<String>>("pages")?.let(::addAll) }
 
+  /** The page that opened by itself, because there was room for it beside the list. It goes again when there's none. */
+  var byItself by mutableStateOf(saved.get<String>("byItself"))
+    private set
+
+  private fun mark(page: String?) {
+    byItself = page
+    saved["byItself"] = page
+  }
+
+  /** Opens the first page while nobody has chosen one. */
+  fun openByItself(page: String) {
+    if (pages.isNotEmpty()) return
+    pages.add(page)
+    saved["pages"] = ArrayList(pages)
+    mark(page)
+  }
+
+  /**
+   * Opens a page beside its list, in place of the one that's there.
+   * @param canClose Whether touching the one that's open closes it again.
+   */
+  fun openBeside(page: String, canClose: Boolean) = Snapshot.withMutableSnapshot {
+    val isOpen = pages.lastOrNull() == page
+    if (isOpen && !canClose) return@withMutableSnapshot
+    while (pages.isNotEmpty()) back()
+    if (!isOpen) open(page)
+  }
+
   fun open(page: String) {
+    mark(null)
     if (pages.lastOrNull() == page) return
     pages.remove(page)
     pages.add(page)
@@ -113,7 +142,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   }
 
   fun back() {
-    pages.removeLastOrNull()
+    if (pages.removeLastOrNull() == byItself) mark(null)
     saved["pages"] = ArrayList(pages)
   }
 

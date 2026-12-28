@@ -45,18 +45,18 @@ private val help = listOf(
     Topic(R.drawable.ic_note_add, R.string.help_torrent_files, R.string.help_torrent_files_detail), Topic(R.drawable.ic_link, R.string.help_magnets, R.string.help_magnets_detail),
     Topic(R.drawable.ic_rss, R.string.help_feeds, R.string.help_feeds_detail), Topic(R.drawable.ic_video_library, R.string.help_media, R.string.help_media_detail)),
   R.string.help_gestures to listOf(
-    Topic(R.drawable.ic_swipe, R.string.help_swipe, R.string.help_swipe_detail), Topic(R.drawable.ic_touch, R.string.help_hold, R.string.help_hold_detail),
+    Topic(R.drawable.ic_swipe, R.string.help_swipe, R.string.help_swipe_detail), Topic(R.drawable.ic_sign_touch, R.string.help_hold, R.string.help_hold_detail),
     Topic(R.drawable.ic_search, R.string.help_pull, R.string.help_pull_detail)),
   R.string.help_outside to listOf(
     Topic(R.drawable.ic_notification, R.string.help_live, R.string.help_live_detail), Topic(R.drawable.ic_turtle, R.string.help_tiles, R.string.help_tiles_detail),
-    Topic(R.drawable.ic_widgets, R.string.widgets, R.string.widgets_note)),
+    Topic(R.drawable.ic_sign_widgets, R.string.widgets, R.string.widgets_note)),
   R.string.help_slow to listOf(
-    Topic(R.drawable.ic_speed, R.string.help_limits, R.string.help_limits_detail), Topic(R.drawable.ic_group, R.string.help_more_peers, R.string.help_more_peers_detail),
+    Topic(R.drawable.ic_sign_bandwidth, R.string.help_limits, R.string.help_limits_detail), Topic(R.drawable.ic_group, R.string.help_more_peers, R.string.help_more_peers_detail),
     Topic(R.drawable.ic_double_up, R.string.help_raise, R.string.help_raise_detail)),
 )
 
 @Composable
-fun HelpPage(back: () -> Unit) = ListPage(stringResource(Pane.help.title), back) {
+fun HelpPage(back: (() -> Unit)?) = ListPage(stringResource(Pane.help.title), back) {
   items(help) { (title, topics) ->
     Group(Modifier.readable(), stringResource(title)) { topics.forEach { topic -> row { Row(stringResource(topic.title), detail = stringResource(topic.detail), icon = topic.icon, iconColor = MaterialTheme.colorScheme.primary) } } }
   }
@@ -65,10 +65,13 @@ fun HelpPage(back: () -> Unit) = ListPage(stringResource(Pane.help.title), back)
 /** @property file Which of the app's licence texts it has. */
 private class Project(val name: String, val purpose: Int, val license: String, val icon: Int, val website: String, val file: String)
 
+/** Only what's in this app. The Mac's and the iPhone's have others. */
 private val projects = listOf(
   Project("yt-dlp", R.string.about_ytdlp, "Unlicense, GPLv3+", R.drawable.ic_arrow_circle_down, "https://github.com/yt-dlp/yt-dlp", "yt-dlp"),
   Project("FFmpeg", R.string.about_ffmpeg, "LGPLv3+", R.drawable.ic_movie, "https://ffmpeg.org", "FFmpeg"),
   Project("QuickJS-ng", R.string.about_quickjs, "MIT", R.drawable.ic_code, "https://github.com/quickjs-ng/quickjs", "QuickJS"),
+  Project("Python", R.string.about_python, "PSF 2.0", R.drawable.ic_text_file, "https://www.python.org", "Python"),
+  Project("OpenSSL", R.string.about_openssl, "Apache 2.0", R.drawable.ic_lock, "https://www.openssl.org", "OpenSSL"),
   Project("Swift", R.string.about_swift, "Apache 2.0", R.drawable.ic_bolt, "https://swift.org", "Apache"),
   Project("Jetpack Compose, Media3, Glance", R.string.about_android, "Apache 2.0", R.drawable.ic_phone, "https://developer.android.com/jetpack", "Apache"),
   Project("Material Icons", R.string.about_icons, "Apache 2.0", R.drawable.ic_apps, "https://fonts.google.com/icons", "Apache"),
@@ -78,7 +81,7 @@ private val projects = listOf(
 
 /** The open-source projects inside Swirl, with their licences. */
 @Composable
-fun OpenSourcePage(back: () -> Unit) {
+fun OpenSourcePage(back: (() -> Unit)?) {
   val context = LocalContext.current
   var shown by remember { mutableStateOf<Project?>(null) }
   ListPage(stringResource(Pane.openSource.title), back) {

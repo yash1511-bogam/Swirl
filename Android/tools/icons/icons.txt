@@ -68,18 +68,12 @@ archive Inventory2
 edit Edit
 rename DriveFileRenameOutline
 open_in_new <OpenInNew
-notifications Notifications
-notifications_active NotificationsActive
 contrast Contrast
-widgets Widgets
 download Download
 download_done DownloadDone
 queue FormatListNumbered
 speed Speed
 connection Hub
-privacy PrivacyTip
-tune Tune
-favorite Favorite
 code DataObject
 draw Draw
 help <HelpOutline
@@ -90,8 +84,6 @@ move <DriveFileMove
 verify FactCheck
 wifi Wifi
 battery BatterySaver
-vibration Vibration
-touch TouchApp
 swipe Swipe
 language Language
 palette Palette

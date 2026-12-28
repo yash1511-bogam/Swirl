@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,18 +19,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +49,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -59,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,11 +115,14 @@ import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.name
 import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.titleLines
+import app.bitrig.swirl.ui.shell.LocalSides
+import app.bitrig.swirl.ui.shell.SidePage
+import app.bitrig.swirl.ui.shell.Split
 import app.bitrig.swirl.ui.shell.foldMargin
+import app.bitrig.swirl.ui.shell.isOverFold
 import app.bitrig.swirl.ui.shell.pageMargin
-import app.bitrig.swirl.ui.theme.LocalFolds
+import app.bitrig.swirl.ui.shell.sideTop
 import app.bitrig.swirl.ui.theme.LocalStatusColors
-import app.bitrig.swirl.ui.theme.isInMiddle
 import app.bitrig.swirl.ui.theme.isTinyWindow
 
 private val wholeLine: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -124,50 +134,76 @@ internal fun AppleMedia(app: AppModel, items: List<MediaItem>, composer: Compose
   /** The last request for the link field that was followed. Kept here because the field goes away while searching. */
   var handled by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(app.mediaRequest) { if (app.mediaRequest > handled) search("") }
-  WidePage(stringResource(R.string.video_audio)) { padding ->
-    BoxWithConstraints {
-      // On both sides of a fold the cards end where everything else does.
-      val across = if (LocalFolds.current.isInMiddle) foldMargin * 2 else 12.dp
-      // All cards are equally tall: each has room for as many lines as the longest title needs, for the bar, and for one line about how it's going.
-      val inside = maxWidth - pageMargin * 2
-      val columns = ((inside + across) / (320.dp + across)).toInt().coerceAtLeast(1)
-      val room = (inside - across * (columns - 1)) / columns - 164.dp
-      val lines = titleLines(shown.map { it.title.keepingUnits() }, mediaTitle, room, if (hasLargeText) 4 else 2)
-      LazyVerticalGrid(
-        GridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = roomAround(padding, padding.calculateTopPadding() + 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(across),
-      ) {
-        // While a link is being prepared, its choices come first.
-        val isComposing = composer.links.isNotEmpty()
-        if (items.isNotEmpty() && !isComposing) item("search", wholeLine) { FindField(query, search, stringResource(R.string.search)) }
-        if (query.isBlank()) {
-          if (items.isEmpty() && composer.links.isEmpty()) item("welcome", wholeLine) {
-            Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem())
-          }
-          item("links", wholeLine) { LinkBar(app, composer, items.isEmpty(), handled) { handled = it } }
-          val info = composer.info
-          if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
-        }
-        if (items.isNotEmpty()) {
-          item("title", wholeLine) {
-            val clear: @Composable () -> Unit = {
-              if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished), style = MaterialTheme.typography.bodyMedium) }
-            }
-            // The button has room around its words, which would put them further in than the title's.
-            if (hasLargeText) Column {
-              GroupTitle(stringResource(R.string.downloads))
-              Box(Modifier.offset(x = (-4).dp)) { clear() }
-            } else Row(Modifier.takes(32.dp), verticalAlignment = Alignment.CenterVertically) {
-              GroupTitle(stringResource(R.string.downloads), Modifier.weight(1f))
-              Box(Modifier.offset(x = 4.dp)) { clear() }
-            }
-          }
-          if (shown.isEmpty()) item("none", wholeLine) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) }
-          items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.animateItem(), lines) }
-        }
+  // While a link is being prepared, its choices come first.
+  val isComposing = composer.links.isNotEmpty()
+  // On both sides of a fold, what's wanted is on the first one, and what's there on the second.
+  val fold = LocalSides.current
+  val list = rememberLazyGridState()
+  val hint = stringResource(R.string.search)
+  val links: LazyGridScope.() -> Unit = {
+    if (items.isEmpty() && !isComposing && fold == null) item("welcome", wholeLine) {
+      Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem())
+    }
+    item("links", wholeLine) { LinkBar(app, composer, items.isEmpty() || fold != null, handled) { handled = it } }
+    val info = composer.info
+    if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
+  }
+  val downloads: LazyGridScope.(Int) -> Unit = { lines ->
+    item("title", wholeLine) {
+      val clear: @Composable () -> Unit = {
+        if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished), style = MaterialTheme.typography.bodyMedium) }
+      }
+      // The button has room around its words, which would put them further in than the title's.
+      if (hasLargeText) Column {
+        GroupTitle(stringResource(R.string.downloads))
+        Box(Modifier.offset(x = (-4).dp)) { clear() }
+      } else Row(Modifier.takes(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        GroupTitle(stringResource(R.string.downloads), Modifier.weight(1f))
+        Box(Modifier.offset(x = 4.dp)) { clear() }
+      }
+    }
+    if (shown.isEmpty()) item("none", wholeLine) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) }
+    items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.animateItem(), lines) }
+  }
+
+  Split({
+    SidePage { padding ->
+      if (items.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), Alignment.Center) {
+        Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail))
+      } else MediaGrid(list, padding, padding.calculateTopPadding() + sideTop, shown) { lines ->
+        item("search", wholeLine) { FindField(query, search, hint) }
+        downloads(lines)
+      }
+    }
+  }) {
+    WidePage(stringResource(R.string.video_audio)) { padding ->
+      MediaGrid(if (fold == null) list else rememberLazyGridState(), padding, padding.calculateTopPadding() + 4.dp, shown) { lines ->
+        if (fold != null) return@MediaGrid links()
+        if (items.isNotEmpty() && !isComposing) item("search", wholeLine) { FindField(query, search, hint) }
+        if (query.isBlank()) links()
+        if (items.isNotEmpty()) downloads(lines)
       }
     }
   }
+}
+
+/**
+ * As many cards beside each other as fit.
+ * @param content What's in it, with how many lines every title gets.
+ */
+@Composable
+private fun MediaGrid(list: LazyGridState, padding: PaddingValues, top: Dp, shown: List<MediaItem>, content: LazyGridScope.(Int) -> Unit) = BoxWithConstraints {
+  // On both sides of a fold the cards end where everything else does.
+  val across = if (isOverFold) foldMargin * 2 else 12.dp
+  // All cards are equally tall: each has room for as many lines as the longest title needs, for the bar, and for one line about how it's going.
+  val inside = maxWidth - pageMargin * 2
+  val columns = ((inside + across) / (320.dp + across)).toInt().coerceAtLeast(1)
+  val room = (inside - across * (columns - 1)) / columns - 164.dp
+  val lines = titleLines(shown.map { it.title.keepingUnits() }, mediaTitle, room, if (hasLargeText) 4 else 2)
+  LazyVerticalGrid(
+    // One that's narrower than a card should be still has a column.
+    GridCells.Fixed(columns), Modifier.fillMaxSize(), list, contentPadding = roomAround(padding, top), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(across),
+  ) { content(lines) }
 }
 
 // Links

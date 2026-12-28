@@ -52,7 +52,7 @@ for item in "$app" "$app"/PlugIns/*.appex; do
   [ "$(plutil -extract CFBundleVersion raw "$item/Info.plist")" = "$number" ]
   program="$item/$(plutil -extract CFBundleExecutable raw "$item/Info.plist")"
   [ "$(lipo -archs "$program")" = arm64 ]
-  xcrun vtool -show-build "$program" | grep -q 'platform IOS$'
+  grep -q 'platform IOS$' <<< "$(xcrun vtool -show-build "$program")"
   # Read into a variable first: with pipefail, a grep that stops early would make codesign fail.
   entitlements=$(codesign -d --entitlements - --xml "$item" 2> /dev/null)
   grep -q group.app.bitrig.swirl <<< "$entitlements"
