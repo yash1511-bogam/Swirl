@@ -57,6 +57,18 @@ final class WidgetStateTests: XCTestCase {
     XCTAssertTrue(faster.isFar(from: shown))
   }
 
+  func testThePickerShowsAnExampleWhileNothingIsDownloading() {
+    var idle = state()
+    idle.downloadingCount = 0
+    for nothing in [nil, idle] { XCTAssertEqual(SharedTransferState.snapshot(of: nothing, isPreview: true)?.transfers.count, SharedTransferState.preview.transfers.count) }
+    var busy = state()
+    busy.downloadingCount = 1
+    XCTAssertEqual(SharedTransferState.snapshot(of: busy, isPreview: true)?.transfers.first?.name, busy.transfers.first?.name)
+    // On the Home Screen it's always what there is.
+    XCTAssertNil(SharedTransferState.snapshot(of: nil, isPreview: false))
+    XCTAssertEqual(SharedTransferState.snapshot(of: idle, isPreview: false)?.downloadingCount, 0)
+  }
+
   func testWhatAnOlderVersionWroteCanBeRead() throws {
     let json = #"{"id":"a","name":"A","progress":0.5,"downloadRate":1,"uploadRate":0,"activity":"downloading","isPaused":false,"isComplete":false}"#
     let transfer = try JSONDecoder().decode(SharedTransferState.Transfer.self, from: Data(json.utf8))

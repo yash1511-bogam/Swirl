@@ -138,8 +138,10 @@ last one finishes, so it uses no memory otherwise.
 - **Files** are finished in the service's folder and handed over as an open file. The app saves them
   with its own access, cloning instead of copying on the same disk, so the service never needs access
   to people's folders.
-- **Playing early** uses the site's own stream (HLS, or a file with picture and sound) while the
-  download continues separately. Sites without one can be played once the download is done.
+- **Playing early** is possible once a tenth of the file is there (`MediaStore.enough`). What has already
+  arrived is played from this device (`PartialMedia`, `GrowingFile`), if picture and sound come in one file
+  that says first where everything is. Otherwise the site's own stream is used (HLS, or a file with picture
+  and sound) while the download continues separately. Without either, it can be played once it's done.
 
 ## System integration
 

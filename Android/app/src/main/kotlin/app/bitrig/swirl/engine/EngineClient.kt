@@ -16,12 +16,16 @@ import kotlinx.serialization.json.jsonObject
 /** A problem the engine explains in the person's language. */
 class EngineException(val title: String?, message: String, val code: String?) : Exception(message)
 
-/** Speaks JSON with the engine, so nothing else has to. */
-class EngineClient(engine: Lazy<SwirlEngine>) {
+/**
+ * Speaks JSON with the engine, so nothing else has to.
+ * @param ready Waits until it can answer. What another app shares can be there before the engine is.
+ */
+class EngineClient(engine: Lazy<SwirlEngine>, private val ready: suspend () -> Unit = {}) {
   /** Loading the real one takes a moment, so only ask for it on another thread. */
   val engine by engine
 
   suspend fun call(method: String, vararg arguments: Pair<String, Any?>): JsonElement = withContext(Dispatchers.IO) {
+    ready()
     val answer = json.parseToJsonElement(engine.call(method, json(*arguments).toString())).jsonObject
     answer["error"]?.let { error ->
       val problem = error as? JsonObject

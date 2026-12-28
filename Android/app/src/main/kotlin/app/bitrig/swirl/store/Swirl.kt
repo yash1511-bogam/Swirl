@@ -46,6 +46,12 @@ class Swirl private constructor(private val context: Application) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   val prefs = Prefs(context)
 
+  // Running the engine
+
+  private val holders = MutableStateFlow(emptySet<String>())
+  private val running = MutableStateFlow(false)
+  val isRunning: StateFlow<Boolean> = running
+
   private val client = EngineClient(lazy {
     when {
       wantsDemo -> DemoEngine(demoIsEmpty)
@@ -54,7 +60,7 @@ class Swirl private constructor(private val context: Application) {
       BuildConfig.DEBUG -> DemoEngine(demoIsEmpty)
       else -> MissingEngine(context.getString(R.string.engine_missing))
     }
-  })
+  }, ::untilItRuns)
   val stores = StoreContext(client, scope)
   val settings = SettingsStore(stores, prefs)
   val transfers = TransferStore(stores)
@@ -75,12 +81,6 @@ class Swirl private constructor(private val context: Application) {
   private val shown = MutableSharedFlow<String>(extraBufferCapacity = 4)
   /** Files the engine wants to point out, such as a torrent it has just made. */
   val reveals: SharedFlow<String> = shown
-
-  // Running the engine
-
-  private val holders = MutableStateFlow(emptySet<String>())
-  private val running = MutableStateFlow(false)
-  val isRunning: StateFlow<Boolean> = running
 
   init {
     scope.launch {
@@ -107,6 +107,11 @@ class Swirl private constructor(private val context: Application) {
     }
     running.value = true
     attempt { settings.apply(client.call("settings.get") as JsonObject) }
+  }
+
+  /** Waits while it's starting, which takes seconds after an update. If nobody holds it, somebody may be just about to. */
+  private suspend fun untilItRuns() {
+    if (!running.value) withTimeoutOrNull(if (holders.value.isEmpty()) 3_000 else 30_000) { running.first { it } }
   }
 
   /** Downloads that finished since the app was last open. Asking forgets them. */

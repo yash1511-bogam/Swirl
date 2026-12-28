@@ -370,7 +370,7 @@ private fun FullSections(
   // Opened pages and the settings are as wide as is good to read, in the middle. The row begins where they do.
   val isNarrow = pages.lastOrNull()?.let { !it.startsWith(BROWSER) } ?: (app.tab == Tab.settings)
   val narrowed = if (!hasTabsBelow && isNarrow) ((plan.wide - (if (plan.sidebar > 0.dp) 0.dp else startInset) - endInset - pageMargin * 2 - readableWidth) / 2).coerceAtLeast(0.dp) else 0.dp
-  val bars = bars(plan, isHandAtEnd, end, hasOverview, hasAddButton, hasOpen, isTiny, narrowed, startInset, endInset)
+  val bars = bars(plan, isHandAtEnd, end, hasOverview, hasAddButton, hasOpen, isTiny, narrowed, startInset, endInset, kind == Capsule.Download)
   val room = if (isTyping) 0.dp else bars.top - inset + listEnd
   val top = if (hasTabsAtTop) topTabsRoom else 0.dp
   val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()

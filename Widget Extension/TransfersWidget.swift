@@ -16,7 +16,8 @@ struct TransfersProvider: TimelineProvider {
 
   func getSnapshot(in context: Context, completion: @escaping (TransfersEntry) -> Void) {
     WidgetProcess.endIfReplaced()
-    completion(TransfersEntry(date: .now, state: SharedTransferState.read()?.current() ?? (context.isPreview ? .preview : nil)))
+    let state = SharedTransferState.snapshot(of: SharedTransferState.read()?.current(), isPreview: context.isPreview)
+    completion(TransfersEntry(date: .now, state: state))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {

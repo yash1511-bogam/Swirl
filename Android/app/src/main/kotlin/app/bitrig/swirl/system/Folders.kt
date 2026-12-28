@@ -103,7 +103,8 @@ object Folders {
       else -> return false
     }
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(DocumentsContract.buildDocumentUri(DOCUMENTS, id), DocumentsContract.Document.MIME_TYPE_DIR)
-    return start(context, view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) || start(context, Intent("android.intent.action.VIEW_DOWNLOADS"))
+    // Without a permission to go with it: this app has none for a folder of the Files app, and Android then refuses the whole thing.
+    return start(context, view) || start(context, Intent("android.intent.action.VIEW_DOWNLOADS"))
   }
 
   /** Sticks, disks and cards that are connected right now. Of some, Android only says that they're there, and then their size is 0. */

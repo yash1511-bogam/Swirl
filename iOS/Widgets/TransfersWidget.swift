@@ -15,7 +15,8 @@ struct TransfersProvider: TimelineProvider {
   func placeholder(in context: Context) -> TransfersEntry { TransfersEntry(date: .now, state: .preview) }
 
   func getSnapshot(in context: Context, completion: @escaping (TransfersEntry) -> Void) {
-    completion(TransfersEntry(date: .now, state: SharedTransferState.read()?.current() ?? (context.isPreview ? .preview : nil)))
+    let state = SharedTransferState.snapshot(of: SharedTransferState.read()?.current(), isPreview: context.isPreview)
+    completion(TransfersEntry(date: .now, state: state))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {

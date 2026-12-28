@@ -115,8 +115,10 @@ data class Bars(val tabs: Place?, val speeds: Place, val add: Place, val actions
  * @param hasOpen Whether a transfer is open on the other side.
  * @param isTiny The outside of a flip phone, where the + button is beside the sections.
  * @param inset How much further in the row begins, on pages that aren't as wide as the window.
+ * @param isMain Whether the page's own button is there instead of the speeds. It's as wide as the page, like on an iPad.
  */
-fun bars(plan: Plan, isHandAtEnd: Boolean, edge: Dp, hasSpeeds: Boolean, hasAdd: Boolean, hasOpen: Boolean, isTiny: Boolean = false, inset: Dp = 0.dp, startInset: Dp = 0.dp, endInset: Dp = 0.dp): Bars {
+fun bars(plan: Plan, isHandAtEnd: Boolean, edge: Dp, hasSpeeds: Boolean, hasAdd: Boolean, hasOpen: Boolean, isTiny: Boolean = false, inset: Dp = 0.dp, startInset: Dp = 0.dp, endInset: Dp = 0.dp, isMain: Boolean = false): Bars {
+  val most = if (isMain) Dp.Infinity else overviewMost
   val from = (if (plan.sidebar > 0.dp) 0.dp else startInset) + pageMargin
   val to = plan.wide - endInset - pageMargin
   val addRoom = if (hasAdd) rowHeight + rowGap else 0.dp
@@ -151,13 +153,13 @@ fun bars(plan: Plan, isHandAtEnd: Boolean, edge: Dp, hasSpeeds: Boolean, hasAdd:
       val tabs = Place(if (isHandAtEnd) to - stripWidth else from, stripWidth, edge, stripHeight)
       val open = sides.first + sides.hinge + away
       row(
-        tabs, if (isHandAtEnd) from else from + stripRoom, sides.first - away, edge, !isHandAtEnd, if (hasSpeeds || hasAdd) edge + rowHeight else edge, most = overviewMost,
+        tabs, if (isHandAtEnd) from else from + stripRoom, sides.first - away, edge, !isHandAtEnd, if (hasSpeeds || hasAdd) edge + rowHeight else edge, most = most,
         actions = Place(open, (if (isHandAtEnd) to - stripRoom else to) - open, edge).takeIf { hasOpen })
     }
     Tabs.Top, Tabs.Sidebar -> {
       val first = plan.sides?.first?.takeIf { hasOpen }
       row(
-        null, from + inset, (if (first != null) first - pageMargin else to) - inset, edge, isHandAtEnd, if (hasSpeeds || hasAdd) edge + rowHeight else edge, isTogether = false, most = overviewMost,
+        null, from + inset, (if (first != null) first - pageMargin else to) - inset, edge, isHandAtEnd, if (hasSpeeds || hasAdd) edge + rowHeight else edge, isTogether = false, most = most,
         actions = first?.let { Place(it + pageMargin, to - it - pageMargin, edge) })
     }
   }

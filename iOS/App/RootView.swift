@@ -267,9 +267,10 @@ private struct ToastLabel: View {
         let wasSideways = isSideways == true
         isSideways = nil
         let speed = wasSideways ? value.velocity.width : value.velocity.height, along = wasSideways ? pull.width : pull.height
-        let goal: CGFloat =
-          wasSideways
-          ? (abs(speed) > 400 && speed * along > 0 || abs(along) > width * 0.3 ? (along < 0 ? -1 : 1) * (width + 80) : 0) : (speed < -300 || along < -24 ? -170 : 0)
+        // A flick, or a centimetre at any speed. Someone who turns back wants to keep it.
+        let turnsBack = abs(speed) > 100 && speed * along < 0
+        let isPushed = !turnsBack && (wasSideways ? abs(speed) > 250 || abs(along) > 48 : along < 0 && (speed < -250 || along < -24))
+        let goal: CGFloat = !isPushed ? 0 : wasSideways ? (along < 0 ? -1 : 1) * (width + 80) : -170
         withAnimation(Motion.release(velocity: speed, distance: goal - along)) { pull = wasSideways ? CGSize(width: goal, height: 0) : CGSize(width: 0, height: goal) }
         guard goal != 0 else { return navigator.holdToast(false) }
         Haptics.play(.tick)

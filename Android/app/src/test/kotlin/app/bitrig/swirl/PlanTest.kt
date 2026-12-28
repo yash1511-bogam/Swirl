@@ -114,6 +114,14 @@ class PlanTest {
     plan.sides?.takeIf { !it.isUpright }?.let { sides -> assertTrue("$name: ${bars.top}", bars.top <= shape.height.dp - sides.first - sides.hinge - 100.dp) }
   }
 
+  @Test fun thePagesOwnButtonIsAsWideAsATabletsPage() {
+    for (shape in shapes.filter { it.tabs == Tabs.Top || it.tabs == Tabs.Sidebar }) for (isHandAtEnd in listOf(true, false)) {
+      val button = bars(shape.plan(isHandAtEnd), isHandAtEnd, 20.dp, hasSpeeds = true, hasAdd = false, hasOpen = false, isMain = true).speeds
+      close(shape.name, pageMargin, button.start)
+      close(shape.name, shape.plan(isHandAtEnd).wide - pageMargin, button.end)
+    }
+  }
+
   @Test fun everythingInARowIsOnOneLine() = everything { name, plan, bars, _, _, _ ->
     if (plan.tabs == Tabs.Bar) return@everything
     assertEquals(name, 20.dp, bars.speeds.bottom)

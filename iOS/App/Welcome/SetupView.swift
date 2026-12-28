@@ -51,6 +51,8 @@ struct SetupView: View {
               .padding(.top, 4)
           }
           .frame(width: halves?.leading)
+          // On a tall display, the words and the cards stay together.
+          .padding(.top, halves == nil ? max((geometry.size.height - 1000) * 0.4, 0) : 0)
         }
         VStack(spacing: 0) {
           GeometryReader { room in deck(width: room.size.width, height: room.size.height) }

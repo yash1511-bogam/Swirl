@@ -8,9 +8,13 @@ import app.bitrig.swirl.engine.EngineException
 import app.bitrig.swirl.engine.MediaInfo
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.SessionUpdate
+import app.bitrig.swirl.engine.SwirlEngine
 import app.bitrig.swirl.engine.demo.DemoEngine
 import app.bitrig.swirl.store.EngineSettings
 import app.bitrig.swirl.store.problem
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -53,6 +57,22 @@ class EngineTest {
     assertEquals("""{"a":1}""", EngineClient.json("a" to 1, "b" to null).toString())
     assertEquals("""{"cloud":null}""", EngineClient.json("cloud" to JsonNull).toString())
     assertEquals("""{"files":{"2":0},"ids":["x"]}""", EngineClient.json("files" to mapOf(2 to 0), "ids" to setOf("x")).toString())
+  }
+
+  /** What another app shares can be there before the engine is. */
+  @Test fun requestsWaitUntilTheEngineRuns() = runBlocking {
+    val isReady = CompletableDeferred<Unit>()
+    val engine = object : SwirlEngine {
+      override val isDemo = true
+      override fun start(options: String, onEvent: (String, String) -> Unit) = Unit
+      override fun call(method: String, arguments: String) = if (isReady.isCompleted) """{"ok":"there"}""" else """{"error":{"message":"It isn't running"}}"""
+      override fun stop() = Unit
+    }
+    val answer = async { EngineClient(lazyOf(engine)) { isReady.await() }.call("media.info") }
+    delay(100)
+    assertFalse(answer.isCompleted)
+    isReady.complete(Unit)
+    assertEquals("\"there\"", answer.await().toString())
   }
 
   @Test fun settingsHaveTheirUsualValues() {

@@ -96,6 +96,12 @@ struct SharedTransferState: Codable, Sendable, Hashable {
     return state
   }
 
+  /// What a widget shows before it has a timeline. Where widgets are chosen, that's an example as long as nothing is downloading here.
+  static func snapshot(of state: SharedTransferState?, isPreview: Bool) -> SharedTransferState? {
+    guard isPreview, state.map({ !$0.appIsRunning || $0.downloadingCount == 0 }) ?? true else { return state }
+    return .preview
+  }
+
   /// How long until everything has arrived that's on its way.
   var remaining: TimeInterval? { transfers.filter { !$0.isComplete && !$0.isPaused }.compactMap(\.eta).max() }
 
