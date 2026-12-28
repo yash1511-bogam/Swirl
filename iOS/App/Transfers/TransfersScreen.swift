@@ -36,7 +36,7 @@ struct TransfersScreen: View {
     let rows = store.visibleTorrents.sorted(by: phone.sort, descending: phone.sortsDescending)
     NavigationStack(path: Binding(get: { navigator.opensBeside ? [] : navigator.transfers }, set: { navigator.transfers = $0 })) {
       Group {
-        if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers() } else { list(rows).softBottomEdge() }
+        if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers().aboveTheRow() } else { list(rows).softBottomEdge() }
       }
       .onCanvas()
       .floatingAdd(adds)

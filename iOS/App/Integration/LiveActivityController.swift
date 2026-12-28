@@ -68,7 +68,7 @@ final class LiveActivityController {
   }
 
   nonisolated private static func alert(_ id: String, _ state: State) async {
-    let note = AlertConfiguration(title: "\(state.title)", body: "Swirl", sound: .default)
+    let note = AlertConfiguration(title: "\(state.title)", body: "\(state.title)", sound: .default)
     for activity in TransferActivity.activities where activity.id == id { await activity.update(content(state), alertConfiguration: note) }
   }
 

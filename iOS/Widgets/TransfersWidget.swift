@@ -177,7 +177,7 @@ private struct RoundButton<Action: AppIntent>: View {
         .font(.system(size: size * 0.42, weight: .bold))
         .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
         .frame(width: size, height: size)
-        .background(isOn ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.accentColor.opacity(0.16)), in: .circle)
+        .background(isOn ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tint.opacity(0.16)), in: .circle)
         .contentTransition(.symbolEffect(.replace))
         // It can be touched up to halfway to its neighbour, without taking more room.
         .padding(4)

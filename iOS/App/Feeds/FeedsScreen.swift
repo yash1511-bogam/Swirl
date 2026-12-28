@@ -17,7 +17,7 @@ struct FeedsScreen: View {
     let items = feeds.items(for: chosen).filter { search.isEmpty || $0.title.localizedStandardContains(search) }
     NavigationStack {
       Group {
-        if feeds.feeds.isEmpty { nothing } else { list(items).softBottomEdge() }
+        if feeds.feeds.isEmpty { nothing.aboveTheRow() } else { list(items).softBottomEdge() }
       }
       .onCanvas()
       .floatingAdd(!feeds.feeds.isEmpty)

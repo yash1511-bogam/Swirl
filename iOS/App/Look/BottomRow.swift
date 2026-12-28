@@ -157,6 +157,9 @@ extension View {
   /// The + floating over a page, where it isn't in the row.
   func floatingAdd(_ isShown: Bool) -> some View { modifier(FloatingAdd(isShown: isShown)) }
 
+  /// For pages that don't scroll under the row, such as empty ones.
+  func aboveTheRow() -> some View { modifier(AboveTheRow()) }
+
   /// What a list leaves free after its last card.
   func endOfList(adds: Bool) -> some View { modifier(EndOfList(adds: adds)) }
 }
@@ -166,6 +169,12 @@ private struct FloatingAdd: ViewModifier {
   @Environment(\.hasRow) private var hasRow
 
   func body(content: Content) -> some View { content.overlay { if isShown, !hasRow { AddMenu() } } }
+}
+
+private struct AboveTheRow: ViewModifier {
+  @Environment(\.rowRoom) private var room
+
+  func body(content: Content) -> some View { content.safeAreaPadding(.bottom, room) }
 }
 
 private struct EndOfList: ViewModifier {

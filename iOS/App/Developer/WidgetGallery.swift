@@ -3,7 +3,7 @@ import SwiftUI
 import TorrentEngine
 import WidgetKit
 
-/// Every widget at the size iOS gives it, drawn inside the app: `-screen widgets -page 1…3`.
+/// Every widget at the size iOS gives it, drawn inside the app: `-screen widgets -page 1…4`.
 struct WidgetGallery: View {
   /// The app's samples, made into what the widgets read the same way as real transfers: 34.1 and 4.1 MB/s.
   private static let samples: (update: SessionUpdate, active: ActiveTransfers) = {
@@ -25,6 +25,14 @@ struct WidgetGallery: View {
         switch Demo.value("-page") {
         case "2":
           widget(.systemExtraLarge, 748, 356)
+        case "4":
+          ForEach([false, true], id: \.self) { isStandBy in
+            HStack(spacing: 16) {
+              small(SpeedsView(state: state, showsStandBy: isStandBy), isStandBy)
+              small(RemainingView(state: state, showsStandBy: isStandBy), isStandBy)
+            }
+          }
+          small(StandByWidget(state: state, family: .systemSmall), true)
         case "3":
           accessories(.vibrant).environment(\.colorScheme, .dark)
           tinted
@@ -42,6 +50,12 @@ struct WidgetGallery: View {
       .frame(maxWidth: .infinity)
     }
     .background(LinearGradient(colors: [.teal, .indigo], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+  }
+
+  private func small(_ view: some View, _ isStandBy: Bool) -> some View {
+    view.padding(16).frame(width: 170, height: 170)
+      .background { if isStandBy { Color.black } else { WidgetGround() } }
+      .clipShape(.rect(cornerRadius: 24, style: .continuous))
   }
 
   private func widget(_ family: WidgetFamily, _ width: CGFloat, _ height: CGFloat, idle: Bool = false) -> some View {
