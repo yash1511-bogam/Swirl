@@ -66,9 +66,7 @@ struct CardStack<Content: View>: View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     return content(index, CGFloat(place) - CGFloat(index))
       .frame(width: size.width, height: size.height)
-      .background { shape.fill(color).shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.13), radius: 14, y: 8) }
-      .overlay { shape.strokeBorder(scheme == .dark ? .white.opacity(0.07) : .black.opacity(0.045), lineWidth: 0.75).allowsHitTesting(false) }
-      .modifier(Placed(position: place, index: CGFloat(index), away: direction == .rightToLeft ? -away : away, grip: grip, shape: shape, isDark: scheme == .dark, step: Self.step, shown: CGFloat(Self.shown)))
+      .modifier(Placed(position: place, index: CGFloat(index), away: direction == .rightToLeft ? -away : away, grip: grip, shape: shape, color: color, isDark: scheme == .dark, step: Self.step, shown: CGFloat(Self.shown)))
       .allowsHitTesting(index == top)
       .accessibilityHidden(index != top)
   }
@@ -115,12 +113,13 @@ struct CardStack<Content: View>: View {
 }
 
 /// Where a card is, for every moment of its way: a straight line from start to end would let it neither lean nor rise.
-private struct Placed<Edge: Shape>: ViewModifier, Animatable {
+private struct Placed<Edge: InsettableShape>: ViewModifier, Animatable {
   var position: CGFloat
   let index: CGFloat
   let away: CGFloat
   let grip: CGFloat
   let shape: Edge
+  let color: Color
   let isDark: Bool
   let step: CGFloat
   let shown: CGFloat
@@ -133,6 +132,11 @@ private struct Placed<Edge: Shape>: ViewModifier, Animatable {
   func body(content: Content) -> some View {
     let gone = max(position - index, 0), depth = max(index - position, 0)
     content
+      // Of the cards below, only their paper can be seen. What's on them comes with them.
+      .opacity(1 - min(depth, 1))
+      // The one on top throws the shadow. Those below lie close to each other, and all of theirs together would be a haze.
+      .background { shape.fill(color).shadow(color: .black.opacity(max((isDark ? 0.4 : 0.12) * (1 - depth * 0.7), isDark ? 0.12 : 0.025)), radius: 12, y: 6) }
+      .overlay { shape.strokeBorder(isDark ? .white.opacity(0.07) : .black.opacity(0.06), lineWidth: 0.75).allowsHitTesting(false) }
       // Less light reaches those below.
       .overlay { shape.fill(.black.opacity(min(depth, shown) * (isDark ? 0.17 : 0.05))).allowsHitTesting(false) }
       .scaleEffect(1 - depth * 0.055, anchor: .top)

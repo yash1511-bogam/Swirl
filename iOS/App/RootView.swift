@@ -49,7 +49,7 @@ struct RootView: View {
     .modifier(BottomCapsule(app: app, isShown: showsCapsule && !hasRow, isSystem: !hasRow, glass: glass))
     .environment(\.overviewZoom, glass)
     .tabViewSidebarFooter { StorageBar().shares(app) }
-    .overlay(alignment: .top) { ToastView(toast: navigator.toast).besideTheFold(.top, alignment: .top).allowsHitTesting(false) }
+    .overlay(alignment: .top) { ToastView(navigator: navigator).besideTheFold(.top, alignment: .top) }
     .fullScreenCover(isPresented: $navigator.showsOverview) {
       SessionOverview().navigationTransition(.zoom(sourceID: overviewSource, in: glass))
     }
@@ -211,26 +211,74 @@ private struct BottomCapsule: ViewModifier {
 
 /// A few words that come down from the top and leave again by themselves.
 private struct ToastView: View {
-  let toast: Navigator.Toast?
+  let navigator: Navigator
 
   var body: some View {
     ZStack {
-      if let toast {
-        Label(toast.text, systemImage: toast.symbol)
-          .font(.subheadline.weight(.semibold))
-          .padding(.horizontal, 16)
-          .frame(minHeight: 44)
-          // Solid, since it passes over glass buttons.
-          .background(Color.cardFill, in: .capsule)
-          .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.75) }
-          .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-          .padding(.top, 8)
-          .padding(.horizontal, 24)
+      if let toast = navigator.toast {
+        ToastLabel(toast: toast, navigator: navigator)
           .id(toast.id)
           .transition(Motion.isReduced ? .opacity : .move(edge: .top).combined(with: .opacity))
       }
     }
-    .allowsHitTesting(false)
+  }
+}
+
+/// It follows the finger, and a push takes it away at once: to the left, to the right, or back up.
+private struct ToastLabel: View {
+  let toast: Navigator.Toast
+  let navigator: Navigator
+  @State private var pull = CGSize.zero
+  @State private var isSideways: Bool?
+  @State private var width: CGFloat = 300
+
+  var body: some View {
+    Label(toast.text, systemImage: toast.symbol)
+      .font(.subheadline.weight(.semibold))
+      .padding(.horizontal, 16)
+      .frame(minHeight: 44)
+      // Solid, since it passes over glass buttons.
+      .background(Color.cardFill, in: .capsule)
+      .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.75) }
+      .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+      .contentShape(.capsule)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+      .offset(pull)
+      .opacity(1 - min(abs(pull.width) / (width * 1.4), 1))
+      .gesture(drag)
+      .accessibilityAction(.escape) { navigator.dismissToast() }
+      .accessibilityIdentifier("toast")
+      .padding(.top, 8)
+      .padding(.horizontal, 24)
+  }
+
+  private var drag: some Gesture {
+    DragGesture(minimumDistance: 4, coordinateSpace: .global)
+      .onChanged { value in
+        if isSideways == nil {
+          isSideways = abs(value.translation.width) >= abs(value.translation.height)
+          navigator.holdToast(true)
+        }
+        // Down there's nothing, which can be felt.
+        let up = value.translation.height
+        pull = isSideways == true ? CGSize(width: value.translation.width, height: 0) : CGSize(width: 0, height: up < 0 ? up : Motion.rubber(up, limit: 12))
+      }
+      .onEnded { value in
+        let wasSideways = isSideways == true
+        isSideways = nil
+        let speed = wasSideways ? value.velocity.width : value.velocity.height, along = wasSideways ? pull.width : pull.height
+        let goal: CGFloat =
+          wasSideways
+          ? (abs(speed) > 400 && speed * along > 0 || abs(along) > width * 0.3 ? (along < 0 ? -1 : 1) * (width + 80) : 0) : (speed < -300 || along < -24 ? -170 : 0)
+        withAnimation(Motion.release(velocity: speed, distance: goal - along)) { pull = wasSideways ? CGSize(width: goal, height: 0) : CGSize(width: 0, height: goal) }
+        guard goal != 0 else { return navigator.holdToast(false) }
+        Haptics.play(.tick)
+        Task {
+          try? await Task.sleep(for: .milliseconds(220))
+          // Another one may have come meanwhile.
+          if navigator.toast?.id == toast.id { navigator.dismissToast() }
+        }
+      }
   }
 }
 

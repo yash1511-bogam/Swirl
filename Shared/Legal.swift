@@ -79,9 +79,9 @@ struct LegalText<Background: ShapeStyle>: View {
         Text(verbatim: "•").accessibilityHidden(true)
         Text(verbatim: String(text.dropFirst(2)))
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.primary.opacity(0.78))
     } else {
-      Text(verbatim: text).foregroundStyle(.secondary)
+      Text(verbatim: text).foregroundStyle(.primary.opacity(0.78))
     }
   }
 }

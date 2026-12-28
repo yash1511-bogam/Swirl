@@ -17,7 +17,7 @@ struct PermissionsOnboardingView: View {
   @State private var isDefaultApp = false
   @State private var reading: Legal.Kind?
 
-  private static let card = CGSize(width: 400, height: 350)
+  private static let card = CGSize(width: 400, height: 326)
   private var isLast: Bool { index == Card.allCases.count - 1 }
 
   var body: some View {

@@ -188,7 +188,8 @@ fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> U
 @Composable
 private fun DeckCard(card: SetupCard, isLow: Boolean, height: Dp, isTop: Boolean, gone: () -> Float) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-  Column(Modifier.fillMaxSize().paper(RoundedCornerShape(32.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+  // Of the cards below, only their paper can be seen. What's on them comes with them.
+  Column(Modifier.fillMaxSize().paper(RoundedCornerShape(32.dp)).graphicsLayer { alpha = (1 + gone()).coerceIn(0f, 1f) }.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     if (isLow) Row(Modifier.weight(1f).fillMaxWidth().padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
       Sheets(card, 60.dp, isTop, gone, Modifier.padding(12.dp))
       Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {

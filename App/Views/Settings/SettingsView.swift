@@ -102,7 +102,7 @@ struct SettingsView: View {
       }
     }
     .frame(width: Self.formWidth)
-    .frame(minHeight: 480, idealHeight: 580, maxHeight: .infinity)
+    .frame(minHeight: 480, idealHeight: 680, maxHeight: .infinity)
     .safeAreaInset(edge: .leading, spacing: 0) {
       SettingsSidebar(pane: $pane, notifier: notifier)
         .frame(width: Self.sidebarWidth)

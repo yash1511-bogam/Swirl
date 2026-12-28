@@ -95,7 +95,7 @@ private fun LazyListScope.legal(document: Legal.Document, updated: String) {
 
 @Composable
 private fun Paragraph(text: String) {
-  val color = MaterialTheme.colorScheme.onSurfaceVariant
+  val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
   val style = MaterialTheme.typography.bodyMedium
   if (!text.startsWith("- ")) return Text(text, color = color, style = style)
   Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

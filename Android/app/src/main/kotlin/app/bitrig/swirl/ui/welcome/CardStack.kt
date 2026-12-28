@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -155,9 +156,14 @@ fun CardStack(state: StackState, width: Dp, height: Dp, radius: Dp, modifier: Mo
               // The last one appears from behind the others.
               alpha = (SHOWN - depth).coerceIn(0f, 1f)
             }
-          }.dropShadow(shape, Shadow(radius = 24.dp, color = Color.Black, alpha = if (isDark) 0.4f else 0.13f, offset = DpOffset(0.dp, 8.dp)))
-            .then(if (index == state.top) Modifier else Modifier.clearAndSetSemantics {}),
+          }.then(if (index == state.top) Modifier else Modifier.clearAndSetSemantics {}),
         ) {
+          // The one on top throws the shadow. Those below lie close to each other, and all of theirs together would be a haze.
+          Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = (1 + gone() * 0.7f).coerceIn(0.2f, 1f)
+            // Drawn directly: a picture of it in between would end at the card's edge, and the shadow with it.
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+          }.dropShadow(shape, Shadow(radius = 22.dp, color = Color.Black, alpha = if (isDark) 0.4f else 0.12f, offset = DpOffset(0.dp, 7.dp))))
           card(index, ::gone)
           // Less light reaches those below. It's a layer of its own, so that the card isn't drawn again while it moves.
           Box(Modifier.fillMaxSize().graphicsLayer { alpha = (-gone()).coerceIn(0f, SHOWN.toFloat()) * (if (isDark) 0.17f else 0.05f) }.background(Color.Black, shape))

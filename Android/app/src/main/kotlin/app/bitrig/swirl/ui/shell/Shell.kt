@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -52,7 +53,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,6 +85,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.PageStack
+import app.bitrig.swirl.feel.Pushable
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.glass.Backdrop
 import app.bitrig.swirl.glass.backdropSource
@@ -113,7 +117,6 @@ import app.bitrig.swirl.ui.transfers.ListMode
 import app.bitrig.swirl.ui.transfers.Moving
 import app.bitrig.swirl.ui.transfers.TransfersPage
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 
 /** Where a transfer's buttons are, and what's above its page, when it's on one side of a foldable. */
 @Immutable
@@ -225,7 +228,7 @@ private fun TabletSections(app: AppModel, tabs: TabContent, pick: () -> Unit) {
       if (floating > 0.dp) SoftEdge(end + rowHeight, Modifier.align(Alignment.BottomCenter))
     }
     val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-    Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Snackbar(it, shape = MaterialTheme.shapes.large) } }
+    Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Words(it) } }
     // The page is as wide as is good to read, and the row begins where the page does.
     val room = (maxWidth - pageMargin * 2).coerceAtMost(readableWidth)
     if (!isTyping) Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end).width(room)) {
@@ -568,31 +571,45 @@ private fun Beside(app: AppModel, page: String, open: OpenPages, modifier: Modif
 private fun MaterialNews(app: AppModel, modifier: Modifier) {
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(app) { app.news.collect { snackbar.showSnackbar(it) } }
-  SnackbarHost(snackbar, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
+  SnackbarHost(snackbar, modifier) { Words(it) }
 }
+
+@Composable
+private fun Words(news: SnackbarData) = Pushable(isFromTop = false, news::dismiss) { Snackbar(news, shape = MaterialTheme.shapes.large) }
 
 /** A few words that come down from the top and leave again by themselves. */
 @Composable
 private fun News(app: AppModel, modifier: Modifier) {
   var words by remember { mutableStateOf("") }
+  var number by remember { mutableIntStateOf(0) }
   var isThere by remember { mutableStateOf(false) }
+  var isHeld by remember { mutableStateOf(false) }
   LaunchedEffect(app) {
-    app.news.collectLatest {
+    app.news.collect {
       words = it
+      number += 1
+      isHeld = false
       isThere = true
-      // Longer words take longer to read.
-      delay(2_000L + it.length * 30)
-      isThere = false
     }
+  }
+  LaunchedEffect(number, isHeld) {
+    if (!isThere || isHeld) return@LaunchedEffect
+    // Longer words take longer to read.
+    delay(2_000L + words.length * 30)
+    isThere = false
   }
   val isStill = LocalReduceMotion.current
   AnimatedVisibility(
     isThere, modifier, enter = if (isStill) fadeIn() else slideInVertically(Springs.medium()) { -it } + fadeIn(), exit = if (isStill) fadeOut() else slideOutVertically(Springs.medium()) { -it } + fadeOut()) {
     // The shadow needs room inside of what's animated.
     Box(Modifier.padding(horizontal = 24.dp).padding(bottom = 40.dp)) {
-      Text(
-        words, Modifier.floats(RoundedCornerShape(24.dp), card, isHigh = true).padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+      key(number) {
+        Pushable(isFromTop = true, { isThere = false }, hold = { isHeld = it }) {
+          Text(
+            words, Modifier.floats(RoundedCornerShape(24.dp), card, isHigh = true).padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+      }
     }
   }
 }

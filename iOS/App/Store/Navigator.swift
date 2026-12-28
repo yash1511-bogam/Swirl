@@ -106,13 +106,24 @@ final class Navigator {
   }
 
   func say(_ text: String, symbol: String) {
-    toastTask?.cancel()
     Motion.run { toast = Toast(text: text, symbol: symbol) }
     UIAccessibility.post(notification: .announcement, argument: text)
+    holdToast(false)
+  }
+
+  /// It doesn't leave by itself while a finger is on it.
+  func holdToast(_ isHeld: Bool) {
+    toastTask?.cancel()
+    guard !isHeld, let toast else { return }
     toastTask = Task {
-      try? await Task.sleep(for: .seconds(2))
-      guard !Task.isCancelled else { return }
-      Motion.run { toast = nil }
+      // Longer words take longer to read.
+      try? await Task.sleep(for: .seconds(2 + Double(toast.text.count) * 0.03))
+      if !Task.isCancelled { dismissToast() }
     }
+  }
+
+  func dismissToast() {
+    toastTask?.cancel()
+    Motion.run { toast = nil }
   }
 }
