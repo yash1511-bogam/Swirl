@@ -5,7 +5,7 @@ import WidgetKit
 /// Photographs the Mac's widgets for the Mac App Store: their own views from the widget extension, in the sizes macOS gives them, with the
 /// same samples as the other pictures. Nothing is added to the desktop of whoever runs it.
 private let samples = SharedTransferState(
-  downloadRate: 34_100_000, uploadRate: 4_100_000, activeCount: 6, downloadingCount: 4, seedingCount: 2, queuedCount: 1, pausedCount: 2, completedCount: 3,
+  downloadRate: 34_100_000, uploadRate: 4_100_000, activeCount: 6, downloadingCount: 3, seedingCount: 2, queuedCount: 1, pausedCount: 2, completedCount: 3,
   totalCount: 9, overallProgress: 0.48, alternativeSpeeds: false, sessionDownloaded: 38_400_000_000, sessionUploaded: 9_800_000_000, appIsRunning: true,
   transfers: [
     .init(id: "a", name: "Ubuntu 26.04 LTS Desktop (arm64)", progress: 0.724, downloadRate: 18_400_000, uploadRate: 1_200_000, eta: 96, activity: "downloading", isPaused: false, isComplete: false),

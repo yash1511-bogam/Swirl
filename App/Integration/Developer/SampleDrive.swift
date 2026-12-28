@@ -64,7 +64,8 @@ extension TorrentSnapshot {
   /// The samples without the one that went wrong, and with trackers that don't exist.
   static let forStores = samples.filter { $0.activity != .error }.map { sample in
     var sample = sample
-    sample.trackerHosts = sample.trackerHosts.map { $0.hasPrefix("tracker") ? "tracker.example.org" : "archive.example.org" }
+    // Only one, so that the whole sidebar fits into the window.
+    sample.trackerHosts = ["tracker.example.org"]
     return sample
   }
 }

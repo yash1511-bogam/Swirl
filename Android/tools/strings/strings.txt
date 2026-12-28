@@ -659,7 +659,6 @@ channel_failed = Problems
 channel_playback = Playback
 download_complete = Download Complete
 transfer_failed = Transfer Stopped
-*downloading_count = %lld downloading|%lld downloading
 *uploading_count = %lld uploading|%lld uploading
 at_down = ↓ %@
 at_up = ↑ %@

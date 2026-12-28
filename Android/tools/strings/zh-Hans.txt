@@ -140,7 +140,6 @@ channel_finished_quiet = 已完成的下载（静音）
 channel_failed = 问题
 channel_playback = 播放
 transfer_failed = 任务已停止
-downloading_count.other = %lld 个正在下载
 uploading_count.other = %lld 个正在上传
 at_down = ↓ %@
 at_up = ↑ %@

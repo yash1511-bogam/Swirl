@@ -52,11 +52,12 @@ tell media storesize
 sleep 3
 tell looksactive
 picture video "Video & Audio"
-tell cloudfiles
+# Drawing it in another appearance in between lets the sidebar forget what was chosen before.
+tell cloudfiles light dark looksactive
 picture cloud "My Storage"
-tell feeds
+tell feeds light dark looksactive
 picture feeds "Feeds"
-tell all tab.general select looksactive
+tell all tab.general select light dark looksactive
 picture transfers "All Transfers"
 tell tab.pieces
 picture pieces "All Transfers"

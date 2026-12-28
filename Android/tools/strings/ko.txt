@@ -140,7 +140,6 @@ channel_finished_quiet = 완료된 다운로드, 무음
 channel_failed = 문제
 channel_playback = 재생
 transfer_failed = 전송 중단됨
-downloading_count.other = %lld개 다운로드 중
 uploading_count.other = %lld개 업로드 중
 at_down = ↓ %@
 at_up = ↑ %@

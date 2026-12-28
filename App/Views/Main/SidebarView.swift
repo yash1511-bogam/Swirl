@@ -228,12 +228,12 @@ extension TorrentTable {
   @TableColumnBuilder<TorrentSnapshot, Comparator>
   var primaryColumns: some TableColumnContent<TorrentSnapshot, Comparator> {
     TableColumn("Name", value: \.name) { NameCell(torrent: $0, compact: settings.compactRows) }
-      .width(min: 230, ideal: 270)
+      .width(min: 240, ideal: 296)
       .customizationID("name")
       .disabledCustomizationBehavior(.visibility)
 
     TableColumn("Progress", value: \.progress) { ProgressCell(torrent: $0) }
-      .width(min: 92, ideal: 104)
+      .width(min: 86, ideal: 92)
       .customizationID("progress")
 
     TableColumn("Priority", value: \.priority) { PriorityBadge(priority: $0.priority) }
@@ -255,11 +255,11 @@ extension TorrentTable {
       .defaultVisibility(.hidden)
 
     TableColumn("Download", value: \.downloadRate) { RateCell(rate: $0.downloadRate) }
-      .width(min: 64, ideal: 74)
+      .width(min: 64, ideal: 70)
       .customizationID("downloadRate")
 
     TableColumn("Upload", value: \.uploadRate) { RateCell(rate: $0.uploadRate) }
-      .width(min: 64, ideal: 74)
+      .width(min: 60, ideal: 66)
       .customizationID("uploadRate")
   }
 

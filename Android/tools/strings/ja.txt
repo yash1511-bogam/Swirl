@@ -140,7 +140,6 @@ channel_finished_quiet = 完了したダウンロード（サイレント）
 channel_failed = 問題
 channel_playback = 再生
 transfer_failed = 転送が停止しました
-downloading_count.other = %lld件をダウンロード中
 uploading_count.other = %lld件をアップロード中
 at_down = ↓ %@
 at_up = ↑ %@

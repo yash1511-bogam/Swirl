@@ -29,7 +29,8 @@ started() {
   i=0
   until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
     i=$((i + 1))
-    if [ -n "${emulator:-}" ] && ! kill -0 "$emulator" 2>/dev/null || [ $i -gt 200 ]; then
+    # One that was there already and is gone now doesn't come back either.
+    if [ -n "${emulator:-}" ] && ! kill -0 "$emulator" 2>/dev/null || [ -z "${emulator:-}" ] && ! "$adb" get-state >/dev/null 2>&1 || [ $i -gt 200 ]; then
       echo "error: the emulator didn't start" >&2
       grep -E "FATAL|ERROR" "$log" >&2 || true
       exit 1
