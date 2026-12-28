@@ -36,7 +36,7 @@ struct TransfersWidget: Widget {
     }
     .configurationDisplayName("Transfers")
     .description("Speeds, progress and quick controls for Swirl.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular] + WidgetFamily.tall)
   }
 }
 
@@ -66,6 +66,12 @@ struct WidgetGround: View {
   }
 }
 
+extension WidgetFamily {
+  /// Half of an iPhone Duo's inner display in StandBy.
+  static var tall: [WidgetFamily] { if #available(iOS 27, *) { [.systemExtraLargePortrait] } else { [] } }
+  var isTall: Bool { Self.tall.contains(self) }
+}
+
 struct TransfersWidgetView: View {
   @Environment(\.widgetFamily) private var ownFamily
   let entry: TransfersEntry
@@ -76,7 +82,7 @@ struct TransfersWidgetView: View {
   @Environment(\.showsWidgetContainerBackground) private var hasGround
 
   var body: some View {
-    let isInStandBy = !hasGround && shownFamily == nil && [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge].contains(family)
+    let isInStandBy = !hasGround && shownFamily == nil && family != .accessoryRectangular
     if let state = entry.state, isInStandBy {
       StandByWidget(state: state, family: family)
     } else if let state = entry.state {
@@ -85,7 +91,7 @@ struct TransfersWidgetView: View {
       case .systemMedium: MediumView(state: state)
       case .systemExtraLarge: ExtraLargeView(state: state)
       case .accessoryRectangular: AccessoryView(state: state, shownFamily: family)
-      default: LargeView(state: state)
+      default: LargeView(state: state, most: family.isTall ? 10 : 5)
       }
     } else if family == .accessoryRectangular {
       AccessoryView(state: nil, shownFamily: family)
@@ -262,7 +268,7 @@ struct StandByWidget: View {
       switch family {
       case .systemSmall: small
       case .systemMedium: medium
-      default: large
+      default: if family.isTall { tall } else { large }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -318,6 +324,53 @@ struct StandByWidget: View {
     }
   }
 
+  private var tall: some View {
+    let transfers = state.transfers.filter { !$0.isComplete && !$0.isPaused }
+    return VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top) {
+        arrow(104)
+        Spacer(minLength: 0)
+        button(60)
+      }
+      Spacer(minLength: 8)
+      number(100)
+      if let remaining { Text(remaining).font(.title2.weight(.medium)).opacity(0.6).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
+      bar(14).padding(.vertical, 16)
+      HStack(spacing: 20) {
+        speed("arrow.down", state.downloadRate)
+        speed("arrow.up", state.uploadRate)
+      }
+      .font(.title3.weight(.semibold))
+      if !transfers.isEmpty {
+        Spacer(minLength: 20)
+        ViewThatFits(in: .vertical) {
+          rows(transfers.prefix(4))
+          rows(transfers.prefix(3))
+          rows(transfers.prefix(2))
+          rows(transfers.prefix(1))
+        }
+      }
+    }
+  }
+
+  private func rows(_ transfers: ArraySlice<SharedTransferState.Transfer>) -> some View {
+    VStack(spacing: 14) {
+      ForEach(transfers) { transfer in
+        Link(destination: URL(string: "swirl://transfer/\(transfer.id)")!) {
+          VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              Text(transfer.name).lineLimit(1)
+              Spacer(minLength: 0)
+              Text(transfer.activity == "fetchingMetadata" ? "—" : Format.percent(transfer.progress)).monospacedDigit().opacity(0.6)
+            }
+            .font(.subheadline.weight(.semibold))
+            bar(4, transfer.progress)
+          }
+        }
+      }
+    }
+  }
+
   private func arrow(_ size: CGFloat) -> some View {
     ZStack {
       LayeredArrow(size: size).opacity(0.25)
@@ -332,11 +385,11 @@ struct StandByWidget: View {
     Text(headline).font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
   }
 
-  private func bar(_ height: CGFloat) -> some View {
+  private func bar(_ height: CGFloat, _ value: Double? = nil) -> some View {
     GeometryReader { place in
       ZStack(alignment: .leading) {
         Capsule().fill(Night.words.opacity(0.16))
-        Capsule().fill(Night.glow).frame(width: max(place.size.width * min(max(state.overallProgress ?? 0, 0), 1), height)).widgetAccentable()
+        Capsule().fill(Night.glow).frame(width: max(place.size.width * min(max(value ?? state.overallProgress ?? 0, 0), 1), height)).widgetAccentable()
       }
     }
     .frame(height: height)
@@ -423,6 +476,8 @@ private struct MediumView: View {
 
 private struct LargeView: View {
   let state: SharedTransferState
+  /// As many transfers as there's room for.
+  let most: Int
 
   var body: some View {
     let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
@@ -445,6 +500,10 @@ private struct LargeView: View {
       // As much as fits: finished transfers give way first, then the last of the active ones. What fits shares
       // the height, so nothing stays empty below it.
       ViewThatFits(in: .vertical) {
+        if most > 5 {
+          list(transfers.prefix(most), completed: 3)
+          list(transfers.prefix(8), completed: 3)
+        }
         list(transfers.prefix(5), completed: 3)
         list(transfers.prefix(5), completed: 2)
         list(transfers.prefix(5), completed: 1)

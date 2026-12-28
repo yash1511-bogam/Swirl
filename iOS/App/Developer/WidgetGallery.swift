@@ -33,6 +33,12 @@ struct WidgetGallery: View {
             }
           }
           small(StandByWidget(state: state, family: .systemSmall), true)
+          if let tall = WidgetFamily.tall.first {
+            HStack(spacing: 16) {
+              StandByWidget(state: state, family: tall).padding(16).frame(width: 300, height: 420).background(.black)
+              widget(tall, 300, 420)
+            }
+          }
         case "3":
           accessories(.vibrant).environment(\.colorScheme, .dark)
           tinted

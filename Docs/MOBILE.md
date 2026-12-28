@@ -76,30 +76,45 @@ in the units of each system:
 | --- | --- | --- | --- |
 | Tall outside, or an open flip phone | Galaxy Z Fold8 Ultra, Z Flip8, Pixel 11 Pro Fold | 360–446 × 840–1047 | the phone's layout |
 | Wide outside | Galaxy Z Fold8, iPhone Duo | 445–482 × 652–751 | the phone's layout; on its side, low tabs |
-| Nearly square inside | Z Fold8 Ultra, Z Fold7, Pixel 11 Pro Fold, OnePlus and Oppo, Honor, Vivo, Motorola | 744–881 × 827–954 | a transfer beside the list, with the tabs at the end |
+| Nearly square inside | Z Fold8 Ultra, Z Fold7, Pixel 11 Pro Fold, OnePlus and Oppo, Honor, Vivo, Motorola | 744–881 × 827–954 | a transfer beside the list, with the tabs upright in the lower corner |
 | Wide inside | Galaxy Z Fold8, iPhone Duo | 933 × 704, 951 × 669 | the same; upright, one page at a time |
 | Folds twice | Galaxy Z TriFold | 1080 × 792 | the sidebar, the list and the transfer on a part each |
 | Outside of a flip phone | Z Flip8, Razr | about 350–495 each way | the phone's layout with a low tab bar |
 
 On Android (`ui/theme/Folds.kt`, with Jetpack WindowManager):
 - the list and the transfer beside it meet exactly on the fold;
-- everything at the bottom is one row, described below: the tabs and the + in the first half, and in the second what's moving or, with a transfer open, its
-  buttons. The player's buttons are low in the second half. Nothing that's touched is on the fold or nearer than 24 dp to it;
+- the tabs are an upright bar in the lower corner on the side of the hand, and everything else at the bottom is one row beside them, described below. The player's
+  buttons are low in the second half. Nothing that's touched is on the fold or nearer than 24 dp to it;
+- where everything goes is worked out in one place that knows only sizes, folds and the hand (`ui/shell/Plan.kt`), so it can be tested without a device;
 - standing like a laptop, dialogs open below the fold, and the player shows the film above it and everything that's touched below it. Held like a book, dialogs and sheets open on the second page;
 - folding, turning and resizing keep the open page, how far it was scrolled, what was typed, and the film's position, because the activity isn't started
   again for them;
 - everything that's touched is at least 48 dp large (44 pt on the iPhone).
 
-On the iPhone Duo (`iOS/App/Look/Fold.swift`) the same holds. Its open display has a strip beside the camera that keeps only the clock and the tabs; the
-buttons are in the row at the bottom, where the thumbs reach. Closed and on its side, they're a capsule at the lower end of the strip.
+On the iPhone Duo (`iOS/App/Look/Fold.swift`, `TwoSides.swift`) the same holds. The system puts the tabs beside the camera. Where that isn't the side of the hand,
+they're in our row instead; with the camera at the bottom they stay where iOS has them.
+
+**Half folded**, every page has two sides, on both systems. Like a book: the list on the left and what's chosen in it on the right. Like a laptop: the list above
+the fold, and what's chosen, with everything that's touched, below it. If nothing was chosen, the first one opens by itself, so that no side is empty.
+
+**The hand.** The tabs and the buttons used most are at the lower right, whichever way the device is turned. "Left-Handed Mode" (Settings, Gestures) mirrors
+that. It's about the hand and not about the language, so Arabic and Hebrew don't change it.
 
 ### The row at the bottom
 There's only ever one, never a bar above another (`iOS/App/Look/BottomRow.swift`, `ui/shell/BottomRow.kt`):
 - everything in it is 52 high (48 on the Mac), round buttons are 52 wide, with 8 between them and 16 to the edges;
 - under the list are the speeds and the + button; under a transfer beside it are that transfer's buttons;
-- on every wide screen these are, from the inside to the outer edge: remove, share, verify, files, pause. So the thumb finds Pause, and Remove is the furthest
-  away. A transfer's own page on a phone starts with Pause;
+- a transfer's buttons are, towards the hand: remove, share, verify, files, pause. So the thumb finds Pause, and Remove is the furthest away;
 - cards in a grid are all the same size, whatever they say. What doesn't fit on their one line of details is left out, least important first.
+
+### StandBy
+What's shown while the phone charges on its side, or stands half open, is made for a dark room (`Night` in `iOS/Widgets/TransferActivityWidget.swift`): black, with
+warm amber and cream, no blue and no green, dimmer still when the system asks for it, and large enough to read from a bed.
+- There are three widgets for it: transfers, speeds and the time that remains (`MoreWidgets.swift`). They follow the colour that's chosen in StandBy. With
+  "Smart Rotate" on in a stack, iOS brings Swirl's forward while something moves.
+- The Live Activity comes by itself as soon as something moves, small in the corner. Touching it opens the large page. On the inner display of an iPhone Duo, iOS
+  draws a grey panel behind that page. It's the same whatever the app asks for (41, 41, 41 with four different backgrounds), so it can't be changed.
+- The simulator opens StandBy only half open and upright: `xcrun devicectl device settings standby --show`.
 
 ## Navigation
 Tabs: **Transfers · Video & Audio · Cloud · Feeds · Settings**, with a round + button that opens into its choices.
@@ -129,7 +144,7 @@ moves; it opens into the session overview, and into actions while selecting.
 | Help, open-source licences, 11 languages | all | all |
 | Dock progress, menu bar | App badge; Live Activity | Live Update chip |
 | Live Activity | Lock Screen, Dynamic Island, StandBy | Live Update (Android 16+): lock screen, status bar chip beside the camera; a rich progress notification before that |
-| Widgets small/medium/large with buttons | + extra large (iPad), Lock Screen accessories | Glance: 2×2, 4×2, 4×4, resizable, themed |
+| Widgets small/medium/large with buttons | + extra large (iPad), Lock Screen accessories, speeds, time remaining; a look of their own in StandBy | Glance: 2×2, 4×2, 4×4, resizable, themed |
 | Control Center: alternative speeds, pause all | + resume all, add from clipboard | Quick Settings tiles: the same four |
 | Shortcuts | App Intents, Siri, Spotlight, Action button | app shortcuts |
 | Notifications: finished, failed, sound | with actions (Play, Open, Share) and thumbnails | channels, the same actions |
