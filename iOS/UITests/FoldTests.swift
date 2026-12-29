@@ -66,6 +66,26 @@ final class FoldTests: XCTestCase {
     }
   }
 
+  /// Every page of the settings turns to its side and back. TEST_RUNNER_SWIRL_PAGES="bandwidth queue" takes only those.
+  func testPagesTurnBack() throws {
+    try XCTSkipIf(store != nil, "Only the pictures for the App Store")
+    continueAfterFailure = true
+    let all = "bandwidth general appearance touch haptics notifications downloads queue power connection privacy advanced help openSource terms"
+    for page in (ProcessInfo.processInfo.environment["SWIRL_PAGES"] ?? all).split(separator: " ").map(String.init) {
+      bend(to: 0)
+      let app = launch(["-screen", "settings", "-page", page]), window = app.windows.firstMatch
+      for side in [UIDeviceOrientation.landscapeLeft, .portrait] {
+        XCUIDevice.shared.orientation = side
+        var isThere = false
+        for _ in 0..<6 where !isThere {
+          sleep(1)
+          isThere = (window.frame.width > window.frame.height) == (side != .portrait)
+        }
+        XCTAssertTrue(isThere, "\(page) \(side == .portrait ? "doesn't turn back" : "doesn't turn")")
+      }
+    }
+  }
+
   /// The panel beside the list is only there with a transfer in it, whatever was open when the app was last used.
   func testNoEmptyPanel() throws {
     try XCTSkipIf(store != nil, "Only the pictures for the App Store")
