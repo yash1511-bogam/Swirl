@@ -113,6 +113,21 @@ import Testing
     account.hostKey = await first.hostKey
     #expect(account.hostKey != nil)
     await first.close()
+    // What people compare is the same as what OpenSSH shows, and nobody has to sign in for it.
+    var unknown = try server.account()
+    unknown[.password] = ""
+    unknown[.privateKey] = ""
+    let key = try await unknown.serverKey()
+    #expect(key.line == account.hostKey)
+    let list = FileManager.default.temporaryDirectory.appending(path: "hosts-\(UUID().uuidString)")
+    try Data((key.line + "\n").utf8).write(to: list)
+    defer { try? FileManager.default.removeItem(at: list) }
+    let keygen = Process(), output = Pipe()
+    keygen.executableURL = URL(filePath: "/usr/bin/ssh-keygen")
+    keygen.arguments = ["-lf", list.path]
+    keygen.standardOutput = output
+    try keygen.run()
+    #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains(" \(key.fingerprint) "))
     let again = SFTPDrive(account, start: SecureShell.start)
     _ = try await again.list("")
     await again.close()
