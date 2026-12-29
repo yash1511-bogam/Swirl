@@ -129,7 +129,8 @@ vpx() {
 for library in dav1d vorbis opus lame vpx; do
   sum=$(echo "$SOURCES $flags" | shasum -a 256 | cut -c1-16)
   [ "$(cat "$prefix/$library" 2>/dev/null || true)" = "$sum" ] && continue
-  echo "$library…"
+  # In braces: with some languages, this bash takes the "…" for a part of the name.
+  echo "${library}…"
   (set -e; $library) > "$work/$library.log" 2>&1
   echo "$sum" > "$prefix/$library"
 done
