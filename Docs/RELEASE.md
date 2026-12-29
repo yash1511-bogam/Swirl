@@ -67,7 +67,7 @@ secret `SPARKLE_PRIVATE_KEY`, and sets `UPDATE_PUBLIC_KEY` in the build settings
 - **Back up the private key**: `generate_keys --account SwiftTorrent -x <file>`, and keep the file somewhere
   safe, not in the project. Without the key, installed copies can't be updated anymore. `generate_keys` is
   in `build/packages/artifacts/sparkle/Sparkle/bin`.
-- Whoever can push to the repository can publish an update that every copy installs.
+- Whoever can push to `main` can publish an update that every copy installs. That's only the owner: see *Who can release*.
 - `UPDATE_GITHUB_REPOSITORY` must be public, so that the app can download releases without signing in.
 
 ### For each notarized release
@@ -102,8 +102,13 @@ project: the tools' and codecs' sources in the scripts, Python packages in `Scri
 after everything else has run. To take a newer version of something, change its checksum along with it. For Android that's
 `./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug`.
 
-Anyone who can push to `main` can publish a release. To have a look at each one first, add an environment with a required reviewer
-under Settings › Environments, and name it in the workflow's `release` job.
+**Who can release.** Everything that reaches `main` is published, so only the owner decides what does. The repository is public, and
+anyone can open a pull request, but these settings on GitHub keep it at that:
+- The ruleset *Only the owner approves changes to main*: a pull request needs the owner's approval (`.github/CODEOWNERS`), again after
+  every new commit. Nobody else can push to `main`, rewrite it or delete it. The owner can push directly.
+- The ruleset *Released versions stay as they are*: tags of releases can't be moved or deleted.
+- Workflows from forks only run after the owner allowed them, every time, and never get the signing keys.
+- The workflow only runs for `main`, so a pull request can't start a release.
 
 **One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 1.0.0 or
 0.21.001, until that's published, and after that its first part and the number of the run, such as 0.23 or 1.30. To choose the
