@@ -11,7 +11,7 @@ import Foundation
 ///
 /// Sites change often, and yt-dlp follows with new releases. When a download fails in a way a newer
 /// yt-dlp might fix, that one is fetched and used from then on, so nobody has to wait for an app
-/// update. It must match the checksum published with the release.
+/// update. It must match the checksum published with the release, in a list that yt-dlp signed.
 public actor MediaTools {
   private struct Update: Codable {
     var version: String?
@@ -148,11 +148,11 @@ public actor MediaTools {
     #else
     let name = "yt-dlp"
     #endif
-    let (sums, sumsResponse) = try await URLSession.shared.data(from: release.appending(path: "SHA2-256SUMS"))
+    let sums = try await smallFile(release.appending(path: "SHA2-256SUMS"))
+    let signature = try await smallFile(release.appending(path: "SHA2-256SUMS.sig"))
+    guard ReleaseSignature.isValid(signature, for: sums) else { throw URLError(.cannotDecodeContentData) }
     let line = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isNewline).first { $0.hasSuffix(" " + name) }
-    guard (sumsResponse as? HTTPURLResponse)?.statusCode == 200, let checksum = line?.split(separator: " ").first else {
-      throw URLError(.badServerResponse)
-    }
+    guard let checksum = line?.split(separator: " ").first else { throw URLError(.badServerResponse) }
     let work = updates.appending(path: "install-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: work) }
@@ -173,6 +173,18 @@ public actor MediaTools {
     try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
     try FileManager.default.moveItem(at: archive, to: destination.appending(path: name))
     #endif
+  }
+
+  /// Reads one of a release's text files. They have a few kilobytes, so a large one is something else and is never read whole.
+  private func smallFile(_ url: URL) async throws -> Data {
+    let (file, response) = try await URLSession.shared.download(from: url)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let handle = try FileHandle(forReadingFrom: file), limit = 64 << 10
+    defer { try? handle.close() }
+    guard (response as? HTTPURLResponse)?.statusCode == 200, let data = try handle.read(upToCount: limit + 1), data.count <= limit else {
+      throw URLError(.badServerResponse)
+    }
+    return data
   }
 
   static func sha256(of file: URL) throws -> String {
