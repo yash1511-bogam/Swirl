@@ -126,7 +126,8 @@ allow them in System Settings › Privacy & Security. That's only needed the fir
 installs itself open right away.
 
 Each one becomes the latest release and carries a signed `appcast.xml`, which installed copies update from.
-The commit message is shown in the update window. The run fails before publishing if the secret is missing or
+The message of the last commit is shown in the Mac's update window, and on phones and tablets under What's New in Settings
+(`AppRelease.changes` and `Change.all`): a title, text, and points with `- `. Write it for the people who use Swirl. The run fails before publishing if the secret is missing or
 belongs to another key.
 
 Compiled code, packages and the media tools are cached between runs, so a push only compiles what
