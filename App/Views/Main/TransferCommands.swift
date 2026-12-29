@@ -191,7 +191,7 @@ private struct HelpCommands: View {
 /// Shows or hides the floating sidebar and inspector panels.
 private struct PanelToggleCommands: View {
   @AppStorage("showsSidebarPanel") private var showsSidebar = true
-  @AppStorage("showsInspectorPanel") private var showsInspector = true
+  @AppStorage(MainWindow.inspectorKey) private var showsInspector = false
   @AppStorage("inspectorTab") private var inspectorTab: InspectorTab = .general
 
   var body: some View {

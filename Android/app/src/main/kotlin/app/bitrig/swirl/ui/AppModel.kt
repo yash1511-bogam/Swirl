@@ -204,13 +204,24 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     if (settings.values.confirmRemoval || deleteData) removal = RemovalRequest(ids, deleteData) else remove(ids, false)
   }
 
-  fun remove(ids: Set<String>, deleteData: Boolean) {
+  /** @param withFiles Everything they downloaded goes, too, wherever it is. */
+  fun remove(ids: Set<String>, deleteData: Boolean, withFiles: Boolean = false) {
     selection = selection - ids
     // The page of something that's gone has nothing to show.
     pages.removeAll { page -> ids.any { page == "transfer/$it" } }
     saved["pages"] = ArrayList(pages)
-    transfers.remove(ids, deleteData)
+    if (withFiles) transfers.removeWithFiles(ids) else transfers.remove(ids, deleteData)
   }
+
+  /** A download whose file is in the cloud, while it's asked whether that should go, too. */
+  var mediaRemoval by mutableStateOf<MediaItem?>(null)
+
+  fun requestRemoval(item: MediaItem) {
+    if (item.state == MediaItem.State.finished && item.cloud != null) mediaRemoval = item else swirl.media.remove(item.id)
+  }
+
+  /** Whether files of any of these are in the cloud. */
+  fun reachesCloud(ids: Set<String>) = transfers.state.value.torrents.any { it.id in ids && it.destination != null }
 
   /** Whether these went to the cloud, so there's nothing of them on this device. */
   fun isInCloud(ids: Set<String>): Boolean {

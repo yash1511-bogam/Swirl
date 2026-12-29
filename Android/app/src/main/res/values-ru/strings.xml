@@ -257,7 +257,10 @@
   </plurals>
   <string name="remove_keep">Загруженные файлы останутся на месте. Позже торрент можно добавить снова.</string>
   <string name="remove_delete">Загруженные файлы будут удалены с этого устройства. Отменить это нельзя.</string>
-  <string name="remove_cloud">Готовые файлы останутся в облачном хранилище. Незавершенный будет удален.</string>
+  <string name="remove_cloud">Готовые файлы останутся в вашем облачном хранилище, если не удалить и их. Удаление нельзя отменить.</string>
+  <string name="remove_cloud_delete">Файлы сразу удаляются из вашего облачного хранилища. Это действие нельзя отменить.</string>
+  <string name="remove_mixed_delete">Файлы удаляются с этого устройства и из облачного хранилища. Это действие нельзя отменить.</string>
+  <string name="remove_media_cloud">Файл останется в вашем облачном хранилище, если не удалить и его. Удаление нельзя отменить.</string>
   <string name="general">Основные</string>
   <string name="peers">Пиры</string>
   <string name="pieces">Части</string>

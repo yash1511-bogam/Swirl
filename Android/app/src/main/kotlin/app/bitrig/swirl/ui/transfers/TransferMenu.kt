@@ -162,7 +162,7 @@ fun TransferMenu(app: AppModel, ids: Set<String>, isOpen: Boolean, isOnPage: Boo
     if (one != null) Act(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files)) { app.reveal(one.id) }
     MenuLine()
     Act(R.drawable.ic_line_trash, stringResource(R.string.remove_dots), true) { app.requestRemoval(ids) }
-    if (!isInCloud) Act(R.drawable.ic_delete, stringResource(R.string.remove_and_delete_dots), true) { app.requestRemoval(ids, true) }
+    Act(R.drawable.ic_delete, stringResource(R.string.remove_and_delete_dots), true) { app.requestRemoval(ids, true) }
   }
 
   DropdownMenu(isOpen && chosen.isNotEmpty(), close) {

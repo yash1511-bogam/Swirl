@@ -19,6 +19,7 @@
 "Invalid string length at offset %lld": "オフセット%lldの文字列の長さが無効です",
 "Metadata received: %@": "メタデータを受信しました: %@",
 "Missing metadata": "メタデータがありません",
+"More than one file there could be “%@”. Delete the right one in Cloud Storage.": "「%@」に当てはまるファイルが複数あります。クラウドストレージで正しいものを削除してください。",
 "Network restored; reconnecting": "ネットワークが復旧しました。再接続中です",
 "No additional data to recover": "復元できる追加データはありません",
 "Piece %lld failed verification": "ピース%lldの検証に失敗しました",

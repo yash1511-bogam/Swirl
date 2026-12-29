@@ -19,6 +19,7 @@
 "Invalid string length at offset %lld": "Comprimento de string inválido na posição %lld",
 "Metadata received: %@": "Metadados recebidos: %@",
 "Missing metadata": "Metadados ausentes",
+"More than one file there could be “%@”. Delete the right one in Cloud Storage.": "Mais de um arquivo pode ser “%@”. Apague o correto em Armazenamento na Nuvem.",
 "Network restored; reconnecting": "Rede restabelecida; reconectando",
 "No additional data to recover": "Nenhum dado adicional a recuperar",
 "Piece %lld failed verification": "A parte %lld falhou na verificação",

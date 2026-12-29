@@ -11275,6 +11275,70 @@
         }
       }
     },
+    "Convert and Play" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konvertieren und abspielen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertir y reproducir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertir et lire"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बदलें और चलाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converti e riproduci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変換して再生"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변환 및 재생"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converter e Reproduzir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преобразовать и воспроизвести"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转换并播放"
+          }
+        }
+      }
+    },
     "Convert for QuickTime" : {
       "localizations" : {
         "de" : {
@@ -11335,6 +11399,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "转换为 QuickTime 格式"
+          }
+        }
+      }
+    },
+    "Convert While Playing?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Abspielen konvertieren?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Convertir durante la reproducción?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertir pendant la lecture ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "चलाते समय बदलें?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertire durante la riproduzione?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生しながら変換しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "재생하면서 변환하겠습니까?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converter Durante a Reprodução?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преобразовать во время воспроизведения?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边播放边转换？"
           }
         }
       }
@@ -16490,6 +16618,70 @@
         }
       }
     },
+    "Files on this Mac are moved to the Trash. Those in your cloud storage are deleted right away, which you can’t undo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien auf diesem Mac werden in den Papierkorb gelegt. Die in deinem Cloud-Speicher werden sofort gelöscht, was nicht rückgängig gemacht werden kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos de este Mac se trasladan a la Papelera. Los de tu almacenamiento en la nube se eliminan de inmediato y no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sur ce Mac sont placés dans la corbeille. Ceux de votre stockage cloud sont supprimés immédiatement, ce qui est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस Mac की फ़ाइलें ट्रैश में जाएँगी। आपके क्लाउड स्टोरेज की फ़ाइलें तुरंत हट जाएँगी, जिसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file su questo Mac vengono spostati nel Cestino. Quelli nel tuo spazio cloud vengono eliminati subito e in modo definitivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMac上のファイルはゴミ箱に入れられます。クラウドストレージのファイルはすぐに削除され、取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 파일은 휴지통으로 이동됩니다. 클라우드 저장 공간의 파일은 즉시 삭제되며 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos neste Mac são movidos para o Lixo. Os do seu armazenamento na nuvem são apagados imediatamente, sem como desfazer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы на этом Mac переместятся в Корзину. Файлы в облачном хранилище удалятся сразу, и отменить это нельзя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 上的文件将移到废纸篓。云存储中的文件会立即删除，且无法撤销。"
+          }
+        }
+      }
+    },
     "Files stay in their folder" : {
       "localizations" : {
         "de" : {
@@ -16870,6 +17062,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查找并下载视频和音频"
+          }
+        }
+      }
+    },
+    "Finished files stay in your cloud storage unless you delete them too, which you can’t undo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertige Dateien bleiben in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos terminados se quedan en tu almacenamiento en la nube, salvo que también los elimines. Eso no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers terminés restent dans votre stockage cloud, sauf si vous les supprimez aussi, ce qui est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी, जब तक आप उन्हें भी न हटाएँ। उसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file completati restano nel tuo spazio cloud, a meno che non elimini anche quelli. L’eliminazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了したファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료된 파일은 함께 삭제하지 않는 한 클라우드 저장 공간에 남습니다. 삭제는 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos concluídos ficam no seu armazenamento na nuvem, a menos que você também os apague. Não é possível desfazer isso."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готовые файлы останутся в вашем облачном хранилище, если не удалить и их. Удаление нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成的文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。"
           }
         }
       }
@@ -20994,6 +21250,70 @@
         }
       }
     },
+    "Macs can’t play this format as it is. Swirl can convert it while you watch or listen. The file itself doesn’t change, and nothing is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macs können dieses Format nicht direkt abspielen. Swirl kann es beim Ansehen oder Anhören konvertieren. Die Datei selbst ändert sich nicht, und nichts wird gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los Mac no pueden reproducir este formato tal cual. Swirl puede convertirlo mientras lo ves o escuchas. El archivo no cambia y no se guarda nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les Mac ne peuvent pas lire ce format tel quel. Swirl peut le convertir pendant la lecture. Le fichier lui-même ne change pas et rien n’est enregistré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac इस फ़ॉर्मैट को सीधे नहीं चला सकता। देखते या सुनते समय Swirl इसे बदल सकता है। फ़ाइल में कोई बदलाव नहीं होता और कुछ भी सहेजा नहीं जाता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I Mac non possono riprodurre questo formato così com’è. Swirl può convertirlo durante la visione o l’ascolto. Il file non cambia e non viene salvato nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macではこのフォーマットをそのまま再生できません。Swirlで視聴しながら変換できます。ファイル自体は変更されず、何も保存されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac에서는 이 포맷을 그대로 재생할 수 없습니다. 보거나 듣는 동안 Swirl이 변환할 수 있습니다. 파일 자체는 바뀌지 않으며 아무것도 저장되지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os Macs não reproduzem este formato como está. O Swirl pode convertê-lo enquanto você assiste ou ouve. O arquivo em si não muda e nada é salvo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac не может воспроизвести этот формат как есть. Swirl может преобразовать его во время просмотра или прослушивания. Сам файл не изменится, и ничего не сохранится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 无法直接播放此格式。Swirl 可以在你观看或收听时进行转换。文件本身不会改变，也不会保存任何内容。"
+          }
+        }
+      }
+    },
     "Magnet Link" : {
       "localizations" : {
         "de" : {
@@ -22222,6 +22542,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "缺少元数据"
+          }
+        }
+      }
+    },
+    "More than one file there could be “%@”. Delete the right one in Cloud Storage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere Dateien dort könnten „%@“ sein. Lösche die richtige unter „Cloud-Speicher“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allí hay más de un archivo que podría ser «%@». Elimina el correcto en Almacenamiento en la nube."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plusieurs fichiers pourraient être « %@ ». Supprimez le bon dans Stockage cloud."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वहाँ एक से ज़्यादा फ़ाइलें “%@” हो सकती हैं। सही फ़ाइल को क्लाउड स्टोरेज में हटाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più di un file potrebbe essere “%@”. Elimina quello giusto in Spazio cloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に当てはまるファイルが複数あります。クラウドストレージで正しいものを削除してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’일 수 있는 파일이 둘 이상입니다. 클라우드 저장 공간에서 올바른 파일을 삭제하십시오."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais de um arquivo pode ser “%@”. Apague o correto em Armazenamento na Nuvem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлом «%@» могут быть несколько файлов. Удалите нужный в разделе облачного хранилища."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有多个文件可能是“%@”。请在云存储中删除正确的那个。"
           }
         }
       }
@@ -34900,70 +35284,6 @@
         }
       }
     },
-    "Show inspector" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inspektor einblenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar inspector"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher l’inspecteur"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इंस्पेक्टर दिखाएँ"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostra ispettore"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "インスペクタを表示"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "인스펙터 보기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar inspetor"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывать инспектор"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示检查器"
-          }
-        }
-      }
-    },
     "Show options when adding transfers" : {
       "localizations" : {
         "de" : {
@@ -38363,6 +38683,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已下载的文件将移到废纸篓。"
+          }
+        }
+      }
+    },
+    "The file stays in your cloud storage unless you delete it too, which you can’t undo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei bleibt in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo se queda en tu almacenamiento en la nube, salvo que también lo elimines. Eso no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier reste dans votre stockage cloud, sauf si vous le supprimez aussi, ce qui est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल आपके क्लाउड स्टोरेज में रहेगी, जब तक आप उसे भी न हटाएँ। उसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file resta nel tuo spazio cloud, a meno che non elimini anche quello. L’eliminazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일은 함께 삭제하지 않는 한 클라우드 저장 공간에 남습니다. 삭제는 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O arquivo fica no seu armazenamento na nuvem, a menos que você também o apague. Não é possível desfazer isso."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл останется в вашем облачном хранилище, если не удалить и его. Удаление нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。"
+          }
+        }
+      }
+    },
+    "The files are deleted from your cloud storage right away. You can’t undo this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien werden sofort aus deinem Cloud-Speicher gelöscht. Dies kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos se eliminan de tu almacenamiento en la nube de inmediato. No se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sont supprimés immédiatement de votre stockage cloud. Cette action est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइलें आपके क्लाउड स्टोरेज से तुरंत हट जाएँगी। इसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file vengono eliminati subito dal tuo spazio cloud. L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルはクラウドストレージからすぐに削除されます。この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 클라우드 저장 공간에서 즉시 삭제됩니다. 이 동작은 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos são apagados do seu armazenamento na nuvem imediatamente. Não é possível desfazer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы сразу удаляются из вашего облачного хранилища. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件将立即从云存储中删除。此操作无法撤销。"
           }
         }
       }
@@ -50094,70 +50542,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件会直接保存到那里，不会存储在这台 Mac 上，因此之后无法与他人共享种子。"
-          }
-        }
-      }
-    },
-    "Finished files stay in your cloud storage. An unfinished one is removed from it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fertige Dateien bleiben in deinem Cloud-Speicher. Eine unfertige wird daraus entfernt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los archivos terminados se quedan en tu almacenamiento en la nube. El que esté sin terminar se elimina de él."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les fichiers terminés restent dans votre stockage cloud. Un fichier inachevé en est supprimé."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी। अधूरी फ़ाइल वहाँ से हटा दी जाएगी।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I file completati restano nel tuo spazio cloud. Quello incompleto viene rimosso."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完了したファイルはクラウドストレージに残ります。未完了のファイルは削除されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "완료된 파일은 클라우드 저장 공간에 남습니다. 완료되지 않은 파일은 제거됩니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os arquivos concluídos ficam no seu armazenamento na nuvem. Um arquivo incompleto é removido."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Готовые файлы останутся в облачном хранилище. Незавершенный будет удален."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已完成的文件会保留在你的云存储中。未完成的文件将从中移除。"
           }
         }
       }

@@ -120,6 +120,9 @@ public actor MediaRunner {
   private let lookups: URL
   private var running: [String: ProcessHandle] = [:]
   private var chains: [String: ProcessChain] = [:]
+  #if os(macOS)
+  private var players: [String: Process] = [:]
+  #endif
 
   /// - Parameters:
   ///   - folder: Holds unfinished downloads and other working files.
@@ -325,7 +328,46 @@ public actor MediaRunner {
   public func cancelAll() {
     for handle in running.values { handle.cancel() }
     for chain in chains.values { chain.cancel() }
+    #if os(macOS)
+    for id in players.keys { stopPlaying(id) }
+    #endif
   }
+
+  #if os(macOS)
+  // MARK: Playing
+
+  /// What's in a file that the app serves on this Mac.
+  public func look(at address: String) async throws -> MediaShape {
+    guard let url = URL(string: address), url.scheme == "http", url.host() == "127.0.0.1" else { throw MediaError.invalidURL }
+    // It says so and then complains that there's nothing to do.
+    let result = try await Command.start(
+      tools.ffmpeg, ["-hide_banner", "-nostdin", "-i", url.absoluteString], environment: environment, folder: nil, handle: nil, line: nil)
+    let shape = MediaShape(description: result.errors)
+    guard shape.picture != nil || shape.sound != nil else { throw MediaError.notMedia }
+    return shape
+  }
+
+  /// Starts to put part of a file into a wrapper that Apple's player knows, as fast as it's read.
+  public func play(_ job: PlaybackJob) throws -> FileHandle {
+    guard job.isLocal else { throw MediaError.invalidURL }
+    let process = Process(), output = Pipe(), id = job.id
+    process.executableURL = tools.ffmpeg
+    process.arguments = job.arguments
+    process.environment = environment
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    process.terminationHandler = { [weak self] _ in Task { await self?.playingEnded(id) } }
+    try process.run()
+    players[id] = process
+    return output.fileHandleForReading
+  }
+
+  private func playingEnded(_ id: String) { players[id] = nil }
+
+  /// It has nothing to tidy up, and may be waiting for someone to read.
+  public func stopPlaying(_ id: String) { if let process = players.removeValue(forKey: id), process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+  #endif
 
   /// What has arrived of a download, for playing it before the rest is there. Nil if that isn't possible yet, or never.
   public func partial(_ id: String) -> (file: FileHandle, name: String)? {

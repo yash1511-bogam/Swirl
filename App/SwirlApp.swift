@@ -153,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var launchedAsLoginItem = false
 
   func applicationWillFinishLaunching(_ notification: Notification) {
+    // Before the main window opens. It may have been left open the last time.
+    UserDefaults.standard.set(false, forKey: MainWindow.inspectorKey)
     let event = NSAppleEventManager.shared().currentAppleEvent
     launchedAsLoginItem =
       event?.eventID == AEEventID(kAEOpenApplication)

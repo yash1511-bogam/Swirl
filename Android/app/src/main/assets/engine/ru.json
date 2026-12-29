@@ -19,6 +19,7 @@
 "Invalid string length at offset %lld": "Недопустимая длина строки в позиции %lld",
 "Metadata received: %@": "Метаданные получены: %@",
 "Missing metadata": "Нет метаданных",
+"More than one file there could be “%@”. Delete the right one in Cloud Storage.": "Файлом «%@» могут быть несколько файлов. Удалите нужный в разделе облачного хранилища.",
 "Network restored; reconnecting": "Сеть восстановлена, переподключение",
 "No additional data to recover": "Больше нечего восстанавливать",
 "Piece %lld failed verification": "Часть %lld не прошла проверку",

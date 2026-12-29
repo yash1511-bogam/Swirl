@@ -8,12 +8,14 @@ import Testing
 /// server program that comes with macOS, through a pipe instead of a network.
 @Suite("Cloud drives", .serialized, .timeLimit(.minutes(2)))
 struct DriveTests {
-  enum Kind: String, CaseIterable, Sendable { case s3, azure, box, oneDrive, sftp }
+  enum Kind: String, CaseIterable, Sendable { case s3, backblaze, azure, box, oneDrive, sftp }
 
   private static let root = FileManager.default.temporaryDirectory.appending(path: "sftp-\(UUID().uuidString)")
   private static let s3 = SimulatedS3()
+  private static let backblaze = SimulatedS3(host: "b2.test", keepsVersions: true)
   private static let ready: Void = {
     SimulatedServices.add(s3, at: "s3.test")
+    SimulatedServices.add(backblaze, at: "b2.test")
     SimulatedServices.add(SimulatedAzure(), at: "azure.test")
     SimulatedServices.add(SimulatedBox(), at: "box.test")
     SimulatedServices.add(SimulatedOneDrive(), at: "onedrive.test")
@@ -29,6 +31,10 @@ struct DriveTests {
       return S3Drive(
         CloudAccount(provider: .s3, name: "", values: [.keyID: "key", .secretKey: secret ?? "good"]), bucket: bucket ?? "films",
         endpoint: EndpointFinder(host: "s3.test", region: "auto"), partSize: 5 * 1_048_576)
+    case .backblaze:
+      return S3Drive(
+        CloudAccount(provider: .backblaze, name: "", values: [.keyID: "key", .secretKey: secret ?? "good"]), bucket: bucket ?? "films",
+        endpoint: EndpointFinder(host: "b2.test", region: "auto"), partSize: 5 * 1_048_576)
     case .azure:
       return AzureDrive(
         CloudAccount(provider: .azure, name: "", values: [.accountName: "films", .secretKey: secret ?? SimulatedAzure.key, .bucket: bucket ?? "container"]),
@@ -111,7 +117,27 @@ struct DriveTests {
     #expect(try await drive.list(folder).count == 2)
     try await drive.delete(try #require(try await drive.list("").first))
     #expect(try await drive.list("").isEmpty)
+    // Nothing is left where it can't be seen, either.
+    if kind == .backblaze { #expect(Self.backblaze.storedVersions == 0) }
     await drive.close()
+  }
+
+  /// Backblaze keeps older versions, and files that were deleted by their name. Both would still take up space.
+  @Test func deletesEveryVersion() async throws {
+    let drive = Self.drive(.backblaze), hidden = Self.random(100)
+    func save(_ path: String, _ data: Data) async throws {
+      let writer = try await drive.write(to: path, size: Int64(data.count), resuming: nil) { _ in }
+      try await writer.write(data)
+      try await writer.finish()
+    }
+    for _ in 1...5 { try await save("clip.mp4", hidden) }
+    try await save("clip.mp4.txt", hidden)
+    try await save("clip", hidden)
+    try await drive.delete(CloudItem(path: "clip.mp4", isFolder: false))
+    #expect(Set(try await drive.list("").map(\.path)) == ["clip", "clip.mp4.txt"])
+    #expect(Self.backblaze.storedVersions == 2)
+    for item in try await drive.list("") { try await drive.delete(item) }
+    #expect(Self.backblaze.storedVersions == 0)
   }
 
   /// Box is left out: it needs the checksum of the whole file, so it starts again.
@@ -151,11 +177,11 @@ struct DriveTests {
     if kind != .sftp {
       await #expect(throws: CloudError.invalidCredentials) { _ = try await Self.drive(kind, isWrong: true).validate() }
     }
-    if kind == .s3 || kind == .azure {
+    if kind == .s3 || kind == .backblaze || kind == .azure {
       await #expect(throws: CloudError.bucketNotFound("nowhere")) { _ = try await Self.drive(kind, bucket: "nowhere").list("") }
     }
     // S3 says that something is deleted even if it never existed.
-    if kind != .s3 {
+    if kind != .s3 && kind != .backblaze {
       await #expect(throws: CloudError.notFound("nothing.bin")) { try await Self.drive(kind).delete(CloudItem(path: "nothing.bin", isFolder: false)) }
     }
   }

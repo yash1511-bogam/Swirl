@@ -190,6 +190,13 @@ app.
 - **Web downloads** — `MediaPipeline` passes yt-dlp's output through FFmpeg straight to a writer with pipes.
 - **Playing** — `CloudPlayback` serves a file to a player on this Mac in 2 MB chunks with read-ahead.
   Fragmented MP4s, which streaming produces, get an HLS playlist made from the index at their end.
+- **Other formats** — what macOS's player can't open, such as an MKV, goes through `LivePlayback` in MediaKit, for torrents too.
+  FFmpeg, in the media service, puts the same picture and sound into fragmented MP4, a few seconds at a time and only a little
+  ahead. `MatroskaIndex` finds where pictures can start, `SegmentSorter` makes the parts of an HLS playlist, and nothing is saved.
+  Only what no Mac can decode is converted (`PlaybackPlan`), and `ConversionQuestion` asks first.
+- **Deleting** — removing a transfer or download can delete its files from the cloud, too. `StreamProgress.places` says where each
+  file went, since a taken name gets a number. Backblaze only hides a file that's deleted by its name, so `S3Drive` deletes every
+  version of it there.
 - **Logos** — `Assets.xcassets/Cloud-*` holds each company's own artwork, from its website or icon package,
   only placed on a square. They're trademarks of their owners, so don't recolour or redraw them.
 - **Tests** — the web services are simulated in the test process, and SFTP uses macOS's `sftp-server`

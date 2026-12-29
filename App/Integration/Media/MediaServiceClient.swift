@@ -105,6 +105,36 @@ final class MediaServiceClient {
     }
   }
 
+  /// What's in a file that the app serves on this Mac.
+  func look(at address: URL) async throws -> MediaShape {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaShape, any Error>) in
+      guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
+        return continuation.resume(throwing: Self.stopped(nil))
+      }
+      service.look(at: address.absoluteString) { shape, error in
+        if let shape, let decoded = try? JSONDecoder().decode(MediaShape.self, from: shape) {
+          continuation.resume(returning: decoded)
+        } else {
+          continuation.resume(throwing: Self.decode(error))
+        }
+      }
+    }
+  }
+
+  /// Starts to prepare part of a file for the player, which is made while it's read.
+  func play(_ job: PlaybackJob) async throws -> FileHandle {
+    let data = try JSONEncoder().encode(job)
+    return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<FileHandle, any Error>) in
+      guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
+        return continuation.resume(throwing: Self.stopped(nil))
+      }
+      service.play(data) { file, error in
+        if let file { continuation.resume(returning: file) } else { continuation.resume(throwing: Self.decode(error)) }
+      }
+    }
+  }
+
+  func stopPlaying(_ id: String) { if connection != nil { service { _ in }?.stopPlaying(id) } }
   func cancelLookups() { if connection != nil { service { _ in }?.cancelLookups() } }
   func cancel(_ id: String) { if connection != nil { service { _ in }?.cancel(id) } }
   func discard(_ id: String) { service { _ in }?.discard(id) }

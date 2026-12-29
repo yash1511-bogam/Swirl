@@ -17,9 +17,8 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 output="${2:-$root/build/ci/output}"
 work="$root/build/ci"
 products="$work/derived/Build/Products/Release"
-# What people see: 0.17, 0.18 and so on, one higher for every release. Updates go by the build number, which
-# has to keep rising, so the first part can change at any time.
-version="0.$number"
+# What people see. Updates go by the build number, which has to keep rising.
+version=$("$root/Scripts/version.sh" "$number")
 rm -rf "$work/staging" "$output"
 mkdir -p "$output"
 

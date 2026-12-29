@@ -98,18 +98,25 @@ struct CloudFolderPicker: View {
 
   var body: some View {
     let folders = folder.items.filter(\.isFolder)
-    NavigationStack {
-      VStack(spacing: 0) {
-        HStack {
-          CloudPathBar(root: account.name, path: folder.path, open: show).frame(maxWidth: .infinity, alignment: .leading)
-          if folder.isLoading { ProgressView().controlSize(.small) }
-          Button("New Folder…", systemImage: "folder.badge.plus") {
-            name = ""
-            isNaming = true
-          }
-        }
+    // Its own title and buttons: a sheet's toolbar is tinted by the desktop picture, unlike the windows around it.
+    VStack(spacing: 0) {
+      Text("Choose a Folder")
+        .font(.headline)
+        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        Divider()
+      Divider()
+      HStack {
+        CloudPathBar(root: account.name, path: folder.path, open: show).frame(maxWidth: .infinity, alignment: .leading)
+        if folder.isLoading { ProgressView().controlSize(.small) }
+        Button("New Folder…", systemImage: "folder.badge.plus") {
+          name = ""
+          isNaming = true
+        }
+      }
+      .padding(14)
+      Divider()
+      Group {
         if let text = problem ?? folder.problem {
           ContentUnavailableView {
             Label("Something Went Wrong", systemImage: "exclamationmark.icloud")
@@ -132,21 +139,26 @@ struct CloudFolderPicker: View {
             }
             .buttonStyle(.plain)
           }
+          .scrollContentBackground(.hidden)
         }
       }
-      .navigationTitle("Choose a Folder")
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save Here") {
-            choose(folder.path)
-            dismiss()
-          }
-          .disabled(folder.problem != nil)
+      // A message is only as tall as its text. Without this, everything would move to the middle of the sheet.
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      Divider()
+      HStack {
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Save Here") {
+          choose(folder.path)
+          dismiss()
         }
+        .keyboardShortcut(.defaultAction)
+        .disabled(folder.problem != nil)
       }
+      .padding(14)
     }
     .frame(width: 480, height: 420)
+    .background(Color.canvas)
     .onAppear { show(start) }
     .alert("New Folder", isPresented: $isNaming) {
       TextField("Name", text: $name)

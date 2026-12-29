@@ -191,13 +191,13 @@ availability:[Int],downloading:{piece:fraction}}. `CloudAccountInfo` {id,provide
 - `app.samples` · `app.network` {available,metered} · `settings.get` · `settings.set` {key:value,…}
 - `torrent.inspect` {path}|{base64} → {token,name,totalSize,files:[{index,path,length}],comment,isPrivate,trackers,infoHash}
 - `torrent.add` {token,save,paused,sequential,priority,labels,filePriorities:{index:priority},skipHashCheck} → {id} · `torrent.addMagnet` {uri,…same} → {id}
-- `torrent.resume|pause|stop|forceStart|recheck|reannounce` {ids} · `torrent.remove` {ids,deleteData} · `torrent.resumeAll|pauseAll`
+- `torrent.resume|pause|stop|forceStart|recheck|reannounce` {ids} · `torrent.remove` {ids,deleteData} or {ids,deleteFiles} for those in the cloud, too · `torrent.resumeAll|pauseAll`
 - `torrent.setLabels` {ids,labels} · `setPriority` {ids,priority} · `setSequential` {ids,on} · `setLimits` {id,download,upload} · `setSeedingGoals` {id,ratio,minutes}
 - `torrent.setFilePriorities` {id,priorities} · `rename` {id,name} · `renameFile` {id,index,name} · `move` {id,folder} · `moveInQueue` {ids,to}
 - `torrent.addTracker|removeTracker` {id,url} · `addPeer` {id,host,port} · `details` {id} → Details · `streamURL` {id,index} → {url} · `create` {path,format,pieceLength,trackers,comment,isPrivate,output} → {path}
 - `feed.add` {url,filter} · `feed.remove|refresh|markAllRead` {id} · `feed.refreshAll` · `feed.setFilter` {id,filter} · `feed.markRead` {feedID,itemID} · `feed.download` {feedID,itemID}
 - `cloud.accounts` · `cloud.connect` {id?,provider,name,values} → CloudAccountInfo · `cloud.remove` {id} · `cloud.list` {id,path} → {items} · `cloud.createFolder|delete` {id,path} · `cloud.playURL` {id,path} → {url,type} · `cloud.trust` {id,hostKey} · `cloud.upload` {id,path,files} · `cloud.retryUpload|cancelUpload` {id} · `cloud.stopPlaying` {url}
-- `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|remove|playURL` {id} · `media.removeFinished` · `media.cancelLookups`
+- `media.info` {url} → MediaInfo · `media.add` {url,info,options,save} · `media.pause|resume|retry|playURL` {id} · `media.remove` {id,deleteFile?} · `media.removeFinished` · `media.cancelLookups`
 
 Debug builds without the library use `DemoEngine`, which implements the same interface with sample data. A release says that its engine is missing.
 

@@ -47,7 +47,7 @@ struct CloudBrowser: View {
       load()
     }
     .refreshable { load() }
-    .onChange(of: uploads.finished) { load() }
+    .onChange(of: uploads.finished + cloud.changes) { load() }
     .dropDestination(for: URL.self) { urls, _ in
       upload(urls.filter(\.isFileURL))
       return true

@@ -233,7 +233,10 @@
   </plurals>
   <string name="remove_keep">ダウンロードしたファイルはそのまま残ります。トレントはあとで追加し直せます。</string>
   <string name="remove_delete">ダウンロードしたファイルはこのデバイスから削除されます。この操作は取り消せません。</string>
-  <string name="remove_cloud">完了したファイルはクラウドストレージに残ります。未完了のファイルは削除されます。</string>
+  <string name="remove_cloud">完了したファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。</string>
+  <string name="remove_cloud_delete">ファイルはクラウドストレージからすぐに削除されます。この操作は取り消せません。</string>
+  <string name="remove_mixed_delete">ファイルはこのデバイスとクラウドストレージから削除されます。この操作は取り消せません。</string>
+  <string name="remove_media_cloud">ファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。</string>
   <string name="general">一般</string>
   <string name="peers">ピア</string>
   <string name="pieces">ピース</string>

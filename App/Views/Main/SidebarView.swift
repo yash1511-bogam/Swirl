@@ -472,9 +472,7 @@ struct TransferContextMenu: View {
     Divider()
 
     Button("Remove…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
-    if !store.isInCloud(ids) {
-      Button("Remove and Delete Data…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
-    }
+    Button("Remove and Delete Data…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
   }
 }
 

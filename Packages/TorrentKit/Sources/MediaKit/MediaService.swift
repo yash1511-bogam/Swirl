@@ -22,6 +22,11 @@ import Foundation
   func partial(_ id: String, reply: @escaping @Sendable (FileHandle?, String?) -> Void)
   /// Deletes a job's files, once the app has saved them or when it's removed.
   func discard(_ id: String)
+  /// Replies with an encoded `MediaShape` of a file the app serves on this Mac, or an encoded `MediaError`.
+  func look(at address: String, reply: @escaping @Sendable (Data?, Data?) -> Void)
+  /// Takes an encoded `PlaybackJob`. Replies with what the player gets, which is made while it's read, or an encoded `MediaError`.
+  func play(_ job: Data, reply: @escaping @Sendable (FileHandle?, Data?) -> Void)
+  func stopPlaying(_ id: String)
 }
 
 @objc public protocol MediaServiceClient {
@@ -138,6 +143,26 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
     }
   }
 
+  func look(at address: String, reply: @escaping @Sendable (Data?, Data?) -> Void) {
+    Task {
+      do { reply(try JSONEncoder().encode(try await runner.look(at: address)), nil) } catch { reply(nil, Self.encode(error)) }
+    }
+  }
+
+  func play(_ job: Data, reply: @escaping @Sendable (FileHandle?, Data?) -> Void) {
+    Task {
+      do {
+        let file = try await runner.play(try JSONDecoder().decode(PlaybackJob.self, from: job))
+        reply(file, nil)
+        // As with `stream`: only the app's own copy may stay open.
+        try? file.close()
+      } catch {
+        reply(nil, Self.encode(error))
+      }
+    }
+  }
+
+  func stopPlaying(_ id: String) { Task { await runner.stopPlaying(id) } }
   func cancel(_ id: String) { Task { await runner.cancel(id) } }
   func discard(_ id: String) { Task { await runner.discard(id) } }
 }

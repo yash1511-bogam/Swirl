@@ -107,6 +107,8 @@ private struct MediaRow: View {
   @Binding var openRow: String?
   /// Every card has the same room for its title.
   let lines: Int
+  @State private var isRemoving = false
+  @State private var problem: String?
   @Environment(\.dynamicTypeSize) private var typeSize
 
   private static let picture: CGFloat = 100
@@ -145,6 +147,18 @@ private struct MediaRow: View {
       // All of it, also what there's no room for.
       .accessibilityLabel(item.title + ", " + MediaStatus.describe(item))
       .accessibilityIdentifier("card")
+    }
+    .alert("Remove “\(item.title)”?", isPresented: $isRemoving) {
+      Button("Remove from List", role: .destructive) { Motion.run { media.remove(item.id) } }
+      Button("Remove and Delete Data", role: .destructive, action: removeWithFile)
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("The file stays in your cloud storage unless you delete it too, which you can’t undo.")
+    }
+    .alert("Couldn’t Delete Everything", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+      Button("OK") {}
+    } message: {
+      Text(problem ?? "")
     }
   }
 
@@ -218,6 +232,20 @@ private struct MediaRow: View {
     media.resume(item.id)
   }
 
+  /// What went to the cloud can be deleted there, too, so that's asked first.
+  private func remove() {
+    if item.state == .finished, item.cloud != nil { isRemoving = true } else { Motion.run { media.remove(item.id) } }
+  }
+
+  private func removeWithFile() {
+    Task {
+      do { try await media.removeWithFile(item.id) } catch {
+        problem = error.localizedDescription
+        Haptics.play(.failure)
+      }
+    }
+  }
+
   private var leading: [SwipeAction] {
     if item.isActive { return [SwipeAction(id: "pause", title: String(localized: "Pause"), symbol: "pause", tint: .orange) { media.pause(item.id) }] }
     if item.state == .paused || item.state == .failed {
@@ -232,7 +260,7 @@ private struct MediaRow: View {
   }
 
   private var trailing: [SwipeAction] {
-    [SwipeAction(id: "remove", title: String(localized: "Remove"), symbol: "xmark", tint: .red) { Motion.run { media.remove(item.id) } }]
+    [SwipeAction(id: "remove", title: String(localized: "Remove"), symbol: "xmark", tint: .red, perform: remove)]
   }
 
   @ViewBuilder private var menu: some View {
@@ -258,7 +286,7 @@ private struct MediaRow: View {
       }
       if let url = URL(string: item.url) { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(url) } }
     }
-    Section { Button("Remove from List", systemImage: "xmark", role: .destructive) { Motion.run { media.remove(item.id) } } }
+    Section { Button("Remove from List", systemImage: "xmark", role: .destructive, action: remove) }
   }
 }
 

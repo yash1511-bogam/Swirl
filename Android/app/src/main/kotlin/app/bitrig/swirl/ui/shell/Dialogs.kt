@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.flowWithLifecycle
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Problem
 import app.bitrig.swirl.system.Folders
@@ -58,6 +59,7 @@ fun Dialogs(app: AppModel) {
     is SheetContent.Labels -> LabelsSheet(app, sheet.ids, app::closeSheet)
   }
   app.removal?.let { RemovalDialog(app, it) }
+  app.mediaRemoval?.let { MediaRemovalDialog(app, it) }
   FolderAsker(app)
   UpdateAsker()
 
@@ -86,18 +88,20 @@ fun Dialogs(app: AppModel) {
 @Composable
 private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
   val isInCloud = app.isInCloud(request.ids)
+  val reachesCloud = app.reachesCloud(request.ids)
   val haptics = LocalHaptics.current
   // Removing a transfer can be made good again. Its files are gone.
   LaunchedEffect(request) { if (request.deleteData) haptics.warning() }
   val close = { app.removal = null }
-  fun remove(deleteData: Boolean) {
-    app.remove(request.ids, deleteData)
+  fun remove(deleteData: Boolean, withFiles: Boolean) {
+    app.remove(request.ids, deleteData, withFiles)
     close()
   }
   val name = request.ids.singleOrNull()?.let { app.transfers.find(it)?.name }
   val answers = @Composable {
-    if (!request.deleteData || isInCloud) TextButton({ remove(isInCloud) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
-    if (!isInCloud) TextButton({ remove(true) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
+    // An unfinished file in the cloud goes either way: nothing could continue it.
+    if (!request.deleteData) TextButton({ remove(isInCloud, false) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+    TextButton({ remove(true, reachesCloud) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
     TextButton(close) { Text(stringResource(R.string.cancel)) }
   }
   AlertDialog(
@@ -106,7 +110,29 @@ private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
     confirmButton = { if (isMaterial) Column(horizontalAlignment = Alignment.End) { answers() } else answers() },
     icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
     title = { Text(if (name != null) stringResource(R.string.remove_one_title, name) else pluralStringResource(R.plurals.remove_many_title, request.ids.size, request.ids.size)) },
-    text = { Text(stringResource(if (isInCloud) R.string.remove_cloud else if (request.deleteData) R.string.remove_delete else R.string.remove_keep)) })
+    text = {
+      Text(stringResource(when {
+        isInCloud -> if (request.deleteData) R.string.remove_cloud_delete else R.string.remove_cloud
+        !request.deleteData -> R.string.remove_keep
+        reachesCloud -> R.string.remove_mixed_delete
+        else -> R.string.remove_delete
+      }))
+    })
+}
+
+/** Whether a finished download's file goes from the cloud, too, or only its place in the list. */
+@Composable
+private fun MediaRemovalDialog(app: AppModel, item: MediaItem) {
+  val close = { app.mediaRemoval = null }
+  val answers = @Composable {
+    TextButton({ app.swirl.media.remove(item.id); close() }) { Text(stringResource(R.string.remove_from_list), color = MaterialTheme.colorScheme.error) }
+    TextButton({ app.swirl.media.removeWithFile(item.id); close() }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
+    TextButton(close) { Text(stringResource(R.string.cancel)) }
+  }
+  AlertDialog(
+    close, confirmButton = { if (isMaterial) Column(horizontalAlignment = Alignment.End) { answers() } else answers() },
+    icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
+    title = { Text(stringResource(R.string.remove_one_title, item.title)) }, text = { Text(stringResource(R.string.remove_media_cloud)) })
 }
 
 /** Android's own folder picker, for when the person wants to be asked about every download. */

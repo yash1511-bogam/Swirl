@@ -248,6 +248,17 @@ final class MediaStore {
     startNext()
   }
 
+  /// Removes a finished download along with its file in the cloud.
+  func removeWithFile(_ id: String) async throws {
+    if let item = items.first(where: { $0.id == id }), item.state == .finished, let location = item.cloud {
+      await cloud.load()
+      guard let drive = cloud.drive(location.account) else { throw CloudError.connectionRemoved }
+      do { try await drive.delete(CloudItem(path: location.path, isFolder: false, size: item.totalBytes)) } catch CloudError.notFound {}
+      cloud.changes += 1
+    }
+    remove(id)
+  }
+
   func removeFinished() {
     items.removeAll { $0.state == .finished }
     changed()
@@ -330,6 +341,38 @@ final class MediaStore {
 
   /// Forgets an address the site no longer accepts.
   func forgetStream(for id: String) { if let index = index(of: id) { items[index].stream = nil } }
+
+  #if os(macOS)
+  // MARK: Other formats
+
+  /// What's in a file that the app serves on this Mac.
+  func look(at address: URL) async throws -> MediaShape {
+    lookups += 1
+    idle?.cancel()
+    defer {
+      lookups -= 1
+      scheduleDisconnect()
+    }
+    return try await client.look(at: address)
+  }
+
+  /// Plays it for macOS's player, and keeps the helper open until `stopPlaying`.
+  func play(_ address: URL, _ shape: MediaShape, _ plan: PlaybackPlan) -> LivePlayback {
+    lookups += 1
+    idle?.cancel()
+    return LivePlayback(address, shape, plan) { [client] job in
+      try await client.play(job)
+    } close: { [client] id in
+      Task { @MainActor in client.stopPlaying(id) }
+    }
+  }
+
+  func stopPlaying(_ playback: LivePlayback) async {
+    await playback.stop()
+    lookups -= 1
+    scheduleDisconnect()
+  }
+  #endif
 
   // MARK: Combined progress
 

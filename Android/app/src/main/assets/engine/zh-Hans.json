@@ -19,6 +19,7 @@
 "Invalid string length at offset %lld": "偏移量 %lld 处的字符串长度无效",
 "Metadata received: %@": "已收到元数据：%@",
 "Missing metadata": "缺少元数据",
+"More than one file there could be “%@”. Delete the right one in Cloud Storage.": "有多个文件可能是“%@”。请在云存储中删除正确的那个。",
 "Network restored; reconnecting": "网络已恢复，正在重新连接",
 "No additional data to recover": "没有其他可恢复的数据",
 "Piece %lld failed verification": "区块 %lld 校验失败",

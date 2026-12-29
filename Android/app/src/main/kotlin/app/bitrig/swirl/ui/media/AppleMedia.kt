@@ -460,7 +460,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
     item.state == MediaItem.State.finished -> SwipeOption(if (item.cloud == null) R.drawable.ic_folder else R.drawable.ic_cloud, colors.primary, colors.onPrimary) { app.reveal(item) }
     else -> SwipeOption(if (hasFailed) R.drawable.ic_refresh else R.drawable.ic_play, status.upload, Color.White, resume)
   }
-  SwipeRow(main, SwipeOption(R.drawable.ic_close, colors.error, colors.onError) { store.remove(item.id) }, shape, modifier) {
+  SwipeRow(main, SwipeOption(R.drawable.ic_close, colors.error, colors.onError) { app.requestRemoval(item) }, shape, modifier) {
     Row(
       Modifier.touchCard(shape, stringResource(if (canPlay) R.string.play else if (hasFailed) R.string.try_again else R.string.more), stringResource(R.string.more), { hasMenu = true }) {
         if (canPlay) play(context, item)

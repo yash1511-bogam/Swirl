@@ -90,7 +90,7 @@ object Updates {
 
   suspend fun check(context: Context, prefs: Prefs): Result<Release?> = withContext(Dispatchers.IO) {
     runCatching {
-      val newest = newest(fetch()).takeIf { it != null && it.build > BuildConfig.VERSION_CODE }
+      val newest = newest(fetch())?.takeIf { isNewer(it, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
       prefs.update { copy(lastUpdateCheck = System.currentTimeMillis()) }
       // It may have been downloaded the last time Swirl was open.
       val isHere = newest != null && file(context, newest).exists()
@@ -130,9 +130,18 @@ object Updates {
   internal fun newest(json: String): Release? =
     EngineClient.json.decodeFromString(ListSerializer(Entry.serializer()), json).filter { !it.draft && !it.prerelease }.mapNotNull { entry ->
       val file = entry.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
-      val build = Regex("v?0\\.(\\d+)").matchEntire(entry.tag_name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-      Release("0.$build", build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
-    }.maxByOrNull { it.build }
+      // "v0.30", or "v0.30.001" for one that came after it.
+      val version = entry.tag_name.removePrefix("v")
+      val build = numbered.matchEntire(version)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+      Release(version, build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
+    }.maxWithOrNull(compareBy({ it.build }, { after(it.version) }))
+
+  private val numbered = Regex("0\\.(\\d+)(?:\\.(\\d+))?")
+
+  /** The last part of a version such as 0.30.001, and 0 for 0.30. */
+  private fun after(version: String) = numbered.matchEntire(version)?.groupValues?.get(2)?.toIntOrNull() ?: 0
+
+  internal fun isNewer(release: Release, version: String, build: Int) = release.build > build || release.build == build && after(release.version) > after(version)
 
   // Downloading it
 

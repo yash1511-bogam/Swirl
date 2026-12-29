@@ -84,6 +84,8 @@ class TransferStore(private val context: StoreContext) {
   }
 
   fun remove(ids: Collection<String>, deleteData: Boolean) = context.perform { call("torrent.remove", "ids" to ids, "deleteData" to deleteData) }
+  /** Along with everything they downloaded, on this device and in the cloud. */
+  fun removeWithFiles(ids: Collection<String>) = context.perform(R.string.couldnt_delete_everything) { call("torrent.remove", "ids" to ids, "deleteFiles" to true) }
   fun setPriority(ids: Collection<String>, priority: TransferPriority) = context.perform { call("torrent.setPriority", "ids" to ids, "priority" to priority.raw) }
   fun setSequential(ids: Collection<String>, on: Boolean) = context.perform { call("torrent.setSequential", "ids" to ids, "on" to on) }
   fun setLimits(id: String, download: Int?, upload: Int?) = context.perform { call("torrent.setLimits", "id" to id, "download" to download, "upload" to upload) }
@@ -199,6 +201,8 @@ class MediaStore(private val context: StoreContext) {
   fun resume(id: String) = simple("resume", id)
   fun retry(id: String) = simple("retry", id)
   fun remove(id: String) = simple("remove", id)
+  /** Along with its file in the cloud. */
+  fun removeWithFile(id: String) = context.perform(R.string.couldnt_delete_everything) { call("media.remove", "id" to id, "deleteFile" to true) }
   fun removeFinished() = context.perform { call("media.removeFinished") }
 
   suspend fun playUrl(id: String): PlayAddress = context.client.call(PlayAddress.serializer(), "media.playURL", "id" to id)

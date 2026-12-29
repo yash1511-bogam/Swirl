@@ -20,6 +20,8 @@ final class S3Drive: CloudDrive {
   private let endpoint: EndpointFinder
   /// Uploads larger than this are sent in parts of this size. S3's smallest is 5 MB.
   private let partSize: Int64
+  /// Backblaze keeps every version of a file. Deleting one by its name only hides it there, and it still takes up space.
+  private let keepsVersions: Bool
 
   convenience init(_ account: CloudAccount) {
     let bucket = account[.bucket]
@@ -47,6 +49,7 @@ final class S3Drive: CloudDrive {
     self.bucket = bucket
     self.endpoint = endpoint
     self.partSize = partSize
+    keepsVersions = account.provider == .backblaze
   }
 
   // MARK: Files
@@ -74,6 +77,7 @@ final class S3Drive: CloudDrive {
   }
 
   func delete(_ item: CloudItem) async throws {
+    if keepsVersions { return try await deleteEveryVersion(of: item) }
     guard item.isFolder else {
       try await send("DELETE", key: item.path)
       return
@@ -81,6 +85,32 @@ final class S3Drive: CloudDrive {
     var keys: [String] = []
     try await pages(prefix: item.path + "/", delimiter: nil) { keys += $0.all("Contents").compactMap { $0.text("Key") } }
     try await forEachConcurrently(keys) { try await self.send("DELETE", key: $0) }
+  }
+
+  /// Deletes files for good, along with older versions that would otherwise show up again in their place.
+  private func deleteEveryVersion(of item: CloudItem) async throws {
+    let prefix = item.isFolder ? item.path + "/" : item.path
+    var versions: [String: [String]] = [:]
+    var next: (key: String, version: String?)?
+    repeat {
+      var query = ["versions": "", "prefix": prefix]
+      query["key-marker"] = next?.key
+      query["version-id-marker"] = next?.version
+      let answer = try await send("GET", key: "", query: query)
+      guard let page = XMLElement.parse(answer.data) else { throw CloudError.busy }
+      // Newest first. What hides a file is listed like a version of it.
+      for entry in page.all("Version") + page.all("DeleteMarker") {
+        guard let key = entry.text("Key"), let id = entry.text("VersionId"), item.isFolder || key == item.path else { continue }
+        versions[key, default: []].append(id)
+      }
+      next = page.text("IsTruncated") == "true" ? page.text("NextKeyMarker").map { ($0, page.text("NextVersionIdMarker")) } : nil
+      // They're in order, so once other files follow, there are no more of this one.
+      if !item.isFolder, let key = next?.key, key != item.path { next = nil }
+    } while next != nil
+    // The newest goes last: if something fails on the way, no older one takes its place.
+    try await forEachConcurrently(Array(versions)) { key, ids in
+      for id in ids.reversed() { try await self.send("DELETE", key: key, query: ["versionId": id]) }
+    }
   }
 
   func read(_ item: CloudItem, range: Range<Int64>) async throws -> Data {

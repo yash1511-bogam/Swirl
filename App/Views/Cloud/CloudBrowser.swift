@@ -94,12 +94,13 @@ struct CloudBrowser: View {
   var body: some View {
     VStack(spacing: 0) {
       header
-      content
+      // A message is only as tall as its text. Without this, the header would move down to it in an empty folder.
+      content.frame(maxWidth: .infinity, maxHeight: .infinity)
       if !uploads.items(in: account.id).isEmpty { UploadList(account: account.id) }
     }
     .onAppear { open(cloud.shownFolder?.account == account.id ? cloud.shownFolder?.path ?? "" : "") }
     .onChange(of: cloud.shownFolder) { _, new in if let new, new.account == account.id { open(new.path) } }
-    .onChange(of: uploads.finished) { folder.reload(on: drive) }
+    .onChange(of: uploads.finished + cloud.changes) { folder.reload(on: drive) }
     .dropDestination(for: URL.self) { urls, _ in
       let files = urls.filter(\.isFileURL)
       uploads.add(files, to: CloudLocation(account: account.id, path: folder.path), on: drive)
@@ -170,7 +171,7 @@ struct CloudBrowser: View {
       }
     } else if shown.isEmpty {
       if folder.isLoading {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        ProgressView()
       } else if store.searchText.isEmpty {
         ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Downloads you save here appear in this folder. You can also drop files to upload them."))
       } else {
@@ -256,6 +257,15 @@ struct CloudBrowser: View {
   }
 }
 
+extension UTType {
+  /// Whether a file is video or sound by its name. macOS doesn't know all of the kinds that Swirl can play.
+  static func isPlayable(_ name: String) -> Bool {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return UTType(filenameExtension: ext)?.conforms(to: .audiovisualContent) == true
+      || ["mkv", "mka", "webm", "flv", "ogg", "ogv", "oga", "opus", "avi", "ts", "m2ts", "mts", "wmv", "wma", "mpg", "mpeg", "vob", "3gp", "divx", "rmvb", "ape"].contains(ext)
+  }
+}
+
 extension CloudItem {
   var icon: NSImage {
     NSWorkspace.shared.icon(for: isFolder ? .folder : UTType(filenameExtension: (name as NSString).pathExtension) ?? .data)
@@ -263,9 +273,7 @@ extension CloudItem {
 
   /// Video and sound, including kinds only other apps can play.
   var isPlayable: Bool {
-    guard !isFolder, (size ?? 0) > 0 else { return false }
-    let ext = (name as NSString).pathExtension.lowercased()
-    return UTType(filenameExtension: ext)?.conforms(to: .audiovisualContent) == true || ["mkv", "webm", "flv", "ogg", "opus", "avi", "ts", "m2ts"].contains(ext)
+    !isFolder && (size ?? 0) > 0 && UTType.isPlayable(name)
   }
 }
 

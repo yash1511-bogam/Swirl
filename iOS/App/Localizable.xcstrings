@@ -19569,66 +19569,66 @@
         }
       }
     },
-    "Finished files stay in your cloud storage. An unfinished one is removed from it." : {
+    "Finished files stay in your cloud storage unless you delete them too, which you can’t undo." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fertige Dateien bleiben in deinem Cloud-Speicher. Eine unfertige wird daraus entfernt."
+            "value" : "Fertige Dateien bleiben in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los archivos terminados se quedan en tu almacenamiento en la nube. El que esté sin terminar se elimina de él."
+            "value" : "Los archivos terminados se quedan en tu almacenamiento en la nube, salvo que también los elimines. Eso no se puede deshacer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les fichiers terminés restent dans votre stockage cloud. Un fichier inachevé en est supprimé."
+            "value" : "Les fichiers terminés restent dans votre stockage cloud, sauf si vous les supprimez aussi, ce qui est irréversible."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी। अधूरी फ़ाइल वहाँ से हटा दी जाएगी।"
+            "value" : "पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी, जब तक आप उन्हें भी न हटाएँ। उसे वापस नहीं किया जा सकता।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I file completati restano nel tuo spazio cloud. Quello incompleto viene rimosso."
+            "value" : "I file completati restano nel tuo spazio cloud, a meno che non elimini anche quelli. L’eliminazione non può essere annullata."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完了したファイルはクラウドストレージに残ります。未完了のファイルは削除されます。"
+            "value" : "完了したファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "완료된 파일은 클라우드 저장 공간에 남습니다. 완료되지 않은 파일은 제거됩니다."
+            "value" : "완료된 파일은 함께 삭제하지 않는 한 클라우드 저장 공간에 남습니다. 삭제는 취소할 수 없습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os arquivos concluídos ficam no seu armazenamento na nuvem. Um arquivo incompleto é removido."
+            "value" : "Os arquivos concluídos ficam no seu armazenamento na nuvem, a menos que você também os apague. Não é possível desfazer isso."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Готовые файлы останутся в облачном хранилище. Незавершенный будет удален."
+            "value" : "Готовые файлы останутся в вашем облачном хранилище, если не удалить и их. Удаление нельзя отменить."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已完成的文件会保留在你的云存储中。未完成的文件将从中移除。"
+            "value" : "已完成的文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。"
           }
         }
       }
@@ -26197,6 +26197,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更多手势"
+          }
+        }
+      }
+    },
+    "More than one file there could be “%@”. Delete the right one in Cloud Storage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere Dateien dort könnten „%@“ sein. Lösche die richtige unter „Cloud-Speicher“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allí hay más de un archivo que podría ser «%@». Elimina el correcto en Almacenamiento en la nube."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plusieurs fichiers pourraient être « %@ ». Supprimez le bon dans Stockage cloud."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वहाँ एक से ज़्यादा फ़ाइलें “%@” हो सकती हैं। सही फ़ाइल को क्लाउड स्टोरेज में हटाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più di un file potrebbe essere “%@”. Elimina quello giusto in Spazio cloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に当てはまるファイルが複数あります。クラウドストレージで正しいものを削除してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’일 수 있는 파일이 둘 이상입니다. 클라우드 저장 공간에서 올바른 파일을 삭제하십시오."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais de um arquivo pode ser “%@”. Apague o correto em Armazenamento na Nuvem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлом «%@» могут быть несколько файлов. Удалите нужный в разделе облачного хранилища."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有多个文件可能是“%@”。请在云存储中删除正确的那个。"
           }
         }
       }
@@ -44127,6 +44191,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "系统"
+          }
+        }
+      }
+    },
+    "The file stays in your cloud storage unless you delete it too, which you can’t undo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei bleibt in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo se queda en tu almacenamiento en la nube, salvo que también lo elimines. Eso no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier reste dans votre stockage cloud, sauf si vous le supprimez aussi, ce qui est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल आपके क्लाउड स्टोरेज में रहेगी, जब तक आप उसे भी न हटाएँ। उसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file resta nel tuo spazio cloud, a meno che non elimini anche quello. L’eliminazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルは、一緒に削除しない限りクラウドストレージに残ります。削除は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일은 함께 삭제하지 않는 한 클라우드 저장 공간에 남습니다. 삭제는 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O arquivo fica no seu armazenamento na nuvem, a menos que você também o apague. Não é possível desfazer isso."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл останется в вашем облачном хранилище, если не удалить и его. Удаление нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。"
+          }
+        }
+      }
+    },
+    "The files are deleted from this device and from your cloud storage. You can’t undo this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien werden von diesem Gerät und aus deinem Cloud-Speicher gelöscht. Dies kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos se eliminan de este dispositivo y de tu almacenamiento en la nube. No se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sont supprimés de cet appareil et de votre stockage cloud. Cette action est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइलें इस डिवाइस और आपके क्लाउड स्टोरेज से हट जाएँगी। इसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file vengono eliminati da questo dispositivo e dal tuo spazio cloud. L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルはこのデバイスとクラウドストレージから削除されます。この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 이 기기와 클라우드 저장 공간에서 삭제됩니다. 이 동작은 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos são apagados deste dispositivo e do seu armazenamento na nuvem. Não é possível desfazer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы удаляются с этого устройства и из облачного хранилища. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件将从此设备和云存储中删除。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "The files are deleted from your cloud storage right away. You can’t undo this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien werden sofort aus deinem Cloud-Speicher gelöscht. Dies kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos se eliminan de tu almacenamiento en la nube de inmediato. No se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sont supprimés immédiatement de votre stockage cloud. Cette action est irréversible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइलें आपके क्लाउड स्टोरेज से तुरंत हट जाएँगी। इसे वापस नहीं किया जा सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file vengono eliminati subito dal tuo spazio cloud. L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルはクラウドストレージからすぐに削除されます。この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 클라우드 저장 공간에서 즉시 삭제됩니다. 이 동작은 취소할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos são apagados do seu armazenamento na nuvem imediatamente. Não é possível desfazer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы сразу удаляются из вашего облачного хранилища. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件将立即从云存储中删除。此操作无法撤销。"
           }
         }
       }

@@ -362,7 +362,7 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
     item.state == MediaItem.State.finished -> SwipeOption(R.drawable.ic_play, colors.primary, colors.onPrimary) { play(context, item) }
     else -> SwipeOption(if (item.state == MediaItem.State.failed) R.drawable.ic_refresh else R.drawable.ic_play, colors.primary, colors.onPrimary, resume)
   }
-  SwipeRow(main, SwipeOption(R.drawable.ic_close, colors.error, colors.onError) { store.remove(item.id) }, MaterialTheme.shapes.extraLarge, modifier) {
+  SwipeRow(main, SwipeOption(R.drawable.ic_close, colors.error, colors.onError) { app.requestRemoval(item) }, MaterialTheme.shapes.extraLarge, modifier) {
     Row(
       Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(card)
         .combinedClickable(onLongClick = { hasMenu = true }) { if (canPlay) play(context, item) else hasMenu = true }.padding(12.dp),
@@ -404,6 +404,6 @@ internal fun MediaMenu(app: AppModel, item: MediaItem, isOpen: Boolean, canPlay:
     item(R.drawable.ic_link, stringResource(R.string.copy_link)) { app.copy(item.url) }
     item(R.drawable.ic_web, stringResource(R.string.open_in_browser)) { Folders.start(context, Intent(Intent.ACTION_VIEW, item.url.toUri())) }
     HorizontalDivider()
-    item(R.drawable.ic_close, stringResource(R.string.remove_from_list), MaterialTheme.colorScheme.error) { store.remove(item.id) }
+    item(R.drawable.ic_close, stringResource(R.string.remove_from_list), MaterialTheme.colorScheme.error) { app.requestRemoval(item) }
   }
 }

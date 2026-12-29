@@ -241,7 +241,10 @@
   </plurals>
   <string name="remove_keep">डाउनलोड की गई फ़ाइलें वहीं रहेंगी। आप टोरेंट बाद में फिर जोड़ सकते हैं।</string>
   <string name="remove_delete">डाउनलोड की गई फ़ाइलें इस डिवाइस से मिटा दी जाएँगी। इसे पहले जैसा नहीं किया जा सकता।</string>
-  <string name="remove_cloud">पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी। अधूरी फ़ाइल वहाँ से हटा दी जाएगी।</string>
+  <string name="remove_cloud">पूरी हो चुकी फ़ाइलें आपके क्लाउड स्टोरेज में रहेंगी, जब तक आप उन्हें भी न हटाएँ। उसे वापस नहीं किया जा सकता।</string>
+  <string name="remove_cloud_delete">फ़ाइलें आपके क्लाउड स्टोरेज से तुरंत हट जाएँगी। इसे वापस नहीं किया जा सकता।</string>
+  <string name="remove_mixed_delete">फ़ाइलें इस डिवाइस और आपके क्लाउड स्टोरेज से हट जाएँगी। इसे वापस नहीं किया जा सकता।</string>
+  <string name="remove_media_cloud">फ़ाइल आपके क्लाउड स्टोरेज में रहेगी, जब तक आप उसे भी न हटाएँ। उसे वापस नहीं किया जा सकता।</string>
   <string name="general">सामान्य</string>
   <string name="peers">पीयर</string>
   <string name="pieces">पीस</string>

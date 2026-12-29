@@ -13,7 +13,7 @@ number="${1:?Usage: $0 <build-number> [output-folder]}"
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 work="$root/build/ci-ios"
 output="${2:-$work/output}"
-version="0.$number"
+version=$("$root/Scripts/version.sh" "$number")
 name="Swirl-$version-ios.ipa"
 rm -rf "$work/staging" "$output"
 mkdir -p "$output"

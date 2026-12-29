@@ -150,6 +150,15 @@ public enum CloudPath {
     }
   }
 
+  /// Whether `available` could have made this name out of the other one, which includes leaving it as it is.
+  public static func isAvailable(_ name: String, insteadOf wanted: String) -> Bool {
+    guard name.lowercased() != wanted.lowercased() else { return true }
+    let ext = (wanted as NSString).pathExtension, end = ext.isEmpty ? "" : "." + ext
+    let start = (ext.isEmpty ? wanted : (wanted as NSString).deletingPathExtension) + " "
+    guard name.hasPrefix(start), name.hasSuffix(end), name.count > start.count + end.count else { return false }
+    return Int(name.dropFirst(start.count).dropLast(end.count)).map { $0 > 1 } ?? false
+  }
+
   /// Escapes everything but the characters no service treats specially.
   static func escape(_ text: String, keepingSlashes: Bool = true) -> String {
     var out = ""

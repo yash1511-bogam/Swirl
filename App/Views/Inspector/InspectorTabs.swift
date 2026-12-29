@@ -220,7 +220,7 @@ private struct FileRow: View {
 
 extension FileSnapshot {
   var type: UTType? { UTType(filenameExtension: (name as NSString).pathExtension) }
-  var isPlayable: Bool { type?.conforms(to: .audiovisualContent) ?? false }
+  var isPlayable: Bool { UTType.isPlayable(name) }
   var symbol: String {
     guard let type else { return "document" }
     if type.conforms(to: .movie) { return "film" }

@@ -103,9 +103,27 @@ final class SimulatedS3: SimulatedServices.Service {
   private struct State {
     var files: [String: Data] = [:]
     var uploads: [String: (key: String, parts: [Int: Data])] = [:]
+    /// Every version of each file, the newest first, and nil for what hides one.
+    var versions: [String: [(id: String, data: Data?)]] = [:]
+    var count = 0
+    mutating func save(_ key: String, _ data: Data?) {
+      files[key] = data
+      count += 1
+      versions[key, default: []].insert(("v\(count)", data), at: 0)
+    }
   }
   private let state = Mutex(State())
+  private let host: String
+  /// Like Backblaze, which only hides a file that's deleted by its name.
+  private let keepsVersions: Bool
   var unfinishedUploads: Int { state.withLock { $0.uploads.count } }
+  /// How much is stored, seen or not.
+  var storedVersions: Int { state.withLock { $0.versions.values.reduce(0) { $0 + $1.count } } }
+
+  init(host: String = "s3.test", keepsVersions: Bool = false) {
+    self.host = host
+    self.keepsVersions = keepsVersions
+  }
 
   func answer(_ call: SimulatedServices.Call) -> SimulatedServices.Answer {
     func problem(_ code: String, _ status: Int) -> SimulatedServices.Answer { .xml("<Error><Code>\(code)</Code><Message>\(code)</Message></Error>", status) }
@@ -114,7 +132,7 @@ final class SimulatedS3: SimulatedServices.Service {
     signed = signed.filter { call["Authorization"].contains($0.key) }
     let time = (try? Date(call["x-amz-date"], strategy: .iso8601.dateSeparator(.omitted).timeSeparator(.omitted))) ?? .distantPast
     let expected = try? S3Signer(keyID: "key", secret: "good", region: "auto").request(
-      call.method, endpoint: URL(string: "https://s3.test")!, path: call.path, query: call.query, headers: signed, date: time)
+      call.method, endpoint: URL(string: "https://\(host)")!, path: call.path, query: call.query, headers: signed, date: time)
     guard abs(time.timeIntervalSinceNow) < 900 else { return problem("RequestTimeTooSkewed", 403) }
     guard expected?.value(forHTTPHeaderField: "Authorization") == call["Authorization"] else { return problem("SignatureDoesNotMatch", 403) }
     if !call.body.isEmpty, call["content-md5"] != md5(call.body) { return problem("BadDigest", 400) }
@@ -127,6 +145,19 @@ final class SimulatedS3: SimulatedServices.Service {
       case "GET" where key.isEmpty && query["uploads"] != nil:
         let list = state.uploads.filter { $0.value.key.hasPrefix(query["prefix"] ?? "") }
         return .xml("<R>" + list.map { "<Upload><Key>\(escapeXML($0.value.key))</Key><UploadId>\($0.key)</UploadId></Upload>" }.joined() + "</R>")
+      case "GET" where key.isEmpty && query["versions"] != nil:
+        guard keepsVersions else { return problem("NotImplemented", 501) }
+        let rows = state.versions.filter { $0.key.hasPrefix(query["prefix"] ?? "") }.sorted { $0.key < $1.key }.flatMap { key, all in all.map { (key, $0) } }
+        let marker = (query["key-marker"] ?? "", query["version-id-marker"] ?? "")
+        let start = (rows.firstIndex { $0.0 == marker.0 && $0.1.id == marker.1 } ?? -1) + 1, page = rows.dropFirst(start).prefix(2)
+        let more = start + 2 < rows.count
+        return .xml(
+          "<ListVersionsResult>" + page.map { key, version in
+            let kind = version.data == nil ? "DeleteMarker" : "Version"
+            return "<\(kind)><Key>\(escapeXML(key))</Key><VersionId>\(version.id)</VersionId></\(kind)>"
+          }.joined() + "<IsTruncated>\(more)</IsTruncated>"
+            + (more ? "<NextKeyMarker>\(escapeXML(page.last!.0))</NextKeyMarker><NextVersionIdMarker>\(page.last!.1.id)</NextVersionIdMarker>" : "")
+            + "</ListVersionsResult>")
       case "GET" where key.isEmpty:
         // Two at a time, so asking for the next page is part of the test.
         let all = listing(Array(state.files.keys), prefix: query["prefix"] ?? "", delimiter: query["delimiter"])
@@ -153,17 +184,21 @@ final class SimulatedS3: SimulatedServices.Service {
           if number != numbers.last, data.count < 5 * 1_048_576 { return problem("EntityTooSmall", 400) }
         }
         guard numbers == Array(1...numbers.count) else { return problem("InvalidPartOrder", 400) }
-        state.files[key] = numbers.reduce(into: Data()) { $0 += upload.parts[$1]! }
+        state.save(key, numbers.reduce(into: Data()) { $0 += upload.parts[$1]! })
         state.uploads[query["uploadId"]!] = nil
         return .xml("<CompleteMultipartUploadResult/>")
       case "PUT":
-        state.files[key] = call.body
+        state.save(key, call.body)
         return .init()
+      case "DELETE" where query["versionId"] != nil:
+        state.versions[key]?.removeAll { $0.id == query["versionId"] }
+        state.files[key] = state.versions[key]?.first?.data
+        return .init(status: 204)
       case "DELETE" where query["uploadId"] != nil:
         state.uploads[query["uploadId"]!] = nil
         return .init(status: 204)
       case "DELETE":
-        state.files[key] = nil
+        if keepsVersions { state.save(key, nil) } else { state.files[key] = nil }
         return .init(status: 204)
       default: return problem("MethodNotAllowed", 405)
       }

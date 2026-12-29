@@ -61,6 +61,15 @@ class ListsTest {
     assertNull(Updates.newest("[]"))
   }
 
+  @Test fun aVersionInBetweenIsNewerThanTheOneBefore() {
+    fun release(tag: String) = """{"tag_name":"$tag","assets":[{"name":"Swirl.apk","browser_download_url":"https://example.org/$tag"}]}"""
+    val between = Updates.newest("[${release("v0.20")},${release("v0.21")},${release("v0.21.001")}]")!!
+    assertEquals("0.21.001", between.version)
+    assertTrue(Updates.isNewer(between, "0.21", 21))
+    assertFalse(Updates.isNewer(between, "0.21.001", 22))
+    assertTrue(Updates.isNewer(Updates.newest("[${release("v0.21.001")},${release("v0.23")}]")!!, "0.21.001", 22))
+  }
+
   @Test fun aReleaseSaysWhatItsFileHasToBe() {
     val release = Updates.newest("""[{"tag_name":"v0.30","assets":[{"name":"Swirl.apk","size":58625335,"digest":"sha256:AB12","browser_download_url":"https://example.org/Swirl.apk"}]}]""")
     assertEquals(58_625_335L, release?.size)

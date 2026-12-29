@@ -233,7 +233,10 @@
   </plurals>
   <string name="remove_keep">已下载的文件会保留在原处。你以后可以重新添加种子。</string>
   <string name="remove_delete">已下载的文件会从此设备上删除。此操作无法撤销。</string>
-  <string name="remove_cloud">已完成的文件会保留在你的云存储中。未完成的文件将从中移除。</string>
+  <string name="remove_cloud">已完成的文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。</string>
+  <string name="remove_cloud_delete">文件将立即从云存储中删除。此操作无法撤销。</string>
+  <string name="remove_mixed_delete">文件将从此设备和云存储中删除。此操作无法撤销。</string>
+  <string name="remove_media_cloud">文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。</string>
   <string name="general">通用</string>
   <string name="peers">用户</string>
   <string name="pieces">区块</string>

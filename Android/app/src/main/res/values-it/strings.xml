@@ -249,7 +249,10 @@
   </plurals>
   <string name="remove_keep">I file scaricati restano dove sono. Potrai aggiungere di nuovo il torrent in seguito.</string>
   <string name="remove_delete">I file scaricati vengono eliminati da questo dispositivo. Non puoi annullare questa azione.</string>
-  <string name="remove_cloud">I file completati restano nel tuo spazio cloud. Quello incompleto viene rimosso.</string>
+  <string name="remove_cloud">I file completati restano nel tuo spazio cloud, a meno che non elimini anche quelli. L’eliminazione non può essere annullata.</string>
+  <string name="remove_cloud_delete">I file vengono eliminati subito dal tuo spazio cloud. L’operazione non può essere annullata.</string>
+  <string name="remove_mixed_delete">I file vengono eliminati da questo dispositivo e dal tuo spazio cloud. L’operazione non può essere annullata.</string>
+  <string name="remove_media_cloud">Il file resta nel tuo spazio cloud, a meno che non elimini anche quello. L’eliminazione non può essere annullata.</string>
   <string name="general">Generali</string>
   <string name="peers">Peer</string>
   <string name="pieces">Parti</string>

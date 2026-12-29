@@ -504,7 +504,6 @@ private struct PrivacySettings: View {
 private struct AppearanceSettings: View {
   @Environment(AppSettings.self) private var settings
   @AppStorage("showsSidebarPanel") private var showsSidebar = true
-  @AppStorage("showsInspectorPanel") private var showsInspector = true
 
   var body: some View {
     @Bindable var settings = settings
@@ -520,7 +519,6 @@ private struct AppearanceSettings: View {
       }
       CardSection("Main Window") {
         Toggle("Show sidebar", isOn: $showsSidebar)
-        Toggle("Show inspector", isOn: $showsInspector)
         Toggle("Compact transfer list", isOn: $settings.compactRows)
       }
       CardSection("Menu Bar and Dock") {

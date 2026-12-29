@@ -143,7 +143,7 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
     }
     Group {
       act(R.drawable.ic_delete, app.getString(R.string.remove_dots), true) { run { app.requestRemoval(ids) } }
-      if (!isInCloud) act(R.drawable.ic_delete, app.getString(R.string.remove_and_delete_dots), true) { run { app.requestRemoval(ids, true) } }
+      act(R.drawable.ic_delete, app.getString(R.string.remove_and_delete_dots), true) { run { app.requestRemoval(ids, true) } }
     }
   }
   renaming?.let { name ->

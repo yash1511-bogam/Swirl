@@ -5,6 +5,9 @@ public protocol TorrentDestination: Sendable {
   /// Starts a file, or continues it from a checkpoint.
   /// - Parameter path: The folders it's in, starting with the torrent's own, and its name.
   func open(_ path: [String], size: Int64, resuming checkpoint: Data?) async throws -> any TorrentFileSink
+  /// Deletes a file that arrived earlier. One that's gone already is fine.
+  /// - Parameter place: What its sink said about where it is, or nil if it arrived before that was noted.
+  func delete(_ path: [String], size: Int64, place: String?) async throws
 }
 
 /// Takes one file from its first byte to its last.
@@ -17,6 +20,8 @@ public protocol TorrentFileSink: Sendable {
   func cancel() async
   /// What's needed to continue later, if that's possible.
   func checkpoint() async -> Data?
+  /// Where the file is, which can be another name than the one that was asked for.
+  var place: String { get }
 }
 
 /// What a torrent's content is kept in.
@@ -45,6 +50,8 @@ struct StreamProgress: Codable, Sendable, Equatable {
   var finished: Set<Int> = []
   var current: Int?
   var checkpoint: Data?
+  /// Where the finished ones are. Files from before this was noted aren't in it.
+  var places: [Int: String]?
 }
 
 /// Sends a torrent's files somewhere else while it downloads, without writing any of it to this Mac.
@@ -78,6 +85,8 @@ actor StreamingStorage: TorrentStorage {
   private var file: Int?
   private var position: Int64 = 0
   private var sink: (any TorrentFileSink)?
+  /// What sent the current file before it was stopped.
+  private var idleSink: (any TorrentFileSink)?
   /// Blocks of pieces that aren't complete, and complete ones that weren't sent yet.
   private var pieces: [Int: Data] = [:]
   private var verified: Set<Int> = []
@@ -114,6 +123,7 @@ actor StreamingStorage: TorrentStorage {
     pieces = [:]
     verified = []
     sink = nil
+    idleSink = nil
     self.wanted = wanted
     do {
       try await openNext(current)
@@ -135,18 +145,17 @@ actor StreamingStorage: TorrentStorage {
     file = nil
     while let next = (progress.current.flatMap { wanted.contains($0) ? $0 : nil }) ?? nextFile {
       let checkpoint = progress.current == next ? progress.checkpoint : nil
-      let path = isMultiFile ? [name] + paths[next] : paths[next]
       let size = layout.files[next].length
-      let sink = try await destination.open(path, size: size, resuming: checkpoint)
+      let sink = try await destination.open(path(of: next), size: size, resuming: checkpoint)
       guard generation == current else { return }
       if size == 0 {
         try await sink.finish()
-        progress.finished.insert(next)
+        arrived(next, at: sink.place)
         continue
       }
       let start = await sink.start
       guard generation == current else { return }
-      if progress.current != next { progress = StreamProgress(finished: progress.finished, current: next) }
+      if progress.current != next { progress = StreamProgress(finished: progress.finished, current: next, places: progress.places) }
       self.sink = sink
       file = next
       position = min(start, size)
@@ -154,6 +163,12 @@ actor StreamingStorage: TorrentStorage {
     }
     progress.current = nil
     progress.checkpoint = nil
+  }
+
+  private func path(of index: Int) -> [String] { isMultiFile ? [name] + paths[index] : paths[index] }
+
+  private func arrived(_ index: Int, at place: String) {
+    progress = StreamProgress(finished: progress.finished.union([index]), places: (progress.places ?? [:]).merging([index: place]) { $1 })
   }
 
   private var nextFile: Int? { wanted.subtracting(progress.finished).min() }
@@ -239,7 +254,7 @@ actor StreamingStorage: TorrentStorage {
       if position == length {
         try await sink.finish()
         guard generation == current else { return }
-        progress = StreamProgress(finished: progress.finished.union([file]))
+        arrived(file, at: sink.place)
         self.sink = nil
         try await openNext(current)
         guard generation == current else { return }
@@ -259,6 +274,7 @@ actor StreamingStorage: TorrentStorage {
     await remember()
     guard generation == current else { return }
     generation += 1
+    idleSink = sink
     sink = nil
     pieces = [:]
     verified = []
@@ -303,6 +319,7 @@ actor StreamingStorage: TorrentStorage {
     generation += 1
     sending?.cancel()
     sending = nil
+    if let sink { idleSink = sink }
     sink = nil
     pieces = [:]
     verified = []
@@ -313,10 +330,27 @@ actor StreamingStorage: TorrentStorage {
     generation += 1
     sending?.cancel()
     sending = nil
-    if let sink { await sink.cancel() }
+    if let sink = sink ?? idleSink {
+      await sink.cancel()
+    } else if let index = progress.current, let checkpoint = progress.checkpoint, layout.files.indices.contains(index) {
+      // It was sent before the app was last opened.
+      await (try? destination.open(path(of: index), size: layout.files[index].length, resuming: checkpoint))?.cancel()
+    }
+    progress.current = nil
+    progress.checkpoint = nil
     sink = nil
+    idleSink = nil
     pieces = [:]
     verified = []
+  }
+
+  /// Deletes the finished files from where they were sent. If that fails, the ones that are left are still known.
+  func deleteFinished() async throws {
+    for index in progress.finished.sorted() where layout.files.indices.contains(index) {
+      try await destination.delete(path(of: index), size: layout.files[index].length, place: progress.places?[index])
+      progress.finished.remove(index)
+      progress.places?[index] = nil
+    }
   }
 
   // MARK: Things that only make sense on a disk

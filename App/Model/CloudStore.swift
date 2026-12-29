@@ -14,6 +14,9 @@ final class CloudStore {
   /// The folder to show in the browser, for when something else wants to point at it.
   var shownFolder: CloudLocation?
 
+  /// Goes up when files were deleted elsewhere in the app, so the browser knows to look again.
+  var changes = 0
+
   /// The connections and services whose details are open, by their `id`.
   var openForms: Set<String> = []
 
@@ -141,9 +144,33 @@ struct CloudTorrentDestination: TorrentDestination {
     return Sink(writer: writer, path: target)
   }
 
+  func delete(_ path: [String], size: Int64, place: String?) async throws {
+    let target = place ?? path.reduce(folder, CloudPath.join), parent = CloudPath.parent(target)
+    let items: [CloudItem]
+    do { items = try await drive.list(parent).filter { !$0.isFolder } } catch CloudError.notFound { return }
+    var found = items.filter { $0.path == target }
+    if place == nil {
+      // From before its place was noted. If the name was taken then, the file got a number, and the one with the name
+      // is someone else's. Only a file that can't be mistaken for another one is deleted.
+      found = items.filter { $0.size == size && CloudPath.isAvailable($0.name, insteadOf: CloudPath.name(target)) }
+      if found.count > 1 { throw CloudError.unclearFile(CloudPath.name(target)) }
+    }
+    for item in found { do { try await drive.delete(item) } catch CloudError.notFound {} }
+    // The torrent's own folders go with their last file. On some services they'd stay behind, empty.
+    var inside = parent
+    for _ in path.dropLast() {
+      guard (try? await drive.list(inside))?.isEmpty == true,
+        let empty = (try? await drive.list(CloudPath.parent(inside)))?.first(where: { $0.isFolder && $0.path == inside })
+      else { break }
+      do { try await drive.delete(empty) } catch { break }
+      inside = CloudPath.parent(inside)
+    }
+  }
+
   private struct Sink: TorrentFileSink {
     let writer: any CloudWriter
     let path: String
+    var place: String { path }
     var start: Int64 { get async { await writer.start } }
     func write(_ data: Data) async throws { try await writer.write(data) }
     func finish() async throws { try await writer.finish() }

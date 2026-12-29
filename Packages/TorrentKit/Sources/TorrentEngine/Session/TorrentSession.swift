@@ -296,6 +296,10 @@ public actor TorrentSession {
     requestQueueUpdate()
   }
 
+  /// Deletes what a transfer sent to its destination, such as cloud storage. The transfer itself stays, so that this can
+  /// be tried again if it fails.
+  public func deleteSentFiles(of id: TorrentID) async throws { try await controllers[id]?.deleteSentFiles() }
+
   private static func contentExists(info: TorrentInfo, saveDirectory: URL) async -> Bool {
     let url = info.isMultiFile ? saveDirectory.appending(path: info.name) : saveDirectory.appending(path: info.files[0].name)
     return FileManager.default.fileExists(atPath: url.path)

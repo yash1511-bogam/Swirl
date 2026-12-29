@@ -29,6 +29,8 @@ public enum CloudError: Error, Codable, Sendable, Equatable {
   case storageFull
   case notFound(String)
   case alreadyExists(String)
+  /// More than one file could be the one that's meant.
+  case unclearFile(String)
   case invalidName
   case fileTooLarge
   /// The service has to know a large file's size before it starts, and it isn't known.
@@ -99,6 +101,7 @@ extension CloudError: LocalizedError {
       String(localized: "This private key couldn’t be read. Paste the whole key, including its first and last lines. If it has a passphrase, enter that as the password.")
     case .storageFull: String(localized: "There’s no space left in this storage, or it has reached its limit.")
     case .notFound(let name): String(localized: "“\(name)” no longer exists.")
+    case .unclearFile(let name): String(localized: "More than one file there could be “\(name)”. Delete the right one in Cloud Storage.")
     case .alreadyExists(let name): String(localized: "There’s already something named “\(name)” here.")
     case .invalidName: String(localized: "This name can’t be used. Names can’t be empty, very long or contain a slash.")
     case .fileTooLarge: String(localized: "This file is larger than the service allows.")

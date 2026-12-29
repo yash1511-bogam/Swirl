@@ -60,6 +60,8 @@ private struct MediaRow: View {
   @Environment(MediaStore.self) private var media
   @Environment(\.openWindow) private var openWindow
   @State private var isHovered = false
+  @State private var isRemoving = false
+  @State private var problem: String?
   let item: MediaItem
 
   var body: some View {
@@ -93,6 +95,27 @@ private struct MediaRow: View {
     .onHover { isHovered = $0 }
     .onTapGesture(count: 2, perform: play)
     .contextMenu { menu }
+    .confirmationDialog("Remove “\(item.title)”?", isPresented: $isRemoving) {
+      Button("Remove from List", role: .destructive) { media.remove(item.id) }
+      Button("Remove and Delete Data") { removeWithFile() }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("The file stays in your cloud storage unless you delete it too, which you can’t undo.")
+    }
+    .alert("Couldn’t Delete Everything", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+      Button("OK") {}
+    } message: {
+      Text(problem ?? "")
+    }
+  }
+
+  /// What went to the cloud can be deleted there, too, so that's asked first.
+  private func remove() {
+    if item.state == .finished, item.cloud != nil { isRemoving = true } else { media.remove(item.id) }
+  }
+
+  private func removeWithFile() {
+    Task { do { try await media.removeWithFile(item.id) } catch { problem = error.localizedDescription } }
   }
 
   @ViewBuilder private var buttons: some View {
@@ -108,7 +131,7 @@ private struct MediaRow: View {
       if item.canPlay { playButton }
       Button("Pause", systemImage: "pause.circle") { media.pause(item.id) }.help("Pause")
     }
-    Button("Remove from List", systemImage: "xmark.circle") { media.remove(item.id) }.help("Remove from List")
+    Button("Remove from List", systemImage: "xmark.circle", action: remove).help("Remove from List")
   }
 
   @ViewBuilder private var menu: some View {
@@ -134,7 +157,7 @@ private struct MediaRow: View {
       Button("Open in Browser", systemImage: "safari") { NSWorkspace.shared.open(url) }
     }
     Divider()
-    Button("Remove from List", systemImage: "xmark", role: .destructive) { media.remove(item.id) }
+    Button("Remove from List", systemImage: "xmark", role: .destructive, action: remove)
   }
 
   private var playButton: some View {

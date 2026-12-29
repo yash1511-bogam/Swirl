@@ -249,7 +249,10 @@
   </plurals>
   <string name="remove_keep">Les fichiers téléchargés restent à leur emplacement. Vous pourrez ajouter de nouveau le torrent plus tard.</string>
   <string name="remove_delete">Les fichiers téléchargés sont supprimés de cet appareil. Cette action est irréversible.</string>
-  <string name="remove_cloud">Les fichiers terminés restent dans votre stockage cloud. Un fichier inachevé en est supprimé.</string>
+  <string name="remove_cloud">Les fichiers terminés restent dans votre stockage cloud, sauf si vous les supprimez aussi, ce qui est irréversible.</string>
+  <string name="remove_cloud_delete">Les fichiers sont supprimés immédiatement de votre stockage cloud. Cette action est irréversible.</string>
+  <string name="remove_mixed_delete">Les fichiers sont supprimés de cet appareil et de votre stockage cloud. Cette action est irréversible.</string>
+  <string name="remove_media_cloud">Le fichier reste dans votre stockage cloud, sauf si vous le supprimez aussi, ce qui est irréversible.</string>
   <string name="general">Général</string>
   <string name="peers">Pairs</string>
   <string name="pieces">Pièces</string>

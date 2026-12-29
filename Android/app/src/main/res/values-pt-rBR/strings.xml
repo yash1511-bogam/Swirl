@@ -249,7 +249,10 @@
   </plurals>
   <string name="remove_keep">Os arquivos baixados permanecem onde estão. Você pode adicionar o torrent de novo depois.</string>
   <string name="remove_delete">Os arquivos baixados são apagados deste aparelho. Não é possível desfazer.</string>
-  <string name="remove_cloud">Os arquivos concluídos ficam no seu armazenamento na nuvem. Um arquivo incompleto é removido.</string>
+  <string name="remove_cloud">Os arquivos concluídos ficam no seu armazenamento na nuvem, a menos que você também os apague. Não é possível desfazer isso.</string>
+  <string name="remove_cloud_delete">Os arquivos são apagados do seu armazenamento na nuvem imediatamente. Não é possível desfazer.</string>
+  <string name="remove_mixed_delete">Os arquivos são apagados deste dispositivo e do seu armazenamento na nuvem. Não é possível desfazer.</string>
+  <string name="remove_media_cloud">O arquivo fica no seu armazenamento na nuvem, a menos que você também o apague. Não é possível desfazer isso.</string>
   <string name="general">Geral</string>
   <string name="peers">Peers</string>
   <string name="pieces">Partes</string>

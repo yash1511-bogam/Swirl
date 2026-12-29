@@ -166,6 +166,7 @@ struct MediaPlayerView: View {
 /// Plays a file from cloud storage, fetching only the part that's being played and a little ahead.
 struct CloudPlayerView: View {
   @Environment(CloudStore.self) private var cloud
+  @Environment(MediaStore.self) private var media
   let location: CloudLocation
   let size: Int64?
   let name: String
@@ -174,6 +175,7 @@ struct CloudPlayerView: View {
   @State private var problem: String?
   /// It arrives fine, but macOS doesn't know the format.
   @State private var needsOtherApp = false
+  @State private var wrapped = WrappedMedia()
   @State private var isBuffering = true
   @State private var attempt = 0
 
@@ -181,7 +183,12 @@ struct CloudPlayerView: View {
     ZStack {
       Color.black.ignoresSafeArea()
       if let player { PlayerSurface(player: player).ignoresSafeArea() }
-      if needsOtherApp {
+      if wrapped.isAsking, problem == nil {
+        ConversionQuestion(convert: {
+          wrapped.allowConversion()
+          attempt += 1
+        }, playElsewhere: openInOtherApp)
+      } else if needsOtherApp {
         ContentUnavailableView {
           Label("Can’t Play This Format", systemImage: "play.rectangle")
         } description: {
@@ -225,13 +232,17 @@ struct CloudPlayerView: View {
       player?.pause()
       player?.replaceCurrentItem(with: nil)
       player = nil
-      if let address { Task { await cloud.playback.stop(address) } }
+      Task {
+        await wrapped.stop()
+        if let address { await cloud.playback.stop(address) }
+      }
     }
   }
 
   private func play() async {
     let position = player?.currentTime()
     problem = nil
+    needsOtherApp = false
     isBuffering = true
     do {
       await cloud.load()
@@ -241,12 +252,17 @@ struct CloudPlayerView: View {
       if let address { await cloud.playback.stop(address) }
       let address = try await cloud.playback.address(for: CloudItem(path: location.path, isFolder: false, size: size), on: drive)
       self.address = address
-      let asset = AVURLAsset(url: address)
-      guard (try? await asset.load(.isPlayable)) == true else {
+      var asset: AVURLAsset? = AVURLAsset(url: address)
+      if (try? await asset?.load(.isPlayable)) != true {
         if let reason = await cloud.playback.problem(at: address) { throw reason }
-        needsOtherApp = true
-        return
+        do { asset = try await wrapped.asset(for: address, from: media) } catch {
+          try Task.checkCancellation()
+          asset = nil
+          needsOtherApp = true
+        }
+        if asset == nil, let reason = await cloud.playback.problem(at: address) { throw reason }
       }
+      guard let asset else { return }
       let item = AVPlayerItem(asset: asset)
       item.preferredForwardBufferDuration = 30
       let player = AVPlayer(playerItem: item)
@@ -274,6 +290,7 @@ struct CloudPlayerView: View {
 /// under the playhead; seeking moves that window.
 struct StreamPlayerView: View {
   @Environment(TorrentStore.self) private var store
+  @Environment(MediaStore.self) private var media
   let request: StreamRequest
 
   @State private var player: AVPlayer?
@@ -281,6 +298,8 @@ struct StreamPlayerView: View {
   @State private var isPlayable = true
   @State private var isBuffering = true
   @State private var streamURL: URL?
+  @State private var wrapped = WrappedMedia()
+  @State private var attempt = 0
 
   private var id: TorrentID { TorrentID(rawValue: request.torrentID) }
 
@@ -290,6 +309,11 @@ struct StreamPlayerView: View {
       if let player, isPlayable {
         PlayerSurface(player: player)
           .ignoresSafeArea()
+      } else if wrapped.isAsking {
+        ConversionQuestion(convert: {
+          wrapped.allowConversion()
+          attempt += 1
+        })
       } else if !isPlayable {
         ContentUnavailableView {
           Label("Can’t Play This Format", systemImage: "play.rectangle")
@@ -305,7 +329,7 @@ struct StreamPlayerView: View {
         }
         .foregroundStyle(.white)
       }
-      if isBuffering, isPlayable {
+      if isBuffering, isPlayable, !wrapped.isAsking {
         VStack(spacing: 10) {
           ProgressView()
           Text("Buffering… \(Format.bytes(buffered)) ready")
@@ -318,7 +342,7 @@ struct StreamPlayerView: View {
       }
     }
     .navigationTitle(request.name)
-    .task { await prepare() }
+    .task(id: attempt) { await prepare() }
     .task {
       // Buffering feedback, sampled while the window is open.
       while !Task.isCancelled {
@@ -331,6 +355,7 @@ struct StreamPlayerView: View {
       player?.pause()
       player?.replaceCurrentItem(with: nil)
       player = nil
+      Task { await wrapped.stop() }
     }
   }
 
@@ -338,10 +363,14 @@ struct StreamPlayerView: View {
     await store.session.prioritizeForPlayback(id, file: request.fileIndex, offset: 0)
     guard let url = await store.session.streamURL(for: id, file: request.fileIndex) else { return }
     streamURL = url
-    let asset = AVURLAsset(url: url)
-    let playable = (try? await asset.load(.isPlayable)) ?? false
-    isPlayable = playable
-    guard playable else { return }
+    var asset: AVURLAsset? = AVURLAsset(url: url)
+    if (try? await asset?.load(.isPlayable)) != true {
+      do { asset = try await wrapped.asset(for: url, from: media) } catch {
+        if !Task.isCancelled { isPlayable = false }
+        return
+      }
+    }
+    guard let asset else { return }
     let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = 20
     let player = AVPlayer(playerItem: item)

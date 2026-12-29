@@ -241,7 +241,10 @@
   </plurals>
   <string name="remove_keep">Geladene Dateien bleiben an ihrem Ort. Du kannst den Torrent später erneut hinzufügen.</string>
   <string name="remove_delete">Die geladenen Dateien werden von diesem Gerät gelöscht. Das kannst du nicht widerrufen.</string>
-  <string name="remove_cloud">Fertige Dateien bleiben in deinem Cloud-Speicher. Eine unfertige wird daraus entfernt.</string>
+  <string name="remove_cloud">Fertige Dateien bleiben in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden.</string>
+  <string name="remove_cloud_delete">Die Dateien werden sofort aus deinem Cloud-Speicher gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
+  <string name="remove_mixed_delete">Die Dateien werden von diesem Gerät und aus deinem Cloud-Speicher gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
+  <string name="remove_media_cloud">Die Datei bleibt in deinem Cloud-Speicher, außer du löschst sie auch. Das kann nicht rückgängig gemacht werden.</string>
   <string name="general">Allgemein</string>
   <string name="peers">Peers</string>
   <string name="pieces">Teile</string>

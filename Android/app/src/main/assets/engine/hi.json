@@ -19,6 +19,7 @@
 "Invalid string length at offset %lld": "ऑफ़सेट %lld पर अमान्य स्ट्रिंग लंबाई",
 "Metadata received: %@": "मेटाडेटा मिला: %@",
 "Missing metadata": "मेटाडेटा मौजूद नहीं",
+"More than one file there could be “%@”. Delete the right one in Cloud Storage.": "वहाँ एक से ज़्यादा फ़ाइलें “%@” हो सकती हैं। सही फ़ाइल को क्लाउड स्टोरेज में हटाएँ।",
 "Network restored; reconnecting": "नेटवर्क बहाल; दोबारा कनेक्ट हो रहा है",
 "No additional data to recover": "रिकवर करने के लिए और डेटा नहीं",
 "Piece %lld failed verification": "पीस %lld का सत्यापन विफल",

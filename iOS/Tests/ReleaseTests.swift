@@ -31,4 +31,15 @@ final class ReleaseTests: XCTestCase {
     XCTAssertTrue(release.isNewer(than: "1.0", build: 9))
     XCTAssertFalse(release.isNewer(than: "0.21", build: 21))
   }
+
+  func testAVersionInBetweenIsNewerThanTheOneBefore() throws {
+    let all = ["v1.0-build.16", "v0.20", "v0.21.001", "v0.21"].map { release($0, "Swirl.ipa") }
+    let between = try XCTUnwrap(newest(all[0], all[1], all[2], all[3], file: ".ipa"))
+    XCTAssertEqual(between.version, "0.21.001")
+    XCTAssertTrue(between.isNewer(than: "0.21", build: 21))
+    XCTAssertFalse(between.isNewer(than: "0.21.001", build: 22))
+    let next = try XCTUnwrap(newest(all[2], release("v0.23", "Swirl.ipa"), file: ".ipa"))
+    XCTAssertEqual(next.version, "0.23")
+    XCTAssertTrue(next.isNewer(than: "0.21.001", build: 22))
+  }
 }

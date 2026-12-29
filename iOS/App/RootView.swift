@@ -324,22 +324,12 @@ private struct Sheets: ViewModifier {
         removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
         presenting: store.removalRequest
       ) { request in
-        if store.isInCloud(request.ids) {
-          Button("Remove", role: .destructive) { remove(request.ids, deleteData: true) }
-        } else if request.deleteData {
-          Button("Remove and Delete Data", role: .destructive) { remove(request.ids, deleteData: true) }
-        } else {
-          Button("Remove", role: .destructive) { remove(request.ids, deleteData: false) }
-          Button("Remove and Delete Data", role: .destructive) { remove(request.ids, deleteData: true) }
-        }
+        // An unfinished file in the cloud goes either way: nothing could continue it.
+        if !request.deleteData { Button("Remove", role: .destructive) { remove(request.ids, deleteData: store.isInCloud(request.ids)) } }
+        Button("Remove and Delete Data", role: .destructive) { remove(request.ids, withFiles: true) }
         Button("Cancel", role: .cancel) {}
       } message: { request in
-        Text(
-          store.isInCloud(request.ids)
-            ? "Finished files stay in your cloud storage. An unfinished one is removed from it."
-            : request.deleteData
-              ? "The downloaded files are deleted from this device. You can’t undo this."
-              : "Downloaded files stay where they are. You can add the torrent again later.")
+        Text(removalDetail(request))
       }
       .alert("New Label", isPresented: Binding(get: { store.labelEditorTarget != nil }, set: { if !$0 { store.labelEditorTarget = nil } })) {
         TextField("Label Name", text: $newLabel, prompt: Text("Linux ISOs"))
@@ -374,8 +364,20 @@ private struct Sheets: ViewModifier {
       }
   }
 
-  private func remove(_ ids: [TorrentID], deleteData: Bool) {
-    store.remove(ids, deleteData: deleteData)
+  private func removalDetail(_ request: RemovalRequest) -> LocalizedStringKey {
+    if store.isInCloud(request.ids) {
+      return request.deleteData
+        ? "The files are deleted from your cloud storage right away. You can’t undo this."
+        : "Finished files stay in your cloud storage unless you delete them too, which you can’t undo."
+    }
+    if !request.deleteData { return "Downloaded files stay where they are. You can add the torrent again later." }
+    return store.reachesCloud(request.ids)
+      ? "The files are deleted from this device and from your cloud storage. You can’t undo this."
+      : "The downloaded files are deleted from this device. You can’t undo this."
+  }
+
+  private func remove(_ ids: [TorrentID], deleteData: Bool = false, withFiles: Bool = false) {
+    if withFiles { Task { await store.removeWithFiles(ids) } } else { store.remove(ids, deleteData: deleteData) }
     navigator.transfers.removeAll { ids.contains($0) }
     if navigator.isSelecting { navigator.stopSelecting() }
   }

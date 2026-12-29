@@ -1,6 +1,6 @@
 # Tests Swirl, builds it for the Mac, for iPhone and iPad, and for Android, and publishes all three together
 # under Releases, for every push to main. The three are built beside each other and get the same version
-# number: the number of the run. Nothing is published unless all of them succeed.
+# number: see Scripts/version.sh. Nothing is published unless all of them succeed.
 #
 # Intel Macs aren't supported: the project only builds arm64, and the packaging script fails if any Intel
 # code is left.
@@ -354,8 +354,9 @@ jobs:
 
       - name: Check that all three have the same version
         run: |
-          version="0.$GITHUB_RUN_NUMBER"
-          for app in mac ios android; do test "$(cat "apps/$app/version")" = "$version"; done
+          version=$(cat apps/mac/version)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          for app in ios android; do test "$(cat "apps/$app/version")" = "$version"; done
           mkdir release
           mv apps/*/Swirl-"$version"-* apps/mac/appcast.xml release/
           cd release
@@ -369,7 +370,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          version="0.$GITHUB_RUN_NUMBER"
+          version="$VERSION"
           {
             if [ -n "$MESSAGE" ]; then printf '%s\n\n' "$MESSAGE" | grep -v '^Co-Authored-By:' || true; fi
             cat <<END

@@ -537,6 +537,24 @@ final class TorrentStore {
   }
 
   /// Whether these went to the cloud, so there's nothing of them on this Mac.
+  /// Removes transfers and everything they downloaded, from this device and from the cloud. One whose files can't be deleted
+  /// there stays in the list, to try again.
+  func removeWithFiles(_ ids: [TorrentID]) async {
+    selection.subtract(ids)
+    var done = ids
+    for id in ids {
+      do { try await session.deleteSentFiles(of: id) } catch {
+        done.removeAll { $0 == id }
+        presentedError = PresentedError(title: String(localized: "Couldn’t Delete Everything"), message: error.localizedDescription)
+      }
+    }
+    await session.remove(done, deleteData: true)
+    cloud?.changes += 1
+  }
+
+  /// Whether files of any of these are in the cloud.
+  func reachesCloud(_ ids: [TorrentID]) -> Bool { torrents.contains { ids.contains($0.id) && $0.destination != nil } }
+
   func isInCloud(_ ids: [TorrentID]) -> Bool {
     let chosen = torrents.filter { ids.contains($0.id) }
     return !chosen.isEmpty && chosen.allSatisfy { $0.destination != nil }

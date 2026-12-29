@@ -57,10 +57,13 @@ struct MainWindow: View {
   @Environment(CloudStore.self) private var cloud
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("showsSidebarPanel") private var showsSidebar = true
-  @AppStorage("showsInspectorPanel") private var showsInspector = true
+  /// Always closed at first: it only opens when someone asks for it. It isn't kept for the next time.
+  @AppStorage(Self.inspectorKey) private var showsInspector = false
   @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
   @State private var isImporting = false
   @State private var isDropTargeted = false
+
+  static let inspectorKey = "showsInspectorPanel"
 
   private var showsTransfers: Bool { store.sidebarSelection?.isTransferList != false }
   private var isAtFeeds: Bool {
@@ -237,32 +240,40 @@ struct MainWindow: View {
       removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
       presenting: store.removalRequest
     ) { request in
-      if store.isInCloud(request.ids) {
-        Button("Remove", role: .destructive) { store.remove(request.ids, deleteData: true) }
-      } else if request.deleteData {
-        Button("Remove and Delete Data", role: .destructive) { store.remove(request.ids, deleteData: true) }
+      if request.deleteData {
+        Button("Remove and Delete Data", role: .destructive) { Task { await store.removeWithFiles(request.ids) } }
       } else {
-        Button("Remove", role: .destructive) { store.remove(request.ids, deleteData: false) }
-        Button("Remove and Delete Data") { store.remove(request.ids, deleteData: true) }
+        // An unfinished file in the cloud goes either way: nothing could continue it.
+        Button("Remove", role: .destructive) { store.remove(request.ids, deleteData: store.isInCloud(request.ids)) }
+        Button("Remove and Delete Data") { Task { await store.removeWithFiles(request.ids) } }
       }
       Button("Cancel", role: .cancel) {}
     } message: { request in
-      Text(store.isInCloud(request.ids)
-        ? "Finished files stay in your cloud storage. An unfinished one is removed from it."
-        : request.deleteData
-        ? "The downloaded files will be moved to the Trash."
-        : "Downloaded files stay where they are. You can add the torrent again later.")
+      Text(removalDetail(request))
     }
     .alert(item: $store.presentedError) { error in
       Alert(title: Text(error.title), message: Text(error.message))
     }
     .onPasteCommand(of: [.url, .fileURL, .plainText]) { _ in store.paste() }
+    .onDisappear { showsInspector = false }
   }
 
   private var removalTitle: String {
     guard let request = store.removalRequest else { return "" }
     if request.names.count == 1 { return String(localized: "Remove “\(request.names[0])”?") }
     return String(localized: "Remove \(request.names.count) Transfers?")
+  }
+
+  private func removalDetail(_ request: RemovalRequest) -> LocalizedStringKey {
+    if store.isInCloud(request.ids) {
+      return request.deleteData
+        ? "The files are deleted from your cloud storage right away. You can’t undo this."
+        : "Finished files stay in your cloud storage unless you delete them too, which you can’t undo."
+    }
+    if !request.deleteData { return "Downloaded files stay where they are. You can add the torrent again later." }
+    return store.reachesCloud(request.ids)
+      ? "Files on this Mac are moved to the Trash. Those in your cloud storage are deleted right away, which you can’t undo."
+      : "The downloaded files will be moved to the Trash."
   }
 
   private var searchPrompt: String {

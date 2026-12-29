@@ -20,6 +20,7 @@ struct DestinationTests {
       var written = 0
       /// Fails once this much was written.
       var failure: (after: Int, problem: Problem)?
+      var deletionFailure: Problem?
       /// Takes no more than this until it's raised, so a test knows how far a file got however fast the Mac is.
       var limit = Int.max
     }
@@ -39,7 +40,18 @@ struct DestinationTests {
       return Sink(self, name, size, Int64(start))
     }
 
+    func delete(_ path: [String], size: Int64, place: String?) async throws {
+      try state.withLock {
+        if let failure = $0.deletionFailure { throw failure }
+        let name = try #require(place)
+        #expect(name == path.joined(separator: "/") + "*" && $0.files[path.joined(separator: "/")]?.count == Int(size))
+        $0.files[path.joined(separator: "/")] = nil
+      }
+    }
+
     private final class Sink: TorrentFileSink {
+      /// Not the name that was asked for, as when that's taken.
+      var place: String { name + "*" }
       let start: Int64
       private let owner: Destination
       private let name: String
@@ -245,6 +257,52 @@ struct DestinationTests {
     let written = destination.state.withLock { $0.written }
     try await Task.sleep(for: .seconds(1))
     #expect(destination.state.withLock { $0.written } == written)
+    await session.shutdown()
+    await setup.seeder.shutdown()
+  }
+
+  /// Both right after it arrived and after the app was opened again.
+  @Test(arguments: [false, true]) func deletesWhatArrived(reopening: Bool) async throws {
+    let setup = try await Setup(), destination = Destination()
+    defer { setup.workspace.cleanup() }
+    var session = await setup.leecher(destination)
+    _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
+    await setup.connect(session)
+    _ = try await Self.wait(session, setup.id) { $0.isComplete && $0.activity == .stopped }
+    if reopening {
+      await session.shutdown()
+      session = await setup.leecher(destination)
+    }
+    destination.state.withLock { $0.deletionFailure = Problem(isTemporary: false) }
+    await #expect(throws: Problem.self) { try await session.deleteSentFiles(of: setup.id) }
+    #expect(await session.details(for: setup.id)?.snapshot.isComplete == true)
+    destination.state.withLock { $0.deletionFailure = nil }
+    try await session.deleteSentFiles(of: setup.id)
+    #expect(destination.state.withLock { $0.files.isEmpty && $0.unfinished.isEmpty })
+    await session.remove([setup.id], deleteData: true)
+    await session.shutdown()
+    await setup.seeder.shutdown()
+  }
+
+  /// What was only sent in part would take up space without being seen.
+  @Test(arguments: [false, true]) func removesTheUnfinishedFile(reopening: Bool) async throws {
+    let setup = try await Setup(), destination = Destination(delay: .milliseconds(1))
+    defer { setup.workspace.cleanup() }
+    destination.state.withLock { $0.limit = 300_000 }
+    var session = await setup.leecher(destination)
+    _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
+    await setup.connect(session)
+    for _ in 0..<600 where destination.state.withLock({ $0.written < 200_000 }) { try await Task.sleep(for: .milliseconds(50)) }
+    if reopening {
+      await session.pause([setup.id])
+      _ = try await Self.wait(session, setup.id) { $0.activity == .paused }
+      await session.shutdown()
+      session = await setup.leecher(destination)
+    }
+    #expect(destination.state.withLock { $0.unfinished.count } == 1)
+    try await session.deleteSentFiles(of: setup.id)
+    await session.remove([setup.id], deleteData: true)
+    #expect(destination.state.withLock { $0.files.isEmpty && $0.unfinished.isEmpty })
     await session.shutdown()
     await setup.seeder.shutdown()
   }

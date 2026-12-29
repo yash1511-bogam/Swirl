@@ -13,7 +13,7 @@ number="${1:?Usage: $0 <build-number> [output-folder]}"
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 work="$root/build/ci-android"
 output="${2:-$work/output}"
-version="0.$number"
+version=$("$root/Scripts/version.sh" "$number")
 name="Swirl-$version-android.apk"
 certificate="$root/Android/release-certificate.sha256"
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -45,7 +45,7 @@ fi
 echo "▸ Testing, checking and building the app…"
 # The configuration isn't kept, because it would contain the key's password.
 (cd "$root/Android" && ./gradlew --no-daemon --no-configuration-cache --console=plain --quiet --warning-mode=fail \
-  -Pswirl.build="$number" :app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
+  -Pswirl.build="$number" -Pswirl.version="$version" :app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
 cp "$root/Android/app/build/outputs/apk/release/app-release.apk" "$output/$name"
 
 echo "▸ Checking…"

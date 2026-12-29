@@ -235,7 +235,10 @@ remove_one_title = Remove “%@”?
 *remove_many_title = Remove %lld Transfer?|Remove %lld Transfers?
 remove_keep = Downloaded files stay where they are. You can add the torrent again later.
 remove_delete = The downloaded files are deleted from this device. You can’t undo this.
-remove_cloud = Finished files stay in your cloud storage. An unfinished one is removed from it.
+remove_cloud = Finished files stay in your cloud storage unless you delete them too, which you can’t undo.
+remove_cloud_delete = The files are deleted from your cloud storage right away. You can’t undo this.
+remove_mixed_delete = The files are deleted from this device and from your cloud storage. You can’t undo this.
+remove_media_cloud = The file stays in your cloud storage unless you delete it too, which you can’t undo.
 
 # Details
 general = General

@@ -9,9 +9,11 @@ plugins {
 // The Mac app's build settings say where releases are, so there's one place to change it.
 val macProject = providers.fileContents(layout.settingsDirectory.file("../Swirl.xcodeproj/project.xcproj")).asText.orElse("")
 val updateRepository = macProject.map { Regex("\"UPDATE_GITHUB_REPOSITORY\": \"([^\"]+)\"").find(it)?.groupValues?.get(1).orEmpty() }.get()
-// Releases are numbered 0.1, 0.2, … by the build that makes them, the same for the Mac, iPhone and Android. A build that isn't a
-// release is 0.0 (1) on all three.
+// The version is the same for the Mac, iPhone and Android: Scripts/version.sh says which one a release has. A build that isn't a
+// release has the Mac project's.
+fun macSetting(name: String) = macProject.map { Regex("\"$name\": \"([^\"]+)\"").find(it)?.groupValues?.get(1).orEmpty() }.get()
 val releaseNumber = providers.gradleProperty("swirl.build").orNull?.toInt()
+val releaseVersion = providers.gradleProperty("swirl.version").orNull
 // Swirl downloads its own new versions. Stores don't allow that and do it themselves: -Pswirl.store=true makes a version for one.
 val isForStore = providers.gradleProperty("swirl.store").map { it != "false" }.getOrElse(false)
 val updateFeed = providers.gradleProperty("swirl.feed").getOrElse("https://api.github.com/repos/$updateRepository/releases?per_page=20")
@@ -26,8 +28,8 @@ android {
     applicationId = "app.bitrig.swirl"
     minSdk = 29
     targetSdk = 37
-    versionCode = releaseNumber ?: 1
-    versionName = "0.${releaseNumber ?: 0}"
+    versionCode = releaseNumber ?: macSetting("CURRENT_PROJECT_VERSION").toIntOrNull() ?: 1
+    versionName = releaseVersion ?: macSetting("MARKETING_VERSION").ifEmpty { "0.0" }
     buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
     buildConfigField("boolean", "UPDATES_ITSELF", "${!isForStore}")
     // The torrent engine is built for 64-bit ARM, which every phone since 2019 has.

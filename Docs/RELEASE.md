@@ -92,14 +92,15 @@ silicon Mac, and publishes them together as one release when all of them have su
 
 | App | Tests | Script | File |
 | --- | --- | --- | --- |
-| Mac | the engine's, in `Packages/TorrentKit` | `Scripts/package-ci.sh` | `Swirl-0.N-arm64.dmg`, `appcast.xml` |
-| iPhone and iPad | `Scripts/test-ios-ci.sh` | `Scripts/package-ios-ci.sh` | `Swirl-0.N-ios.ipa` |
-| Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh` | `Swirl-0.N-android.apk` |
+| Mac | the engine's, in `Packages/TorrentKit` | `Scripts/package-ci.sh` | `Swirl-<version>-arm64.dmg`, `appcast.xml` |
+| iPhone and iPad | `Scripts/test-ios-ci.sh` | `Scripts/package-ios-ci.sh` | `Swirl-<version>-ios.ipa` |
+| Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh` | `Swirl-<version>-android.apk` |
 
-**One version for all three.** N is the number of the run: run 18 is 0.18, on every system. The scripts get it as their
-argument, check that it's in the finished app, and the release stops if the three differ. A build that isn't a release is
-0.0 everywhere. To change the first part, edit `version` in the three scripts, `versionName` in
-`Android/app/build.gradle.kts`, and the way `ReleaseChecker` and `Updates.kt` read tags.
+**One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 0.21.001, until
+that's published, and after that 0.N, where N is the number of the run. To choose the next version, set `MARKETING_VERSION` in
+`Swirl.xcodeproj` and `iOS/Swirl.xcodeproj` (Android takes it from the Mac's), and `CURRENT_PROJECT_VERSION` to the number of the
+next run, which builds that aren't a release have. The scripts check that the version is in the finished app, and the release stops
+if the three differ. `ReleaseChecker` and `Updates.kt` read tags, and only know versions that start with 0.
 
 The Mac's builds are for Apple silicon only and aren't notarized, so macOS asks people to
 allow them in System Settings › Privacy & Security. That's only needed the first time: updates that the app

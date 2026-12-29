@@ -1313,8 +1313,37 @@ actor TorrentController {
     environment.stateChanged()
   }
 
-  /// Deletes the files, once it has stopped.
-  func deleteData() async { await storage?.deleteData() }
+  /// Deletes the files, once it has stopped. Of what goes to a destination that's only the unfinished one.
+  func deleteData() async {
+    if resume.destination == nil { await storage?.deleteData() } else if let stream { await stream.deleteData() } else { await (try? sender())?.deleteData() }
+  }
+
+  /// Deletes the files that arrived at the destination. It's paused first, so that nothing more is sent.
+  func deleteSentFiles() async throws {
+    guard resume.destination != nil, info != nil else { return }
+    if !isFinished { setUserState(.paused) }
+    await stop()?.save.value
+    if let stream { resume.stream = await stream.remember() }
+    guard let sender = try sender() else { return }
+    defer { saveResume() }
+    do { try await sender.deleteFinished() } catch {
+      resume.stream = await sender.progress
+      throw error
+    }
+    resume.stream = await sender.progress
+  }
+
+  private struct Unavailable: LocalizedError { var errorDescription: String? }
+
+  /// Reaches the destination as it is now, without sending anything.
+  private func sender() throws -> StreamingStorage? {
+    guard let destination = resume.destination, let info, let progress = resume.stream else { return nil }
+    switch environment.destination(destination) {
+    case .unavailable(let message): throw Unavailable(errorDescription: message)
+    case .ready(let target, let isTemporary):
+      return StreamingStorage(info: info, destination: target, progress: progress, renames: resume.renames, isTemporary: isTemporary) { _ in }
+    }
+  }
 
   // MARK: Streaming
 

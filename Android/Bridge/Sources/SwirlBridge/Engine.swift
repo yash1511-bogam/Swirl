@@ -194,7 +194,9 @@ final class Engine {
     case "torrent.forceStart": await session.forceStart(try a.torrents())
     case "torrent.recheck": await session.recheck(try a.torrents())
     case "torrent.reannounce": await session.reannounce(try a.torrents())
-    case "torrent.remove": await session.remove(try a.torrents(), deleteData: a.flag("deleteData"))
+    case "torrent.remove":
+      // What can't be deleted from the cloud is reported as a problem, and stays in the list.
+      if a.flag("deleteFiles") { await store.removeWithFiles(try a.torrents()) } else { await session.remove(try a.torrents(), deleteData: a.flag("deleteData")) }
     case "torrent.resumeAll": store.resumeAll()
     case "torrent.pauseAll": store.pauseAll()
     case "torrent.setLabels": for id in try a.torrents() { await session.setLabels(id, a.texts("labels")) }
@@ -279,7 +281,8 @@ final class Engine {
         location: try a.place() ?? settings.downloadLocation)
     case "media.pause": media.pause(try a.text("id"))
     case "media.resume", "media.retry": media.resume(try a.text("id"))
-    case "media.remove": media.remove(try a.text("id"))
+    case "media.remove":
+      if a.flag("deleteFile") { try await media.removeWithFile(try a.text("id")) } else { media.remove(try a.text("id")) }
     case "media.removeFinished": media.removeFinished()
     case "media.playURL": return address(try await media.stream(for: try a.text("id")))
     default: throw BridgeError.unknownMethod(method)

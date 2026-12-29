@@ -249,7 +249,10 @@
   </plurals>
   <string name="remove_keep">Los archivos descargados se conservan donde están. Puedes volver a añadir el torrent más tarde.</string>
   <string name="remove_delete">Los archivos descargados se eliminan de este dispositivo. No se puede deshacer.</string>
-  <string name="remove_cloud">Los archivos terminados se quedan en tu almacenamiento en la nube. El que esté sin terminar se elimina de él.</string>
+  <string name="remove_cloud">Los archivos terminados se quedan en tu almacenamiento en la nube, salvo que también los elimines. Eso no se puede deshacer.</string>
+  <string name="remove_cloud_delete">Los archivos se eliminan de tu almacenamiento en la nube de inmediato. No se puede deshacer.</string>
+  <string name="remove_mixed_delete">Los archivos se eliminan de este dispositivo y de tu almacenamiento en la nube. No se puede deshacer.</string>
+  <string name="remove_media_cloud">El archivo se queda en tu almacenamiento en la nube, salvo que también lo elimines. Eso no se puede deshacer.</string>
   <string name="general">General</string>
   <string name="peers">Pares</string>
   <string name="pieces">Piezas</string>
