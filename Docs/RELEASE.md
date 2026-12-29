@@ -100,7 +100,9 @@ silicon Mac, and publishes them together as one release when all of them have su
 project: the tools' and codecs' sources in the scripts, Python packages in `Scripts/requirements`, Gradle and all it loads in
 `Android/gradle`, and the actions, which are pinned to a commit. The signing keys are only there in the two scripts that sign,
 after everything else has run. To take a newer version of something, change its checksum along with it. For Android that's
-`./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug`.
+`GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 help :app:testDebugUnitTest :app:lintRelease
+:app:assembleRelease :app:assembleDebug`. The empty folder matters: Gradle leaves out what it has loaded before, and then the build
+only works on your computer.
 
 **Who can release.** Everything that reaches `main` is published, so only the owner decides what does. The repository is public, and
 anyone can open a pull request, but these settings on GitHub keep it at that:
