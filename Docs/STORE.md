@@ -37,6 +37,7 @@ App Store Connect makes the pictures for smaller iPhones and iPads from these.
    passed on, so they stay out of the repository.
 3. `Scripts/store/render.sh` puts the screens into the devices and on their background with the words from `Scripts/store/listing.json`. It fails if the words don't have a
    contrast of 4.5 to 1, or a screen doesn't have the shape of its device's display.
+4. `Scripts/store/readme.sh` makes small copies of some of them for [the README](../README.md), in `Docs/Images/store`. The ones for the stores stay as they are.
 
 ## Rules they follow
 - **Apple:** real screens of the app in use; exact sizes, PNG, no transparency; no prices, rankings or claims; nothing from other mobile platforms;

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Docs/Images/app-icon.png" width="144" alt="Swirl's app icon: a layered neon arrow pointing down">
+<img src="Docs/Images/store/banner.webp" width="100%" alt="Swirl: torrents, video and music in one place, and straight to your own cloud storage">
 
 # Swirl
 
@@ -8,13 +8,16 @@
 
 One engine in Swift, and an app made for each system. No Electron, no web views.
 
+[![Latest version](https://img.shields.io/github/v/release/yash1511-bogam/Swirl?label=version&color=d2803a)](https://github.com/yash1511-bogam/Swirl/releases/latest)
 [![Build](https://github.com/yash1511-bogam/Swirl/actions/workflows/build.yml/badge.svg)](https://github.com/yash1511-bogam/Swirl/actions/workflows/build.yml)
 ![macOS 26 or later](https://img.shields.io/badge/macOS-26%20or%20later-1f6feb)
 ![iOS 26 or later](https://img.shields.io/badge/iOS-26%20or%20later-1f6feb)
 ![Android 10 or later](https://img.shields.io/badge/Android-10%20or%20later-3ddc84)
 ![Swift 6](https://img.shields.io/badge/Swift-6-f05138)
 
-[**Download the latest version**](https://github.com/yash1511-bogam/Swirl/releases/latest) · [Features](#features) · [Install](#install) · [Build from source](#build-from-source) · [Documentation](#documentation)
+### [Download the latest version](https://github.com/yash1511-bogam/Swirl/releases/latest)
+
+[A look inside](#a-look-inside) · [Features](#features) · [Install](#install) · [Security](#security) · [Build from source](#build-from-source) · [Contributing](#contributing)
 
 </div>
 
@@ -23,6 +26,26 @@ One engine in Swift, and an app made for each system. No Electron, no web views.
 Swirl downloads torrents, and video and audio from the web, in an app that looks and behaves like the
 rest of your system. Files can go to your device or straight to your own cloud storage. Everything it needs is
 inside the app, so there's nothing else to install.
+
+## A look inside
+
+### Mac
+
+<img src="Docs/Images/store/mac-transfers.webp" width="100%" alt="The Mac app: a table of transfers with progress and speeds, and an inspector with the details of one of them">
+
+<p><img src="Docs/Images/store/mac-video.webp" width="49.9%" alt="Downloaded videos and music in the Mac app, with a field for links"><img src="Docs/Images/store/mac-cloud.webp" width="49.9%" alt="Folders, films and music in a connected cloud storage"></p>
+
+### iPhone and iPad
+
+<p><img src="Docs/Images/store/iphone-transfers.webp" width="19.9%" alt="List of transfers with progress rings, speeds and the time that is left"><img src="Docs/Images/store/iphone-details.webp" width="19.9%" alt="A transfer’s page with a map of the pieces that have arrived"><img src="Docs/Images/store/iphone-video.webp" width="19.9%" alt="Choosing a format and a quality for a video before downloading it"><img src="Docs/Images/store/iphone-overview.webp" width="19.9%" alt="Overview with total progress, a speed chart and everything that’s moving"><img src="Docs/Images/store/iphone-cloud.webp" width="19.9%" alt="Folders, films and music in a connected cloud storage"></p>
+
+<p><img src="Docs/Images/store/ipad.webp" width="48.3%" alt="On an iPad: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/iphone-duo.webp" width="51.5%" alt="On an open iPhone Duo: the list of transfers on one half, and the details of one of them on the other"></p>
+
+### Android
+
+<p><img src="Docs/Images/store/android-transfers.webp" width="19.9%" alt="List of transfers with progress rings and speeds on an Android phone"><img src="Docs/Images/store/android-details.webp" width="19.9%" alt="A transfer’s page with a map of the pieces that have arrived"><img src="Docs/Images/store/android-video.webp" width="19.9%" alt="Choosing a format and a quality for a video before downloading it"><img src="Docs/Images/store/android-cloud.webp" width="19.9%" alt="Folders, films and music in a connected cloud storage"><img src="Docs/Images/store/android-live.webp" width="19.9%" alt="Lock screen with the progress of all downloads, and buttons to pause or slow them down"></p>
+
+<p><img src="Docs/Images/store/tablet.webp" width="57%" alt="On an Android tablet: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/foldable.webp" width="42.75%" alt="On a foldable: the list of transfers when it’s closed, with the details beside it when it’s open"></p>
 
 ## Features
 
@@ -105,6 +128,18 @@ signed with your own Apple Account:
 
 With Xcode you can also [build it](#build-from-source) and run it on your iPhone.
 
+## Security
+
+Whatever comes from peers, trackers, feeds and links can be made to do harm, so Swirl doesn't trust any of it.
+
+- **Everything is checked** — no piece of a download counts before its hash is right, and unusual torrents, links and files can't
+  crash the app or fill its memory.
+- **Few rights** — on a Mac, FFmpeg and scripts from websites each run in a sandbox of their own.
+- **Your files stay yours** — a download never replaces a file with the same name, and deleting one only deletes what it downloaded.
+- **Your keys stay on your device** — they're encrypted, and a new SFTP server is only used after you've confirmed its fingerprint.
+- **Signed updates** — the Mac and Android apps only install a version with Swirl's own signature. The build tools are pinned
+  by checksum.
+
 ## Build from source
 
 You need Xcode 27.2 or later. Clone the repository, open the project and run the **Swirl** scheme:
@@ -144,6 +179,14 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 | `Shared` | Code used by both the app and its widgets |
 | `Scripts` | Building, packaging and releasing |
 
+## Contributing
+
+Issues and pull requests are welcome. For something larger, open an issue first, so we can agree on how it should work.
+
+- Every pull request needs the owner's approval before it's merged, and again after new commits.
+- Workflows from forks only run once they've been approved.
+- Everything that reaches `main` is released to all three systems, so please run the tests first and keep each change small.
+
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md) — how the engine, interface and services fit together
@@ -164,6 +207,9 @@ and in [`App/Resources/Licenses`](App/Resources/Licenses).
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — video and audio from websites
 - [FFmpeg](https://ffmpeg.org) — media conversion
 - [QuickJS](https://github.com/quickjs-ng/quickjs) — the JavaScript engine yt-dlp uses
+
+The pictures show stills from *Big Buck Bunny* (© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), *Sprite Fright* and
+*Spring* (© Blender Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## Responsible use
 
