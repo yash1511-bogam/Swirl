@@ -253,3 +253,4 @@ accept_terms = Swirl का इस्तेमाल करके आप %@ औ�
 update_other_key = Swirl की इस कॉपी पर अलग हस्ताक्षर है, इसलिए Android इसे अपडेट नहीं कर सकता। इसे हटाएँ, फिर GitHub पर Swirl के पेज से नया वर्शन इंस्टॉल करें।
 update_not_allowed = Android इस डिवाइस पर Swirl से ऐप इंस्टॉल नहीं कर सकता। GitHub पर Swirl के पेज से नया वर्शन डाउनलोड करें।
 check_internet = अपना इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।
+whats_new = नया क्या है

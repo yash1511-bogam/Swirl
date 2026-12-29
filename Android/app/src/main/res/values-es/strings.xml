@@ -551,6 +551,7 @@
   <string name="up_to_date">Swirl está actualizado</string>
   <string name="update_dots">Actualizar…</string>
   <string name="update_available">Actualización disponible</string>
+  <string name="whats_new">Novedades</string>
   <string name="updates_from">Las versiones nuevas se descargan de la página de Swirl en GitHub.</string>
   <string name="couldnt_check_updates">No se pudieron buscar actualizaciones</string>
   <string name="update_loading">Descargando actualización</string>

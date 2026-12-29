@@ -116,6 +116,7 @@ fun GeneralSettings(app: AppModel, back: (() -> Unit)?) {
             }
           }
         }
+        update?.takeIf { it.newer.any { release -> release.changes.isNotEmpty() } }?.let { row { WhatsNewRow(it) } }
       }
     }
     item {

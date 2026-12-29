@@ -5,6 +5,7 @@ import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TorrentFile
 import app.bitrig.swirl.feel.rubber
 import app.bitrig.swirl.store.SortKey
+import app.bitrig.swirl.system.Change
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.Filter
@@ -79,6 +80,24 @@ class ListsTest {
     assertTrue(Updates.isNewer(newest, "0.23", 23))
     assertFalse(Updates.isNewer(newest, "0.21.002", 24))
     assertFalse(Updates.isNewer(newest, "0.25", 25))
+  }
+
+  /** How to install it, the build and who wrote it are left out, and wrapped lines belong together. */
+  @Test fun theNotesSayWhatsNew() {
+    val notes = "Nothing gets lost\n\nUploads carry on\nafter a crash.\n\n- **Links:** they ask\n  first.\n- Files\n\nCo-Authored-By: X <x@example.org>\n\n---\n| Mac | Swirl.dmg |\n\n<!-- build 24 -->\n"
+    assertEquals(
+      listOf(
+        Change(Change.Kind.Title, "Nothing gets lost"), Change(Change.Kind.Text, "Uploads carry on after a crash."),
+        Change(Change.Kind.Point, "**Links:** they ask first."), Change(Change.Kind.Point, "Files")),
+      Change.all(notes))
+    assertEquals(emptyList<Change>(), Change.all(""))
+  }
+
+  @Test fun everyNewerVersionIsListedTheNewestFirst() {
+    fun release(tag: String, build: Int) = """{"tag_name":"$tag","body":"<!-- build $build -->","assets":[{"name":"Swirl.apk","browser_download_url":"https://example.org/$tag"}]}"""
+    val all = Updates.all("[${release("v0.23", 23)},${release("v0.25", 25)},${release("v0.23.1", 24)}]")
+    assertEquals(listOf("0.25", "0.23.1", "0.23"), all.map { it.version })
+    assertEquals(2, all.count { Updates.isNewer(it, "0.23", 23) })
   }
 
   @Test fun majorMinorAndPatchVersionsAreFound() {

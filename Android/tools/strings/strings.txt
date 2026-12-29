@@ -487,6 +487,7 @@ last_checked = Last checked %@
 up_to_date = Swirl is up to date
 update_dots = Update…
 update_available = Update Available
+whats_new = What’s New
 updates_from = New versions are downloaded from Swirl’s page on GitHub.
 couldnt_check_updates = Couldn’t Check for Updates
 update_loading = Downloading Update

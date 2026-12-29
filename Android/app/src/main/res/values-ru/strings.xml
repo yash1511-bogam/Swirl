@@ -574,6 +574,7 @@
   <string name="up_to_date">Установлена последняя версия Swirl</string>
   <string name="update_dots">Обновить…</string>
   <string name="update_available">Доступно обновление</string>
+  <string name="whats_new">Что нового</string>
   <string name="updates_from">Новые версии загружаются со страницы Swirl на GitHub.</string>
   <string name="couldnt_check_updates">Не удалось проверить обновления</string>
   <string name="update_loading">Загрузка обновления</string>

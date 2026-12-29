@@ -528,6 +528,7 @@
   <string name="up_to_date">Swirl अप-टू-डेट है</string>
   <string name="update_dots">अपडेट करें…</string>
   <string name="update_available">अपडेट उपलब्ध</string>
+  <string name="whats_new">नया क्या है</string>
   <string name="updates_from">नए संस्करण GitHub पर Swirl के पेज से डाउनलोड होते हैं।</string>
   <string name="couldnt_check_updates">अपडेट नहीं जाँचे जा सके</string>
   <string name="update_loading">अपडेट डाउनलोड हो रहा है</string>

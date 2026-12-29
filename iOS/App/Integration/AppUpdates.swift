@@ -30,6 +30,8 @@ final class AppUpdates {
   enum Answer: Equatable { case current, failed(String) }
 
   private(set) var available: AppRelease?
+  /// Every version that's newer than this one, the newest first, for what's new in them.
+  private(set) var newer: [AppRelease] = []
   private(set) var isChecking = false
   /// What came of looking because someone asked for it.
   private(set) var answer: Answer?
@@ -58,12 +60,13 @@ final class AppUpdates {
     defer { isChecking = false }
     if isAsked { answer = nil }
     do {
-      let newest = try await ReleaseChecker.newest(in: repository, file: ".ipa")
+      let releases = try await ReleaseChecker.all(in: repository, file: ".ipa")
       hasChecked = true
       lastCheck = .now
       UserDefaults.standard.set(lastCheck, forKey: Self.lastCheckKey)
       let info = Bundle.main.infoDictionary, build = (info?["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0
-      available = newest.isNewer(than: Bundle.main.shortVersion, build: build) ? newest : nil
+      newer = releases.filter { $0.isNewer(than: Bundle.main.shortVersion, build: build) }
+      available = newer.first
       if isAsked, available == nil { answer = .current }
     } catch {
       if isAsked { answer = .failed(error.localizedDescription) }
@@ -80,6 +83,7 @@ final class AppUpdates {
   #if DEBUG
   func show(_ release: AppRelease?) {
     available = release
+    newer = release.map { [$0] } ?? []
     hasChecked = true
     lastCheck = .now
   }

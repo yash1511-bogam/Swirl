@@ -254,3 +254,4 @@ accept_terms = Mit der Nutzung von Swirl akzeptierst du Folgendes: %@ und %2$@.
 update_other_key = Diese Kopie von Swirl ist anders signiert, deshalb kann Android sie nicht aktualisieren. Entferne sie und installiere dann die neue Version von Swirls Seite auf GitHub.
 update_not_allowed = Android kann auf diesem Gerät keine Apps aus Swirl installieren. Lade die neue Version von Swirls Seite auf GitHub.
 check_internet = Überprüfe deine Internetverbindung und versuche es erneut.
+whats_new = Neue Funktionen

@@ -19,6 +19,7 @@ struct UpdateNotice: View {
         GetUpdate(release: release).buttonStyle(.borderedProminent)
       }
       .padding(.vertical, 4)
+      WhatsNew()
     } footer: {
       UpdateWay()
     }
@@ -55,6 +56,7 @@ struct UpdateSettings: View {
         }
       }
       .padding(.vertical, 4)
+      WhatsNew()
     } header: {
       Text("Software Update")
     } footer: {
@@ -77,6 +79,45 @@ struct UpdateSettings: View {
     } else {
       Text("Version \(Bundle.main.shortVersion)")
     }
+  }
+}
+
+/// What the newer versions bring, once somebody opens it. It's a part of the list, so everything below makes room for it.
+private struct WhatsNew: View {
+  @Environment(AppModel.self) private var app
+
+  var body: some View {
+    let releases = app.updates.newer.filter { !$0.changes.isEmpty }
+    if !releases.isEmpty {
+      DisclosureGroup("What’s New") {
+        ForEach(releases, id: \.version) { release in
+          VStack(alignment: .leading, spacing: 10) {
+            // With just one, its version is right above.
+            if releases.count > 1 { Text("Version \(release.version)").font(.footnote).foregroundStyle(.secondary) }
+            ForEach(Array(release.changes.enumerated()), id: \.offset) { _, change in
+              switch change.kind {
+              case .title: words(change).font(.headline)
+              case .text: words(change)
+              case .point:
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                  Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)
+                  words(change)
+                }
+              }
+            }
+          }
+          .font(.subheadline)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, 4)
+          .accessibilityElement(children: .combine)
+        }
+      }
+    }
+  }
+
+  private func words(_ change: AppRelease.Change) -> Text {
+    Text((try? AttributedString(markdown: change.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(change.text))
   }
 }
 

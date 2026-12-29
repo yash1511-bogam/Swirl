@@ -36,8 +36,37 @@ import java.security.MessageDigest
 /**
  * A newer version, and where to get it.
  * @param digest What the file's SHA-256 has to be, if it's known.
+ * @param changes What's new in it.
  */
-data class Release(val version: String, val build: Int, val download: String, val size: Long = 0, val digest: String? = null)
+data class Release(val version: String, val build: Int, val download: String, val size: Long = 0, val digest: String? = null, val changes: List<Change> = emptyList())
+
+/** A part of a release's notes, which can have **bold** words. */
+data class Change(val kind: Kind, val text: String) {
+  enum class Kind { Title, Text, Point }
+
+  companion object {
+    private val hidden = Regex("<!--.*?-->")
+
+    /** What the notes say about the version. How to install it comes after a line, and nobody who has Swirl needs that. The same rules as `AppRelease.changes`. */
+    fun all(notes: String): List<Change> {
+      val result = mutableListOf<Change>()
+      var isOpen = false
+      for (line in notes.replace(hidden, "").lineSequence()) {
+        val text = line.trim()
+        when {
+          text == "---" -> break
+          text.isEmpty() || text.startsWith("Co-Authored-By:") -> { isOpen = false; continue }
+          text.startsWith("- ") || text.startsWith("* ") -> result += Change(Kind.Point, text.drop(2))
+          // The notes are wrapped, like every text in a commit.
+          isOpen -> result[result.lastIndex] = result.last().let { it.copy(text = "${it.text} $text") }
+          else -> result += Change(if (result.isEmpty()) Kind.Title else Kind.Text, text)
+        }
+        isOpen = true
+      }
+      return result
+    }
+  }
+}
 
 /** How far a newer version has come. */
 sealed interface UpdateStep {
@@ -48,7 +77,8 @@ sealed interface UpdateStep {
   data class Failed(@param:StringRes val reason: Int?, val message: String = "") : UpdateStep
 }
 
-data class Update(val release: Release, val step: UpdateStep = UpdateStep.Found)
+/** @param newer Every version that's newer than this one, the newest first, for what's new in them. */
+data class Update(val release: Release, val step: UpdateStep = UpdateStep.Found, val newer: List<Release> = listOf(release))
 
 /** The server answered, but not with what was asked for. */
 private class Refused(code: Int) : IOException("HTTP $code")
@@ -90,7 +120,8 @@ object Updates {
 
   suspend fun check(context: Context, prefs: Prefs): Result<Release?> = withContext(Dispatchers.IO) {
     runCatching {
-      val newest = newest(fetch())?.takeIf { isNewer(it, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
+      val newer = all(fetch()).filter { isNewer(it, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
+      val newest = newer.firstOrNull()
       prefs.update { copy(lastUpdateCheck = System.currentTimeMillis()) }
       // It may have been downloaded the last time Swirl was open.
       val isHere = newest != null && file(context, newest).exists()
@@ -100,7 +131,7 @@ object Updates {
           newest == null -> null
           // One that's on its way stays as it is.
           old?.release?.build == newest.build && old.step !is UpdateStep.Failed -> old
-          else -> Update(newest, if (isHere) UpdateStep.Ready else UpdateStep.Found)
+          else -> Update(newest, if (isHere) UpdateStep.Ready else UpdateStep.Found, newer)
         }
       }
       newest
@@ -127,14 +158,17 @@ object Updates {
   }
 
   /** Only releases with an app for Android count: some are for the Mac alone. */
-  internal fun newest(json: String): Release? =
+  internal fun newest(json: String): Release? = all(json).firstOrNull()
+
+  /** The latest releases, the newest first. */
+  internal fun all(json: String): List<Release> =
     EngineClient.json.decodeFromString(ListSerializer(Entry.serializer()), json).filter { !it.draft && !it.prerelease }.mapNotNull { entry ->
       val file = entry.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
       val version = entry.tag_name.removePrefix("v")
       // The notes say which build it is, in a last line that isn't shown. Up to 0.21.001 it was only in the version.
       val build = (noted.findAll(entry.body.orEmpty()).lastOrNull() ?: numbered.matchEntire(version))?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-      Release(version, build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
-    }.maxWithOrNull(compareBy({ it.build }, { after(it.version) }))
+      Release(version, build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(), Change.all(entry.body.orEmpty()))
+    }.sortedWith(compareByDescending<Release> { it.build }.thenByDescending { after(it.version) })
 
   private val noted = Regex("<!-- build (\\d+) -->")
   private val numbered = Regex("0\\.(\\d+)(?:\\.(\\d+))?")

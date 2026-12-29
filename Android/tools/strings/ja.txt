@@ -240,3 +240,4 @@ accept_terms = Swirlを使用すると、%@と%2$@に同意したものとみな
 update_other_key = このSwirlは署名が異なるため、Androidではアップデートできません。削除してから、GitHubのSwirlのページから新しいバージョンをインストールしてください。
 update_not_allowed = このデバイスでは、AndroidはSwirlからアプリをインストールできません。GitHubのSwirlのページから新しいバージョンをダウンロードしてください。
 check_internet = インターネット接続を確認して、もう一度お試しください。
+whats_new = 新機能

@@ -505,6 +505,7 @@
   <string name="up_to_date">Swirl 已是最新版本</string>
   <string name="update_dots">更新…</string>
   <string name="update_available">有可用更新</string>
+  <string name="whats_new">新功能</string>
   <string name="updates_from">新版本从 GitHub 上的 Swirl 页面下载。</string>
   <string name="couldnt_check_updates">无法检查更新</string>
   <string name="update_loading">正在下载更新</string>

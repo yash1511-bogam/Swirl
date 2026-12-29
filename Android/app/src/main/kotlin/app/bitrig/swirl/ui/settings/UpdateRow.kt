@@ -1,10 +1,20 @@
 package app.bitrig.swirl.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,15 +23,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
+import app.bitrig.swirl.system.Change
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Update
 import app.bitrig.swirl.system.UpdateStep
@@ -69,6 +91,45 @@ fun UpdateRow(app: AppModel, update: Update) {
       is UpdateStep.Failed -> Button({ Updates.load(context, app.swirl.scope) }) { Text(stringResource(R.string.try_again)) }
     }
   }
+}
+
+/** What the newer versions bring, once somebody opens it. It's a part of the list, so everything below makes room for it. */
+@Composable
+fun WhatsNewRow(update: Update) {
+  val releases = update.newer.filter { it.changes.isNotEmpty() }
+  var isOpen by rememberSaveable { mutableStateOf(false) }
+  val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "turn")
+  val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  Column {
+    val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
+    Row(stringResource(R.string.whats_new), Modifier.semantics { stateDescription = state }.clickable(role = Role.Button) { isOpen = !isOpen }) {
+      Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(24.dp).rotate(turn), quiet)
+    }
+    AnimatedVisibility(isOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+      Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+        releases.forEachIndexed { index, release ->
+          // With just one, its version is right above.
+          if (releases.size > 1) Text(
+            stringResource(R.string.version_name, release.version), Modifier.padding(top = if (index > 0) 10.dp else 0.dp), color = quiet, style = MaterialTheme.typography.labelMedium)
+          release.changes.forEach { change ->
+            when (change.kind) {
+              Change.Kind.Title -> Text(bold(change.text), style = MaterialTheme.typography.titleSmall)
+              Change.Kind.Text -> Text(bold(change.text), style = MaterialTheme.typography.bodyMedium)
+              Change.Kind.Point -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("•", Modifier.clearAndSetSemantics {}, color = quiet, style = MaterialTheme.typography.bodyMedium)
+                Text(bold(change.text), style = MaterialTheme.typography.bodyMedium)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Shows **these** words in bold. */
+private fun bold(text: String) = buildAnnotatedString {
+  text.split("**").forEachIndexed { index, part -> if (index % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) } else append(part) }
 }
 
 @Composable

@@ -505,6 +505,7 @@
   <string name="up_to_date">Swirlは最新です</string>
   <string name="update_dots">アップデート…</string>
   <string name="update_available">アップデートがあります</string>
+  <string name="whats_new">新機能</string>
   <string name="updates_from">新しいバージョンはGitHubのSwirlのページからダウンロードします。</string>
   <string name="couldnt_check_updates">アップデートを確認できませんでした</string>
   <string name="update_loading">アップデートをダウンロード中</string>

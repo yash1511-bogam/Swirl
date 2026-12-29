@@ -45,7 +45,16 @@ enum Demo {
   /// Samples never look for a real one: `-update 0.99`.
   static func pretendUpdate(_ app: AppModel) {
     guard let version = value("-update"), let page = URL(string: "https://github.com/yash1511-bogam/Swirl/releases") else { return }
-    app.updates.show(AppRelease(tag: "v" + version, download: page, page: page))
+    let notes = """
+      Safer with strangers, and nothing gets lost
+
+      Uploads and downloads carry on where they were, also after a crash or
+      an update in the middle.
+
+      - **Cloud storage:** unfinished uploads continue the next time you open Swirl.
+      - **Links:** a link from another app always asks first.
+      """
+    app.updates.show(AppRelease(tag: "v" + version, notes: notes, download: page, page: page))
   }
 
   // SURVEY BEGIN

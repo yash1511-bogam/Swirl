@@ -56,6 +56,24 @@ final class ReleaseTests: XCTestCase {
     XCTAssertFalse(release.isNewer(than: "0.25", build: 25))
   }
 
+  /// How to install it, the build and who wrote it are left out, and wrapped lines belong together.
+  func testTheNotesSayWhatsNew() throws {
+    let notes = #"Nothing gets lost\n\nUploads carry on\nafter a crash.\n\n- **Links:** they ask\n  first.\n- Files\n\nCo-Authored-By: X <x@example.org>\n\n---\n| Mac | Swirl.dmg |\n\n<!-- build 24 -->\n"#
+    let changes = try XCTUnwrap(newest(release("v0.24", "Swirl.ipa", notes: notes), file: ".ipa")).changes
+    XCTAssertEqual(changes, [
+      .init(kind: .title, text: "Nothing gets lost"), .init(kind: .text, text: "Uploads carry on after a crash."),
+      .init(kind: .point, text: "**Links:** they ask first."), .init(kind: .point, text: "Files"),
+    ])
+    XCTAssertEqual(try newest(release("v0.24", "Swirl.ipa"), file: ".ipa")?.changes, [])
+  }
+
+  func testEveryNewerVersionIsListedTheNewestFirst() throws {
+    let list = [release("v0.23", "Swirl.ipa", notes: "<!-- build 23 -->"), release("v0.25", "Swirl.ipa", notes: "<!-- build 25 -->"), release("v0.23.1", "Swirl.ipa", notes: "<!-- build 24 -->")]
+    let all = try ReleaseChecker.all(from: Data("[\(list.joined(separator: ","))]".utf8), file: ".ipa")
+    XCTAssertEqual(all.map(\.version), ["0.25", "0.23.1", "0.23"])
+    XCTAssertEqual(all.filter { $0.isNewer(than: "0.23", build: 23) }.count, 2)
+  }
+
   func testMajorMinorAndPatchVersionsAreFound() throws {
     for version in ["1.0.0", "1.0", "2.1.3", "0.24", "0.23.1", "0.23.001", "0.21.002"] {
       let old = release("v0.23", "Swirl.ipa", notes: "<!-- build 23 -->"), new = release("v" + version, "Swirl.ipa", notes: "<!-- build 24 -->")

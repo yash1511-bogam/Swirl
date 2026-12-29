@@ -77,7 +77,10 @@ fun SettingsPage(app: AppModel, beside: String?) {
   // A list keeps its place when something is added on top, so a notice that comes while this is open would be out of sight.
   LaunchedEffect(update != null) { if (update != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
   ListPage(stringResource(R.string.settings), null, state = list) {
-    update?.let { item("update") { Group(modifier = Modifier.readable()) { row { UpdateRow(app, it) } } } }
+    update?.let { item("update") { Group(modifier = Modifier.readable()) { 
+      row { UpdateRow(app, it) }
+      if (it.newer.any { release -> release.changes.isNotEmpty() }) row { WhatsNewRow(it) }
+    } } }
     if (!isMaterial) item("swirl") { About(app) }
     item("app") { Panes(app, beside, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
     item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
