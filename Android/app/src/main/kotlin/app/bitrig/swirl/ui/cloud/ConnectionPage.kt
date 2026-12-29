@@ -1,5 +1,6 @@
 package app.bitrig.swirl.ui.cloud
 
+import android.Manifest
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +66,7 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Links
+import app.bitrig.swirl.system.LocalNetwork
 import app.bitrig.swirl.system.readUpTo
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.HintBox
@@ -80,6 +82,7 @@ import app.bitrig.swirl.ui.parts.FilledTonalButton
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
+import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.OutlinedTextField
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.Row
@@ -128,8 +131,16 @@ private class ConnectionDraft(val existing: CloudAccount?, val provider: CloudPr
     values[field] = value
   }
 
+  /** Has Android ask whether Swirl may reach servers nearby, and connects after that. */
+  var askForNetwork: (() -> Unit)? = null
+
   fun connect(trusts: Boolean = false) {
     if (!isComplete || connecting != null) return
+    // Once is enough. If the answer is no, the server doesn't answer, unless it's on another network after all.
+    askForNetwork?.takeIf { LocalNetwork.has(values[CloudField.host].orEmpty()) }?.let {
+      askForNetwork = null
+      return it()
+    }
     val key = if (trusts) problem?.detail.orEmpty() else null
     problem = null
     connecting = scope.launch {
@@ -167,11 +178,14 @@ fun ConnectionPage(app: AppModel, isNew: Boolean, name: String, back: () -> Unit
   val haptics = LocalHaptics.current
   val scope = rememberCoroutineScope()
   val draft = remember { ConnectionDraft(existing, provider, app, scope, haptics, back) }
+  val context = LocalContext.current
+  val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { draft.connect() }
+  LaunchedEffect(draft) { if (!LocalNetwork.isAllowed(context)) draft.askForNetwork = { network.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) } }
   if (!isMaterial) return AppleConnectionPage(draft, back)
 
   PageFrame(if (existing == null) stringResource(R.string.add_named, provider.title) else stringResource(R.string.edit_named, existing.name), back = back) { padding ->
     Column(
-      Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+      Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = LocalFloatingSpace.current).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Column(Modifier.readable(), Arrangement.spacedBy(12.dp)) {
         if (existing == null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -224,8 +238,8 @@ private fun AppleConnectionPage(draft: ConnectionDraft, back: () -> Unit) {
   val isNew = draft.existing == null
   // The name is large under the logo, so it isn't in the row above as well.
   PageFrame("", back = back) { padding ->
-    // Its padding includes the keyboard.
-    Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Its padding includes the keyboard. Without one, the bars are over the page.
+    Column(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingSpace.current), horizontalAlignment = Alignment.CenterHorizontally) {
       Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).readable(), Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           ProviderIcon(provider, 72.dp)

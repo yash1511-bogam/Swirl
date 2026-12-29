@@ -3,6 +3,7 @@ package app.bitrig.swirl
 import app.bitrig.swirl.engine.FeedItem
 import app.bitrig.swirl.engine.Upload
 import app.bitrig.swirl.service.LiveUpdate
+import app.bitrig.swirl.system.LocalNetwork
 import app.bitrig.swirl.system.readUpTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,5 +35,11 @@ class StrangersTest {
     assertFalse(state().isMoving)
     assertTrue(state(Upload("1", "a.mp4")).isMoving)
     assertFalse(state(Upload("1", "a.mp4", problem = "No access")).isMoving)
+  }
+
+  /** Android only asks about the local network when a server is there. */
+  @Test fun serversNearbyAreRecognized() {
+    for (server in listOf("192.168.1.5", "10.0.2.2", "172.20.0.1", "169.254.3.4", "100.100.1.2", "nas", "NAS.local", "sftp://me@nas.lan:2222/files", "fe80::1%wlan0", "[fd00::5]:22", "box.home.arpa.")) assertTrue(server, LocalNetwork.has(server))
+    for (server in listOf("", "sftp.example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "192.169.1.1", "2001:db8::1", "ftp://files.example.org:21", "localhost")) assertFalse(server, LocalNetwork.has(server))
   }
 }
