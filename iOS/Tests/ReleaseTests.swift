@@ -2,9 +2,9 @@ import XCTest
 @testable import Swirl
 
 final class ReleaseTests: XCTestCase {
-  private func release(_ tag: String, _ files: String..., isDraft: Bool = false) -> String {
+  private func release(_ tag: String, _ files: String..., isDraft: Bool = false, notes: String? = nil) -> String {
     let assets = files.map { #"{"name":"\#($0)","browser_download_url":"https://example.org/\#(tag)/\#($0)"}"# }.joined(separator: ",")
-    return #"{"tag_name":"\#(tag)","html_url":"https://example.org/\#(tag)","draft":\#(isDraft),"prerelease":false,"assets":[\#(assets)]}"#
+    return #"{"tag_name":"\#(tag)","body":\#(notes.map { "\"\($0)\"" } ?? "null"),"html_url":"https://example.org/\#(tag)","draft":\#(isDraft),"prerelease":false,"assets":[\#(assets)]}"#
   }
 
   private func newest(_ releases: String..., file: String) throws -> AppRelease? {
@@ -41,5 +41,30 @@ final class ReleaseTests: XCTestCase {
     let next = try XCTUnwrap(newest(all[2], release("v0.23", "Swirl.ipa"), file: ".ipa"))
     XCTAssertEqual(next.version, "0.23")
     XCTAssertTrue(next.isNewer(than: "0.21.001", build: 22))
+  }
+
+  /// Whatever a version is called, its build says whether it's newer.
+  func testTheNotesSayWhichBuildItIs() throws {
+    let old = release("v0.21.001", "Swirl.ipa")
+    let new = release("v0.21.002", "Swirl.ipa", notes: #"Says <!-- build 99 --> itself\n\n<!-- build 24 -->\n"#)
+    let release = try XCTUnwrap(newest(old, new, file: ".ipa"))
+    XCTAssertEqual(release.version, "0.21.002")
+    XCTAssertEqual(release.build, 24)
+    XCTAssertTrue(release.isNewer(than: "0.21.001", build: 22))
+    XCTAssertTrue(release.isNewer(than: "0.23", build: 23))
+    XCTAssertFalse(release.isNewer(than: "0.21.002", build: 24))
+    XCTAssertFalse(release.isNewer(than: "0.25", build: 25))
+  }
+
+  func testMajorMinorAndPatchVersionsAreFound() throws {
+    for version in ["1.0.0", "1.0", "2.1.3", "0.24", "0.23.1", "0.23.001", "0.21.002"] {
+      let old = release("v0.23", "Swirl.ipa", notes: "<!-- build 23 -->"), new = release("v" + version, "Swirl.ipa", notes: "<!-- build 24 -->")
+      for found in [try newest(old, new, file: ".ipa"), try newest(new, old, file: ".ipa")] {
+        let release = try XCTUnwrap(found)
+        XCTAssertEqual(release.version, version)
+        XCTAssertTrue(release.isNewer(than: "0.23", build: 23), version)
+        XCTAssertFalse(release.isNewer(than: version, build: 24), version)
+      }
+    }
   }
 }

@@ -70,6 +70,31 @@ class ListsTest {
     assertTrue(Updates.isNewer(Updates.newest("[${release("v0.21.001")},${release("v0.23")}]")!!, "0.21.001", 22))
   }
 
+  @Test fun theNotesSayWhichBuildItIs() {
+    fun release(tag: String, notes: String) = """{"tag_name":"$tag","body":$notes,"assets":[{"name":"Swirl.apk","browser_download_url":"https://example.org/$tag"}]}"""
+    val newest = Updates.newest("[${release("v0.21.001", "null")},${release("v0.21.002", "\"Says <!-- build 99 --> itself\\n\\n<!-- build 24 -->\\n\"")}]")!!
+    assertEquals("0.21.002", newest.version)
+    assertEquals(24, newest.build)
+    assertTrue(Updates.isNewer(newest, "0.21.001", 22))
+    assertTrue(Updates.isNewer(newest, "0.23", 23))
+    assertFalse(Updates.isNewer(newest, "0.21.002", 24))
+    assertFalse(Updates.isNewer(newest, "0.25", 25))
+  }
+
+  @Test fun majorMinorAndPatchVersionsAreFound() {
+    fun release(tag: String, build: Int) = """{"tag_name":"$tag","body":"<!-- build $build -->","assets":[{"name":"Swirl.apk","browser_download_url":"https://example.org/$tag"}]}"""
+    for (version in listOf("1.0.0", "1.0", "2.1.3", "0.24", "0.23.1", "0.23.001", "0.21.002")) {
+      val old = release("v0.23", 23)
+      val new = release("v$version", 24)
+      for (json in listOf("[$old,$new]", "[$new,$old]")) {
+        val newest = Updates.newest(json)!!
+        assertEquals(version, newest.version)
+        assertTrue(version, Updates.isNewer(newest, "0.23", 23))
+        assertFalse(version, Updates.isNewer(newest, version, 24))
+      }
+    }
+  }
+
   @Test fun aReleaseSaysWhatItsFileHasToBe() {
     val release = Updates.newest("""[{"tag_name":"v0.30","assets":[{"name":"Swirl.apk","size":58625335,"digest":"sha256:AB12","browser_download_url":"https://example.org/Swirl.apk"}]}]""")
     assertEquals(58_625_335L, release?.size)

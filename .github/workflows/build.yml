@@ -371,6 +371,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           version="$VERSION"
+          # The last line of the notes isn't shown. It tells phones the build number, which the version doesn't always say.
           {
             if [ -n "$MESSAGE" ]; then printf '%s\n\n' "$MESSAGE" | grep -v '^Co-Authored-By:' || true; fi
             cat <<END
@@ -386,6 +387,8 @@ jobs:
           **Android:** open the file on your phone, and allow your browser to install apps when Android asks.
 
           **iPhone and iPad:** Apple only lets an iPhone open apps that are signed for it. Install the file with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple Account. With a free account it has to be renewed every 7 days.
+
+          <!-- build $GITHUB_RUN_NUMBER -->
           END
           } > notes.md
           # Installed copies on Macs read appcast.xml from the latest release, and update themselves from it.

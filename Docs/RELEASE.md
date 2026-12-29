@@ -96,11 +96,16 @@ silicon Mac, and publishes them together as one release when all of them have su
 | iPhone and iPad | `Scripts/test-ios-ci.sh` | `Scripts/package-ios-ci.sh` | `Swirl-<version>-ios.ipa` |
 | Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh` | `Swirl-<version>-android.apk` |
 
-**One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 0.21.001, until
-that's published, and after that 0.N, where N is the number of the run. To choose the next version, set `MARKETING_VERSION` in
-`Swirl.xcodeproj` and `iOS/Swirl.xcodeproj` (Android takes it from the Mac's), and `CURRENT_PROJECT_VERSION` to the number of the
-next run, which builds that aren't a release have. The scripts check that the version is in the finished app, and the release stops
-if the three differ. `ReleaseChecker` and `Updates.kt` read tags, and only know versions that start with 0.
+**One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 1.0.0 or
+0.21.001, until that's published, and after that its first part and the number of the run, such as 0.23 or 1.30. To choose the
+next version, set `MARKETING_VERSION` in `Swirl.xcodeproj` and `iOS/Swirl.xcodeproj` (Android takes it from the Mac's), and
+`CURRENT_PROJECT_VERSION` to the number of the next run, which builds that aren't a release have. The scripts check that the
+version is in the finished app, and the release stops if the three differ.
+
+**The build number decides what's newer**, never the version, on every system. Macs find it in `appcast.xml`. Phones find it in the
+last line of the release's notes, `<!-- build N -->`, which GitHub doesn't show, so don't remove it when you edit them
+(`ReleaseChecker` and `Updates.kt`). Swirl 0.21.001 and older don't know that line and take the second part of the version for the
+build: for them to find a release, call it 0.N, with N as the build number.
 
 The Mac's builds are for Apple silicon only and aren't notarized, so macOS asks people to
 allow them in System Settings › Privacy & Security. That's only needed the first time: updates that the app

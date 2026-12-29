@@ -77,7 +77,7 @@ object Updates {
   private data class Asset(val name: String = "", val browser_download_url: String = "", val size: Long = 0, val digest: String? = null)
 
   @Serializable
-  private data class Entry(val tag_name: String = "", val draft: Boolean = false, val prerelease: Boolean = false, val assets: List<Asset> = emptyList())
+  private data class Entry(val tag_name: String = "", val body: String? = null, val draft: Boolean = false, val prerelease: Boolean = false, val assets: List<Asset> = emptyList())
 
   // Finding one
 
@@ -130,12 +130,13 @@ object Updates {
   internal fun newest(json: String): Release? =
     EngineClient.json.decodeFromString(ListSerializer(Entry.serializer()), json).filter { !it.draft && !it.prerelease }.mapNotNull { entry ->
       val file = entry.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
-      // "v0.30", or "v0.30.001" for one that came after it.
       val version = entry.tag_name.removePrefix("v")
-      val build = numbered.matchEntire(version)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+      // The notes say which build it is, in a last line that isn't shown. Up to 0.21.001 it was only in the version.
+      val build = (noted.findAll(entry.body.orEmpty()).lastOrNull() ?: numbered.matchEntire(version))?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
       Release(version, build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
     }.maxWithOrNull(compareBy({ it.build }, { after(it.version) }))
 
+  private val noted = Regex("<!-- build (\\d+) -->")
   private val numbered = Regex("0\\.(\\d+)(?:\\.(\\d+))?")
 
   /** The last part of a version such as 0.30.001, and 0 for 0.30. */
@@ -276,9 +277,9 @@ object Updates {
 
   private fun folder(context: Context) = File(context.cacheDir, "update").apply { mkdirs() }
 
-  private fun file(context: Context, release: Release) = File(folder(context), "Swirl-${release.version}.apk")
+  private fun file(context: Context, release: Release) = File(folder(context), "${release.build}.apk")
 
-  /** Leaves nothing behind of the versions before this one. */
+  /** Leaves nothing behind of the versions before this one. Up to 0.21.001, files were called "Swirl-0.21.apk". */
   private fun tidy(context: Context, oldest: Int) = folder(context).listFiles().orEmpty().forEach { file ->
     val build = Regex("(?:Swirl-0\\.)?(\\d+)\\.(?:apk|part)").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
     if (build == null || build < oldest) file.delete()
