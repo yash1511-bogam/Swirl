@@ -43,13 +43,16 @@ class TransferService : Service() {
     scope.launch {
       // Also when nothing changes for a while, so that the locks below are taken again in time.
       val ticks = flow { while (true) { emit(Unit); delay(20_000) } }
-      combine(swirl.transfers.state, swirl.media.items, Background.conditions(this@TransferService).waiting, ticks) { _, _, _, _ -> }.conflate().collect {
+      val begin = System.currentTimeMillis()
+      combine(swirl.transfers.state, swirl.media.items, swirl.cloud.uploads, Background.conditions(this@TransferService).waiting, ticks) { _, _, _, _, _ -> }.conflate().collect {
         val state = Background.liveState(this@TransferService)
         show(state)
         // Processor and Wi-Fi may sleep whenever nothing really moves.
         val moves = state.isMoving && state.waiting == null
         locks.forEach { if (moves) it.take() else it.drop() }
-        if (state.isMoving) idleSince = 0
+        // After a restart the engine takes a moment to know what there is.
+        val isStarting = !swirl.transfers.state.value.hasLoaded && System.currentTimeMillis() - begin < 60_000
+        if (state.isMoving || isStarting) idleSince = 0
         else if (idleSince == 0L) idleSince = System.currentTimeMillis()
         else if (System.currentTimeMillis() - idleSince > 4_000) stopSelf()
         delay(1_000)

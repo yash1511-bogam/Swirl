@@ -76,6 +76,9 @@ class Swirl private constructor(private val context: Application) {
   val completed: SharedFlow<Ending> = done
   val failed: SharedFlow<Ending> = broken
 
+  /** How many times picked files are being copied for an upload. */
+  val preparing = MutableStateFlow(0)
+
   /** How far a new torrent's content has been read. */
   val creating = MutableStateFlow(0f)
   private val shown = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -147,8 +150,8 @@ class Swirl private constructor(private val context: Application) {
       "media" -> read(MediaList.serializer(), media::apply)
       "uploads" -> read(UploadList.serializer()) {
         cloud.apply(it)
-        // What was picked is copied there first, and isn't needed once it has arrived.
-        if (it.items.isEmpty()) scope.launch(Dispatchers.IO) { File(context.cacheDir, "uploads").deleteRecursively() }
+        // What was picked is copied there first, and isn't needed once it has arrived. The next ones may be on their way already.
+        if (it.items.isEmpty() && preparing.value == 0) scope.launch(Dispatchers.IO) { File(context.cacheDir, "uploads").deleteRecursively() }
       }
       "cloud" -> read(CloudState.serializer(), cloud::apply)
       "feeds" -> read(FeedState.serializer(), feeds::apply)

@@ -97,7 +97,7 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
 
       var options = [
         "-F", "/dev/null", "-T", "-x", "-a", "-o", "UserKnownHostsFile=hosts", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "HashKnownHosts=no",
-        "-o", "StrictHostKeyChecking=accept-new", "-o", "UpdateHostKeys=no", "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=20",
+        "-o", "StrictHostKeyChecking=\(account.hostKey == nil ? "accept-new" : "yes")", "-o", "UpdateHostKeys=no", "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=20",
         "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "IdentityFile=none", "-o", "LogLevel=ERROR",
         "-o", "PreferredAuthentications=\(key.isEmpty ? "" : "publickey,")password,keyboard-interactive",
       ]

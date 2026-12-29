@@ -224,6 +224,9 @@ final class TorrentStore {
     case .completed(let id, let name): onCompletion?(id, name)
     case .failed(let id, let name, let message): onFailure?(id, name, message)
     case .added(let id): selection = [id]
+    case .networkRestored:
+      media?.networkRestored()
+      uploads?.networkRestored()
     case .metadataReceived, .removed: break
     }
   }
@@ -328,6 +331,7 @@ final class TorrentStore {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
+      if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > LimitedLoader.torrentLimit { throw LimitedLoader.Problem.tooLarge }
       let data = try Data(contentsOf: url)
       try enqueue(data: data, sourceName: url.lastPathComponent)
     } catch {
@@ -335,38 +339,54 @@ final class TorrentStore {
     }
   }
 
-  func enqueue(data: Data, sourceName: String, isAutomatic: Bool = false) throws {
+  /// - Returns: What adds it, unless the person chooses its options first.
+  @discardableResult
+  func enqueue(data: Data, sourceName: String, isAutomatic: Bool = false) throws -> Task<Bool, Never>? {
     let metainfo = try Metainfo(data: data)
     if settings.showAddOptions {
       pendingTorrents.append(PendingTorrent(data: data, metainfo: metainfo, sourceName: sourceName))
     } else {
-      guard let location = isAutomatic ? settings.downloadLocation : settings.locationForDownload(named: metainfo.info.name) else { return }
+      guard let location = isAutomatic ? settings.downloadLocation : settings.locationForDownload(named: metainfo.info.name) else { return nil }
       var options = AddTorrentOptions()
       options.save(to: location)
-      add(data: data, options: options)
+      return add(data: data, options: options)
     }
+    return nil
   }
 
-  func downloadTorrent(from url: URL, isAutomatic: Bool = false) async {
-    do {
-      let (bytes, response) = try await URLSession.shared.bytes(from: url)
-      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-        throw URLError(.badServerResponse)
-      }
-      // A web page or media file rather than a torrent: offer to download its video or audio.
+  /// What an address leads to if it isn't a torrent: a web page, a film or a song.
+  struct IsMedia: Error {}
+
+  /// Loads a torrent file from the web.
+  nonisolated static func torrent(at url: URL) async throws -> Data {
+    try await LimitedLoader.load(url, limit: LimitedLoader.torrentLimit) { response in
+      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
       let type = response.mimeType?.lowercased() ?? ""
-      if type == "text/html" || type.hasPrefix("video/") || type.hasPrefix("audio/") {
-        bytes.task.cancel()
-        guard !isAutomatic else { throw URLError(.cannotParseResponse) }
-        return downloadMedia(from: url.absoluteString)
-      }
-      var data = Data()
-      for try await byte in bytes { data.append(byte) }
-      try enqueue(data: data, sourceName: url.lastPathComponent, isAutomatic: isAutomatic)
+      if type == "text/html" || type.hasPrefix("video/") || type.hasPrefix("audio/") { throw IsMedia() }
+    }.0
+  }
+
+  /// - Parameter isQuiet: Says nothing if it doesn't work, because it's tried again.
+  /// - Returns: Whether the torrent was added, or handed to the person to choose its options.
+  @discardableResult
+  func downloadTorrent(from url: URL, isAutomatic: Bool = false, isQuiet: Bool = false) async -> Bool {
+    do {
+      return try await enqueue(data: try await Self.torrent(at: url), sourceName: url.lastPathComponent, isAutomatic: isAutomatic)?.value ?? true
+    } catch is IsMedia where !isAutomatic {
+      // Offers to download its video or audio.
+      downloadMedia(from: url.absoluteString)
+      return true
     } catch {
       // Many sites turn away whoever they don't know. The downloader does know them, and can say what's wrong.
-      if !isAutomatic, url.pathExtension.lowercased() != "torrent" { return downloadMedia(from: url.absoluteString) }
-      presentedError = PresentedError(title: String(localized: "Couldn’t Download the Torrent"), message: error.localizedDescription)
+      if !isAutomatic, url.pathExtension.lowercased() != "torrent" {
+        downloadMedia(from: url.absoluteString)
+        return true
+      }
+      if !isQuiet {
+        let reason = error is IsMedia ? URLError(.cannotParseResponse) : error
+        presentedError = PresentedError(title: String(localized: "Couldn’t Download the Torrent"), message: reason.localizedDescription)
+      }
+      return false
     }
   }
 
@@ -377,45 +397,59 @@ final class TorrentStore {
     mediaRequest += 1
   }
 
-  func add(data: Data, options: AddTorrentOptions) {
+  /// - Returns: Whether it's among the transfers now, which it also is if it was there before.
+  @discardableResult
+  func add(data: Data, options: AddTorrentOptions) -> Task<Bool, Never> {
     Task {
       do {
         let id = try await session.add(torrentFile: data, options: options)
         selection = [id]
+        return true
       } catch {
         presentedError = PresentedError(title: String(localized: "Couldn’t Add the Torrent"), message: error.localizedDescription)
+        if case SessionError.duplicate = error { return true }
+        return false
       }
     }
   }
 
   /// - Parameter options: Leave out for links that were opened or pasted, which may need to ask for a folder.
-  func addMagnet(_ text: String, options: AddTorrentOptions? = nil) {
+  /// - Returns: What adds them, and whether all are among the transfers then. Nil if the person chooses their options first.
+  @discardableResult
+  func addMagnet(_ text: String, options: AddTorrentOptions? = nil) -> Task<Bool, Never>? {
     let links = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    guard !links.isEmpty else { return }
-    #if !os(macOS)
-    // A link from another app shows its options first, like a torrent file.
-    if options == nil, settings.showAddOptions || settings.asksWhereToSave {
+    guard !links.isEmpty else { return nil }
+    #if os(macOS)
+    let asks = settings.showAddOptions
+    #else
+    let asks = settings.showAddOptions || settings.asksWhereToSave
+    #endif
+    // A link from another app or a web page shows its options first, like a torrent file. Nothing starts by itself.
+    if options == nil, asks {
       magnetDraft = links.joined(separator: "\n")
       isAddingMagnet = true
-      return
+      return nil
     }
-    #endif
     var options = options ?? AddTorrentOptions()
     if options.saveDirectory == nil, options.destination == nil {
       let name = links.count == 1 ? (try? MagnetLink(links[0]))?.displayName : nil
-      guard let location = settings.locationForDownload(named: name) else { return }
+      guard let location = settings.locationForDownload(named: name) else { return nil }
       options.save(to: location)
     }
     let final = options
-    Task {
+    return Task {
+      var isThere = true
       for link in links {
         do {
           let id = try await session.add(magnet: link, options: final)
           selection = [id]
         } catch {
           presentedError = PresentedError(title: String(localized: "Couldn’t Add the Magnet Link"), message: error.localizedDescription)
+          if case SessionError.duplicate = error { continue }
+          isThere = false
         }
       }
+      return isThere
     }
   }
 
@@ -486,7 +520,8 @@ final class TorrentStore {
     if settings.confirmRemoval || deleteData {
       removalRequest = RemovalRequest(ids: ids, deleteData: deleteData, names: names)
     } else {
-      remove(ids, deleteData: false)
+      // An unfinished file in the cloud goes either way: nothing could continue it.
+      remove(ids, deleteData: isInCloud(ids))
     }
   }
 

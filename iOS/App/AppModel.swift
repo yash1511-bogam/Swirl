@@ -15,7 +15,7 @@ final class AppModel {
   let feeds: FeedStore
   let media: MediaStore
   let cloud: CloudStore
-  let uploads = CloudUploads()
+  let uploads: CloudUploads
   let navigator = Navigator()
   let conditions: Conditions
   let history = SpeedHistory()
@@ -52,6 +52,7 @@ final class AppModel {
     feeds = FeedStore(store: store, storageURL: AppFolder.library.appending(path: "Feeds.json"))
     cloud = CloudStore(url: AppFolder.library.appending(path: "Cloud.vault"))
     media = MediaStore(settings: settings, cloud: cloud, storageURL: AppFolder.library.appending(path: "Media.json"))
+    uploads = CloudUploads(cloud: cloud, storageURL: AppFolder.library.appending(path: "Uploads.json"))
     conditions = Conditions(store: store, phone: phone)
     store.media = media
     store.cloud = cloud
@@ -96,6 +97,7 @@ final class AppModel {
     store.start()
     feeds.start()
     media.start()
+    uploads.start()
     conditions.start()
     commands = CommandObserver { [weak self] in self?.execute($0) }
     observePreferences()

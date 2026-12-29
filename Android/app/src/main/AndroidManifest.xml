@@ -13,6 +13,8 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <!-- Goes on with transfers after the phone was restarted. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <!-- Android 10 only. Later versions let every app save in Download. -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
@@ -144,6 +146,13 @@
           android:value="Peer-to-peer transfers that the person started. They can take many hours, and sharing goes on for as long as the person wants it to."/>
     </service>
     <receiver android:name=".service.CommandReceiver" android:exported="false"/>
+    <!-- Only Android itself can send these. -->
+    <receiver android:name=".service.RestartReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+      </intent-filter>
+    </receiver>
 
     <service android:name=".service.SlowTile" android:exported="true" android:icon="@drawable/ic_turtle_fill" android:label="@string/alternative_speeds" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>

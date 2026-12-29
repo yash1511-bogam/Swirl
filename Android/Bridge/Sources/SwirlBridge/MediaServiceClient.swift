@@ -21,5 +21,6 @@ final class MediaServiceClient {
   func cancelLookups() { service.cancelLookups() }
   func cancel(_ id: String) { service.cancel(id) }
   func discard(_ id: String) { service.discard(id) }
+  func keepOnly(_ ids: [String]) { service.keepOnly(ids) }
   func disconnect() { service.disconnect() }
 }

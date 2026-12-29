@@ -69,6 +69,8 @@ final class MediaStore {
   private static let maximumRunning = 3
   /// How long the helper stays around after the last request.
   private static let idleDelay: Duration = .seconds(15)
+  /// How often a download is tried again after losing its connection, which takes about half an hour.
+  private static let patience = 9
 
   private(set) var items: [MediaItem] = []
   /// The last options chosen, which the next download starts with.
@@ -87,6 +89,10 @@ final class MediaStore {
   @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var lookups = 0
   @ObservationIgnored private var idle: Task<Void, Never>?
+  /// Downloads that lost their connection, how often, and when they're tried again.
+  @ObservationIgnored private var interrupted: [String: (count: Int, until: Date)] = [:]
+  /// Whether folders of removed downloads were looked for.
+  @ObservationIgnored private var hasTidied = false
   @ObservationIgnored private var isShowingSamples = false
   /// Files that other apps handed over.
   @ObservationIgnored let shared: SharedMedia
@@ -104,11 +110,14 @@ final class MediaStore {
 
   func start() {
     defer { shared.discardAll(except: items.map(\.url)) }
-    guard let data = try? Data(contentsOf: storageURL), let saved = try? JSONDecoder().decode([MediaItem].self, from: data) else { return }
+    guard let saved = SavedList.load([MediaItem].self, from: storageURL) else { return }
     // Anything that was running when the app quit carries on.
     items = saved.map { item in
       var item = item
-      if item.isRunning { item.state = .waiting }
+      if item.isRunning || item.state == .failed && item.error == .network {
+        item.state = .waiting
+        item.error = nil
+      }
       #if !os(macOS)
       item.folder = AppContainer.current(item.folder)
       item.file = item.file.map(AppContainer.current)
@@ -223,12 +232,13 @@ final class MediaStore {
     guard let index = index(of: id), items[index].state == .paused || items[index].state == .failed else { return }
     items[index].state = .waiting
     items[index].error = nil
+    interrupted[id] = nil
     changed()
     startNext()
   }
 
   func pauseAll() { for item in items where item.isActive { pause(item.id) } }
-  func resumeAll() { for item in items where item.state == .paused { resume(item.id) } }
+  func resumeAll() { for item in items where item.state == .paused || item.state == .failed { resume(item.id) } }
 
   /// Takes a download off the list. Finished files stay where they are.
   func remove(_ id: String) {
@@ -395,8 +405,12 @@ final class MediaStore {
     guard !isShowingSamples else { return }
     // Oldest first: new items go to the top of the list.
     while items.count(where: \.isRunning) < Self.maximumRunning,
-      let index = items.lastIndex(where: { $0.state == .waiting && tasks[$0.id] == nil })
+      let index = items.lastIndex(where: { $0.state == .waiting && tasks[$0.id] == nil && (interrupted[$0.id]?.until ?? .distantPast) <= .now })
     {
+      if !hasTidied {
+        hasTidied = true
+        client.keepOnly(items.map(\.id))
+      }
       items[index].state = .downloading
       let item = items[index]
       idle?.cancel()
@@ -465,6 +479,20 @@ final class MediaStore {
     let reason = (error as? MediaError) ?? .other(error.localizedDescription)
     // Paused or removed, rather than failed.
     guard let index = index(of: item.id), items[index].isRunning else { return }
+    let count = (interrupted[item.id]?.count ?? 0) + 1
+    if reason == .network || (error as? CloudError)?.isTemporary == true, count <= Self.patience {
+      // It goes on by itself, from where it got to. People on the move lose their connection all the time.
+      let delay = min(10 << (count - 1), 300)
+      interrupted[item.id] = (count, .now.addingTimeInterval(Double(delay)))
+      items[index].state = .waiting
+      settle(index)
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(delay + 1))
+        self?.startNext()
+      }
+      return
+    }
+    interrupted[item.id] = nil
     items[index].state = .failed
     items[index].error = reason
     settle(index)
@@ -541,6 +569,7 @@ final class MediaStore {
       items[index].totalBytes = progress.totalBytes
       items[index].bytesPerSecond = progress.bytesPerSecond
       items[index].eta = progress.eta
+      if progress.bytesPerSecond > 0 { interrupted[id] = nil }
       findOutWhetherItPlays(index)
       onChange?()
     case .converting(let id):
@@ -560,6 +589,13 @@ final class MediaStore {
       guard !Task.isCancelled, let self, self.tasks.isEmpty, self.lookups == 0 else { return }
       self.client.disconnect()
     }
+  }
+
+  /// The connection came back, so nothing has to wait any longer.
+  func networkRestored() {
+    guard !interrupted.isEmpty else { return }
+    interrupted = interrupted.mapValues { ($0.count, .distantPast) }
+    startNext()
   }
 
   /// Stops the helper. Unfinished downloads continue the next time the app opens.

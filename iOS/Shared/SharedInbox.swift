@@ -37,8 +37,17 @@ enum SharedInbox {
 
   private static var files: URL { SharedFolder.url.appending(path: "Shared Files", directoryHint: .isDirectory) }
 
+  /// A film stays behind if the Share sheet is closed while it's copied. Nothing waits here for a day.
+  private static func tidy() {
+    for item in (try? FileManager.default.contentsOfDirectory(at: files, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    where ((try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now).timeIntervalSinceNow < -86_400 {
+      try? FileManager.default.removeItem(at: item)
+    }
+  }
+
   /// Everything that's waiting, oldest first. It's gone from here afterwards.
   static func take() -> [Item] {
+    tidy()
     let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
     return files.compactMap { file in

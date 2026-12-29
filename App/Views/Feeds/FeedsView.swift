@@ -102,7 +102,7 @@ private struct FeedItemRow: View {
     .padding(.vertical, 4)
     .contextMenu {
       Button(item.isRead ? "Mark as Unread" : "Mark as Read") { feeds.mark(item, read: !item.isRead) }
-      if let link = item.link {
+      if let link = item.webPage {
         Button("Open in Browser") { NSWorkspace.shared.open(link) }
       }
     }

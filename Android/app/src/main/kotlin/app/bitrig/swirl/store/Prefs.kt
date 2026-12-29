@@ -49,6 +49,8 @@ data class PrefValues(
   /** Paused until there's Wi-Fi or enough battery again, not by the person. */
   val held: Set<String> = emptySet(),
   val heldMedia: Set<String> = emptySet(),
+  /** Whether anything was moving, to carry on after a restart. */
+  val wasMoving: Boolean = false,
   val mediaOptions: MediaOptions = MediaOptions(),
   /** Android's own list of languages starts with version 13. */
   val language: String = "",

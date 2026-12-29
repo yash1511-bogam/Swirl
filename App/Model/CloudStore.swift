@@ -50,9 +50,16 @@ final class CloudStore {
   func drive(_ id: UUID) -> (any CloudDrive)? { drives[id] }
 
   /// Checks a connection by really saving something there, then keeps it.
+  /// - Parameter fingerprint: Of the server's key, if the person said that it's the right one.
   /// - Returns: Whether its keys can also delete files.
-  func connect(_ account: CloudAccount) async throws -> Bool {
+  func connect(_ account: CloudAccount, trusting fingerprint: String? = nil) async throws -> Bool {
     var account = account
+    // SFTP has no certificates. Before a password is sent, the person has to say that it's the right server.
+    if account.provider == .sftp, account.hostKey == nil {
+      let key = try await account.serverKey()
+      guard key.fingerprint == fingerprint else { throw CloudError.unknownServer(host: key.host, fingerprint: key.fingerprint) }
+      account.hostKey = key.line
+    }
     let drive = try account.makeDrive()
     let canDelete: Bool
     do { canDelete = try await drive.validate() } catch {

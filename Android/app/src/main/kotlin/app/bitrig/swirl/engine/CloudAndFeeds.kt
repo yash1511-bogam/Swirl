@@ -123,7 +123,10 @@ data class FeedItem(
   val size: Long? = null,
   val isRead: Boolean = false,
   val isDownloaded: Boolean = false,
-)
+) {
+  /** Feeds can link to anything, also to other apps. Only web pages are opened. */
+  val webPage get() = link?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+}
 
 @Serializable
 data class FeedState(

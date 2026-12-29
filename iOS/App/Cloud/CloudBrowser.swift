@@ -256,7 +256,7 @@ struct CloudBrowser: View {
 
   private func upload(_ urls: [URL]) {
     Haptics.play(.success)
-    uploads.add(urls, to: location, on: drive)
+    uploads.add(urls, to: location)
   }
 
   private func uploadPhotos(_ items: [PhotosPickerItem]) {

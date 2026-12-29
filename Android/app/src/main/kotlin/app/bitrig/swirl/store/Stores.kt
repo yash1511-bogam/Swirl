@@ -227,11 +227,14 @@ class CloudStore(private val context: StoreContext) {
 
   fun account(id: String?) = current.value.accounts.firstOrNull { it.id == id }
 
-  /** Checks a connection by really saving something there. Its keys go straight to the engine and nowhere else. */
-  suspend fun connect(id: String?, provider: CloudProvider, name: String, values: Map<CloudField, String>): CloudAccount =
+  /**
+   * Checks a connection by really saving something there. Its keys go straight to the engine and nowhere else.
+   * @param trusts The fingerprint of the server's key, if the person said that it's the right one. "" asks for its new one.
+   */
+  suspend fun connect(id: String?, provider: CloudProvider, name: String, values: Map<CloudField, String>, trusts: String? = null): CloudAccount =
     context.client.call(
       CloudAccount.serializer(), "cloud.connect", "id" to id, "provider" to provider.name, "name" to name,
-      "values" to values.mapKeys { it.key.name })
+      "values" to values.mapKeys { it.key.name }, "trusts" to trusts)
 
   suspend fun refresh() {
     val accounts = context.client.call(ListSerializer(CloudAccount.serializer()), "cloud.accounts")
@@ -242,7 +245,6 @@ class CloudStore(private val context: StoreContext) {
   suspend fun list(id: String, path: String): List<CloudItem> = context.client.call(CloudItems.serializer(), "cloud.list", "id" to id, "path" to path).items
   suspend fun createFolder(id: String, path: String) { context.client.call("cloud.createFolder", "id" to id, "path" to path) }
   suspend fun delete(id: String, path: String) { context.client.call("cloud.delete", "id" to id, "path" to path) }
-  suspend fun trust(id: String, hostKey: String) { context.client.call("cloud.trust", "id" to id, "hostKey" to hostKey) }
   suspend fun playUrl(place: CloudLocation): PlayAddress = context.client.call(PlayAddress.serializer(), "cloud.playURL", "id" to place.account, "path" to place.path)
 
   fun stopPlaying(url: String) = context.perform { call("cloud.stopPlaying", "url" to url) }

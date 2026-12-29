@@ -324,7 +324,7 @@ private fun AppleItemCard(app: AppModel, item: FeedItem, feedTitle: String, modi
           }
           if (canDownload) act(R.drawable.ic_arrow_down, stringResource(R.string.download_action)) { app.download(item) }
           act(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_check, stringResource(if (item.isRead) R.string.mark_unread else R.string.mark_read)) { app.swirl.feeds.mark(item, !item.isRead) }
-          item.link?.let { link -> act(R.drawable.ic_web, stringResource(R.string.open_in_browser)) { Folders.start(context, Intent(Intent.ACTION_VIEW, link.toUri())) } }
+          item.webPage?.let { link -> act(R.drawable.ic_web, stringResource(R.string.open_in_browser)) { Folders.start(context, Intent(Intent.ACTION_VIEW, link.toUri())) } }
         }
       }
     }
@@ -438,7 +438,7 @@ private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
         DropdownMenuItem(
           { Text(stringResource(if (item.isRead) R.string.mark_unread else R.string.mark_read)) }, { hasMenu = false; app.swirl.feeds.mark(item, !item.isRead) },
           leadingIcon = { Icon(painterResource(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read), null) })
-        item.link?.let { link ->
+        item.webPage?.let { link ->
           DropdownMenuItem(
             { Text(stringResource(R.string.open_in_browser)) }, { hasMenu = false; Folders.start(context, Intent(Intent.ACTION_VIEW, link.toUri())) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_web), null) })

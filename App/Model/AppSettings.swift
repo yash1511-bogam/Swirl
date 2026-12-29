@@ -310,6 +310,16 @@ enum FolderAccess {
     #endif
   }
 
+  /// Opens something the person picked again after the app was closed. Nil if there's no access to keep.
+  static func bookmark(for url: URL) -> Data? { try? url.bookmarkData(options: creation, includingResourceValuesForKeys: nil, relativeTo: nil) }
+
+  static func open(_ bookmark: Data) -> URL? {
+    var stale = false
+    guard let url = try? URL(resolvingBookmarkData: bookmark, options: resolution, relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+    _ = url.startAccessingSecurityScopedResource()
+    return url
+  }
+
   #if os(macOS)
   /// Asks for a folder and remembers access to it.
   @MainActor

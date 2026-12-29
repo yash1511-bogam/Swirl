@@ -23,6 +23,8 @@ public enum CloudError: Error, Codable, Sendable, Equatable {
   case noEncryption
   /// The server allows SSH connections, but not for files.
   case noFileAccess
+  /// An SFTP server that nobody has said yes to. Nothing was sent to it, and the person can compare its key's fingerprint.
+  case unknownServer(host: String, fingerprint: String)
   /// An SFTP server's key is different from the one saved.
   case serverChanged
   case invalidPrivateKey
@@ -95,6 +97,8 @@ extension CloudError: LocalizedError {
       String(localized: "The server’s identity couldn’t be verified, so nothing was sent. Its certificate may be expired or self-signed.")
     case .noEncryption: String(localized: "This server doesn’t offer an encrypted connection.")
     case .noFileAccess: String(localized: "This server doesn’t offer SFTP.")
+    case .unknownServer(let host, let fingerprint):
+      String(localized: "You’re connecting to “\(host)” for the first time. To be sure that it’s really your server, compare the fingerprint of its key with the one its owner gives you:\n\(fingerprint)")
     case .serverChanged:
       String(localized: "This server isn’t the one you connected to before. Its key has changed, which can mean that someone is impersonating it. If you know why it changed, remove the connection and add it again.")
     case .invalidPrivateKey:

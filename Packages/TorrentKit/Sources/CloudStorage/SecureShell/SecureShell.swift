@@ -50,7 +50,19 @@ final class SecureShell: SFTPTransport, @unchecked Sendable {
 
   private static let window = 8 * 1_048_576
 
-  static func start(_ account: CloudAccount) async throws -> any SFTPTransport {
+  static func start(_ account: CloudAccount) async throws -> any SFTPTransport { try await opened(account) { try await $0.connect() } }
+
+  /// The key that a server shows, as a line in OpenSSH's list of known servers. It has proven that it's its own. Nobody signs in.
+  static func key(of account: CloudAccount) async throws -> String {
+    var account = account
+    account.hostKey = nil
+    let shell = try await opened(account) { try await $0.greet() }
+    defer { shell.stop() }
+    guard let line = shell.hostKey() else { throw CloudError.noFileAccess }
+    return line
+  }
+
+  private static func opened(_ account: CloudAccount, _ connect: @escaping @Sendable (SecureShell) async throws -> Void) async throws -> SecureShell {
     let shell = try SecureShell(account)
     let limit = Task {
       guard (try? await Task.sleep(for: .seconds(40))) != nil else { return }
@@ -58,7 +70,7 @@ final class SecureShell: SFTPTransport, @unchecked Sendable {
     }
     defer { limit.cancel() }
     do {
-      try await withTaskCancellationHandler { try await shell.connect() } onCancel: { shell.stop() }
+      try await withTaskCancellationHandler { try await connect(shell) } onCancel: { shell.stop() }
       return shell
     } catch {
       shell.end(error as? CloudError ?? .offline)
@@ -83,7 +95,8 @@ final class SecureShell: SFTPTransport, @unchecked Sendable {
 
   // MARK: Connecting
 
-  private func connect() async throws {
+  /// Agrees on keys with the server, which shows its own.
+  private func greet() async throws {
     try await open()
     try await write(Data((Self.version + "\r\n").utf8))
     // Servers may say something else first.
@@ -94,7 +107,10 @@ final class SecureShell: SFTPTransport, @unchecked Sendable {
     } while !serverVersion.hasPrefix("SSH-") && lines < 50
     guard serverVersion.hasPrefix("SSH-2.0-") || serverVersion.hasPrefix("SSH-1.99-") else { throw CloudError.noFileAccess }
     try await exchangeKeys(offer: nil)
+  }
 
+  private func connect() async throws {
+    try await greet()
     var service = SSHWriter(5)
     service.string("ssh-userauth")
     try send(service.data)

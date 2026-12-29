@@ -190,6 +190,10 @@ struct AddMagnetSheet: View {
     .onAppear {
       location = settings.downloadLocation
       startNow = settings.startAutomatically
+      if text.isEmpty {
+        text = store.magnetDraft
+        store.magnetDraft = ""
+      }
       if text.isEmpty, let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("magnet:?") {
         text = clip
       }

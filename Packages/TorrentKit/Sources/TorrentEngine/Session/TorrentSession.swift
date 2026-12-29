@@ -136,6 +136,7 @@ public actor TorrentSession {
     }
     guard available, !wasAvailable else { return }
     logger.info("Network restored")
+    eventContinuation.yield(.networkRestored)
     for id in order { await controllers[id]?.networkRestored() }
   }
 

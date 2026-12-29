@@ -15,8 +15,7 @@ enum AppContainer {
   static func repairLibrary(at url: URL) {
     let defaults = UserDefaults.standard, key = "containerPath", home = NSHomeDirectory()
     guard defaults.string(forKey: key) != home else { return }
-    defer { defaults.set(home, forKey: key) }
-    guard FileManager.default.fileExists(atPath: url.path) else { return }
+    guard FileManager.default.fileExists(atPath: url.path) else { return defaults.set(home, forKey: key) }
     var library: OpaquePointer?, rows: OpaquePointer?, update: OpaquePointer?
     defer {
       sqlite3_finalize(rows)
@@ -28,7 +27,9 @@ enum AppContainer {
       sqlite3_prepare_v2(library, "UPDATE torrents SET resume = ? WHERE id = ?", -1, &update, nil) == SQLITE_OK
     else { return }
     var changed: [(id: String, resume: Data)] = []
-    while sqlite3_step(rows) == SQLITE_ROW {
+    var step = sqlite3_step(rows)
+    while step == SQLITE_ROW {
+      defer { step = sqlite3_step(rows) }
       guard let id = sqlite3_column_text(rows, 0), let bytes = sqlite3_column_blob(rows, 1) else { continue }
       let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(rows, 1)))
       guard var resume = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let path = resume["savePath"] as? String,
@@ -37,13 +38,22 @@ enum AppContainer {
       resume["savePath"] = current(path)
       if let fixed = try? JSONSerialization.data(withJSONObject: resume) { changed.append((String(cString: id), fixed)) }
     }
+    sqlite3_reset(rows)
+    // All of them or none. If it doesn't work, such as on a full phone, it's tried again the next time.
+    guard step == SQLITE_DONE, sqlite3_exec(library, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { return }
     let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    var isDone = true
     for (id, resume) in changed {
       _ = resume.withUnsafeBytes { sqlite3_bind_blob(update, 1, $0.baseAddress, Int32($0.count), transient) }
       sqlite3_bind_text(update, 2, id, -1, transient)
-      sqlite3_step(update)
+      isDone = sqlite3_step(update) == SQLITE_DONE && isDone
       sqlite3_reset(update)
     }
+    guard isDone, sqlite3_exec(library, "COMMIT", nil, nil, nil) == SQLITE_OK else {
+      sqlite3_exec(library, "ROLLBACK", nil, nil, nil)
+      return
+    }
+    defaults.set(home, forKey: key)
   }
 }
 

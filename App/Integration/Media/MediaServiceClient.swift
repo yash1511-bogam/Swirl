@@ -138,6 +138,7 @@ final class MediaServiceClient {
   func cancelLookups() { if connection != nil { service { _ in }?.cancelLookups() } }
   func cancel(_ id: String) { if connection != nil { service { _ in }?.cancel(id) } }
   func discard(_ id: String) { service { _ in }?.discard(id) }
+  func keepOnly(_ ids: [String]) { service { _ in }?.keepOnly(ids) }
 
   nonisolated private static func decode(_ error: Data?) -> MediaError {
     error.flatMap { try? JSONDecoder().decode(MediaError.self, from: $0) } ?? stopped(nil)

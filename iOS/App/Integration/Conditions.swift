@@ -22,7 +22,10 @@ final class Conditions {
     set { UserDefaults.standard.set(newValue, forKey: "heldTransfers") }
   }
 
-  @ObservationIgnored private var heldMedia: Set<String> = []
+  @ObservationIgnored private var heldMedia: Set<String> {
+    get { Set(UserDefaults.standard.stringArray(forKey: "heldMedia") ?? []) }
+    set { UserDefaults.standard.set(Array(newValue), forKey: "heldMedia") }
+  }
 
   init(store: TorrentStore, phone: PhoneSettings) {
     self.store = store

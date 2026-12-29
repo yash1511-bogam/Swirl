@@ -232,6 +232,8 @@ public enum SessionEvent: Sendable {
   case metadataReceived(TorrentID, name: String)
   case completed(TorrentID, name: String)
   case failed(TorrentID, name: String, message: String)
+  /// The device is online again.
+  case networkRestored
 }
 
 public struct SpeedSchedule: Sendable, Codable, Hashable {

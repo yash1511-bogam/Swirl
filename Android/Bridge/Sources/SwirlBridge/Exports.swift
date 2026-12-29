@@ -65,7 +65,10 @@ private func problem(_ error: any Error) -> JSON.Object {
   // The case's own name, without what it carries: "serverChanged".
   let code = String(describing: error).prefix { $0.isLetter || $0.isNumber }
   let message = (error as? MediaError)?.message ?? error.localizedDescription
-  return ["message": message, "code": String(code)]
+  var result: JSON.Object = ["message": message, "code": String(code)]
+  // What to say yes to.
+  if case CloudError.unknownServer(_, let fingerprint) = error { result["detail"] = fingerprint }
+  return result
 }
 
 private struct KeystoreWrapper: KeyWrapper {

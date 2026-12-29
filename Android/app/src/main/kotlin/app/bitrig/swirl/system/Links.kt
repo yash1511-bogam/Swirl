@@ -3,7 +3,9 @@ package app.bitrig.swirl.system
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Patterns
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -84,7 +86,7 @@ object Links {
         if (code !in 200..299) throw IOException("HTTP $code")
         val type = connection.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
         if (type == "text/html" || type.startsWith("video/") || type.startsWith("audio/")) return Answer.Page
-        val data = connection.inputStream.use { input -> input.readNBytesUpTo(LARGEST) }
+        val data = connection.inputStream.use { it.readUpTo(LARGEST) }
         return Answer.Torrent(data, address.path.substringAfterLast('/').ifEmpty { address.host })
       } finally {
         connection.disconnect()
@@ -94,16 +96,17 @@ object Links {
   }
 
   /** Torrent files are small. Anything that isn't shouldn't fill the memory. */
-  private const val LARGEST = 32 * 1024 * 1024
+  const val LARGEST = 32 * 1024 * 1024
+}
 
-  private fun java.io.InputStream.readNBytesUpTo(limit: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(1 shl 16)
-    while (true) {
-      val count = read(buffer)
-      if (count < 0) return out.toByteArray()
-      out.write(buffer, 0, count)
-      if (out.size() > limit) throw IOException("The file is too large")
-    }
+/** Everything there is, or an error if it's more than the limit. */
+fun InputStream.readUpTo(limit: Int): ByteArray {
+  val out = ByteArrayOutputStream()
+  val buffer = ByteArray(1 shl 16)
+  while (true) {
+    val count = read(buffer)
+    if (count < 0) return out.toByteArray()
+    out.write(buffer, 0, count)
+    if (out.size() > limit) throw IOException("The file is too large")
   }
 }

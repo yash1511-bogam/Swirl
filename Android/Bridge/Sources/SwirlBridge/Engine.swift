@@ -44,6 +44,7 @@ final class Engine {
     guard let engine = current else { return }
     engine.isStopped = true
     engine.media.shutdown()
+    await engine.uploads.shutdown()
     await engine.store.session.shutdown()
     current = nil
   }
@@ -62,7 +63,7 @@ final class Engine {
     feeds = FeedStore(store: store, storageURL: data.appending(path: "Feeds.json"))
     cloud = CloudStore(url: data.appending(path: "Cloud.vault"))
     media = MediaStore(settings: settings, cloud: cloud, storageURL: data.appending(path: "Media.json"))
-    uploads = CloudUploads(cloud: cloud)
+    uploads = CloudUploads(cloud: cloud, storageURL: data.appending(path: "Uploads.json"))
     store.media = media
     store.cloud = cloud
     store.uploads = uploads
@@ -77,6 +78,9 @@ final class Engine {
     store.start()
     feeds.start()
     media.start()
+    // Picked files are copied to the cache first: see CloudBrowserPage.kt.
+    uploads.onDone = { file in if file.path.contains("/cache/uploads/") { try? FileManager.default.removeItem(at: file) } }
+    uploads.start()
     watch("settings") { [settings] in SettingsTable.all(settings) }
     watch("media", every: .milliseconds(400)) { [media] in ["items": media.items.map(JSON.media)] }
     watch("feeds") { [weak self] in self?.feedState ?? [:] }
@@ -241,11 +245,6 @@ final class Engine {
       await cloud.load()
       return cloud.accounts.map(JSON.account)
     case "cloud.connect": return try await connect(a)
-    case "cloud.trust":
-      guard var account = cloud.account(try a.uuid()) else { throw CloudError.connectionRemoved }
-      account.hostKey = a.optionalText("hostKey").flatMap { $0.isEmpty ? nil : $0 }
-      _ = try await cloud.connect(account)
-      store.connectionChanged(account.id)
     case "cloud.remove": try await store.removeConnection(try a.uuid())
     case "cloud.list": return ["items": JSON.encode(try await drive(a).list(try a.text("path")))]
     case "cloud.createFolder": try await drive(a).createFolder(try a.text("path"))
@@ -360,17 +359,8 @@ final class Engine {
     if target.lowercased().hasPrefix("magnet:") {
       id = try await store.session.add(magnet: target, options: options)
     } else {
-      guard let url = URL(string: target) else { throw URLError(.badURL) }
-      let (bytes, response) = try await URLSession.shared.bytes(from: url)
-      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
-      let type = response.mimeType?.lowercased() ?? ""
-      if type == "text/html" || type.hasPrefix("video/") || type.hasPrefix("audio/") {
-        bytes.task.cancel()
-        return ["media": target]
-      }
-      var data = Data()
-      for try await byte in bytes { data.append(byte) }
-      id = try await store.session.add(torrentFile: data, options: options)
+      guard let url = URL(string: target), ["http", "https"].contains(url.scheme?.lowercased()) else { throw URLError(.badURL) }
+      do { id = try await store.session.add(torrentFile: try await TorrentStore.torrent(at: url), options: options) } catch is TorrentStore.IsMedia { return ["media": target] }
     }
     feeds.mark(item, read: true, downloaded: true)
     return JSON.object(["id": id?.rawValue])
@@ -395,7 +385,10 @@ final class Engine {
     }
     // Another server has another key.
     if existing?[.host] != account[.host] || existing?[.port] != account[.port] { account.hostKey = nil }
-    let canDelete = try await cloud.connect(account)
+    // The person said that it's the right server, or wants to see the new key of one that changed.
+    let trusted = a.optionalText("trusts")
+    if trusted != nil { account.hostKey = nil }
+    let canDelete = try await cloud.connect(account, trusting: trusted)
     if existing != nil { store.connectionChanged(account.id) }
     var result = JSON.account(cloud.account(account.id) ?? account)
     result["canDelete"] = canDelete

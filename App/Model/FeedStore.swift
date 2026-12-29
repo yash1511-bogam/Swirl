@@ -22,6 +22,11 @@ struct FeedItem: Codable, Identifiable, Hashable {
   var size: Int64?
   var isRead = false
   var isDownloaded = false
+  /// Set when a rule picked it but it couldn't be added yet, with how often that was tried.
+  var attempts: Int?
+
+  /// Feeds can link to anything, also to other apps and files on this device. Only web pages are opened.
+  var webPage: URL? { link.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil } }
 }
 
 /// RSS and Atom subscriptions with optional automatic downloading.
@@ -38,6 +43,9 @@ final class FeedStore {
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private let logger = Logger(subsystem: "Swirl", category: "Feeds")
 
+  /// How often a rule tries to add something, once with every refresh.
+  private static let patience = 10
+
   private struct Archive: Codable {
     var feeds: [Feed]
     var items: [UUID: [FeedItem]]
@@ -49,9 +57,13 @@ final class FeedStore {
   }
 
   func start() {
-    if let data = try? Data(contentsOf: storageURL), let archive = try? JSONDecoder().decode(Archive.self, from: data) {
-      feeds = archive.feeds
-      items = archive.items
+    if let data = try? Data(contentsOf: storageURL) {
+      if let archive = try? JSONDecoder().decode(Archive.self, from: data) {
+        feeds = archive.feeds
+        items = archive.items
+      } else {
+        SavedList.setAside(storageURL)
+      }
     }
     refreshTask = Task { [weak self] in
       while !Task.isCancelled {
@@ -95,8 +107,9 @@ final class FeedStore {
     guard !feeds.isEmpty, !isRefreshing else { return }
     isRefreshing = true
     defer { isRefreshing = false }
-    for index in feeds.indices {
-      var feed = feeds[index]
+    // Some may be removed while the others are loaded.
+    for id in feeds.map(\.id) {
+      guard var feed = feed(id) else { continue }
       await refresh(&feed)
     }
     save()
@@ -104,7 +117,8 @@ final class FeedStore {
 
   private func refresh(_ feed: inout Feed) async {
     do {
-      let (data, _) = try await URLSession.shared.data(from: feed.url)
+      let (data, _) = try await LimitedLoader.load(feed.url, limit: LimitedLoader.feedLimit)
+      guard self.feed(feed.id) != nil else { return }
       let parsed = FeedParser.parse(data)
       if let title = parsed.title, !title.isEmpty { feed.title = title }
       feed.lastRefreshed = Date()
@@ -120,12 +134,17 @@ final class FeedStore {
         newItems.append(item)
       }
       items[feed.id] = Array(existing.values.sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }.prefix(300))
-      if let index = feeds.firstIndex(where: { $0.id == feed.id }) { feeds[index] = feed }
+      if let index = feeds.firstIndex(where: { $0.id == feed.id }) {
+        // The rule may have been changed meanwhile.
+        feed.autoDownloadFilter = feeds[index].autoDownloadFilter
+        feeds[index] = feed
+      }
       applyRules(to: newItems, feed: feed)
+      for item in items[feed.id] ?? [] where item.attempts != nil && !newItems.contains(where: { $0.id == item.id }) { download(item, isAutomatic: true) }
       lastError = nil
     } catch {
       lastError = String(localized: "Couldn’t refresh “\(feed.title)”: \(error.localizedDescription)")
-      logger.error("\(self.lastError ?? "", privacy: .public)")
+      logger.error("\(self.lastError ?? "", privacy: .private)")
     }
   }
 
@@ -141,14 +160,35 @@ final class FeedStore {
   ///   asked where to save it.
   func download(_ item: FeedItem, isAutomatic: Bool = false) {
     guard let target = item.torrentURL ?? item.link?.absoluteString else { return }
+    let adding: Task<Bool, Never>?
     if target.lowercased().hasPrefix("magnet:") {
       var options = AddTorrentOptions()
       if isAutomatic { options.save(to: store.settings.downloadLocation) }
-      store.addMagnet(target, options: options)
-    } else if let url = URL(string: target) {
-      Task { await store.downloadTorrent(from: url, isAutomatic: isAutomatic) }
+      adding = store.addMagnet(target, options: options)
+    } else if let url = URL(string: target), ["http", "https"].contains(url.scheme?.lowercased()),
+      !isAutomatic || TrackerURL.isPublic(target) || !TrackerURL.isPublic(feed(item.feedID)?.url.absoluteString ?? "") {
+      let isLastTry = (item.attempts ?? 0) + 1 >= Self.patience
+      adding = Task { await store.downloadTorrent(from: url, isAutomatic: isAutomatic, isQuiet: isAutomatic && !isLastTry) }
+    } else { return }
+    mark(item, read: true)
+    if isAutomatic { note(item) { $0.attempts = (item.attempts ?? 0) + 1 } }
+    // Only once it's really there. Otherwise a rule would never look at it again.
+    Task {
+      if await adding?.value == true {
+        note(item) {
+          $0.isDownloaded = true
+          $0.attempts = nil
+        }
+      } else if (item.attempts ?? 0) + 1 >= Self.patience {
+        note(item) { $0.attempts = nil }
+      }
     }
-    mark(item, read: true, downloaded: true)
+  }
+
+  private func note(_ item: FeedItem, _ change: (inout FeedItem) -> Void) {
+    guard let index = items[item.feedID]?.firstIndex(where: { $0.id == item.id }) else { return }
+    change(&items[item.feedID]![index])
+    save()
   }
 
   func mark(_ item: FeedItem, read: Bool, downloaded: Bool? = nil) {

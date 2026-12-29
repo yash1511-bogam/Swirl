@@ -103,7 +103,7 @@ struct CloudBrowser: View {
     .onChange(of: uploads.finished + cloud.changes) { folder.reload(on: drive) }
     .dropDestination(for: URL.self) { urls, _ in
       let files = urls.filter(\.isFileURL)
-      uploads.add(files, to: CloudLocation(account: account.id, path: folder.path), on: drive)
+      uploads.add(files, to: CloudLocation(account: account.id, path: folder.path))
       return !files.isEmpty
     }
     .alert("New Folder", isPresented: $isNamingFolder) {
@@ -253,7 +253,7 @@ struct CloudBrowser: View {
     panel.canChooseDirectories = true
     panel.prompt = String(localized: "Upload")
     guard panel.runModal() == .OK else { return }
-    uploads.add(panel.urls, to: CloudLocation(account: account.id, path: folder.path), on: drive)
+    uploads.add(panel.urls, to: CloudLocation(account: account.id, path: folder.path))
   }
 }
 
@@ -274,104 +274,6 @@ extension CloudItem {
   /// Video and sound, including kinds only other apps can play.
   var isPlayable: Bool {
     !isFolder && (size ?? 0) > 0 && UTType.isPlayable(name)
-  }
-}
-
-/// Files from this Mac on their way to the cloud.
-@Observable
-@MainActor
-final class CloudUploads {
-  struct Item: Identifiable {
-    let id = UUID()
-    var file: URL
-    var location: CloudLocation
-    var size: Int64
-    var sent: Int64 = 0
-    var problem: String?
-    var isDone = false
-    var name: String { CloudPath.name(location.path) }
-  }
-
-  private(set) var items: [Item] = []
-  /// Goes up with every finished file, so the browser knows to look again.
-  private(set) var finished = 0
-  @ObservationIgnored private var task: Task<Void, Never>?
-  @ObservationIgnored private var current: (id: UUID, task: Task<Void, any Error>)?
-  @ObservationIgnored private var drives: [UUID: any CloudDrive] = [:]
-
-  func items(in account: UUID) -> [Item] { items.filter { $0.location.account == account } }
-
-  /// Adds files, and folders with everything in them.
-  func add(_ urls: [URL], to folder: CloudLocation, on drive: (any CloudDrive)?) {
-    guard let drive else { return }
-    drives[folder.account] = drive
-    for url in urls {
-      let isScoped = url.startAccessingSecurityScopedResource()
-      if !isScoped { _ = url }
-      var files: [(URL, String)] = []
-      if url.hasDirectoryPath {
-        let all = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
-        while let file = all?.nextObject() as? URL {
-          guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
-          files.append((file, url.lastPathComponent + file.path.dropFirst(url.path.count)))
-        }
-      } else {
-        files = [(url, url.lastPathComponent)]
-      }
-      items += files.map { file, name in
-        Item(
-          file: file, location: CloudLocation(account: folder.account, path: CloudPath.join(folder.path, name)),
-          size: Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0))
-      }
-    }
-    start()
-  }
-
-  func retry(_ id: UUID) {
-    guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-    items[index].problem = nil
-    items[index].sent = 0
-    start()
-  }
-
-  func remove(_ id: UUID) {
-    if current?.id == id { current?.task.cancel() }
-    items.removeAll { $0.id == id }
-  }
-
-  func removeAll(in account: UUID) { for item in items(in: account) { remove(item.id) } }
-
-  private func start() {
-    guard task == nil else { return }
-    task = Task {
-      while let item = items.first(where: { !$0.isDone && $0.problem == nil }) { await upload(item) }
-      task = nil
-    }
-  }
-
-  private func upload(_ item: Item) async {
-    guard let drive = drives[item.location.account] else { return remove(item.id) }
-    let relay = ProgressRelay { [weak self] fraction in self?.update(item.id) { $0.sent = Int64(fraction * Double($0.size)) } }
-    let work = Task.detached {
-      let parent = CloudPath.parent(item.location.path)
-      let taken: [String]
-      do { taken = try await drive.list(parent).map(\.name) } catch CloudError.notFound { taken = [] }
-      let path = CloudPath.join(parent, CloudPath.available(item.name, among: taken))
-      try await drive.upload(item.file, to: path) { relay.send(item.size > 0 ? Double($0) / Double(item.size) : 1) }
-    }
-    current = (item.id, work)
-    do {
-      try await work.value
-      items.removeAll { $0.id == item.id }
-      finished += 1
-    } catch {
-      update(item.id) { $0.problem = error.localizedDescription }
-    }
-    current = nil
-  }
-
-  private func update(_ id: UUID, _ change: (inout Item) -> Void) {
-    if let index = items.firstIndex(where: { $0.id == id }) { change(&items[index]) }
   }
 }
 

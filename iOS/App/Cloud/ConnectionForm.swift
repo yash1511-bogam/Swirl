@@ -12,6 +12,8 @@ struct ConnectionForm: View {
   @State private var account: CloudAccount
   @State private var connecting: Task<Void, Never>?
   @State private var problem: String?
+  /// Of a server that's new, until the person says that it's the right one.
+  @State private var fingerprint: String?
   /// It works, but there's something to know about it.
   @State private var cannotDelete = false
   @State private var isPickingKey = false
@@ -90,7 +92,7 @@ struct ConnectionForm: View {
           .padding(.horizontal, Metrics.margin)
           .padding(.bottom, 8)
         } else {
-          BigButton(title: existing == nil ? "Connect" : "Save", action: connect).disabled(complete.missingField != nil)
+          BigButton(title: fingerprint != nil ? "Trust This Server" : existing == nil ? "Connect" : "Save", action: connect).disabled(complete.missingField != nil)
         }
       }
     }
@@ -101,7 +103,9 @@ struct ConnectionForm: View {
   }
 
   @ViewBuilder private var note: some View {
-    if let problem {
+    if let problem, fingerprint != nil {
+      NoticeLabel(text: problem).textSelection(.enabled)
+    } else if let problem {
       NoticeLabel(text: problem, symbol: "xmark.octagon.fill", tint: .red)
     } else if cannotDelete {
       NoticeLabel(text: String(localized: "Connected. These credentials can’t delete files, so Swirl can’t either. A small test file is still in your storage."))
@@ -113,7 +117,7 @@ struct ConnectionForm: View {
   }
 
   @ViewBuilder private func row(_ field: CloudField) -> some View {
-    let value = Binding(get: { account[field] }, set: { account[field] = $0; problem = nil })
+    let value = Binding(get: { account[field] }, set: { account[field] = $0; problem = nil; fingerprint = nil })
     let title = provider.title(of: field)
     let isKept = field.isCredential && !(existing?[field].isEmpty ?? true)
     // The same dots for every length, so they give nothing away.
@@ -155,12 +159,13 @@ struct ConnectionForm: View {
 
   private func connect() {
     guard connecting == nil, !cannotDelete, complete.missingField == nil else { return }
-    let account = complete
+    let account = complete, trusted = fingerprint
     problem = nil
+    fingerprint = nil
     connecting = Task {
       defer { connecting = nil }
       do {
-        let canDelete = try await cloud.connect(account)
+        let canDelete = try await cloud.connect(account, trusting: trusted)
         if existing != nil { store.connectionChanged(account.id) }
         Haptics.play(.success)
         if canDelete { return finish() }
@@ -169,7 +174,7 @@ struct ConnectionForm: View {
         cannotDelete = true
       } catch is CancellationError {
       } catch {
-        Haptics.play(.failure)
+        if case CloudError.unknownServer(_, let new) = error { fingerprint = new } else { Haptics.play(.failure) }
         problem = error.localizedDescription
       }
     }

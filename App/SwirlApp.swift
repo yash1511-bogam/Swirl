@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let feeds: FeedStore
   let media: MediaStore
   let cloud: CloudStore
-  let uploads = CloudUploads()
+  let uploads: CloudUploads
   let router = WindowRouter()
   private let windowGroup = WindowGrouping.shared
   let dockProgress = DockProgressController()
@@ -144,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     feeds = FeedStore(store: store, storageURL: support.appending(path: "Feeds.json"))
     cloud = CloudStore(url: support.appending(path: "Cloud.vault"))
     media = MediaStore(settings: settings, cloud: cloud, storageURL: support.appending(path: "Media.json"))
+    uploads = CloudUploads(cloud: cloud, storageURL: support.appending(path: "Uploads.json"))
     super.init()
     store.media = media
     store.cloud = cloud
@@ -196,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     store.start()
     feeds.start()
     media.start()
+    uploads.start()
     updates.start()
 
     notifier.configure()
@@ -263,6 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     media.shutdown()
     let session = store.session
     Task {
+      await uploads.shutdown()
       await liveActivity?.endAll()
       await session.shutdown()
       NSApp.reply(toApplicationShouldTerminate: true)

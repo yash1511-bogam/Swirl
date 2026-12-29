@@ -24,6 +24,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.engine.Upload
 import app.bitrig.swirl.player.PlayRequest
 import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.store.Ending
@@ -151,10 +152,11 @@ object LiveUpdate {
   const val ID = 7
   const val PAUSED = 8
 
-  data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null, val isHeld: Boolean = false) {
+  data class State(val torrents: List<Torrent>, val media: List<MediaItem>, val download: Double, val upload: Double, val waiting: Int? = null, val isHeld: Boolean = false, val uploads: List<Upload> = emptyList()) {
     /** The same as in the app's overview, so that both say the same. */
     val moving = Moving.of(torrents, media)
-    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || media.any { it.isActive } || isHeld
+    val isMoving = torrents.any { it.activity.isActive || it.activity.isQueued } || media.any { it.isActive } || isUploading || isHeld
+    private val isUploading get() = uploads.any { it.problem == null }
   }
 
   fun build(context: Context, state: State): Notification {
@@ -168,6 +170,7 @@ object LiveUpdate {
       count == 1 -> moving.items.single().name
       count > 0 -> listOfNotNull(resources.getQuantityString(R.plurals.transfer_count, count, count), progress?.let { Format.percent(it) }).joinToString(" · ")
       state.upload >= 1 -> resources.getQuantityString(R.plurals.uploading_count, state.torrents.count { it.activity == Activity.seeding }, state.torrents.count { it.activity == Activity.seeding })
+      state.uploads.isNotEmpty() -> state.uploads.first().name
       else -> words.getString(R.string.working)
     }
     val speeds = listOfNotNull(

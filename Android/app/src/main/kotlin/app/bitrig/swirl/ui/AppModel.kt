@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.bitrig.swirl.system.readUpTo
 
 /** Sheets that come up from the bottom, one at a time. */
 sealed interface SheetContent {
@@ -201,7 +202,9 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   fun requestRemoval(ids: Set<String>, deleteData: Boolean = false) {
     if (ids.isEmpty()) return
-    if (settings.values.confirmRemoval || deleteData) removal = RemovalRequest(ids, deleteData) else remove(ids, false)
+    if (settings.values.confirmRemoval || deleteData) removal = RemovalRequest(ids, deleteData)
+    // An unfinished file in the cloud goes either way: nothing could continue it.
+    else remove(ids, isInCloud(ids))
   }
 
   /** @param withFiles Everything they downloaded goes, too, wherever it is. */
@@ -261,12 +264,12 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
         else if (!openText(listOfNotNull(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT)).joinToString("\n"))) nothingShared()
       }
       Intent.ACTION_SEND_MULTIPLE -> receive(IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(), intent.type)
-      Actions.SHOW_TRANSFER -> intent.getStringExtra(Actions.ID)?.let { show(Tab.transfers, "transfer/$it") }
+      // Any app can send these. They show something, or ask, but never change anything by themselves.
+      Actions.SHOW_TRANSFER -> intent.getStringExtra(Actions.ID)?.takeIf { id -> id.all { it.isLetterOrDigit() } }?.let { show(Tab.transfers, "transfer/$it") }
       Actions.SHOW_MEDIA -> show(Tab.media)
-      Actions.PASTE -> paste()
+      Actions.PASTE -> paste(asks = true)
       Actions.ADD_MAGNET -> sheet = SheetContent.Magnet()
       Actions.ADD_MEDIA -> downloadMedia()
-      Actions.REMOVE -> intent.getStringExtra(Actions.ID)?.let { requestRemoval(setOf(it)) }
     }
   }
 
@@ -277,7 +280,10 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
       "content", "file" -> viewModelScope.launch {
         val name = name(uri)
         try {
-          val data = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+          val data = withContext(Dispatchers.IO) {
+            if (isOwn(uri)) throw SecurityException("It's one of the app's own files")
+            context.contentResolver.openInputStream(uri)!!.use { it.readUpTo(Links.LARGEST) }
+          }
           enqueue(data)
         } catch (e: Exception) {
           report(R.string.couldnt_open, e, name)
@@ -290,6 +296,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   private fun receive(files: List<Uri>, type: String?) {
     if (files.isEmpty()) return nothingShared()
     viewModelScope.launch {
+      // Another app could name one that only Swirl may read, to have it saved where it can read it, too.
+      if (withContext(Dispatchers.IO) { files.any(::isOwn) }) return@launch nothingShared()
       val kinds = files.map { it to withContext(Dispatchers.IO) { runCatching { context.contentResolver.getType(it) }.getOrNull() ?: type } }
       val (media, others) = kinds.partition { (file, kind) -> LocalMedia.isMedia(kind, name(file)) }
       others.forEach { open(it.first) }
@@ -297,6 +305,13 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
       mediaFiles = media.map { it.first }
       downloadMedia(asks = false)
     }
+  }
+
+  /** Whether something is in the app's own folders, which no other app has any business with. */
+  private fun isOwn(uri: Uri): Boolean = when (uri.scheme?.lowercase()) {
+    "file" -> runCatching { File(uri.path.orEmpty()).canonicalPath }.getOrDefault("/").let { path -> listOf(context.dataDir, context.createDeviceProtectedStorageContext().dataDir).any { path.startsWith(it.canonicalPath + "/") } }
+    "content" -> uri.authority.orEmpty().substringAfter('@').startsWith(context.packageName)
+    else -> false
   }
 
   /** What another app shared had nothing in it for Swirl. */
@@ -311,18 +326,19 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     }.getOrNull() ?: uri.lastPathSegment.orEmpty()
   }
 
-  fun paste() {
+  /** @param asks Whether options are shown even if they usually aren't. */
+  fun paste(asks: Boolean = false) {
     val text = Links.clipboard(context)
-    if (text == null || !openText(text)) {
+    if (text == null || !openText(text, asks)) {
       felt.tryEmit(Haptic.Failure)
       news.tryEmit(context.getString(R.string.nothing_to_paste))
     }
   }
 
   /** @return Whether there was a link in it. */
-  fun openText(text: String): Boolean {
+  fun openText(text: String, asks: Boolean = false): Boolean {
     val found = PastedLinks(text)
-    if (found.magnets.isNotEmpty()) openMagnets(found.magnets)
+    if (found.magnets.isNotEmpty()) openMagnets(found.magnets, asks)
     when {
       found.links.size == 1 && found.magnets.isEmpty() -> openWeb(found.links[0])
       found.links.isNotEmpty() && found.magnets.isEmpty() -> downloadMedia(found.links.joinToString("\n"))
@@ -330,8 +346,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     return found.magnets.isNotEmpty() || found.links.isNotEmpty()
   }
 
-  private fun openMagnets(links: List<String>) {
-    if (settings.values.showAddOptions) sheet = SheetContent.Magnet(links.joinToString("\n"))
+  private fun openMagnets(links: List<String>, asks: Boolean = false) {
+    if (asks || settings.values.showAddOptions) sheet = SheetContent.Magnet(links.joinToString("\n"))
     else place(null) { place -> addMagnets(links, AddOptions(place, settings.values.startAutomatically)) }
   }
 
@@ -484,6 +500,5 @@ object Actions {
   const val PASTE = "app.bitrig.swirl.PASTE"
   const val ADD_MAGNET = "app.bitrig.swirl.ADD_MAGNET"
   const val ADD_MEDIA = "app.bitrig.swirl.ADD_MEDIA"
-  const val REMOVE = "app.bitrig.swirl.REMOVE"
   const val ID = "id"
 }

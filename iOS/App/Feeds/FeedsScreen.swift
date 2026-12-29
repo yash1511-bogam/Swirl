@@ -213,7 +213,7 @@ private struct FeedCard: View {
       .contextMenu {
         if canDownload { Button(downloadTitle, systemImage: "arrow.down", action: download) }
         Button(item.isRead ? "Mark as Unread" : "Mark as Read", systemImage: item.isRead ? "circle.fill" : "checkmark") { feeds.mark(item, read: !item.isRead) }
-        if let link = item.link { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(link) } }
+        if let link = item.webPage { Button("Open in Browser", systemImage: "safari") { UIApplication.shared.open(link) } }
       }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("card")

@@ -42,6 +42,7 @@ public final class InAppMediaService {
   public func cancelLookups() { Task { await runner.cancelLookups() } }
   public func cancel(_ id: String) { Task { await runner.cancel(id) } }
   public func discard(_ id: String) { Task { await runner.discard(id) } }
+  public func keepOnly(_ ids: [String]) { Task { await runner.keepOnly(Set(ids)) } }
   /// Stops whatever is still being done.
   public func disconnect() { Task { await runner.cancelAll() } }
 }

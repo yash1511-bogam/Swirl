@@ -14,7 +14,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** A problem the engine explains in the person's language. */
-class EngineException(val title: String?, message: String, val code: String?) : Exception(message)
+class EngineException(val title: String?, message: String, val code: String?, val detail: String? = null) : Exception(message)
 
 /**
  * Speaks JSON with the engine, so nothing else has to.
@@ -31,7 +31,7 @@ class EngineClient(engine: Lazy<SwirlEngine>, private val ready: suspend () -> U
       val problem = error as? JsonObject
       fun text(key: String) = (problem?.get(key) as? JsonPrimitive)?.contentOrNull
       trace { "$method: ${text("code")}" }
-      throw EngineException(text("title"), text("message") ?: method, text("code"))
+      throw EngineException(text("title"), text("message") ?: method, text("code"), text("detail"))
     }
     answer["ok"] ?: JsonNull
   }

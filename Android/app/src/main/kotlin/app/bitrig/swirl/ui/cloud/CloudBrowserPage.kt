@@ -117,6 +117,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The files in one connection. */
 @Composable
@@ -490,12 +493,26 @@ private fun UploadRow(app: AppModel, item: Upload) {
 
 /** The engine reads files by their path, so picked ones are copied to the cache first. */
 private suspend fun upload(app: AppModel, context: Context, to: CloudLocation, files: List<Uri>) {
-  val copies = withContext(Dispatchers.IO) {
+  // The engine has to stay for this, also if picking them took a while.
+  val swirl = app.swirl
+  swirl.preparing.update { it + 1 }
+  swirl.hold("upload")
+  try {
+    val copies = copies(context, files)
+    swirl.cloud.upload(to.account, to.path, copies).join()
+    // Until the engine says that it has them.
+    withTimeoutOrNull(5_000) { swirl.cloud.uploads.first { it.items.isNotEmpty() } }
+  } finally {
+    swirl.preparing.update { it - 1 }
+    swirl.release("upload")
+  }
+}
+
+private suspend fun copies(context: Context, files: List<Uri>): List<String> =
+  withContext(Dispatchers.IO) {
     val folder = File(context.cacheDir, "uploads/${System.nanoTime()}")
     files.map { uri ->
       val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: "file"
       File(folder, name.replace('/', '_')).also { Folders.copy(context, uri, it) }.path
     }
   }
-  app.swirl.cloud.upload(to.account, to.path, copies)
-}

@@ -53,7 +53,7 @@ object Background {
     val media = swirl.media.items.value
     return LiveUpdate.State(
       transfers.torrents, media, downloadRate(transfers, media), transfers.statistics.uploadRate, conditions(context).waiting.value,
-      swirl.prefs.values.run { held.isNotEmpty() || heldMedia.isNotEmpty() })
+      swirl.prefs.values.run { held.isNotEmpty() || heldMedia.isNotEmpty() }, swirl.cloud.uploads.value.items)
   }
 
   /** Called when the process starts. The engine itself only starts when something needs it. */
@@ -100,9 +100,12 @@ object Background {
       override fun onLowMemory() = Unit
     })
     swirl.scope.launch {
-      combine(swirl.transfers.state, swirl.media.items) { _, _ -> }.conflate().collect {
+      combine(swirl.transfers.state, swirl.media.items, swirl.cloud.uploads) { _, _, _ -> }.conflate().collect {
         if (swirl.transfers.state.value.hasLoaded) {
-          if (liveState(app).isMoving && swirl.isRunning.value) TransferService.start(app)
+          val isMoving = liveState(app).isMoving
+          if (isMoving && swirl.isRunning.value) TransferService.start(app)
+          // So that they go on after the phone was restarted, or Swirl updated.
+          if (swirl.isRunning.value && swirl.prefs.values.wasMoving != isMoving) swirl.prefs.update { copy(wasMoving = isMoving) }
           Widgets.publish(app, swirl, isVisible)
         }
         delay(1_500)

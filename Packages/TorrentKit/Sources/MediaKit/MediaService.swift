@@ -22,6 +22,8 @@ import Foundation
   func partial(_ id: String, reply: @escaping @Sendable (FileHandle?, String?) -> Void)
   /// Deletes a job's files, once the app has saved them or when it's removed.
   func discard(_ id: String)
+  /// Deletes the files of all jobs but these, such as ones that were removed just before the app was closed.
+  func keepOnly(_ ids: [String])
   /// Replies with an encoded `MediaShape` of a file the app serves on this Mac, or an encoded `MediaError`.
   func look(at address: String, reply: @escaping @Sendable (Data?, Data?) -> Void)
   /// Takes an encoded `PlaybackJob`. Replies with what the player gets, which is made while it's read, or an encoded `MediaError`.
@@ -165,5 +167,6 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
   func stopPlaying(_ id: String) { Task { await runner.stopPlaying(id) } }
   func cancel(_ id: String) { Task { await runner.cancel(id) } }
   func discard(_ id: String) { Task { await runner.discard(id) } }
+  func keepOnly(_ ids: [String]) { Task { await runner.keepOnly(Set(ids)) } }
 }
 #endif

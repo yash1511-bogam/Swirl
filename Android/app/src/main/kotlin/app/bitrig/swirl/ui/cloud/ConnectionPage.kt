@@ -65,6 +65,7 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Links
+import app.bitrig.swirl.system.readUpTo
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.HintBox
 import app.bitrig.swirl.ui.add.MainButton
@@ -116,8 +117,9 @@ private class ConnectionDraft(val existing: CloudAccount?, val provider: CloudPr
       (provider != CloudProvider.sftp || existing != null || !values[CloudField.password].isNullOrBlank() || !values[CloudField.privateKey].isNullOrBlank())
   val isEnabled get() = connecting == null && limited == null
   val isUnencrypted get() = provider == CloudProvider.ftp && values[CloudField.security] == FtpSecurity.none.name
-  /** Whether to offer trusting a server whose key isn't the one it had before. */
-  val hasNewKey get() = problem?.code == "serverChanged" && existing != null
+  /** Whether to offer trusting a server that's new, or whose key isn't the one it had before. */
+  val canTrust get() = isNewServer || problem?.code == "serverChanged" && existing != null
+  val isNewServer get() = problem?.code == "unknownServer"
 
   fun isKept(field: CloudField) = existing != null && field.isCredential
 
@@ -126,14 +128,14 @@ private class ConnectionDraft(val existing: CloudAccount?, val provider: CloudPr
     values[field] = value
   }
 
-  fun connect(trustsNewKey: Boolean = false) {
+  fun connect(trusts: Boolean = false) {
     if (!isComplete || connecting != null) return
+    val key = if (trusts) problem?.detail.orEmpty() else null
     problem = null
     connecting = scope.launch {
       try {
-        if (trustsNewKey && existing != null) app.swirl.cloud.trust(existing.id, "")
         val entered = values.filterValues { it.isNotBlank() }.mapValues { if (it.key == CloudField.privateKey) it.value else it.value.trim() }
-        val saved = app.swirl.cloud.connect(existing?.id, provider, title.ifBlank { provider.title }.trim(), entered)
+        val saved = app.swirl.cloud.connect(existing?.id, provider, title.ifBlank { provider.title }.trim(), entered, key)
         haptics.success()
         provider.fields.filter { it.isCredential }.forEach(values::remove)
         when {
@@ -142,7 +144,7 @@ private class ConnectionDraft(val existing: CloudAccount?, val provider: CloudPr
           else -> show(saved.id)
         }
       } catch (e: EngineException) {
-        haptics.failure()
+        if (e.code != "unknownServer") haptics.failure()
         problem = e
       } finally {
         connecting = null
@@ -187,12 +189,12 @@ fun ConnectionPage(app: AppModel, isNew: Boolean, name: String, back: () -> Unit
         }
         val failure = draft.problem
         when {
-          failure != null -> Note(failure.message.orEmpty(), isProblem = true)
+          failure != null -> Note(failure.message.orEmpty(), isProblem = !draft.isNewServer, isWarning = draft.isNewServer)
           draft.limited != null -> Note(stringResource(R.string.cannot_delete), isWarning = true)
           draft.isUnencrypted -> Note(stringResource(R.string.ftp_plain), isWarning = true)
           existing != null -> Note(stringResource(R.string.saved_hidden))
         }
-        if (draft.hasNewKey) FilledTonalButton({ draft.connect(true) }) { Text(stringResource(R.string.trust_server)) }
+        if (draft.canTrust) FilledTonalButton({ draft.connect(true) }) { Text(stringResource(R.string.trust_server)) }
         val limited = draft.limited
         when {
           limited != null -> Button({ draft.show(limited) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
@@ -252,7 +254,7 @@ private fun AppleConnectionPage(draft: ConnectionDraft, back: () -> Unit) {
           }
           val failure = draft.problem
           when {
-            failure != null -> Note(failure.message.orEmpty(), isProblem = true)
+            failure != null -> Note(failure.message.orEmpty(), isProblem = !draft.isNewServer, isWarning = draft.isNewServer)
             isWrongKey -> Note(stringResource(R.string.not_a_key), isProblem = true)
             draft.limited != null -> Note(stringResource(R.string.cannot_delete), isWarning = true)
             draft.isUnencrypted -> Note(stringResource(R.string.ftp_plain), isWarning = true)
@@ -261,7 +263,7 @@ private fun AppleConnectionPage(draft: ConnectionDraft, back: () -> Unit) {
               Text(stringResource(R.string.saved_hidden), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
           }
-          if (draft.hasNewKey) Box(Modifier.padding(horizontal = 20.dp)) { FilledTonalButton({ draft.connect(true) }) { Text(stringResource(R.string.trust_server)) } }
+          if (draft.canTrust) Box(Modifier.padding(horizontal = 20.dp)) { FilledTonalButton({ draft.connect(true) }) { Text(stringResource(R.string.trust_server)) } }
         }
       }
       Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).readable()) {
@@ -420,7 +422,7 @@ private fun rememberKeySource(foundWrong: (Boolean) -> Unit, change: (String) ->
     if (text != null && !isWrong) change(text)
   }
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) use(runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull())
+    if (uri != null) use(runCatching { context.contentResolver.openInputStream(uri)?.use { it.readUpTo(1 shl 20).decodeToString() } }.getOrNull())
   }
   return KeySource({ pick.launch(arrayOf("*/*")) }) { use(Links.clipboard(context)) }
 }
