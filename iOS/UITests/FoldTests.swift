@@ -50,7 +50,9 @@ final class FoldTests: XCTestCase {
 
   func testMainScreens() throws {
     try XCTSkipIf(store != nil, "Only the pictures for the App Store")
-    for screen in screens {
+    // All of them take half an hour. TEST_RUNNER_SWIRL_SCREENS="overview add" takes only those.
+    let wanted = ProcessInfo.processInfo.environment["SWIRL_SCREENS"].map { Set($0.split(separator: " ").map(String.init)) }
+    for screen in screens where wanted?.contains(screen.name) ?? true {
       bend(to: 0)
       let app = launch(screen.arguments)
       for pose in [Pose.closed, .open, .book, .openUpright, .laptop, .closedAside, .closed] {
@@ -190,7 +192,13 @@ final class FoldTests: XCTestCase {
           XCTAssertGreaterThan(settings.midY, whole.midY, "The tabs aren't near the left thumb: \(measures.place)")
         }
         if bar.exists, let pause = measures.frame("Pause", bar.buttons["Pause"].firstMatch), let remove = measures.frame("Remove", bar.buttons["Remove"].firstMatch) {
-          XCTAssertLessThan(pause.midX, remove.midX, "Remove is nearer to the left thumb than Pause: \(measures.place)")
+          // On its side, the closed phone has them above each other, and the thumb is at the lower end.
+          if pose == .closedAside {
+            XCTAssertLessThan(pause.midX, whole.midX, "Pause isn't near the left thumb: \(measures.place)")
+            XCTAssertGreaterThan(pause.midY, remove.midY, "Remove is nearer to the left thumb than Pause: \(measures.place)")
+          } else {
+            XCTAssertLessThan(pause.midX, remove.midX, "Remove is nearer to the left thumb than Pause: \(measures.place)")
+          }
         }
         let all = [("overview", measures.overview), ("add", measures.add), ("tabs", measures.tabs), ("actions", bar)].compactMap { name, one in measures.frame(name, one) }
         for (index, one) in all.enumerated() {
@@ -209,7 +217,9 @@ final class FoldTests: XCTestCase {
     continueAfterFailure = true
     var lowest: [Pose: CGFloat] = [:]
     let titles = ["transfers": "Transfers", "media": "Video & Audio", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
-    for look in [["-screen", "transfers"], ["-tab", "media"], ["-tab", "cloud"], ["-tab", "feeds"], ["-tab", "settings"]] {
+    // TEST_RUNNER_SWIRL_ROWS="transfers media" takes only those.
+    let wanted = ProcessInfo.processInfo.environment["SWIRL_ROWS"].map { Set($0.split(separator: " ").map(String.init)) }
+    for look in [["-screen", "transfers"], ["-tab", "media"], ["-tab", "cloud"], ["-tab", "feeds"], ["-tab", "settings"]] where wanted?.contains(look[1]) ?? true {
       let app = launch(look)
       for pose in [Pose.closed, .closedAside, .open, .book, .openUpright, .laptop, .closed] {
         guard take(pose, app) else { continue }
@@ -298,7 +308,7 @@ final class FoldTests: XCTestCase {
     // Bent from flat it stays on the inner display. Bent from closed it would only get there late.
     bend(to: pose.isInside ? 180 : 0)
     if pose.isBent { bend(to: 120) }
-    for side in [nil, UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+    for side in [nil, UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight, .portrait, .landscapeLeft] {
       if let side {
         turn(to: side)
       }
@@ -308,7 +318,9 @@ final class FoldTests: XCTestCase {
         // It can pass through another position on its way, so the size has to stay.
         let frame = window.frame
         sleep(2)
-        if window.frame == frame, (frame.width > frame.height) == pose.isWide { return true }
+        guard window.frame == frame, (frame.width > frame.height) == pose.isWide else { continue }
+        sleep(2)
+        if window.frame == frame { return true }
       }
     }
     // A position that's left out would look like one that's fine.

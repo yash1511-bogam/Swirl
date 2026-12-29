@@ -180,7 +180,13 @@ enum Demo {
   /// that have something for them. In pictures it's always the same.
   private static func calmSidebar() {
     func calm(_ view: UIView) {
-      if let list = view as? UICollectionView { list.allowsFocus = false } else { view.subviews.forEach(calm) }
+      guard let list = view as? UICollectionView else { return view.subviews.forEach(calm) }
+      list.allowsFocus = false
+      // That doesn't take it from a row that has it already. What can't be touched can't have it, and the rows themselves look the same.
+      guard SampleDrive.isForStores, list.isUserInteractionEnabled, let window = list.window else { return }
+      list.isUserInteractionEnabled = false
+      UIFocusSystem.focusSystem(for: list)?.requestFocusUpdate(to: window)
+      UIFocusSystem.focusSystem(for: list)?.updateFocusIfNeeded()
     }
     Task {
       while true {

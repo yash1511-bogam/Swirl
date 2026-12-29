@@ -108,20 +108,19 @@ struct BarBackdrop: View {
 
 /// The system's search field has margins of its own, and none at all beside a strip. This gives it those of the cards below it.
 private struct FieldEdges: UIViewControllerRepresentable {
-  /// What the page keeps free at its sides.
-  let leading: CGFloat
-  let trailing: CGFloat
-  /// What's on the other side of the bend.
-  let rest: CGFloat
+  /// How wide the cards before the bend are, if there is one.
+  let half: CGFloat?
 
   func makeUIViewController(context: Context) -> Finder { Finder() }
   func updateUIViewController(_ finder: Finder, context: Context) {
-    (finder.leading, finder.trailing, finder.rest) = (leading, trailing, rest)
+    finder.half = half
     finder.view.setNeedsLayout()
   }
 
+  /// Its view lies exactly where the page's content does, so that's where it's measured. What SwiftUI says about it can still be from before the device was
+  /// folded or turned.
   final class Finder: UIViewController {
-    var leading: CGFloat = 0, trailing: CGFloat = 0, rest: CGFloat = 0
+    var half: CGFloat?
     private var aligning: Task<Void, Never>?
 
     override func loadView() {
@@ -168,7 +167,10 @@ private struct FieldEdges: UIViewControllerRepresentable {
       if abs(own.left - left) > 0.5 || abs(own.right - right) > 0.5 {
         navigation.additionalSafeAreaInsets = UIEdgeInsets(top: own.top, left: left, bottom: own.bottom, right: right)
       }
-      let atLeft = reachesLeft ? (isMirrored ? trailing : leading) : 0, atRight = reachesRight ? (isMirrored ? leading : trailing) : 0
+      let mine = view.convert(view.bounds, to: window)
+      let atLeft = reachesLeft ? max(mine.minX - page.minX, 0) : 0, atRight = reachesRight ? max(page.maxX - mine.maxX, 0) : 0
+      // Half open, it doesn't run across the bend. A page beside another one ends before it anyway.
+      let rest = reachesLeft && reachesRight ? half.map { max(mine.width - 2 * Metrics.margin - $0, 0) } ?? 0 : 0
       let begin = (isMirrored ? atRight : atLeft) + Metrics.margin, end = (isMirrored ? atLeft : atRight) + Metrics.margin + rest
       // What the bar keeps free for a strip or the camera isn't always what the page does. The field takes the margins of the bar, too.
       for view in [bar, field] {
@@ -186,22 +188,13 @@ private struct FieldEdges: UIViewControllerRepresentable {
 }
 
 private struct AlignsField: ViewModifier {
-  private struct Edges: Equatable, Sendable {
-    var leading: CGFloat = 0, trailing: CGFloat = 0, width: CGFloat = 0
-  }
   @Environment(\.folds) private var folds
   @Environment(\.isBent) private var isBent
   @Environment(\.halves) private var halves
-  @State private var edges = Edges()
 
   func body(content: Content) -> some View {
     content.background {
-      if folds || UIDevice.current.userInterfaceIdiom == .pad {
-        // Half open, it doesn't run across the bend.
-        let rest = isBent ? halves.map { max(edges.width - 2 * Metrics.margin - $0.leading, 0) } ?? 0 : 0
-        FieldEdges(leading: edges.leading, trailing: edges.trailing, rest: rest)
-          .onGeometryChange(for: Edges.self) { Edges(leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing, width: $0.size.width) } action: { edges = $0 }
-      }
+      if folds || UIDevice.current.userInterfaceIdiom == .pad { FieldEdges(half: isBent ? halves?.leading : nil) }
     }
   }
 }

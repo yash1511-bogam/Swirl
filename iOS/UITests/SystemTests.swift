@@ -240,7 +240,8 @@ final class SystemTests: XCTestCase {
     XCTAssertTrue(swirl.waitForExistence(timeout: 30), "Swirl isn't in the share sheet")
     picture(name + "-sheet")
     swirl.tap()
-    sleep(1)
+    // The first time, the system takes a while to start what an app has in there. Opening the app earlier would end it.
+    XCTAssertTrue(app.staticTexts["Added to Swirl"].firstMatch.waitForExistence(timeout: 90), "Swirl hasn't taken it")
     picture(name + "-added")
     sleep(4)
   }
