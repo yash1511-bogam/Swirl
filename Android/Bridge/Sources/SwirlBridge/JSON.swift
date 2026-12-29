@@ -153,7 +153,8 @@ struct Arguments {
   /// {"folder":…} or {"cloud":{"account":…,"path":…}}, or nil for the usual place.
   func place(_ key: String = "save") throws -> SaveLocation? {
     guard let value = values[key] as? JSON.Object else { return nil }
-    if let folder = value["folder"] as? String { return .folder(URL(filePath: folder, directoryHint: .isDirectory)) }
+    // An empty one would be the system's own folder, where nothing can be saved.
+    if let folder = value["folder"] as? String { return folder.isEmpty ? nil : .folder(URL(filePath: folder, directoryHint: .isDirectory)) }
     guard let cloud = value["cloud"] as? JSON.Object, let id = (cloud["account"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
     return .cloud(CloudLocation(account: id, path: cloud["path"] as? String ?? ""))
   }

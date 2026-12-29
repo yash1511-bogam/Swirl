@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import app.bitrig.swirl.system.readUpTo
 
 /** Sheets that come up from the bottom, one at a time. */
@@ -256,6 +257,16 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   /** What another app or a notification asked for. */
   fun handle(intent: Intent) {
+    // Only the engine knows where downloads go. Before it has run for the first time, that isn't known.
+    if (settings.values.values.isEmpty()) {
+      viewModelScope.launch {
+        withTimeoutOrNull(30_000) { settings.state.first { it.values.isNotEmpty() } }
+        act(intent)
+      }
+    } else act(intent)
+  }
+
+  private fun act(intent: Intent) {
     when (intent.action) {
       Intent.ACTION_VIEW -> intent.data?.let(::open)
       Intent.ACTION_SEND -> {
