@@ -227,6 +227,15 @@ What a widget, a notification or the system's own player says has to be true.
 - The terms and the privacy policy are in `App/Resources/Legal`, one file for each language, and all apps read the same ones. After a change, change the date in
   every file. `LegalTest.kt` checks that no language has less than the others.
 
+## Known on the iPhone Duo
+
+Seen with iOS 27.3 in the simulator. Neither happens on other iPhones.
+
+- Half folded like a book, the search field above the transfers ends before the cards do. iOS keeps room in that bar for the strip with the tabs, although the open
+  transfer is between them. `FieldEdges` sets the margins, but not that room.
+- Closed and on its side, the page Settings › Bandwidth doesn't turn back upright. The app is idle: iOS waits for the end of an animation. `FoldTests.testMainScreens`
+  shows it, and `TEST_RUNNER_SWIRL_SCREENS=bandwidth` runs only that page.
+
 ## Shared from other apps
 
 Swirl is in the share menu for films, songs, web addresses, torrent files and magnet links, on every device.

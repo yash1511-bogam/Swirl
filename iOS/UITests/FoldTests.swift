@@ -55,7 +55,8 @@ final class FoldTests: XCTestCase {
     for screen in screens where wanted?.contains(screen.name) ?? true {
       bend(to: 0)
       let app = launch(screen.arguments)
-      for pose in [Pose.closed, .open, .book, .openUpright, .laptop, .closedAside, .closed] {
+      // Standing like a laptop, the first transfer opens by itself, and its buttons take the place of the + button and its menu.
+      for pose in [Pose.closed, .open, .book, .openUpright, .laptop, .closedAside, .closed] where screen.name != "add" || pose != .laptop {
         guard take(pose, app) else { continue }
         XCTAssertEqual(app.state, .runningForeground, "\(screen.name) isn't in front anymore: \(pose.rawValue)")
         XCTAssertTrue(words(screen.words, in: app).waitForExistence(timeout: 12), "\(screen.name) went somewhere else: \(pose.rawValue)")
