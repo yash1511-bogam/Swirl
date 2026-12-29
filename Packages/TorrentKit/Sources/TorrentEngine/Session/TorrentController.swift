@@ -77,6 +77,12 @@ actor TorrentController {
   private(set) var downloadShare: Int?
   private(set) var uploadShare: Int?
   private var metadata: MetadataAssembler?
+  /// Hashes that are still needed before some pieces can be checked, and so asked for.
+  private var layerRequests: PieceLayerRequests?
+  private var layerAnswers = PieceLayerAnswers()
+  private var pieceLayers: [Data: Data] = [:]
+  /// Pieces that are there but were never checked, because their hashes weren't known.
+  private var unconfirmed: Set<Int> = []
   private var events: [ActivityEvent] = []
   private var speedHistory: [SpeedSample] = []
   private var wastedBytes: Int64 = 0
@@ -144,6 +150,9 @@ actor TorrentController {
       self.picker = picker
       filePriorities = priorities
       if metainfoData == nil { metainfoData = Metainfo(info: info, trackerTiers: tiers).encoded() }
+      pieceLayers = metainfo?.pieceLayers ?? [:]
+      layerRequests = PieceLayerRequests(info)
+      (self.picker!, unconfirmed) = Self.holdingBack(picker, info)
     }
     events = [ActivityEvent(date: Date(), kind: .info, message: String(localized: "Added"))]
   }
@@ -178,6 +187,79 @@ actor TorrentController {
     }
     for i in info.files.indices where info.files[i].isPadding { priorities[i] = .skip }
     return (storage, picker, priorities)
+  }
+
+  /// Leaves out pieces whose hashes aren't known, also ones that were taken for good without a check.
+  private static func holdingBack(_ picker: PiecePicker, _ info: TorrentInfo) -> (PiecePicker, Set<Int>) {
+    var picker = picker, unconfirmed: Set<Int> = [], uncheckable = Bitfield(count: info.pieceCount)
+    for file in info.filesWithoutLayers {
+      for piece in file.firstPiece..<file.firstPiece + file.pieceCount where info.pieceChecksV2[piece] == nil {
+        uncheckable[piece] = true
+        guard picker.have[piece] else { continue }
+        unconfirmed.insert(piece)
+        picker.setHave(piece, false)
+      }
+    }
+    picker.uncheckable = uncheckable.isEmpty ? nil : uncheckable
+    return (picker, unconfirmed)
+  }
+
+  // MARK: Hashes
+
+  private func requestHashes() {
+    guard layerRequests != nil else { return }
+    for peer in peers.values where peer.handshake.supportsV2 {
+      for request in layerRequests!.next(for: peer.key, except: peer.refusedHashes) { peer.send(.hashRequest(request)) }
+    }
+  }
+
+  private func receiveHashes(_ request: HashRequest, _ data: Data, peer: PeerSession) async {
+    guard var requests = layerRequests, info != nil else { return }
+    let answer = requests.receive(request, data)
+    layerRequests = requests
+    switch answer {
+    case .ignored: return
+    case .wrong: return blame(peer)
+    case .hashes(let hashes, let part):
+      var found: [Int] = []
+      for file in info!.filesWithoutLayers where file.root == part.root {
+        info!.setPieceHashes(hashes, from: file.firstPiece + part.index)
+        found += file.firstPiece + part.index..<file.firstPiece + part.index + hashes.count
+      }
+      for piece in found { picker?.uncheckable?[piece] = false }
+      if requests.missing.isEmpty { layerRequests = nil }
+      let complete = requests.complete
+      if complete.count > pieceLayers.count {
+        pieceLayers.merge(complete) { $1 }
+        var metainfo = Metainfo(info: info!, trackerTiers: resume.trackers)
+        metainfo.pieceLayers = pieceLayers
+        metainfoData = metainfo.encoded()
+        saveResume(includeMetainfo: true)
+      }
+      await confirm(found.filter(unconfirmed.contains))
+      if let stream { await stream.begin(wanted: wantedFiles) }
+      for peer in peers.values { fillRequests(peer) }
+      requestHashes()
+    }
+  }
+
+  /// Checks pieces that were kept from a time when nothing was known about them.
+  private func confirm(_ pieces: [Int]) async {
+    guard let info, let storage, !pieces.isEmpty else { return }
+    unconfirmed.subtract(pieces)
+    for piece in pieces where await storage.verify(piece: piece, info: info) { picker?.setHave(piece, true) }
+    recomputeWanted()
+    resumeDirty = true
+    if picker?.isFinished == true, stream == nil, isRunning { finished() }
+  }
+
+  /// Counts something wrong that a peer sent, and has enough of it after a few times.
+  private func blame(_ peer: PeerSession) {
+    peer.hashFailures += 1
+    guard peer.hashFailures >= 3 else { return }
+    banned.insert(peer.address.host)
+    log(.warning, String(localized: "Banned \(peer.address.host) for sending corrupt data"))
+    disconnect(peer.key, reason: "banned")
   }
 
   // MARK: Running
@@ -424,7 +506,13 @@ actor TorrentController {
     }
 
     if tickCount % 10 == 1 { rechoke() }
-    if info == nil { requestMetadata() } else { peers.values.forEach(fillRequests) }
+    for peer in peers.values { peer.hashesAsked = 0 }
+    if info == nil { requestMetadata() } else {
+      requestHashes()
+      // Someone who didn't have them may have them later.
+      if tickCount % 60 == 0 { for peer in peers.values { peer.refusedHashes = [] } }
+      peers.values.forEach(fillRequests)
+    }
     connectPeers()
 
     if !isAnnouncing { announce(event: .none) }
@@ -581,13 +669,19 @@ actor TorrentController {
     }
   }
 
+  /// A few computers can share an address, but one of them mustn't take all the places. This device's own are for trying things.
+  private func hasRoom(for host: String) -> Bool {
+    PeerAddress(host: host, port: 1).isLoopback || peers.values.count { $0.address.host == host } < Self.peersPerHost
+  }
+  private static let peersPerHost = 4
+
   /// Whether an incoming connection for this torrent should be accepted.
   var acceptsIncoming: Bool { isRunning && peers.count < maxPeers && checkProgress == nil }
 
   /// Attaches an established connection (outgoing or incoming) once handshakes are verified.
   func attach(transport: PeerTransport, handshake: Handshake, address: PeerAddress, incoming: Bool, source: PeerSource) {
     connecting.remove(address)
-    guard isRunning, peers.count < maxPeers, !banned.contains(address.host),
+    guard isRunning, peers.count < maxPeers, !banned.contains(address.host), hasRoom(for: address.host),
       !peers.values.contains(where: { $0.peerID == handshake.peerID || ($0.address == address && !incoming) })
     else {
       transport.close()
@@ -658,6 +752,7 @@ actor TorrentController {
     picker?.release(peer: key)
     if let bitfield = peer.bitfield { picker?.peerLost(bitfield) }
     if optimisticPeer == key { optimisticPeer = nil }
+    layerRequests?.lost(key)
     if let address = peer.connectableAddress, candidates[address] == nil, !banned.contains(address.host) {
       var candidate = Candidate(source: peer.source)
       candidate.retryAfter = .now + .seconds(120)
@@ -714,9 +809,17 @@ actor TorrentController {
     case .extended(let extID, let payload):
       receiveExtended(extID, payload: payload, peer: peer)
     case .hashRequest(let request):
-      peer.send(.hashReject(request))
-    case .hashes, .hashReject:
-      break
+      peer.hashesAsked += 1
+      if let info, peer.hashesAsked <= 40, let hashes = layerAnswers.hashes(for: request, in: pieceLayers, pieceLength: info.pieceLength) {
+        peer.send(.hashes(request, hashes: hashes))
+      } else {
+        peer.send(.hashReject(request))
+      }
+    case .hashes(let request, let hashes):
+      await receiveHashes(request, hashes, peer: peer)
+    case .hashReject(let request):
+      if let part = layerRequests?.refused(request, by: key) { peer.refusedHashes.insert(part) }
+      requestHashes()
     }
   }
 
@@ -838,13 +941,7 @@ actor TorrentController {
 
   private func verify(piece: Int) async {
     guard let info, let storage else { return }
-    let passed: Bool
-    if info.verify(piece: piece, data: Data()) == nil, info.pieceHashesV1.isEmpty, info.pieceChecksV2[piece] == nil {
-      // v2 piece without its piece layer (magnet without hash exchange): accept, but note it.
-      passed = true
-    } else {
-      passed = await storage.verify(piece: piece, info: info)
-    }
+    let passed = await storage.verify(piece: piece, info: info)
     if passed, let stream {
       acceptedPieces += 1
       await stream.accept(piece: piece)
@@ -919,8 +1016,10 @@ actor TorrentController {
       let key = peer.key
       let limiter = LimiterChain(limiters: [torrentUpload, shareUpload, environment.globalUpload])
       Task.detached(priority: .utility) { [weak self] in
-        while let (request, storage) = await self?.nextUpload(key) {
+        while let (request, storage, outbox) = await self?.nextUpload(key) {
           await limiter.acquire(request.length)
+          // No faster than the peer takes them, or everything would pile up in memory.
+          guard await outbox.waitForRoom() else { break }
           guard let data = try? await storage.read(piece: request.piece, offset: request.offset, length: request.length)
           else { break }
           await self?.sendBlock(request, data: data, to: key)
@@ -930,9 +1029,9 @@ actor TorrentController {
     }
   }
 
-  private func nextUpload(_ key: PeerKey) -> (BlockRequest, any TorrentStorage)? {
+  private func nextUpload(_ key: PeerKey) -> (BlockRequest, any TorrentStorage, PeerOutbox)? {
     guard isRunning, let peer = peers[key], !peer.amChoking, !peer.uploadQueue.isEmpty, let storage else { return nil }
-    return (peer.uploadQueue.removeFirst(), storage)
+    return (peer.uploadQueue.removeFirst(), storage, peer.outbox)
   }
 
   private func uploadStopped(_ key: PeerKey) {
@@ -1032,11 +1131,12 @@ actor TorrentController {
     switch message {
     case .request(let piece):
       guard let info, let id = peer.extensions?.messageIDs["ut_metadata"] else { return }
-      let start = piece * MetadataMessage.pieceSize
-      guard start < info.rawInfo.count else {
+      // Compared before it's multiplied: the number can be as large as the peer likes.
+      guard piece < (info.rawInfo.count + MetadataMessage.pieceSize - 1) / MetadataMessage.pieceSize else {
         peer.send(.extended(id: id, payload: MetadataMessage.reject(piece: piece).encoded()))
         return
       }
+      let start = piece * MetadataMessage.pieceSize
       let chunk = info.rawInfo.subdata(in: start..<min(start + MetadataMessage.pieceSize, info.rawInfo.count))
       peer.send(.extended(id: id, payload: MetadataMessage.data(piece: piece, totalSize: info.rawInfo.count, payload: chunk).encoded()))
     case .data(let piece, let total, let payload):
@@ -1072,7 +1172,8 @@ actor TorrentController {
     resume.name = parsed.name
     let (storage, picker, priorities) = Self.prepare(info: parsed, resume: resume, selected: selectedFiles)
     self.storage = storage
-    self.picker = picker
+    (self.picker, unconfirmed) = Self.holdingBack(picker, parsed)
+    layerRequests = PieceLayerRequests(parsed)
     filePriorities = priorities
     metainfoData = Metainfo(info: parsed, trackerTiers: resume.trackers).encoded()
     applyPiecePriorities()
@@ -1510,8 +1611,9 @@ actor TorrentController {
     events.append(ActivityEvent(date: Date(), kind: kind, message: message))
     if events.count > 200 { events.removeFirst(events.count - 200) }
     switch kind {
-    case .error: logger.error("\(self.resume.name, privacy: .public): \(message, privacy: .public)")
-    default: logger.debug("\(self.resume.name, privacy: .public): \(message, privacy: .public)")
+    // What someone downloads isn't for a log that other apps and people can read.
+    case .error: logger.error("\(self.resume.name, privacy: .private): \(message, privacy: .private)")
+    default: logger.debug("\(self.resume.name, privacy: .private): \(message, privacy: .private)")
     }
   }
 

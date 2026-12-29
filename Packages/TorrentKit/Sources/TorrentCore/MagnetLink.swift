@@ -10,6 +10,8 @@ public struct MagnetLink: Sendable, Hashable {
   /// BEP 53 file selection (`so=`), as zero-based file indices.
   public var selectedFiles: Set<Int>?
 
+  private static let maximumSelection = 100_000
+
   public enum ParseError: Error, LocalizedError, Sendable {
     case notAMagnetLink
     case missingInfoHash
@@ -57,17 +59,18 @@ public struct MagnetLink: Sendable, Hashable {
         }
       case "dn": name = value
       case _ where key == "tr" || key.hasPrefix("tr."):
-        if TrackerURL.isSupported(value), !trackers.contains(value) { trackers.append(value) }
-      case "x.pe": peers.append(value)
-      case "ws": webSeeds.append(value)
+        if trackers.count < TrackerURL.limit, TrackerURL.isPublic(value), !trackers.contains(value) { trackers.append(value) }
+      case "x.pe": if peers.count < 200 { peers.append(value) }
+      case "ws": if webSeeds.count < 100 { webSeeds.append(value) }
       case "so":
         var indices = Set<Int>()
         for part in value.split(separator: ",") {
           let bounds = part.split(separator: "-").compactMap { Int($0) }
-          if bounds.count == 1 { indices.insert(bounds[0]) }
-          if bounds.count == 2, bounds[0] <= bounds[1], bounds[1] - bounds[0] < 100_000 {
-            indices.formUnion(bounds[0]...bounds[1])
-          }
+          guard let first = bounds.first, let last = bounds.last, bounds.count <= 2, first <= last else { continue }
+          // A short link can name any number of files. This many, all ranges together, is more than a torrent has.
+          let (length, overflow) = last.subtractingReportingOverflow(first)
+          guard !overflow, length < Self.maximumSelection - indices.count else { break }
+          indices.formUnion(first...last)
         }
         if !indices.isEmpty { selected = indices }
       default: break

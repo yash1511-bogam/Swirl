@@ -122,7 +122,7 @@ struct HashRequest: Sendable, Equatable {
 
   func encode(into body: inout Data) {
     body.append(piecesRoot)
-    for value in [baseLayer, index, length, proofLayers] { body.appendBE(UInt32(value)) }
+    for value in [baseLayer, index, length, proofLayers] { body.appendBE(UInt32(truncatingIfNeeded: value)) }
   }
 }
 

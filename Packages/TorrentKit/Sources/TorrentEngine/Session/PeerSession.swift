@@ -21,34 +21,105 @@ final class ConnectionBudget: Sendable {
   var used: Int { state.withLock { $0.used } }
 }
 
-/// Serializes writes to one peer so messages always leave in the order they were queued.
-final class PeerOutbox: Sendable {
-  private let continuation: AsyncStream<Data>.Continuation
-  private let task: Task<Void, Never>
+/// Limits connections that haven't said yet what they want. Otherwise a single computer could take up all of them by
+/// connecting again and again without a word.
+final class Doorway: Sendable {
+  private let waiting = Mutex<[String: Int]>([:])
+  static let total = 60, fromOneHost = 6
 
-  init(transport: PeerTransport, onFailure: @escaping @Sendable () -> Void) {
-    let (stream, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
-    self.continuation = continuation
-    task = Task.detached(priority: .utility) {
-      for await data in stream {
-        do {
-          try await transport.write(data)
-        } catch {
-          onFailure()
-          return
-        }
-      }
+  func enter(_ host: String) -> Bool {
+    waiting.withLock {
+      guard $0.values.reduce(0, +) < Self.total, $0[host, default: 0] < Self.fromOneHost else { return false }
+      $0[host, default: 0] += 1
+      return true
     }
   }
 
-  func send(_ message: PeerMessage) { continuation.yield(message.encoded()) }
+  func leave(_ host: String) {
+    waiting.withLock { $0[host] = $0[host].flatMap { $0 > 1 ? $0 - 1 : nil } }
+  }
+}
+
+/// Serializes writes to one peer so messages always leave in the order they were queued.
+///
+/// Someone may ask for a lot and never read any of it. Blocks therefore wait for room, and whoever lets even the small
+/// messages pile up is disconnected.
+final class PeerOutbox: Sendable {
+  /// Enough to keep a fast connection busy.
+  static let comfortable = 1 << 20
+  static let limit = 8 << 20
+
+  private struct State {
+    var queued = 0
+    var isClosed = false
+    var waiting: [CheckedContinuation<Bool, Never>] = []
+  }
+  private let state = Mutex(State())
+  private let continuation: AsyncStream<Data>.Continuation
+  private let transport: PeerTransport
+  private let task = Mutex<Task<Void, Never>?>(nil)
+
+  init(transport: PeerTransport) {
+    let (stream, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
+    self.continuation = continuation
+    self.transport = transport
+    let writing = Task.detached(priority: .utility) { [weak self] in
+      for await data in stream {
+        do { try await transport.write(data) } catch { break }
+        self?.sent(data.count)
+      }
+      self?.close()
+    }
+    task.withLock { $0 = writing }
+  }
+
+  func send(_ message: PeerMessage) { sendRaw(message.encoded()) }
 
   /// Queues bytes that are not a length-prefixed message (the handshake).
-  func sendRaw(_ data: Data) { continuation.yield(data) }
+  func sendRaw(_ data: Data) {
+    let isTooMuch = state.withLock {
+      $0.queued += data.count
+      return $0.queued > Self.limit
+    }
+    // Closing the connection ends what's reading from it, and that disconnects the peer.
+    if isTooMuch { return transport.close() }
+    continuation.yield(data)
+  }
+
+  /// Waits until there's room for more. False once the connection is closed.
+  func waitForRoom() async -> Bool {
+    await withCheckedContinuation { continuation in
+      let answer: Bool? = state.withLock {
+        if $0.isClosed { return false }
+        if $0.queued < Self.comfortable { return true }
+        $0.waiting.append(continuation)
+        return nil
+      }
+      if let answer { continuation.resume(returning: answer) }
+    }
+  }
+
+  var queued: Int { state.withLock { $0.queued } }
+
+  private func sent(_ count: Int) {
+    let ready = state.withLock { state -> [CheckedContinuation<Bool, Never>] in
+      state.queued -= count
+      guard state.queued < Self.comfortable else { return [] }
+      defer { state.waiting = [] }
+      return state.waiting
+    }
+    for one in ready { one.resume(returning: true) }
+  }
 
   func close() {
     continuation.finish()
-    task.cancel()
+    task.withLock { $0?.cancel() }
+    let waiting = state.withLock { state in
+      state.isClosed = true
+      defer { state.waiting = [] }
+      return state.waiting
+    }
+    for one in waiting { one.resume(returning: false) }
   }
 }
 
@@ -88,6 +159,9 @@ final class PeerSession {
   var lastPiece = ContinuousClock.now
   var hashFailures = 0
   var metadataRequests: [Int: ContinuousClock.Instant] = [:]
+  /// Hashes this peer said it doesn't have, and how many it asked for since the last tick.
+  var refusedHashes: Set<PieceLayerRequests.Part> = []
+  var hashesAsked = 0
   var pexSent: Set<PeerAddress> = []
   var readTask: Task<Void, Never>?
 
@@ -101,7 +175,7 @@ final class PeerSession {
     self.handshake = handshake
     peerID = handshake.peerID
     client = PeerIdentity.clientName(for: handshake.peerID)
-    outbox = PeerOutbox(transport: transport, onFailure: {})
+    outbox = PeerOutbox(transport: transport)
   }
 
   var supportsFast: Bool { handshake.supportsFastExtension }

@@ -39,7 +39,6 @@ actor DHTNode {
   private var socket: UDPSocket?
   private var buckets: [[Node]] = Array(repeating: [], count: 160)
   private var pending: [Data: Pending] = [:]
-  private var transactionCounter: UInt16 = 0
   private var storedPeers: [Data: [PeerAddress: ContinuousClock.Instant]] = [:]
   private var secret = Data.random(count: 16)
   private var previousSecret = Data.random(count: 16)
@@ -193,9 +192,12 @@ actor DHTNode {
 
   // MARK: Messaging
 
+  /// Can't be guessed, so nobody can answer in someone else's name.
   private func nextTransactionID() -> Data {
-    transactionCounter &+= 1
-    return Data([UInt8(transactionCounter >> 8), UInt8(transactionCounter & 0xFF)])
+    while true {
+      let id = Data.random(count: 4)
+      if pending[id] == nil { return id }
+    }
   }
 
   private func query(_ address: PeerAddress, _ method: String, _ arguments: [Data: BencodeValue]) async -> BencodeValue? {
@@ -228,12 +230,13 @@ actor DHTNode {
     else { return }
     switch type {
     case "r":
-      guard let pendingQuery = pending[transaction], pendingQuery.address.host == address.host else { return }
+      guard let pendingQuery = pending[transaction], pendingQuery.address == address else { return }
       pending[transaction] = nil
       let reply = message["r"]
-      if let id = reply?["id"]?.data, id.count == 20 { touch(id: id, address: address) }
+      if let id = reply?["id"]?.data, id.count == 20 { touch(id: id, address: address, hasAnswered: true) }
       pendingQuery.continuation.resume(returning: reply)
     case "e":
+      guard pending[transaction]?.address == address else { return }
       pending.removeValue(forKey: transaction)?.continuation.resume(returning: nil)
     case "q":
       handleQuery(message, transaction: transaction, from: address)
@@ -246,7 +249,7 @@ actor DHTNode {
     guard let method = message["q"]?.string, let args = message["a"], let id = args["id"]?.data, id.count == 20 else {
       return
     }
-    touch(id: id, address: address)
+    touch(id: id, address: address, hasAnswered: false)
     var reply: [Data: BencodeValue] = [Data("id".utf8): .bytes(nodeID)]
     switch method {
     case "ping":
@@ -299,13 +302,19 @@ actor DHTNode {
     return min(prefix, 159)
   }
 
-  private func touch(id: Data, address: PeerAddress) {
+  /// - Parameter hasAnswered: Whether it answered a question, which only works from its real address. In a question,
+  ///   anybody can claim any ID and address.
+  private func touch(id: Data, address: PeerAddress, hasAnswered: Bool) {
     guard id != nodeID, address.isValidPeer, !address.isIPv6 else { return }
     let index = bucketIndex(for: id)
     if let existing = buckets[index].firstIndex(where: { $0.id == id }) {
-      buckets[index][existing].lastSeen = .now
-      buckets[index][existing].failures = 0
-      buckets[index][existing].address = address
+      if buckets[index][existing].address == address {
+        buckets[index][existing].lastSeen = .now
+        if hasAnswered { buckets[index][existing].failures = 0 }
+      } else if hasAnswered, buckets[index][existing].failures > 0 {
+        // It moved. As long as it still answers where it was, someone else only says it's this one.
+        buckets[index][existing] = Node(id: id, address: address, lastSeen: .now)
+      }
       return
     }
     let node = Node(id: id, address: address, lastSeen: .now)

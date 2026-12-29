@@ -65,16 +65,6 @@ protocol TrackerClient: Sendable {
 struct HTTPTrackerClient: TrackerClient {
   let url: URL
 
-  static let session: URLSession = {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 30
-    configuration.timeoutIntervalForResource = 45
-    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-    configuration.httpAdditionalHeaders = ["User-Agent": "Swirl/1.0", "Accept-Encoding": "gzip"]
-    configuration.httpMaximumConnectionsPerHost = 4
-    return URLSession(configuration: configuration)
-  }()
-
   static func percentEncode(_ data: Data) -> String {
     var out = ""
     for byte in data {
@@ -87,6 +77,9 @@ struct HTTPTrackerClient: TrackerClient {
     }
     return out
   }
+
+  /// At least a minute and at most a day, whatever the tracker says.
+  static func interval(_ seconds: Int) -> Int { min(max(seconds, 60), 86_400) }
 
   func announce(_ request: AnnounceRequest) async throws -> AnnounceResponse {
     var query = [
@@ -110,7 +103,7 @@ struct HTTPTrackerClient: TrackerClient {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await Self.session.data(from: full)
+      (data, response) = try await LimitedLoader.load(full, limit: LimitedLoader.trackerLimit, timeout: 45)
     } catch let error as URLError where error.code == .timedOut {
       throw TrackerError.timedOut
     } catch {
@@ -119,7 +112,7 @@ struct HTTPTrackerClient: TrackerClient {
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       throw TrackerError.failure("HTTP \(http.statusCode)")
     }
-    guard data.count < 2 * 1024 * 1024, let value = try? Bencode.decode(data, limits: .message) else {
+    guard let value = try? Bencode.decode(data, limits: .message) else {
       throw TrackerError.invalidResponse
     }
     if let failure = value["failure reason"]?.string { throw TrackerError.failure(failure) }
@@ -134,8 +127,8 @@ struct HTTPTrackerClient: TrackerClient {
     }
     if let v6 = value["peers6"]?.data { peers += PeerAddress.parseCompact6(v6) }
     return AnnounceResponse(
-      interval: max(value["interval"]?.int ?? 1800, 60),
-      minInterval: value["min interval"]?.int,
+      interval: Self.interval(value["interval"]?.int ?? 1800),
+      minInterval: value["min interval"]?.int.map(Self.interval),
       peers: peers.filter(\.isValidPeer),
       seeders: value["complete"]?.int,
       leechers: value["incomplete"]?.int,
@@ -195,7 +188,7 @@ final class UDPTrackerClient: TrackerClient {
     }()
     let peers = isIPv6 ? PeerAddress.parseCompact6(peerData) : PeerAddress.parseCompact(peerData)
     return AnnounceResponse(
-      interval: max(Int(reply.uint32BE(at: 8)), 60), minInterval: nil, peers: peers.filter(\.isValidPeer),
+      interval: HTTPTrackerClient.interval(Int(reply.uint32BE(at: 8))), minInterval: nil, peers: peers.filter(\.isValidPeer),
       seeders: Int(reply.uint32BE(at: 16)), leechers: Int(reply.uint32BE(at: 12)), warning: nil)
   }
 

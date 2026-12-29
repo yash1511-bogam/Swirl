@@ -64,6 +64,19 @@ public enum Merkle {
     return hash
   }
 
+  /// The root that some neighbouring hashes lead to, together with the hashes beside the path up from them.
+  /// - Parameters:
+  ///   - hashes: As many as a power of two.
+  ///   - index: Where the first of them is in its layer, a multiple of their number.
+  public static func root(from hashes: [Data], at index: Int, uncles: [Data]) -> Data {
+    var hash = root(of: hashes, width: hashes.count), position = index / hashes.count
+    for uncle in uncles {
+      hash = Hashing.sha256(position & 1 == 0 ? hash + uncle : uncle + hash)
+      position /= 2
+    }
+    return hash
+  }
+
   /// Validates a file's piece layer against its `pieces root`.
   public static func validate(pieceLayer: [Data], piecesRoot: Data, pieceLength: Int) -> Bool {
     let blocksPerPiece = pieceLength / blockSize

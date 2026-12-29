@@ -36,6 +36,7 @@ public actor TorrentSession {
   private let configurationBox: Locked<SessionConfiguration>
   private let portBox = Locked<UInt16>(0)
   private let mseTable = Locked<[Data: Data]>([:])
+  private let doorway = Doorway()
   private let networkAvailable = Locked<Bool>(true)
   private var pathMonitor: NWPathMonitor?
   private var controllers: [TorrentID: TorrentController] = [:]
@@ -757,11 +758,18 @@ public actor TorrentSession {
   }
 
   private nonisolated func acceptIncoming(_ connection: NWConnection) async {
-    guard connections.reserve() else {
+    let channel = TCPChannel(accepted: connection)
+    let host = channel.remoteAddress?.host ?? ""
+    guard doorway.enter(host) else {
       connection.cancel()
       return
     }
-    let channel = TCPChannel(accepted: connection)
+    guard connections.reserve() else {
+      doorway.leave(host)
+      connection.cancel()
+      return
+    }
+    defer { doorway.leave(host) }
     do {
       try await channel.open(timeout: .seconds(10))
       let limit = channel.closeAfter(.seconds(15))
@@ -833,9 +841,8 @@ public actor TorrentSession {
       await server.start()
       streamServer = server
     }
-    guard let port = await streamServer?.port else { return nil }
     let name = file.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "file"
-    return URL(string: "http://127.0.0.1:\(port)/\(id.rawValue)/\(index)/\(name)")
+    return await streamServer?.address("\(id.rawValue)/\(index)/\(name)")
   }
 
   /// How many bytes are ready to play ahead of `offset`, for buffering feedback.

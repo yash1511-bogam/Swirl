@@ -15,6 +15,9 @@ actor StreamServer {
   private(set) var port: UInt16?
   private let resolve: @Sendable (TorrentID) async -> TorrentController?
   private let logger = Logger(subsystem: "Swirl", category: "Streaming")
+  /// Part of every address, so that only players that were given one can ask for something. Other apps on this device and
+  /// web pages can find the port, but not this.
+  private let secret = Data.random(count: 16).hexString
 
   init(resolve: @escaping @Sendable (TorrentID) async -> TorrentController?) {
     self.resolve = resolve
@@ -25,10 +28,10 @@ actor StreamServer {
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
     guard let listener = try? NWListener(using: parameters) else { return }
-    let resolve = self.resolve
+    let resolve = self.resolve, secret = self.secret
     listener.newConnectionHandler = { connection in
       Task.detached(priority: .userInitiated) {
-        await StreamServer.serve(connection, resolve: resolve)
+        await StreamServer.serve(connection, secret: secret, resolve: resolve)
       }
     }
     let ready = AsyncStream<UInt16?>.makeStream()
@@ -54,8 +57,10 @@ actor StreamServer {
     port = nil
   }
 
+  func address(_ path: String) -> URL? { port.flatMap { URL(string: "http://127.0.0.1:\($0)/\(secret)/\(path)") } }
+
   private static func serve(
-    _ connection: NWConnection, resolve: @Sendable (TorrentID) async -> TorrentController?
+    _ connection: NWConnection, secret: String, resolve: @Sendable (TorrentID) async -> TorrentController?
   ) async {
     let channel = TCPChannel(accepted: connection)
     defer { channel.close() }
@@ -72,7 +77,11 @@ actor StreamServer {
       guard requestLine.count >= 2 else { return }
       let method = String(requestLine[0])
       let parts = requestLine[1].split(separator: "/").map(String.init)
-      guard parts.count >= 2, let index = Int(parts[1]), let controller = await resolve(TorrentID(rawValue: parts[0])),
+      // A web page that calls itself this device still sends its own name along.
+      let host = lines.dropFirst().first { $0.lowercased().hasPrefix("host:") }?.dropFirst(5).trimmingCharacters(in: .whitespaces) ?? ""
+      let isForUs = host.hasPrefix("127.0.0.1:") || host == "127.0.0.1"
+      guard isForUs, method == "GET" || method == "HEAD", parts.count >= 3, parts[0] == secret, let index = Int(parts[2]),
+        let controller = await resolve(TorrentID(rawValue: parts[1])),
         let file = await controller.fileInfo(index)
       else {
         try await channel.send(Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))

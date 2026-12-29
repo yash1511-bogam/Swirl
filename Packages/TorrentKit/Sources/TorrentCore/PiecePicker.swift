@@ -55,6 +55,8 @@ public struct PiecePicker: Sendable {
   public var deadlineWindow: Range<Int>?
   /// The only pieces that may be asked for now, in order, when there's room for just a few.
   public var allowedPieces: [Int]?
+  /// Pieces that can't be checked yet, so they aren't asked for: anybody could send anything.
+  public var uncheckable: Bitfield?
 
   private enum BlockState: Equatable, Sendable {
     case missing
@@ -160,13 +162,15 @@ public struct PiecePicker: Sendable {
 
   // MARK: Picking
 
+  private func isCheckable(_ piece: Int) -> Bool { uncheckable?[piece] != true }
+
   public mutating func nextRequests(for peer: PeerKey, peerHas: Bitfield, limit: Int) -> [BlockRequest] {
     guard limit > 0, peerHas.count == pieceCount else { return [] }
     var result: [BlockRequest] = []
 
     if let allowedPieces {
       for piece in allowedPieces where result.count < limit {
-        guard isWanted(piece), peerHas[piece], !verifying.contains(piece) else { continue }
+        guard isWanted(piece), peerHas[piece], !verifying.contains(piece), isCheckable(piece) else { continue }
         take(from: piece, for: peer, limit: limit, into: &result)
       }
       if result.isEmpty { endGame(for: peer, peerHas: peerHas, limit: limit, into: &result) }
@@ -176,7 +180,7 @@ public struct PiecePicker: Sendable {
     // 1. Streaming deadline window.
     if let window = deadlineWindow {
       for piece in window.clamped(to: 0..<pieceCount) where result.count < limit {
-        guard isWanted(piece), peerHas[piece], !verifying.contains(piece) else { continue }
+        guard isWanted(piece), peerHas[piece], !verifying.contains(piece), isCheckable(piece) else { continue }
         take(from: piece, for: peer, limit: limit, into: &result)
       }
       if result.count >= limit { return result }
@@ -230,7 +234,7 @@ public struct PiecePicker: Sendable {
     var generator = SystemRandomNumberGenerator()
     for i in 0..<pieceCount {
       let priority = priorities[i]
-      guard priority > 0, !have[i], peerHas[i], partials[i] == nil else { continue }
+      guard priority > 0, !have[i], peerHas[i], partials[i] == nil, isCheckable(i) else { continue }
       switch mode {
       case .sequential:
         if best == nil || priority > bestPriority {

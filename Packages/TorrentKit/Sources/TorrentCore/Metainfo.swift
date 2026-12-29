@@ -70,6 +70,10 @@ public struct TorrentInfo: Sendable {
   /// Files people care about, excluding padding.
   public var contentFiles: [TorrentFile] { files.filter { !$0.isPadding } }
 
+  /// More pieces than any real torrent has. A few bytes of v2 metadata can claim any number of them, and there's
+  /// something to keep in memory for each.
+  public static let maximumPieces = 1 << 21
+
   public func pieceSize(_ index: Int) -> Int {
     precondition(index >= 0 && index < pieceCount)
     if index == pieceCount - 1 {
@@ -149,6 +153,7 @@ public struct TorrentInfo: Sendable {
     spanLength = files.last?.endOffset ?? 0
     guard spanLength >= 0, spanLength < 1 << 52 else { throw MetainfoError.invalidField("length") }
     pieceCount = Int((spanLength + Int64(pieceLength) - 1) / Int64(pieceLength))
+    guard pieceCount <= Self.maximumPieces else { throw MetainfoError.invalidField("piece length") }
 
     if hasV1 {
       guard pieceHashesV1.count == pieceCount else { throw MetainfoError.invalidField("pieces") }
@@ -184,6 +189,31 @@ public struct TorrentInfo: Sendable {
       for (i, hash) in hashes.enumerated() {
         pieceChecksV2[firstPiece + i] = V2PieceCheck(expected: hash, leafCount: blocksPerPiece)
       }
+    }
+  }
+
+  /// A file with several pieces, which are checked with hashes that aren't in the metadata itself.
+  public struct LayeredFile: Sendable, Hashable {
+    public var root: Data
+    public var firstPiece: Int
+    public var pieceCount: Int
+  }
+
+  /// Files of a v2 torrent whose piece layers aren't known yet. Magnet links don't have them, so peers are asked.
+  public var filesWithoutLayers: [LayeredFile] {
+    guard version == .v2 else { return [] }
+    return files.compactMap { file in
+      guard !file.isPadding, file.length > Int64(pieceLength), let root = file.piecesRoot else { return nil }
+      let first = Int(file.offset / Int64(pieceLength)), count = Int((file.length + Int64(pieceLength) - 1) / Int64(pieceLength))
+      guard pieceChecksV2[first..<first + count].contains(where: { $0 == nil }) else { return nil }
+      return LayeredFile(root: root, firstPiece: first, pieceCount: count)
+    }
+  }
+
+  /// Notes hashes of consecutive pieces that were already proven to belong to their file.
+  public mutating func setPieceHashes(_ hashes: [Data], from first: Int) {
+    for (offset, hash) in hashes.enumerated() where pieceChecksV2.indices.contains(first + offset) {
+      pieceChecksV2[first + offset] = V2PieceCheck(expected: hash, leafCount: pieceLength / Merkle.blockSize)
     }
   }
 
@@ -275,7 +305,10 @@ public struct TorrentInfo: Sendable {
           index: index, path: path, length: entry.length, offset: offset, isPadding: false,
           isExecutable: entry.attr.contains("x"), isHidden: entry.attr.contains("h"), piecesRoot: entry.root))
       index += 1
-      offset += entry.length
+      // Lengths are only claims, so they may not add up to something that can be counted.
+      let (end, overflow) = offset.addingReportingOverflow(entry.length)
+      guard !overflow, end < 1 << 52 else { throw MetainfoError.invalidField("file tree length") }
+      offset = end
       let remainder = offset % Int64(pieceLength)
       if remainder != 0, n < entries.count - 1 {
         let pad = Int64(pieceLength) - remainder
@@ -317,11 +350,12 @@ public struct Metainfo: Sendable {
     var tiers: [[String]] = []
     if let list = decoded.value["announce-list"]?.list {
       for tier in list {
-        let urls = (tier.list ?? []).compactMap(\.string).filter(TrackerURL.isSupported)
-        if !urls.isEmpty { tiers.append(urls) }
+        let room = TrackerURL.limit - tiers.reduce(0) { $0 + $1.count }
+        let urls = (tier.list ?? []).compactMap(\.string).filter(TrackerURL.isPublic).prefix(room)
+        if !urls.isEmpty { tiers.append(Array(urls)) }
       }
     }
-    if tiers.isEmpty, let announce = decoded.value["announce"]?.string, TrackerURL.isSupported(announce) {
+    if tiers.isEmpty, let announce = decoded.value["announce"]?.string, TrackerURL.isPublic(announce) {
       tiers = [[announce]]
     }
     trackerTiers = tiers
@@ -381,9 +415,33 @@ public struct Metainfo: Sendable {
 }
 
 public enum TrackerURL {
+  /// As many as one torrent or link may bring along.
+  static let limit = 100
+
   public static func isSupported(_ string: String) -> Bool {
     guard let url = URL(string: string), let scheme = url.scheme?.lowercased() else { return false }
     return ["http", "https", "udp"].contains(scheme) && url.host != nil
+  }
+
+  /// Whether a tracker may come from a link or a torrent file. Those are often made by strangers, who have no business
+  /// making this device call itself or something in the same home. People can still add such a tracker themselves.
+  public static func isPublic(_ string: String) -> Bool {
+    guard isSupported(string), var host = URL(string: string)?.host?.lowercased() else { return false }
+    host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
+    if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") { return false }
+    if host.contains(":") {
+      let isMapped = host.hasPrefix("::ffff:")
+      return !(host == "::" || host == "::1" || isMapped || ["fe8", "fe9", "fea", "feb", "fc", "fd"].contains { host.hasPrefix($0) })
+    }
+    // Numbers can be written in ways that only look like a name, such as 2130706433 or 0x7f.1.
+    let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+    guard let last = parts.last, last.first?.isNumber == true else { return true }
+    let numbers = parts.compactMap { UInt8($0) }
+    guard parts.count == 4, numbers.count == 4, !parts.contains(where: { $0.count > 1 && $0.hasPrefix("0") }) else { return false }
+    switch (numbers[0], numbers[1]) {
+    case (0, _), (10, _), (127, _), (169, 254), (172, 16...31), (192, 168): return false
+    default: return true
+    }
   }
 }
 
