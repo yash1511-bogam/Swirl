@@ -127,21 +127,32 @@ struct CloudTorrentDestination: TorrentDestination {
   /// the upload, so it's encrypted.
   private struct Bookmark: Codable {
     var path: String
-    var checkpoint: CloudCheckpoint
+    /// Nil before the first part has arrived.
+    var checkpoint: CloudCheckpoint?
   }
 
   func open(_ path: [String], size: Int64, resuming data: Data?) async throws -> any TorrentFileSink {
     var target = path.reduce(folder, CloudPath.join)
     let bookmark = data.flatMap { try? SecretData.open($0) }.flatMap { try? JSONDecoder().decode(Bookmark.self, from: $0) }
-    if let bookmark { target = bookmark.path } else {
-      // A file that's already there is never replaced.
-      let parent = CloudPath.parent(target)
-      let taken: [String]
-      do { taken = try await drive.list(parent).map(\.name) } catch CloudError.notFound { taken = [] }
-      target = CloudPath.join(parent, CloudPath.available(CloudPath.name(target), among: taken))
-    }
+    if let bookmark { target = bookmark.path }
+    let parent = CloudPath.parent(target)
+    let there: [CloudItem]
+    do { there = try await drive.list(parent) } catch CloudError.notFound { there = [] }
+    // A file only gets its name once it's complete. It can be there before the app noted that.
+    if bookmark != nil, let item = there.first(where: { $0.path == target && !$0.isFolder }), item.size == size { return Arrived(place: target, start: size) }
+    // A file that's already there is never replaced.
+    if bookmark?.checkpoint == nil { target = CloudPath.join(parent, CloudPath.available(CloudPath.name(target), among: there.map(\.name))) }
     let writer = try await drive.write(to: target, size: size, resuming: bookmark?.checkpoint) { _ in }
-    return Sink(writer: writer, path: target)
+    return Sink(writer: writer, path: target, isContinued: bookmark?.checkpoint != nil)
+  }
+
+  private struct Arrived: TorrentFileSink {
+    var place: String
+    var start: Int64
+    func write(_ data: Data) async throws {}
+    func finish() async throws {}
+    func cancel() async {}
+    func checkpoint() async -> Data? { nil }
   }
 
   func delete(_ path: [String], size: Int64, place: String?) async throws {
@@ -170,13 +181,21 @@ struct CloudTorrentDestination: TorrentDestination {
   private struct Sink: TorrentFileSink {
     let writer: any CloudWriter
     let path: String
+    let isContinued: Bool
     var place: String { path }
     var start: Int64 { get async { await writer.start } }
-    func write(_ data: Data) async throws { try await writer.write(data) }
-    func finish() async throws { try await writer.finish() }
+    func write(_ data: Data) async throws { try await checked { try await writer.write(data) } }
+    func finish() async throws { try await checked { try await writer.finish() } }
+    /// Services only keep unfinished files for a while.
+    private func checked(_ work: () async throws -> Void) async throws {
+      do { try await work() } catch let error as CloudError {
+        if isContinued, case .notFound = error { throw UnfinishedFileIsGone(error) }
+        throw error
+      }
+    }
     func cancel() async { await writer.cancel() }
     func checkpoint() async -> Data? {
-      guard let checkpoint = await writer.checkpoint(), let data = try? JSONEncoder().encode(Bookmark(path: path, checkpoint: checkpoint)) else { return nil }
+      guard let data = try? JSONEncoder().encode(Bookmark(path: path, checkpoint: await writer.checkpoint())) else { return nil }
       return try? SecretData.seal(data)
     }
   }

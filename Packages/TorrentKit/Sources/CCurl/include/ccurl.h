@@ -16,6 +16,8 @@ typedef struct {
   const char *_Nullable listing;
   // Sent on its own after signing in, such as "DELE name".
   const char *_Nullable command;
+  // Sent right after it, for commands that belong together: "RNFR old" and "RNTO new".
+  const char *_Nullable then;
   const char *_Nullable range;
   int upload;
   int append;

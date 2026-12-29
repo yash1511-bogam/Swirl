@@ -55,14 +55,22 @@ final class FTPDrive: CloudDrive {
     to path: String, size: Int64?, resuming checkpoint: CloudCheckpoint?, progress: @escaping @Sendable (Int64) -> Void
   ) async throws -> any CloudWriter {
     var start: Int64 = 0
+    let unfinished = CloudPath.unfinished(path), name = CloudPath.name(path)
     if checkpoint != nil {
       // What the server really has is what counts.
-      start = try await list(CloudPath.parent(path)).first { $0.path == path }?.size ?? 0
+      start = try await list(CloudPath.parent(path)).first { $0.path == unfinished }?.size ?? 0
     } else {
       try await createFolder(CloudPath.parent(path))
     }
-    return FTPWriter(FTPConnection(server), path: path, start: start, progress: progress) { [browsing] in
-      _ = try? await browsing.run(.init(command: "DELE \(path)"), name: CloudPath.name(path))
+    return FTPWriter(FTPConnection(server), path: unfinished, start: start, progress: progress) { [browsing] in
+      let rename = FTPConnection.Request(command: "RNFR \(unfinished)", then: "RNTO \(path)")
+      do { try await browsing.run(rename, name: name) } catch {
+        // Some servers don't replace a file that's there already.
+        _ = try? await browsing.run(.init(command: "DELE \(path)"), name: name)
+        try await browsing.run(rename, name: name)
+      }
+    } discard: { [browsing] in
+      _ = try? await browsing.run(.init(command: "DELE \(unfinished)"), name: name)
     }
   }
 
@@ -133,6 +141,7 @@ final class FTPConnection: @unchecked Sendable {
     var isFolder = false
     var listing: String?
     var command: String?
+    var then: String?
     var range: String?
     var append = false
   }
@@ -167,7 +176,7 @@ final class FTPConnection: @unchecked Sendable {
   @discardableResult
   func run(_ request: Request, name: String, sending pipe: BytePipe? = nil, progress: (@Sendable (Int64) -> Void)? = nil) async throws -> Data {
     // A line break would start another command.
-    guard !(request.path + (request.command ?? "")).unicodeScalars.contains(where: { $0.value < 32 }) else { throw CloudError.invalidName }
+    guard !(request.path + (request.command ?? "") + (request.then ?? "")).unicodeScalars.contains(where: { $0.value < 32 }) else { throw CloudError.invalidName }
     let cancelled = Flag()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
@@ -196,9 +205,9 @@ final class FTPConnection: @unchecked Sendable {
     let code = withStrings([server.url(request.path, isFolder: request.isFolder), server.user, server.password]) { base in
       withOptionalString(request.listing) { listing in
         withOptionalString(request.command) { command in
-          withOptionalString(request.range) { range in
+          withOptionalString(request.then) { then in withOptionalString(request.range) { range in
             var options = ccurl_request(
-              url: base[0], user: base[1], password: base[2], security: security, listing: listing, command: command, range: range,
+              url: base[0], user: base[1], password: base[2], security: security, listing: listing, command: command, then: then, range: range,
               upload: exchange.pipe == nil ? 0 : 1, append: request.append ? 1 : 0)
             return ccurl_perform(
               handle, &options,
@@ -216,7 +225,7 @@ final class FTPConnection: @unchecked Sendable {
                 exchange.progress?(uploaded)
                 return exchange.isCancelled() ? 1 : 0
               }, context, &reply)
-          }
+          } }
         }
       }
     }
@@ -330,14 +339,17 @@ private actor FTPWriter: CloudWriter {
   private let pipe = BytePipe()
   private let upload: Task<Void, any Error>
   private let connection: FTPConnection
+  /// Gives the file its name, once it's complete.
+  private let publish: @Sendable () async throws -> Void
   private let discard: @Sendable () async -> Void
 
   init(
     _ connection: FTPConnection, path: String, start: Int64, progress: @escaping @Sendable (Int64) -> Void,
-    discard: @escaping @Sendable () async -> Void
+    publish: @escaping @Sendable () async throws -> Void, discard: @escaping @Sendable () async -> Void
   ) {
     self.connection = connection
     self.start = start
+    self.publish = publish
     self.discard = discard
     let pipe = pipe
     upload = Task {
@@ -362,6 +374,7 @@ private actor FTPWriter: CloudWriter {
     pipe.end()
     try await withTaskCancellationHandler { try await upload.value } onCancel: { upload.cancel() }
     connection.close()
+    try await publish()
   }
 
   func cancel() async {

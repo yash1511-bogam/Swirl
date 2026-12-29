@@ -148,6 +148,8 @@ struct DriveTests {
     try await writer.write(data.prefix(24_000_000))
     try await Task.sleep(for: .seconds(1))
     let saved = try JSONEncoder().encode(try #require(await writer.checkpoint()))
+    // Nobody should take the part that's there for the whole file.
+    #expect(((try? await first.list("again")) ?? []).allSatisfy { $0.name != "file.bin" })
     await first.close()  // As if the app quit: neither finished nor cancelled.
 
     let second = Self.drive(kind)

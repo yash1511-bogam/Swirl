@@ -207,7 +207,7 @@ final class S3Drive: CloudDrive {
     case "InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken", "InvalidSecurity", "NotSignedUp", "Unauthorized":
       return .invalidCredentials
     case "NoSuchBucket", "InvalidBucketName": return .bucketNotFound(bucket)
-    case "NoSuchKey": return .notFound(CloudPath.name(key))
+    case "NoSuchKey", "NoSuchUpload", "InvalidPart": return .notFound(CloudPath.name(key))
     case "PermanentRedirect", "TemporaryRedirect", "AuthorizationHeaderMalformed", "IllegalLocationConstraintException":
       return .wrongRegion(http.value(forHTTPHeaderField: "x-amz-bucket-region") ?? answer?.text("Region"))
     case "RequestTimeTooSkewed", "RequestExpired": return .wrongClock

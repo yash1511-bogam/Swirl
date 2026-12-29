@@ -174,7 +174,7 @@ final class OneDriveDrive: CloudDrive {
     switch response.http.statusCode {
     case 401: return .invalidCredentials
     case 403: return .accessDenied
-    case 404: return .notFound(name)
+    case 404, 410: return .notFound(name)
     case 409: return .alreadyExists(name)
     case 507: return .storageFull
     default: return .server(error?["message"] as? String ?? HTTPURLResponse.localizedString(forStatusCode: response.http.statusCode))

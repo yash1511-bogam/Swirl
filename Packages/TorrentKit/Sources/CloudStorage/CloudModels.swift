@@ -136,6 +136,9 @@ public enum CloudPath {
       && !name.unicodeScalars.contains { $0.value < 32 || $0.value == 127 }
   }
 
+  /// What a file is called on servers that would show it before it's complete. Nobody should take a part for the whole.
+  static func unfinished(_ path: String) -> String { path + ".part" }
+
   /// A name that isn't taken: like Finder, a second "Clip.mp4" becomes "Clip 2.mp4".
   public static func available(_ name: String, among taken: some Sequence<String>) -> String {
     let taken = Set(taken.map { $0.lowercased() })

@@ -23,6 +23,8 @@ struct DestinationTests {
       var deletionFailure: Problem?
       /// Takes no more than this until it's raised, so a test knows how far a file got however fast the Mac is.
       var limit = Int.max
+      /// Forgets what was sent of unfinished files, as services do after a while.
+      var losesUnfinished = false
     }
     static let part = 50_000
     let state = Mutex(State())
@@ -64,6 +66,10 @@ struct DestinationTests {
       }
       func write(_ data: Data) async throws {
         try await Task.sleep(for: owner.delay)
+        if start > 0, owner.state.withLock({ $0.losesUnfinished }) {
+          owner.state.withLock { $0.losesUnfinished = false }
+          throw UnfinishedFileIsGone(Problem(isTemporary: false))
+        }
         while owner.state.withLock({ $0.written + data.count > $0.limit }) { try await Task.sleep(for: .milliseconds(5)) }
         try owner.state.withLock {
           if let failure = $0.failure, $0.written + data.count > failure.after {
@@ -232,6 +238,29 @@ struct DestinationTests {
     #expect(continuedAt.count == 2 && continuedAt[0] >= 150_000 && continuedAt[1] > continuedAt[0])
     // Only what hadn't arrived in a whole part was sent twice.
     #expect(destination.state.withLock { $0.written } < 1_045_678 + 2 * Destination.part + 2 * 32_768)
+    try setup.check(destination)
+    await session.shutdown()
+    await setup.seeder.shutdown()
+  }
+
+  /// It used to try to continue the same file forever.
+  @Test func startsAFileAgainThatTheServiceForgot() async throws {
+    let setup = try await Setup(), destination = Destination(delay: .milliseconds(1))
+    defer { setup.workspace.cleanup() }
+    destination.state.withLock { $0.limit = 300_000 }
+    var session = await setup.leecher(destination)
+    _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
+    await setup.connect(session)
+    for _ in 0..<600 where destination.state.withLock({ $0.written < 200_000 }) { try await Task.sleep(for: .milliseconds(50)) }
+    await session.shutdown()
+    destination.state.withLock {
+      $0.limit = .max
+      $0.losesUnfinished = true
+    }
+    session = await setup.leecher(destination)
+    await setup.connect(session)
+    _ = try await Self.wait(session, setup.id) { $0.isComplete }
+    #expect(destination.state.withLock { $0.continuedAt.count == 1 && !$0.losesUnfinished })
     try setup.check(destination)
     await session.shutdown()
     await setup.seeder.shutdown()

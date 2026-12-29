@@ -72,6 +72,7 @@ int ccurl_perform(
   if (request->range) curl_easy_setopt(handle, CURLOPT_RANGE, request->range);
   if (request->command) {
     commands = curl_slist_append(NULL, request->command);
+    if (request->then) commands = curl_slist_append(commands, request->then);
     curl_easy_setopt(handle, CURLOPT_QUOTE, commands);
     curl_easy_setopt(handle, CURLOPT_NOBODY, 1L);
   }

@@ -10,9 +10,15 @@ public protocol TorrentDestination: Sendable {
   func delete(_ path: [String], size: Int64, place: String?) async throws
 }
 
+/// Thrown by a sink when what it had sent of its file is gone, such as after the service has thrown it away. The file starts again.
+public struct UnfinishedFileIsGone: Error, LocalizedError {
+  public init(_ reason: any Error) { errorDescription = reason.localizedDescription }
+  public var errorDescription: String?
+}
+
 /// Takes one file from its first byte to its last.
 public protocol TorrentFileSink: Sendable {
-  /// Where the first bytes belong when a file is continued.
+  /// Where the first bytes belong when a file is continued. That's its end if all of it has arrived.
   var start: Int64 { get async }
   func write(_ data: Data) async throws
   func finish() async throws
@@ -148,13 +154,14 @@ actor StreamingStorage: TorrentStorage {
       let size = layout.files[next].length
       let sink = try await destination.open(path(of: next), size: size, resuming: checkpoint)
       guard generation == current else { return }
-      if size == 0 {
+      let start = await sink.start
+      guard generation == current else { return }
+      if start >= size {
         try await sink.finish()
+        guard generation == current else { return }
         arrived(next, at: sink.place)
         continue
       }
-      let start = await sink.start
-      guard generation == current else { return }
       if progress.current != next { progress = StreamProgress(finished: progress.finished, current: next, places: progress.places) }
       self.sink = sink
       file = next
@@ -271,14 +278,15 @@ actor StreamingStorage: TorrentStorage {
 
   private func stopped(by error: any Error, _ current: Int) async {
     guard generation == current else { return }
-    await remember()
+    let isGone = error is UnfinishedFileIsGone
+    if isGone { progress.checkpoint = nil } else { await remember() }
     guard generation == current else { return }
     generation += 1
-    idleSink = sink
+    idleSink = isGone ? nil : sink
     sink = nil
     pieces = [:]
     verified = []
-    report(.failed(message: error.localizedDescription, isTemporary: isTemporary(error)))
+    report(.failed(message: error.localizedDescription, isTemporary: isGone || isTemporary(error)))
   }
 
   /// Notes how far the current file safely got.

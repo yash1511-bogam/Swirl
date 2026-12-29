@@ -88,7 +88,7 @@ final class SFTPDrive: CloudDrive {
   ) async throws -> any CloudWriter {
     let client = try await connection.ready()
     if checkpoint == nil { try await client.createFolder(CloudPath.parent(path)) }
-    let handle = try await client.open(path, keepingContent: checkpoint != nil)
+    let handle = try await client.open(CloudPath.unfinished(path), keepingContent: checkpoint != nil)
     // The end of what arrived before a connection broke may have gaps, so a little is sent again.
     let start = checkpoint == nil ? 0 : max(try await client.size(of: handle) - 4 * 1_048_576, 0)
     return SFTPWriter(client, path: path, handle: handle, start: start, progress: progress)
@@ -144,13 +144,14 @@ private actor SFTPWriter: CloudWriter {
     while !running.isEmpty { try await collect() }
     try await client.setSize(offset, of: handle)
     try await client.closeHandle(handle)
+    try await client.rename(CloudPath.unfinished(path), to: path)
   }
 
   func cancel() async {
     for item in running { item.task.cancel() }
     running = []
     try? await client.closeHandle(handle)
-    try? await client.removeFile(path)
+    try? await client.removeFile(CloudPath.unfinished(path))
   }
 
   func checkpoint() async -> CloudCheckpoint? { CloudCheckpoint(offset: arrived) }
@@ -266,6 +267,20 @@ final class SFTPClient: Sendable {
 
   func removeFile(_ path: String) async throws { try check(try await send(13) { $0.append(string: self.full(path)) }, CloudPath.name(path)) }
   func removeFolder(_ path: String) async throws { try check(try await send(15) { $0.append(string: self.full(path)) }, CloudPath.name(path)) }
+
+  /// Replaces what has the name already.
+  func rename(_ path: String, to new: String) async throws {
+    func once() async throws -> Reply {
+      try await send(18) {
+        $0.append(string: self.full(path))
+        $0.append(string: self.full(new))
+      }
+    }
+    do { try check(try await once(), CloudPath.name(new)) } catch {
+      try? await removeFile(new)
+      try check(try await once(), CloudPath.name(new))
+    }
+  }
 
   func open(_ path: String, keepingContent: Bool) async throws -> Data {
     let name = CloudPath.name(path)

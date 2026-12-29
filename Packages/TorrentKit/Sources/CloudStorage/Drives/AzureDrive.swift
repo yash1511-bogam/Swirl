@@ -157,7 +157,8 @@ final class AzureDrive: CloudDrive {
     case "InvalidAuthenticationInfo", "AccountIsDisabled": return .invalidCredentials
     case "ContainerNotFound": return .bucketNotFound(container)
     case "InvalidResourceName": return path.isEmpty ? .bucketNotFound(container) : .invalidName
-    case "BlobNotFound", "ResourceNotFound", "PathNotFound": return .notFound(CloudPath.name(path))
+    // The last one means that parts of a file are gone: it keeps them for a week.
+    case "BlobNotFound", "ResourceNotFound", "PathNotFound", "InvalidBlockList": return .notFound(CloudPath.name(path))
     case "RequestBodyTooLarge", "BlockCountExceedsLimit": return .fileTooLarge
     case "InsufficientAccountPermissions", "AuthorizationFailure", "AuthorizationPermissionMismatch", "KeyBasedAuthenticationNotPermitted":
       return .accessDenied

@@ -524,7 +524,10 @@ actor TorrentController {
     guard let stream else { return }
     let before = acceptedPieces
     let window = await stream.window()
-    resume.stream = await stream.progress
+    let earlier = resume.stream
+    resume.stream = await stream.remember()
+    // Noted at once, so that a file isn't sent twice if the app ends now.
+    if earlier?.finished != resume.stream?.finished || earlier?.current != resume.stream?.current { saveResume() }
     guard picker != nil else { return }
     // Something else was handed over meanwhile, and will lead to another update.
     if before == acceptedPieces { for piece in window where picker!.have[piece] { picker!.setHave(piece, false) } }

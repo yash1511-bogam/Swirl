@@ -354,6 +354,7 @@ static char *parse(client *c, const char *url) {
 static int transfer(client *c, const ccurl_request *request, const char *path, ccurl_data receive, ccurl_data send, void *context) {
   if (request->command) {
     long reply = ask(c, request->command, NULL, NULL, 0);
+    if (reply && reply < 400 && request->then) reply = ask(c, request->then, NULL, NULL, 0);
     return !reply ? c->failure : reply >= 400 ? QUOTE : OK;
   }
   int is_listing = !request->upload && (request->listing || !*path || request->url[strlen(request->url) - 1] == '/');
