@@ -39,13 +39,31 @@ inside the app, so there's nothing else to install.
 
 <p><img src="Docs/Images/store/iphone-transfers.webp" width="19.9%" alt="List of transfers with progress rings, speeds and the time that is left"><img src="Docs/Images/store/iphone-details.webp" width="19.9%" alt="A transfer’s page with a map of the pieces that have arrived"><img src="Docs/Images/store/iphone-video.webp" width="19.9%" alt="Choosing a format and a quality for a video before downloading it"><img src="Docs/Images/store/iphone-overview.webp" width="19.9%" alt="Overview with total progress, a speed chart and everything that’s moving"><img src="Docs/Images/store/iphone-cloud.webp" width="19.9%" alt="Folders, films and music in a connected cloud storage"></p>
 
-<p><img src="Docs/Images/store/ipad.webp" width="48.3%" alt="On an iPad: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/iphone-duo.webp" width="51.5%" alt="On an open iPhone Duo: the list of transfers on one half, and the details of one of them on the other"></p>
+<p><img src="Docs/Images/store/ipad-transfers.webp" width="49.9%" alt="On an iPad: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/ipad-video.webp" width="49.9%" alt="Downloaded videos and music on an iPad, with a field for links"></p>
 
-### Android
+### iPhone Duo
+
+Open it, and the details move beside your list. Stand it half open, and StandBy shows how far everything is.
+
+<p><img src="Docs/Images/store/duo-transfers.webp" width="49.9%" alt="An open iPhone Duo: the list of transfers on one half, and the details of one of them on the other"><img src="Docs/Images/store/duo-video.webp" width="49.9%" alt="An open iPhone Duo: choosing a format on one half, and the downloads on the other"></p>
+
+<p><img src="Docs/Images/store/duo-feeds.webp" width="49.9%" alt="An open iPhone Duo with new items from two feeds"><img src="Docs/Images/store/duo-standby.webp" width="49.9%" alt="An iPhone Duo standing half open in StandBy, with Swirl’s widgets in red: 48 percent, speeds and the time that is left"></p>
+
+<p><img src="Docs/Images/store/duo-closed-transfers.webp" width="33.2%" alt="A closed iPhone Duo with the list of transfers"><img src="Docs/Images/store/duo-closed-details.webp" width="33.2%" alt="A closed iPhone Duo with a map of the pieces of a transfer"><img src="Docs/Images/store/duo-closed-overview.webp" width="33.2%" alt="A closed iPhone Duo with the overview: total progress and a speed chart"></p>
+
+### Android phones and tablets
 
 <p><img src="Docs/Images/store/android-transfers.webp" width="19.9%" alt="List of transfers with progress rings and speeds on an Android phone"><img src="Docs/Images/store/android-details.webp" width="19.9%" alt="A transfer’s page with a map of the pieces that have arrived"><img src="Docs/Images/store/android-video.webp" width="19.9%" alt="Choosing a format and a quality for a video before downloading it"><img src="Docs/Images/store/android-cloud.webp" width="19.9%" alt="Folders, films and music in a connected cloud storage"><img src="Docs/Images/store/android-live.webp" width="19.9%" alt="Lock screen with the progress of all downloads, and buttons to pause or slow them down"></p>
 
-<p><img src="Docs/Images/store/tablet.webp" width="57%" alt="On an Android tablet: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/foldable.webp" width="42.75%" alt="On a foldable: the list of transfers when it’s closed, with the details beside it when it’s open"></p>
+<p><img src="Docs/Images/store/tablet-transfers.webp" width="49.9%" alt="On an Android tablet: sections, transfers and the details of one of them, side by side"><img src="Docs/Images/store/tablet-video.webp" width="49.9%" alt="Downloaded videos and music on an Android tablet, with a field for links"></p>
+
+### Android foldables
+
+Close it and it's a phone, open it and there's room for everything. The app carries on where it was.
+
+<p><img src="Docs/Images/store/foldable-open.webp" width="49.9%" alt="A foldable, closed and open: the same transfers, with the details beside them when it’s open"><img src="Docs/Images/store/foldable-feeds.webp" width="49.9%" alt="A foldable, closed and open, with new items from feeds"></p>
+
+<p><img src="Docs/Images/store/foldable-inner-transfers.webp" width="33.2%" alt="An open foldable: the list of transfers beside the details of one of them"><img src="Docs/Images/store/foldable-inner-video.webp" width="33.2%" alt="An open foldable: choosing a format beside the downloads"><img src="Docs/Images/store/foldable-inner-details.webp" width="33.2%" alt="An open foldable: the list of transfers beside a map of the pieces of one of them"></p>
 
 ## Features
 

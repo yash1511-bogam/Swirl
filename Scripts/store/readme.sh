@@ -18,8 +18,10 @@ make "App Store/Mac/1_transfers" mac-transfers 1800
 for shot in 2_video 3_cloud; do make "App Store/Mac/$shot" "mac-${shot#*_}" 900; done
 for shot in 1_transfers 2_details 3_video 4_overview 5_cloud; do make "App Store/iPhone/6.9 inch/$shot" "iphone-${shot#*_}" 440; done
 for shot in 1_transfers 2_details 3_video 4_cloud 5_live; do make "Play Store/Phone/$shot" "android-${shot#*_}" 440; done
-make "App Store/iPad/1_transfers" ipad 900
-make "Play Store/Tablet/10 inch/1_transfers" tablet 900
-make "App Store/iPhone Foldable/Inner Screen/1_transfers" iphone-duo 900
-make "Play Store/Foldable/Both Screens/1_open" foldable 900
+for shot in 1_transfers 2_video; do make "App Store/iPad/$shot" "ipad-${shot#*_}" 900; done
+for shot in 1_transfers 2_video; do make "Play Store/Tablet/10 inch/$shot" "tablet-${shot#*_}" 900; done
+for shot in 1_transfers 2_video 5_feeds 6_standby; do make "App Store/iPhone Foldable/Inner Screen/$shot" "duo-${shot#*_}" 900; done
+for shot in 1_transfers 2_details 3_overview; do make "App Store/iPhone Foldable/Outer Screen/$shot" "duo-closed-${shot#*_}" 640; done
+for shot in 1_open 2_feeds; do make "Play Store/Foldable/Both Screens/$shot" "foldable-${shot#*_}" 900; done
+for shot in 1_transfers 2_video 3_details; do make "Play Store/Foldable/Inner Screen/$shot" "foldable-inner-${shot#*_}" 640; done
 du -sh "$out"
