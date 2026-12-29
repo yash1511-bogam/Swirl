@@ -39,7 +39,12 @@ final class StatusItemMenu: NSObject {
     menu.addItem(.separator())
 
     if let update = updates.available {
-      menu.addItem(command(String(localized: "Update to Version \(update.version)…"), "arrow.down.circle", #selector(checkForUpdates)))
+      let title = switch update.stage {
+      case .found: String(localized: "Update to Version \(update.version)…")
+      case .ready: String(localized: "Install Update and Restart")
+      case .downloading, .preparing, .installing: update.fraction.map { "\(update.title) – \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? update.title
+      }
+      menu.addItem(command(title, "arrow.down.circle", #selector(updateSwirl)))
     } else {
       menu.addItem(
         command(String(localized: "Check for Updates…"), "arrow.triangle.2.circlepath", #selector(checkForUpdates), enabled: !updates.isChecking))
@@ -88,6 +93,11 @@ final class StatusItemMenu: NSObject {
   @objc private func pauseAll() { store.pauseAll() }
   @objc private func toggleAlternativeSpeeds() { store.toggleAlternativeSpeeds() }
   @objc private func checkForUpdates() { updates.checkForUpdates() }
+  @objc private func updateSwirl() {
+    updates.update()
+    // There's nothing else to see it on.
+    if updates.available?.isMoving == true { updates.showWindow() }
+  }
   @objc private func openSettings() { router.showSettings() }
   @objc private func openHelp() { router.showHelp() }
   @objc private func quit() { NSApp.terminate(nil) }

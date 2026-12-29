@@ -344,8 +344,6 @@
   <string name="media_title">वीडियो और ऑडियो डाउनलोड करें</string>
   <string name="media_detail">वेब से वीडियो, संगीत और प्लेलिस्ट अपने मनचाहे फ़ॉर्मैट में सहेजें।</string>
   <string name="paste_links">एक या अधिक लिंक पेस्ट करें</string>
-  <string name="nothing_shared">इसमें ऐसा कुछ नहीं है जिसे Swirl डाउनलोड कर सके</string>
-  <string name="couldnt_read_file">यह फ़ाइल पढ़ी नहीं जा सकी। इसे फिर से शेयर करें, या पहले सेव करें और वहाँ से खोलें।</string>
   <string name="looking_up">लिंक की जानकारी ली जा रही है…</string>
   <string name="media_hint_several">एक साथ कई डाउनलोड करने के लिए, हर पंक्ति में एक लिंक पेस्ट करें।</string>
   <string name="media_hint_sites">YouTube, Vimeo, SoundCloud और कई अन्य साइटों के साथ काम करता है। केवल वही डाउनलोड करें जिसका आपको अधिकार है।</string>
@@ -523,13 +521,21 @@
   <string name="auto_check">अपडेट के लिए स्वतः जाँचें</string>
   <string name="check_updates">अपडेट के लिए जाँचें…</string>
   <string name="version_name">वर्शन %1$s</string>
-  <string name="version_available">Swirl %1$s उपलब्ध है</string>
   <string name="last_checked">पिछली जाँच: %1$s</string>
   <string name="up_to_date">Swirl अप-टू-डेट है</string>
   <string name="update_dots">अपडेट करें…</string>
   <string name="update_available">अपडेट उपलब्ध</string>
   <string name="updates_from">नए संस्करण GitHub पर Swirl के पेज से डाउनलोड होते हैं।</string>
   <string name="couldnt_check_updates">अपडेट नहीं जाँचे जा सके</string>
+  <string name="update_loading">अपडेट डाउनलोड हो रहा है</string>
+  <string name="update_checking">अपडेट तैयार हो रहा है</string>
+  <string name="update_ready">इंस्टॉल के लिए तैयार</string>
+  <string name="update_failed">Swirl अपडेट नहीं हो सका</string>
+  <string name="update_stop">डाउनलोड रद्द करें</string>
+  <string name="update_allow">Android पहले Swirl को ऐप इंस्टॉल करने की अनुमति देने के लिए कहता है। यह सिर्फ़ एक बार करना होता है।</string>
+  <string name="update_damaged">डाउनलोड की गई फ़ाइल अधूरी है या Swirl की नहीं है। फिर से कोशिश करें।</string>
+  <string name="update_install_detail">Android के इंस्टॉल करते समय Swirl थोड़ी देर के लिए बंद होता है। आपके ट्रांसफ़र और सेटिंग वैसी ही रहेंगी।</string>
+  <string name="install">इंस्टॉल करें</string>
   <string name="when_downloading">डाउनलोड करते समय</string>
   <string name="save_to_folder">डाउनलोड फ़ोल्डर में सहेजें</string>
   <string name="ask_where">हर डाउनलोड के लिए पूछें कि कहाँ सहेजना है</string>
@@ -643,8 +649,6 @@
   <string name="help_feeds_detail">नए टोरेंट पर नज़र रखने के लिए + पर टैप करके “RSS फ़ीड जोड़ें” चुनें।</string>
   <string name="help_media">वीडियो और ऑडियो</string>
   <string name="help_media_detail">Swirl के साथ लिंक शेयर करें या उसे “वीडियो और ऑडियो” में पेस्ट करें, फिर फ़ॉर्मैट और क्वॉलिटी चुनें।</string>
-  <string name="help_share">दूसरे ऐप से</string>
-  <string name="help_share_detail">किसी भी ऐप में शेयर चुनें और फिर Swirl। वीडियो, गाने और लिंक वीडियो और ऑडियो में जाते हैं, जहाँ आप फ़ॉर्मैट चुनते हैं।</string>
   <string name="help_gestures">स्पर्श</string>
   <string name="help_swipe">ट्रांसफ़र को स्वाइप करें</string>
   <string name="help_swipe_detail">रोकने, हटाने या सेटिंग्ज़ › स्पर्श और एहसास में चुनी हुई चीज़ करने के लिए।</string>
@@ -667,8 +671,6 @@
   <string name="welcome">Swirl में आपका स्वागत है</string>
   <string name="flick_to_start">तीर को नीचे उछालें</string>
   <string name="get_started">शुरू करें</string>
-  <string name="next_card">अगला कार्ड</string>
-  <string name="previous_card">पिछला कार्ड</string>
   <string name="setup_detail">चुनें कि Swirl क्या कर सकता है। आप इन्हें बाद में सेटिंग्ज़ में बदल सकते हैं।</string>
   <string name="setup_notifications_detail">जानें कि डाउनलोड कब पूरा होता है या उस पर ध्यान देना है।</string>
   <string name="setup_folder">डाउनलोड स्थान</string>
@@ -810,11 +812,18 @@
   <string name="hide_sidebar">साइडबार छिपाएँ</string>
   <string name="gestures_menu_note">किसी ट्रांसफ़र को चुनने के लिए उसे दबाकर रखें, और कई चुनने के लिए दो उंगलियों से खींचें। ट्रांसफ़र को खींचकर क्रम में लगाने के लिए … मेनू में “%1$s” चुनें।</string>
   <string name="subtitles">सबटाइटल</string>
-
-  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="nothing_shared">इसमें ऐसा कुछ नहीं है जिसे Swirl डाउनलोड कर सके</string>
+  <string name="couldnt_read_file">यह फ़ाइल पढ़ी नहीं जा सकी। इसे फिर से शेयर करें, या पहले सेव करें और वहाँ से खोलें।</string>
+  <string name="help_share">दूसरे ऐप से</string>
+  <string name="help_share_detail">किसी भी ऐप में शेयर चुनें और फिर Swirl। वीडियो, गाने और लिंक वीडियो और ऑडियो में जाते हैं, जहाँ आप फ़ॉर्मैट चुनते हैं।</string>
+  <string name="next_card">अगला कार्ड</string>
+  <string name="previous_card">पिछला कार्ड</string>
   <string name="legal_section">कानूनी जानकारी</string>
   <string name="terms">नियम और शर्तें</string>
   <string name="privacy_policy">गोपनीयता नीति</string>
   <string name="last_updated">पिछला अपडेट: %1$s</string>
   <string name="accept_terms">Swirl का इस्तेमाल करके आप %1$s और %2$s को स्वीकार करते हैं।</string>
+  <string name="update_other_key">Swirl की इस कॉपी पर अलग हस्ताक्षर है, इसलिए Android इसे अपडेट नहीं कर सकता। इसे हटाएँ, फिर GitHub पर Swirl के पेज से नया वर्शन इंस्टॉल करें।</string>
+  <string name="update_not_allowed">Android इस डिवाइस पर Swirl से ऐप इंस्टॉल नहीं कर सकता। GitHub पर Swirl के पेज से नया वर्शन डाउनलोड करें।</string>
+  <string name="check_internet">अपना इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।</string>
 </resources>

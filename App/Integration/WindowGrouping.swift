@@ -1,8 +1,7 @@
 import AppKit
-import Sparkle
 import SwiftUI
 
-/// Keeps Settings, Help and the update windows attached to the main window, so Mission Control and
+/// Keeps Settings and Help attached to the main window, so Mission Control and
 /// Stage Manager show them together as one window instead of scattering them.
 ///
 /// macOS groups a window with its child windows. Children also stay above the main window, move
@@ -47,7 +46,7 @@ final class WindowGrouping {
   private static func companion(inFrontOf window: NSWindow) -> NSWindow? {
     let main = window.sheetParent ?? window
     guard isMain(main) else { return nil }
-    return main.childWindows?.last { $0.isVisible && isCompanion($0) }
+    return main.childWindows?.last { $0.isVisible && isOwn($0) }
   }
 
   private func windowBecameKey(_ window: NSWindow) {
@@ -56,7 +55,7 @@ final class WindowGrouping {
       DispatchQueue.main.async { if front.isVisible { front.makeKey() } }
     } else if Self.isMain(window) {
       // The main window opened after Settings, or came back from the Dock.
-      for companion in NSApp.windows where companion.isVisible && Self.isCompanion(companion) {
+      for companion in NSApp.windows where companion.isVisible && Self.isOwn(companion) {
         attach(companion, to: window, centered: false)
       }
     } else {
@@ -66,7 +65,7 @@ final class WindowGrouping {
 
   /// Windows can also open without the focus, such as while another app is in front.
   fileprivate func windowAppeared(_ window: NSWindow) {
-    guard window.isVisible, window.parent == nil, Self.isCompanion(window),
+    guard window.isVisible, window.parent == nil, Self.isOwn(window),
       let main = NSApp.windows.first(where: { Self.isMain($0) && $0.isVisible && !$0.isMiniaturized })
     else { return }
     attach(window, to: main, centered: true)
@@ -74,8 +73,8 @@ final class WindowGrouping {
 
   private func windowWillClose(_ window: NSWindow) {
     if Self.isMain(window) {
-      for child in window.childWindows ?? [] where Self.isCompanion(child) { window.removeChildWindow(child) }
-    } else if let parent = window.parent, Self.isMain(parent), Self.isCompanion(window) {
+      for child in window.childWindows ?? [] where Self.isOwn(child) { window.removeChildWindow(child) }
+    } else if let parent = window.parent, Self.isMain(parent), Self.isOwn(window) {
       parent.removeChildWindow(window)
       DispatchQueue.main.async { if parent.isVisible, NSApp.isActive { parent.makeKeyAndOrderFront(nil) } }
     }
@@ -103,13 +102,6 @@ final class WindowGrouping {
   /// Settings and Help.
   private static func isOwn(_ window: NSWindow) -> Bool {
     ["settings", "help"].contains { window.identifier?.rawValue.hasPrefix($0) == true }
-  }
-
-  private static func isCompanion(_ window: NSWindow) -> Bool {
-    if isOwn(window) { return true }
-    // Sparkle's "update available" and progress windows.
-    guard let controller = window.windowController else { return false }
-    return Bundle(for: type(of: controller)) == Bundle(for: SPUUpdater.self)
   }
 }
 

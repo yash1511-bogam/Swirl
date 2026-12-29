@@ -151,7 +151,7 @@ moves; it opens into the session overview, and into actions while selecting.
 | Control Center: alternative speeds, pause all | + resume all, add from clipboard | Quick Settings tiles: the same four |
 | Shortcuts | App Intents, Siri, Spotlight, Action button | app shortcuts |
 | Notifications: finished, failed, sound | with actions (Play, Open, Share) and thumbnails | channels, the same actions |
-| Updates | none: updates come with the app | checks GitHub, opens the download |
+| Updates | checks GitHub; hands over to AltStore, SideStore or the release's page | checks GitHub, downloads and verifies in the app; Android asks and installs |
 | Sleep, quitting | Continues in the background with a `BGContinuedProcessingTask` while iOS allows | foreground service |
 
 Mac only, with no phone equivalent: windows and their grouping, menu bar item, Dock tile, open at login, sidebar and

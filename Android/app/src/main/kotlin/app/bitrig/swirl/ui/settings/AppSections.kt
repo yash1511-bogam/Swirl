@@ -94,23 +94,22 @@ fun GeneralSettings(app: AppModel, back: (() -> Unit)?) {
         }
       }
     }
-    item {
+    if (Updates.isOffered) item {
       Group(Modifier.readable(), stringResource(R.string.software_update), stringResource(R.string.updates_from)) {
         row { SwitchRow(stringResource(R.string.auto_check), prefs.checksForUpdates) { app.swirl.prefs.update { copy(checksForUpdates = it) } } }
         row {
           val found = update
-          Row(
-            if (found != null) stringResource(R.string.version_available, found.version) else "Swirl ${BuildConfig.VERSION_NAME}",
+          if (found != null) UpdateRow(app, found) else Row(
+            "Swirl ${BuildConfig.VERSION_NAME}",
             detail = prefs.lastUpdateCheck.takeIf { it > 0 }?.let { stringResource(R.string.last_checked, Format.agoInside(it / 1000.0)) },
           ) {
             when {
               isChecking -> LoadingIndicator()
-              found != null -> Button({ Updates.open(context, found) }) { Text(stringResource(R.string.update_dots)) }
               else -> FilledTonalButton({
                 isChecking = true
                 scope.launch {
-                  Updates.check(app.swirl.prefs).onSuccess { if (it == null) app.news.tryEmit(app.getString(R.string.up_to_date)) }
-                    .onFailure { app.swirl.stores.report(Problem(R.string.couldnt_check_updates, it.localizedMessage.orEmpty())) }
+                  Updates.check(context, app.swirl.prefs).onSuccess { if (it == null) app.news.tryEmit(app.getString(R.string.up_to_date)) }
+                    .onFailure { app.swirl.stores.report(Problem(R.string.couldnt_check_updates, if (Updates.isOffline(it)) app.getString(R.string.check_internet) else it.localizedMessage.orEmpty())) }
                   isChecking = false
                 }
               }) { Text(stringResource(R.string.check_updates)) }

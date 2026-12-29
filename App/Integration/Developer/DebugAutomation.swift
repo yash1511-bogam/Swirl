@@ -17,7 +17,7 @@ final class DebugAutomation {
   private let router: WindowRouter
   private var handlers: [String: () -> Void] = [:]
 
-  init(store: TorrentStore, settings: AppSettings, router: WindowRouter, feeds: FeedStore) {
+  init(store: TorrentStore, settings: AppSettings, router: WindowRouter, feeds: FeedStore, updates: UpdateController) {
     self.store = store
     self.settings = settings
     self.router = router
@@ -28,6 +28,12 @@ final class DebugAutomation {
         store.showSamples(SampleDrive.isForStores ? TorrentSnapshot.forStores : TorrentSnapshot.samples)
         feeds.showSamples()
       },
+      "updatecheck": { updates.checkForUpdates() },
+      "updatego": { updates.update() },
+      "updatestop": { updates.stopDownload() },
+      "updatelater": { updates.closeWindow() },
+      // Like a click: from inside a task, the app would wait for itself and never quit.
+      "quit": { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } },
       "media": { store.sidebarSelection = .media },
       "addmedia": { store.downloadMedia() },
       "select": { if let first = store.torrents.first { store.selection = [first.id] } },

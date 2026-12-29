@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +31,6 @@ import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
-import app.bitrig.swirl.system.Release
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.Button
@@ -72,8 +73,11 @@ fun SettingsPage(app: AppModel, beside: String?) {
   val update by Updates.available.collectAsStateWithLifecycle()
   val hasMotor = LocalHaptics.current.isAvailable
   val isMaterial = isMaterial
-  ListPage(stringResource(R.string.settings), null) {
-    update?.let { item("update") { UpdateNotice(it) } }
+  val list = rememberLazyListState()
+  // A list keeps its place when something is added on top, so a notice that comes while this is open would be out of sight.
+  LaunchedEffect(update != null) { if (update != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
+  ListPage(stringResource(R.string.settings), null, state = list) {
+    update?.let { item("update") { Group(modifier = Modifier.readable()) { row { UpdateRow(app, it) } } } }
     if (!isMaterial) item("swirl") { About(app) }
     item("app") { Panes(app, beside, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
     item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
@@ -120,19 +124,6 @@ private fun About(app: AppModel) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
         Text(stringResource(R.string.version_name, BuildConfig.VERSION_NAME), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Text("↓ ${Format.bytes(state.statistics.allTimeDownloaded)}  ↑ ${Format.bytes(state.statistics.allTimeUploaded)}", style = style)
-      }
-    }
-  }
-}
-
-/** Shows up when there's a newer version on GitHub. */
-@Composable
-private fun UpdateNotice(shown: Release) {
-  val context = LocalContext.current
-  Group(modifier = Modifier.readable()) {
-    row {
-      Row(stringResource(R.string.update_available), detail = stringResource(R.string.version_name, shown.version), icon = R.drawable.ic_update, iconColor = LocalStatusColors.current.upload) {
-        Button({ Updates.open(context, shown) }) { Text(stringResource(R.string.update_dots)) }
       }
     }
   }

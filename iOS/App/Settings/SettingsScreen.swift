@@ -111,6 +111,7 @@ struct SettingsScreen: View {
   private var pages: some View {
     NavigationStack(path: Binding(get: { isSplit ? [] : navigator.settings }, set: { if !isSplit { navigator.settings = $0 } })) {
       List {
+        if let release = app.updates.available { UpdateNotice(release: release) }
         Section {
           HStack(spacing: 16) {
             LayeredArrow(size: 54)

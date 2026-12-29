@@ -66,6 +66,7 @@ App Store Connect makes the pictures for smaller iPhones and iPads from these.
 - **App Store:** Apple usually rejects apps that share files over BitTorrent or save media from other services without permission (guideline 5.2.3).
   The Mac app also needs the changes in [Releasing](RELEASE.md), section 5.
 - **Google Play:** its policies don't allow apps that download from YouTube, and it asks why an app uses the “special use” foreground service.
+  Apps there may not update themselves either: build with `-Pswirl.store=true` (see RELEASE.md).
 
 ## Credit
 The pictures show stills from *Big Buck Bunny* (© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), *Sprite Fright* and *Spring*

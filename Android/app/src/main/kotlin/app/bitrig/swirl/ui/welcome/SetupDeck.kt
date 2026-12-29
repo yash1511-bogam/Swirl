@@ -6,7 +6,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -97,6 +101,7 @@ import app.bitrig.swirl.ui.theme.LocalTones
 import app.bitrig.swirl.ui.theme.between
 import app.bitrig.swirl.ui.theme.table
 import kotlin.math.absoluteValue
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -258,34 +263,57 @@ fun HapticTrack(isOn: Boolean) {
   BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).graphicsLayer { alpha = if (isOn) 1f else 0.5f }.clearAndSetSemantics {}) {
     val room = maxWidth - 48.dp
     val roomPixels = with(LocalDensity.current) { room.toPx() }
-    Spacer(Modifier.fillMaxSize().clip(CircleShape).background(LocalTones.current.well).drawBehind {
-      repeat(notches) { if (it != notch) drawCircle(dot.copy(alpha = 0.18f), 2.5.dp.toPx(), Offset(24.dp.toPx() + roomPixels * it / (notches - 1), size.height / 2)) }
-    })
-    Box(
-      Modifier.offset { IntOffset((at.value * roomPixels).roundToInt(), 0) }.width(48.dp).height(48.dp).graphicsLayer {
-        scaleX = 1 + lift.toPx() / 10.dp.toPx() * 0.08f
-        scaleY = scaleX
-      }.floats(CircleShape, Color.White, isHeld).pointerInput(roomPixels) {
-        var from = 0f
-        fun rest() {
-          isHeld = false
-          haptics.land(0.6f)
-          scope.launch { at.animateTo(notch / (notches - 1f), Springs.light()) }
+    // All of the track is for the knob, not just the knob itself: a finger beside it would push the card away that it's on.
+    Box(Modifier.fillMaxSize().pointerInput(roomPixels) {
+      val knob = 24.dp.toPx()
+      var from = 0f
+      fun move(to: Float, isAnimated: Boolean = false) {
+        from = to
+        val half = roomPixels / 2
+        val place = (half + rubber(from - half, half)) / roomPixels
+        scope.launch { if (isAnimated) at.animateTo(place, Springs.light()) else at.snapTo(place) }
+        val new = (place * (notches - 1)).roundToInt().coerceIn(0, notches - 1)
+        if (new != notch) {
+          notch = new
+          haptics.step()
         }
-        detectHorizontalDragGestures(
-          { from = at.value * roomPixels; isHeld = true; haptics.lift() }, ::rest, ::rest,
-        ) { change, distance ->
-          change.consume()
-          from += distance
-          val half = roomPixels / 2
-          val place = (half + rubber(from - half, half)) / roomPixels
-          scope.launch { at.snapTo(place) }
-          val new = (place * (notches - 1)).roundToInt().coerceIn(0, notches - 1)
-          if (new != notch) {
-            notch = new
-            haptics.step()
+      }
+      awaitEachGesture {
+        val down = awaitFirstDown()
+        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+        if (first == null) {
+          // Only touched: it comes there. A finger that went up or down scrolls the page.
+          val up = currentEvent.changes.firstOrNull { it.id == down.id }
+          if (up != null && up.changedToUp()) {
+            up.consume()
+            move((up.position.x - knob).coerceIn(0f, roomPixels), isAnimated = true)
+            haptics.land(0.6f)
           }
+          return@awaitEachGesture
         }
-      }, Alignment.Center) { LayeredArrow(28.dp) }
+        isHeld = true
+        haptics.lift()
+        val middle = at.value * roomPixels + knob
+        // Held by the knob it keeps its place under the finger. From beside it, it comes to the finger.
+        val grip = (down.position.x - middle).takeIf { abs(it) <= knob } ?: 0f
+        move(first.position.x - knob - grip, isAnimated = grip == 0f)
+        horizontalDrag(first.id) { change ->
+          change.consume()
+          move(change.position.x - knob - grip)
+        }
+        isHeld = false
+        haptics.land(0.6f)
+        scope.launch { at.animateTo(notch / (notches - 1f), Springs.light()) }
+      }
+    }) {
+      Spacer(Modifier.fillMaxSize().clip(CircleShape).background(LocalTones.current.well).drawBehind {
+        repeat(notches) { if (it != notch) drawCircle(dot.copy(alpha = 0.18f), 2.5.dp.toPx(), Offset(24.dp.toPx() + roomPixels * it / (notches - 1), size.height / 2)) }
+      })
+      Box(
+        Modifier.offset { IntOffset((at.value * roomPixels).roundToInt(), 0) }.size(48.dp).graphicsLayer {
+          scaleX = 1 + lift.toPx() / 10.dp.toPx() * 0.08f
+          scaleY = scaleX
+        }.floats(CircleShape, Color.White, isHeld), Alignment.Center) { LayeredArrow(28.dp) }
+    }
   }
 }

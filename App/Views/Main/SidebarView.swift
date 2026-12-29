@@ -83,7 +83,7 @@ struct SidebarPanel: View {
         .animation(.smooth, value: store.labels.map(\.name))
 
         if let update = updates.available {
-          UpdateNotice(update: update, install: updates.checkForUpdates)
+          UpdateNotice(update: update, act: updates.update, stop: updates.stopDownload)
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -102,38 +102,49 @@ struct SidebarPanel: View {
         // Its middle is on the line of the bar over the list.
         .frame(height: 2 * (PanelMetrics.barMargin + PanelMetrics.barHeight / 2 - PanelMetrics.margin))
       }
-      .animation(.smooth, value: updates.available)
+      // Not with every bit that arrives.
+      .animation(.smooth, value: updates.available?.title)
     }
   }
 }
 
-/// Appears above the storage footer when a newer version of Swirl is available.
+/// Appears above the storage footer when a newer version of Swirl is available, shows how far it is, and installs it.
 private struct UpdateNotice: View {
   let update: UpdateController.AvailableUpdate
-  let install: () -> Void
+  let act: () -> Void
+  let stop: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: update.isReadyToInstall ? "arrow.trianglehead.clockwise" : "arrow.down.circle.fill")
+        Image(systemName: update.stage == .ready ? "arrow.trianglehead.clockwise" : "arrow.down.circle.fill")
           .foregroundStyle(.tint)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
-          Text(update.isReadyToInstall ? "Ready to Update" : "Update Available")
+          Text(update.title)
             .font(.callout.weight(.semibold))
           Text("Version \(update.version)")
             .font(.caption)
             .foregroundStyle(.secondary)
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        if case .downloading = update.stage {
+          Spacer(minLength: 0)
+          Button("Cancel Download", systemImage: "xmark.circle.fill", action: stop)
+            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Cancel Download")
+        }
       }
-      .accessibilityElement(children: .combine)
-      Button(action: install) {
-        Text(update.isReadyToInstall ? "Restart to Update" : "Update…")
-          .frame(maxWidth: .infinity)
+      if update.isMoving {
+        UpdateBar(update: update)
+      } else {
+        Button(action: act) {
+          Text(update.stage == .ready ? "Install and Restart" : "Update…")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
       }
-      .buttonStyle(.borderedProminent)
-      .controlSize(.small)
     }
     .padding(10)
     .card(cornerRadius: 12, darkOpacity: 0.6)

@@ -328,8 +328,6 @@
   <string name="media_title">ビデオとオーディオをダウンロード</string>
   <string name="media_detail">Web上のビデオ、音楽、プレイリストを好きなフォーマットで保存できます。</string>
   <string name="paste_links">1つ以上のリンクをペースト</string>
-  <string name="nothing_shared">Swirlでダウンロードできるものがありません</string>
-  <string name="couldnt_read_file">このファイルを読み取れませんでした。もう一度共有するか、先に保存してからそこから開いてください。</string>
   <string name="looking_up">リンクを確認中…</string>
   <string name="media_hint_several">複数を一度にダウンロードするには、1行に1つずつリンクをペーストします。</string>
   <string name="media_hint_sites">YouTube、Vimeo、SoundCloudなど多くのサイトに対応しています。権利のあるものだけをダウンロードしてください。</string>
@@ -500,13 +498,21 @@
   <string name="auto_check">アップデートを自動的に確認</string>
   <string name="check_updates">アップデートを確認…</string>
   <string name="version_name">バージョン%1$s</string>
-  <string name="version_available">Swirl %1$sが利用可能です</string>
   <string name="last_checked">最終確認: %1$s</string>
   <string name="up_to_date">Swirlは最新です</string>
   <string name="update_dots">アップデート…</string>
   <string name="update_available">アップデートがあります</string>
   <string name="updates_from">新しいバージョンはGitHubのSwirlのページからダウンロードします。</string>
   <string name="couldnt_check_updates">アップデートを確認できませんでした</string>
+  <string name="update_loading">アップデートをダウンロード中</string>
+  <string name="update_checking">アップデートを準備中</string>
+  <string name="update_ready">インストールの準備完了</string>
+  <string name="update_failed">Swirlをアップデートできませんでした</string>
+  <string name="update_stop">ダウンロードをキャンセル</string>
+  <string name="update_allow">最初に、Swirlにアプリのインストールを許可するようAndroidが確認します。必要なのは一度だけです。</string>
+  <string name="update_damaged">ダウンロードしたファイルが不完全か、Swirlのものではありません。もう一度お試しください。</string>
+  <string name="update_install_detail">Androidがインストールする間、Swirlは一時的に閉じます。転送と設定はそのまま残ります。</string>
+  <string name="install">インストール</string>
   <string name="when_downloading">ダウンロード時</string>
   <string name="save_to_folder">ダウンロードフォルダに保存</string>
   <string name="ask_where">ダウンロードごとに保存先を確認</string>
@@ -620,8 +626,6 @@
   <string name="help_feeds_detail">+をタップして“RSSフィードを追加”を選ぶと、公開された新しいトレントを追えます。</string>
   <string name="help_media">ビデオとオーディオ</string>
   <string name="help_media_detail">リンクをSwirlに共有するか“ビデオとオーディオ”にペーストし、形式と品質を選びます。</string>
-  <string name="help_share">ほかのアプリから</string>
-  <string name="help_share_detail">どのアプリでも「共有」からSwirlを選べます。ビデオ、曲、リンクは「ビデオとオーディオ」に入り、そこで形式を選べます。</string>
   <string name="help_gestures">タッチ</string>
   <string name="help_swipe">転送をスワイプ</string>
   <string name="help_swipe_detail">一時停止、削除、または設定 › タッチと感触で選んだ操作を行います。</string>
@@ -644,8 +648,6 @@
   <string name="welcome">Swirlへようこそ</string>
   <string name="flick_to_start">矢印を下にはじいてください</string>
   <string name="get_started">はじめる</string>
-  <string name="next_card">次のカード</string>
-  <string name="previous_card">前のカード</string>
   <string name="setup_detail">Swirlに許可する操作を選択してください。あとで「設定」でいつでも変更できます。</string>
   <string name="setup_notifications_detail">ダウンロードの完了や対応が必要なときに通知します。</string>
   <string name="setup_folder">ダウンロード先</string>
@@ -781,11 +783,18 @@
   <string name="hide_sidebar">サイドバーを非表示</string>
   <string name="gestures_menu_note">転送をタッチして押さえたままにすると選択でき、2本指でドラッグすると複数を選択できます。ドラッグして並べ替えるには、「…」メニューで「%1$s」を選びます。</string>
   <string name="subtitles">字幕</string>
-
-  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="nothing_shared">Swirlでダウンロードできるものがありません</string>
+  <string name="couldnt_read_file">このファイルを読み取れませんでした。もう一度共有するか、先に保存してからそこから開いてください。</string>
+  <string name="help_share">ほかのアプリから</string>
+  <string name="help_share_detail">どのアプリでも「共有」からSwirlを選べます。ビデオ、曲、リンクは「ビデオとオーディオ」に入り、そこで形式を選べます。</string>
+  <string name="next_card">次のカード</string>
+  <string name="previous_card">前のカード</string>
   <string name="legal_section">法的情報</string>
   <string name="terms">利用規約</string>
   <string name="privacy_policy">プライバシーポリシー</string>
   <string name="last_updated">最終更新日: %1$s</string>
   <string name="accept_terms">Swirlを使用すると、%1$sと%2$sに同意したものとみなされます。</string>
+  <string name="update_other_key">このSwirlは署名が異なるため、Androidではアップデートできません。削除してから、GitHubのSwirlのページから新しいバージョンをインストールしてください。</string>
+  <string name="update_not_allowed">このデバイスでは、AndroidはSwirlからアプリをインストールできません。GitHubのSwirlのページから新しいバージョンをダウンロードしてください。</string>
+  <string name="check_internet">インターネット接続を確認して、もう一度お試しください。</string>
 </resources>

@@ -360,8 +360,6 @@
   <string name="media_title">Scarica video e audio</string>
   <string name="media_detail">Salva video, musica e playlist dal web nel formato che preferisci.</string>
   <string name="paste_links">Incolla uno o più link</string>
-  <string name="nothing_shared">Non c’è nulla che Swirl possa scaricare</string>
-  <string name="couldnt_read_file">Impossibile leggere questo file. Condividilo di nuovo, oppure salvalo prima e aprilo da lì.</string>
   <string name="looking_up">Verifica del link…</string>
   <string name="media_hint_several">Per scaricarne diversi insieme, incolla un link per riga.</string>
   <string name="media_hint_sites">Funziona con YouTube, Vimeo, SoundCloud e molti altri siti. Scarica solo ciò per cui hai i diritti.</string>
@@ -546,13 +544,21 @@
   <string name="auto_check">Cerca aggiornamenti automaticamente</string>
   <string name="check_updates">Cerca aggiornamenti…</string>
   <string name="version_name">Versione %1$s</string>
-  <string name="version_available">Swirl %1$s è disponibile</string>
   <string name="last_checked">Ultimo controllo: %1$s</string>
   <string name="up_to_date">Swirl è aggiornato</string>
   <string name="update_dots">Aggiorna…</string>
   <string name="update_available">Nuova versione</string>
   <string name="updates_from">Le nuove versioni si scaricano dalla pagina di Swirl su GitHub.</string>
   <string name="couldnt_check_updates">Impossibile cercare aggiornamenti</string>
+  <string name="update_loading">Download dell’aggiornamento</string>
+  <string name="update_checking">Preparazione dell’aggiornamento</string>
+  <string name="update_ready">Pronto per l’installazione</string>
+  <string name="update_failed">Impossibile aggiornare Swirl</string>
+  <string name="update_stop">Annulla download</string>
+  <string name="update_allow">Android ti chiede prima di consentire a Swirl di installare app. Lo fai una volta sola.</string>
+  <string name="update_damaged">Il file scaricato non è completo o non è di Swirl. Riprova.</string>
+  <string name="update_install_detail">Swirl si chiude per un attimo mentre Android lo installa. I trasferimenti e le impostazioni restano come sono.</string>
+  <string name="install">Installa</string>
   <string name="when_downloading">Durante il download</string>
   <string name="save_to_folder">Salva nella cartella dei download</string>
   <string name="ask_where">Chiedi dove salvare ogni download</string>
@@ -666,8 +672,6 @@
   <string name="help_feeds_detail">Tocca + e scegli Aggiungi feed RSS per seguire i nuovi torrent appena vengono pubblicati.</string>
   <string name="help_media">Video e audio</string>
   <string name="help_media_detail">Condividi un link con Swirl o incollalo in Video e audio, poi scegli formato e qualità.</string>
-  <string name="help_share">Da altre app</string>
-  <string name="help_share_detail">Scegli Condividi in qualsiasi app e poi Swirl. Video, brani e link arrivano in Video e audio, dove scegli il formato.</string>
   <string name="help_gestures">Tocco</string>
   <string name="help_swipe">Scorri un trasferimento</string>
   <string name="help_swipe_detail">Per mettere in pausa, rimuovere o fare ciò che scegli in Impostazioni › Tocco e sensazioni.</string>
@@ -690,8 +694,6 @@
   <string name="welcome">Benvenuto in Swirl</string>
   <string name="flick_to_start">Lancia la freccia verso il basso</string>
   <string name="get_started">Inizia</string>
-  <string name="next_card">Scheda successiva</string>
-  <string name="previous_card">Scheda precedente</string>
   <string name="setup_detail">Scegli cosa può fare Swirl. Potrai modificare tutto in seguito nelle Impostazioni.</string>
   <string name="setup_notifications_detail">Scopri quando un download è completato o richiede attenzione.</string>
   <string name="setup_folder">Posizione dei download</string>
@@ -839,11 +841,18 @@
   <string name="hide_sidebar">Nascondi barra laterale</string>
   <string name="gestures_menu_note">Tocca e tieni premuto un trasferimento per selezionarlo e trascina con due dita per selezionarne diversi. Per ordinarli trascinandoli, scegli “%1$s” nel menu “…”.</string>
   <string name="subtitles">Sottotitoli</string>
-
-  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="nothing_shared">Non c’è nulla che Swirl possa scaricare</string>
+  <string name="couldnt_read_file">Impossibile leggere questo file. Condividilo di nuovo, oppure salvalo prima e aprilo da lì.</string>
+  <string name="help_share">Da altre app</string>
+  <string name="help_share_detail">Scegli Condividi in qualsiasi app e poi Swirl. Video, brani e link arrivano in Video e audio, dove scegli il formato.</string>
+  <string name="next_card">Scheda successiva</string>
+  <string name="previous_card">Scheda precedente</string>
   <string name="legal_section">Note legali</string>
   <string name="terms">Termini e condizioni</string>
   <string name="privacy_policy">Informativa sulla privacy</string>
   <string name="last_updated">Ultimo aggiornamento: %1$s</string>
   <string name="accept_terms">Usando Swirl accetti quanto segue: %1$s e %2$s.</string>
+  <string name="update_other_key">Questa copia di Swirl ha una firma diversa, quindi Android non può aggiornarla. Rimuovila, poi installa la nuova versione dalla pagina di Swirl su GitHub.</string>
+  <string name="update_not_allowed">Android non può installare app da Swirl su questo dispositivo. Scarica la nuova versione dalla pagina di Swirl su GitHub.</string>
+  <string name="check_internet">Controlla la connessione a internet e riprova.</string>
 </resources>

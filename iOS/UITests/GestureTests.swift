@@ -8,9 +8,23 @@ final class GestureTests: XCTestCase {
   override func setUp() async throws { continueAfterFailure = false }
 
   private func launch(_ arguments: String...) {
+    let ready = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build/screens/ios/gestures-ready").standardized
+    try? FileManager.default.createDirectory(at: ready.deletingLastPathComponent(), withIntermediateDirectories: true)
     app = XCUIApplication()
-    app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-haptics", "NO"] + arguments
-    app.launch()
+    app.launchArguments = ["-demo", "-ready", ready.path, "-AppleLanguages", "(en)", "-haptics", "NO"] + arguments
+    // The app says when it shows the sample. The first start after it was installed can be one of the system's, without the arguments.
+    for _ in 0..<3 {
+      try? FileManager.default.removeItem(at: ready)
+      // A widget that the system starts while the app is still being installed ends at once, which counts as a crash.
+      let often = XCTExpectedFailure.Options()
+      often.isStrict = false
+      XCTExpectFailure("Right after it was installed, the system can be starting the app itself", options: often) { app.launch() }
+      for _ in 0..<20 {
+        if FileManager.default.fileExists(atPath: ready.path) { return }
+        sleep(1)
+      }
+    }
+    XCTFail("The sample doesn't show")
   }
 
   /// Saves what's on screen, where it can be looked at afterwards.
@@ -191,6 +205,49 @@ final class GestureTests: XCTestCase {
       picture("welcome-setup-\(step)")
     }
     expect(app.buttons["Start Using Swirl"], "The last card finishes")
+  }
+
+  /// A finger on a card's own control moves that, never the card.
+  func testControlsOnTheCardsDontMoveThem() {
+    launch("-screen", "welcome", "-setup")
+    expect(app.buttons["Continue"], "The setup is there")
+    let haptics = app.switches["Haptics"], background = app.switches["Continue in the background"]
+    // The cards below are there too, but no finger reaches them.
+    for _ in 0..<5 where !(haptics.exists && haptics.isHittable) {
+      if background.exists, background.isHittable {
+        slide(background, from: 0.95, to: 0.2)
+        slide(background, from: 0.8, to: 1.0)
+        XCTAssertTrue(background.isHittable, "Sliding a switch doesn't move its card")
+      }
+      app.buttons["Continue"].tap()
+      sleep(1)
+    }
+    XCTAssertTrue(haptics.isHittable, "The card with the haptics is on top")
+    picture("setup-haptics-before")
+    // The track is just above the switch: on its knob, beside it, and quickly from end to end.
+    let track = haptics.frame, y = track.minY - 36
+    let slides: [(CGFloat, CGFloat, XCUIGestureVelocity)] = [(0.5, 0.95, .slow), (0.2, 0.9, .default), (0.9, 0.05, .fast), (0.05, 0.6, .fast)]
+    for (start, end, speed) in slides {
+      at(track.minX + track.width * start, y).press(forDuration: 0.05, thenDragTo: at(track.minX + track.width * end, y), withVelocity: speed, thenHoldForDuration: 0.1)
+      sleep(1)
+      XCTAssertTrue(haptics.isHittable, "The slider moves, not the card: from \(start) to \(end)")
+    }
+    slide(haptics, from: 0.95, to: 0.4)
+    sleep(1)
+    XCTAssertTrue(haptics.isHittable, "Sliding the switch doesn't move the card")
+    picture("setup-haptics-after")
+    // Everywhere else the card still moves.
+    at(track.midX, y - 150).press(forDuration: 0.05, thenDragTo: at(track.maxX + 20, y - 150), withVelocity: .fast, thenHoldForDuration: 0)
+    sleep(2)
+    XCTAssertFalse(haptics.isHittable, "The card itself can still be pushed away")
+    picture("setup-haptics-pushed")
+  }
+
+  private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+
+  private func slide(_ element: XCUIElement, from start: CGFloat, to end: CGFloat) {
+    let frame = element.frame
+    at(frame.minX + frame.width * start, frame.midY).press(forDuration: 0.05, thenDragTo: at(frame.minX + frame.width * end, frame.midY), withVelocity: .default, thenHoldForDuration: 0.1)
   }
 
   // MARK: Player

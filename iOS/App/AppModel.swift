@@ -19,6 +19,7 @@ final class AppModel {
   let navigator = Navigator()
   let conditions: Conditions
   let history = SpeedHistory()
+  let updates = AppUpdates()
   @ObservationIgnored let notifier = Notifier()
   @ObservationIgnored let background = BackgroundTransfers()
   @ObservationIgnored let liveActivity = LiveActivityController()
@@ -102,8 +103,16 @@ final class AppModel {
 
   // MARK: Coming and going
 
+  private func lookForUpdates() {
+    #if DEBUG
+    if Demo.isOn { return Demo.pretendUpdate(self) }
+    #endif
+    updates.checkSometimes()
+  }
+
   func becameActive() {
     settings.applyAppearance()
+    lookForUpdates()
     unseen = 0
     notifier.setBadge(0)
     commands?.drain()

@@ -328,8 +328,6 @@
   <string name="media_title">下载视频与音频</string>
   <string name="media_detail">以所需格式存储网络上的视频、音乐和播放列表。</string>
   <string name="paste_links">粘贴一个或多个链接</string>
-  <string name="nothing_shared">其中没有 Swirl 可以下载的内容</string>
-  <string name="couldnt_read_file">无法读取此文件。请重新分享，或先存储后再从那里打开。</string>
   <string name="looking_up">正在查询链接…</string>
   <string name="media_hint_several">若要一次下载多个，请每行粘贴一个链接。</string>
   <string name="media_hint_sites">支持 YouTube、Vimeo、SoundCloud 等众多网站。请仅下载你有权下载的内容。</string>
@@ -500,13 +498,21 @@
   <string name="auto_check">自动检查更新</string>
   <string name="check_updates">检查更新…</string>
   <string name="version_name">版本 %1$s</string>
-  <string name="version_available">Swirl %1$s 可供更新</string>
   <string name="last_checked">上次检查：%1$s</string>
   <string name="up_to_date">Swirl 已是最新版本</string>
   <string name="update_dots">更新…</string>
   <string name="update_available">有可用更新</string>
   <string name="updates_from">新版本从 GitHub 上的 Swirl 页面下载。</string>
   <string name="couldnt_check_updates">无法检查更新</string>
+  <string name="update_loading">正在下载更新</string>
+  <string name="update_checking">正在准备更新</string>
+  <string name="update_ready">可以安装</string>
+  <string name="update_failed">无法更新 Swirl</string>
+  <string name="update_stop">取消下载</string>
+  <string name="update_allow">Android 会先请你允许 Swirl 安装应用。只需操作一次。</string>
+  <string name="update_damaged">下载的文件不完整，或不是来自 Swirl。请重试。</string>
+  <string name="update_install_detail">Android 安装时，Swirl 会短暂关闭。传输和设置保持不变。</string>
+  <string name="install">安装</string>
   <string name="when_downloading">下载时</string>
   <string name="save_to_folder">存储到下载文件夹</string>
   <string name="ask_where">每次下载前询问存储位置</string>
@@ -620,8 +626,6 @@
   <string name="help_feeds_detail">轻点 + 并选取“添加 RSS 订阅源”，即可关注新发布的种子。</string>
   <string name="help_media">视频与音频</string>
   <string name="help_media_detail">将链接共享给 Swirl，或粘贴到“视频与音频”，然后选取格式和质量。</string>
-  <string name="help_share">从其他 App</string>
-  <string name="help_share_detail">在任意 App 中选择“分享”，然后选择 Swirl。视频、歌曲和链接会进入“视频与音频”，您可以在那里选择格式。</string>
   <string name="help_gestures">触控</string>
   <string name="help_swipe">轻扫任务</string>
   <string name="help_swipe_detail">可暂停、移除，或执行你在“设置”›“触控与手感”中选取的操作。</string>
@@ -644,8 +648,6 @@
   <string name="welcome">欢迎使用 Swirl</string>
   <string name="flick_to_start">将箭头向下轻弹</string>
   <string name="get_started">开始使用</string>
-  <string name="next_card">下一张卡片</string>
-  <string name="previous_card">上一张卡片</string>
   <string name="setup_detail">选择 Swirl 可以执行的操作。你以后可以在设置中更改。</string>
   <string name="setup_notifications_detail">在下载完成或需要处理时获得通知。</string>
   <string name="setup_folder">下载位置</string>
@@ -781,11 +783,18 @@
   <string name="hide_sidebar">隐藏边栏</string>
   <string name="gestures_menu_note">按住某个传输即可选择它，用两根手指拖移可选择多个。要拖移来调整顺序，请在“…”菜单中选取“%1$s”。</string>
   <string name="subtitles">字幕</string>
-
-  <!-- The terms and the privacy policy. Their texts are in App/Resources/Legal. -->
+  <string name="nothing_shared">其中没有 Swirl 可以下载的内容</string>
+  <string name="couldnt_read_file">无法读取此文件。请重新分享，或先存储后再从那里打开。</string>
+  <string name="help_share">从其他 App</string>
+  <string name="help_share_detail">在任意 App 中选择“分享”，然后选择 Swirl。视频、歌曲和链接会进入“视频与音频”，您可以在那里选择格式。</string>
+  <string name="next_card">下一张卡片</string>
+  <string name="previous_card">上一张卡片</string>
   <string name="legal_section">法律信息</string>
   <string name="terms">用户协议</string>
   <string name="privacy_policy">隐私政策</string>
   <string name="last_updated">最近更新：%1$s</string>
   <string name="accept_terms">使用 Swirl 即表示您接受《%1$s》和《%2$s》。</string>
+  <string name="update_other_key">此 Swirl 的签名不同，因此 Android 无法更新它。请先将其删除，再从 Swirl 的 GitHub 页面安装新版本。</string>
+  <string name="update_not_allowed">Android 无法在此设备上通过 Swirl 安装 App。请从 Swirl 的 GitHub 页面下载新版本。</string>
+  <string name="check_internet">请检查互联网连接，然后重试。</string>
 </resources>

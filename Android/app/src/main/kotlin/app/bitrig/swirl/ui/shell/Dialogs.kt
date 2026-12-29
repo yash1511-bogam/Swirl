@@ -34,6 +34,7 @@ import app.bitrig.swirl.ui.add.CreateTorrentSheet
 import app.bitrig.swirl.ui.parts.AlertDialog
 import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.settings.UpdateAsker
 import app.bitrig.swirl.ui.transfers.ActionsSheet
 import app.bitrig.swirl.ui.transfers.FiltersSheet
 import app.bitrig.swirl.ui.transfers.LabelsSheet
@@ -58,6 +59,7 @@ fun Dialogs(app: AppModel) {
   }
   app.removal?.let { RemovalDialog(app, it) }
   FolderAsker(app)
+  UpdateAsker()
 
   val haptics = LocalHaptics.current
   val problems = remember { mutableStateListOf<Problem>() }

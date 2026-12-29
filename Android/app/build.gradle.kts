@@ -12,6 +12,9 @@ val updateRepository = macProject.map { Regex("\"UPDATE_GITHUB_REPOSITORY\": \"(
 // Releases are numbered 0.1, 0.2, … by the build that makes them, the same for the Mac, iPhone and Android. A build that isn't a
 // release is 0.0 (1) on all three.
 val releaseNumber = providers.gradleProperty("swirl.build").orNull?.toInt()
+// Swirl downloads its own new versions. Stores don't allow that and do it themselves: -Pswirl.store=true makes a version for one.
+val isForStore = providers.gradleProperty("swirl.store").map { it != "false" }.getOrElse(false)
+val updateFeed = providers.gradleProperty("swirl.feed").getOrElse("https://api.github.com/repos/$updateRepository/releases?per_page=20")
 // The key that releases are signed with, where they're made: see Scripts/package-android-ci.sh.
 val keystore = providers.environmentVariable("SWIRL_KEYSTORE").orNull
 
@@ -25,7 +28,8 @@ android {
     targetSdk = 37
     versionCode = releaseNumber ?: 1
     versionName = "0.${releaseNumber ?: 0}"
-    buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
+    buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
+    buildConfigField("boolean", "UPDATES_ITSELF", "${!isForStore}")
     // The torrent engine is built for 64-bit ARM, which every phone since 2019 has.
     ndk { abiFilters += "arm64-v8a" }
   }
@@ -89,6 +93,11 @@ android {
     // A zip that only has a library's name, so that Android puts it with them.
     jniLibs.keepDebugSymbols += "**/libmodules.so"
   }
+}
+
+androidComponents {
+  // Asks for the permission to install apps, which a version for a store may not have.
+  if (!isForStore) onVariants { it.sources.manifests.addStaticManifestFile("src/updates/AndroidManifest.xml") }
 }
 
 kotlin {

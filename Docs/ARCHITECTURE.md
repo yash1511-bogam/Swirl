@@ -107,10 +107,13 @@ per second only while something is active and otherwise sleeps until woken.
 - **Settings** — a window with the same glass sidebar as the main one, in four groups: App
   (General, Appearance, Notifications, Widgets), Transfers (Downloads, Queue, Bandwidth), Network
   (Connection, Privacy, Advanced), About (Open Source) and Legal (Terms, Privacy Policy). It shares its state with the main window, so
-  changes show in both. `WindowGrouping` attaches Settings, Help and Sparkle's windows to the main window:
+  changes show in both. `WindowGrouping` attaches Settings, Help and Software Update to the main window:
   Mission Control shows them as one, and the front one keeps the focus until it closes.
-- **Updates** — Sparkle checks GitHub Releases. A newer version appears above the storage bar in the
-  sidebar, in Settings › General and in the menus. See RELEASE.md.
+- **Updates** — Sparkle checks GitHub Releases, verifies and installs. What people see of it is Swirl's own:
+  `UpdateController` is Sparkle's user driver, so a newer version, its download, and the question whether to
+  install it appear in one place each time: above the storage bar in the sidebar, in Settings › General, in the
+  menus and in `UpdateWindow`. Sparkle's own silent downloads stay off, because nothing can be shown of
+  them. "Automatically download updates" does the same as pressing Update, without being asked. See RELEASE.md.
 - **Language** — follows the system language, or the one chosen for Swirl in System Settings ›
   General › Language & Region. String Catalogs hold English, German, Spanish, French, Hindi, Italian,
   Japanese, Korean, Brazilian Portuguese, Russian and Simplified Chinese; other languages show

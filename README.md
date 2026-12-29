@@ -82,7 +82,8 @@ You need Apple silicon (M1 or later) and macOS 26 or later. Intel Macs aren't su
    **System Settings › Privacy & Security** and click **Open Anyway**. You only need to do this once.
 
 **Updates** — Swirl looks for new versions when it opens and every hour after that. When there is one, it
-appears at the bottom of the sidebar. Every update's signature is checked before it's installed.
+appears at the bottom of the sidebar. Click **Update…**: it shows how much has arrived, and then asks whether to install it
+and open again. Choose **Later** and it's installed when you quit. Every update's signature is checked first.
 
 ### Android
 You need Android 10 or later and a 64-bit phone, which almost all are.
@@ -90,8 +91,9 @@ You need Android 10 or later and a 64-bit phone, which almost all are.
 1. Download the file that ends in `.apk` on your phone, and open it.
 2. Android asks whether your browser may install apps. Allow it, then tap **Install**.
 
-**Updates** — Swirl tells you in Settings when there's a new version, and downloads it when you tap it. Android only installs
-it if it's signed with the same key as the one you have.
+**Updates** — Swirl tells you in Settings when there's a new version. Tap **Update…**: it shows how much has arrived, checks the
+file, and then Android asks whether to install it. The first time, Android also asks you to allow Swirl to install apps. It
+only accepts a version that's signed with the same key as the one you have.
 
 ### iPhone and iPad
 You need iOS 26 or later. Apple only lets an iPhone open apps that are signed for it, so the file in the release has to be

@@ -4,4 +4,5 @@
   <external-media-path name="media" path="."/>
   <root-path name="cards" path="storage/"/>
   <files-path name="files" path="Downloads/"/>
+  <cache-path name="update" path="update/"/>
 </paths>

@@ -42,6 +42,12 @@ enum Demo {
     }
   }
 
+  /// Samples never look for a real one: `-update 0.99`.
+  static func pretendUpdate(_ app: AppModel) {
+    guard let version = value("-update"), let page = URL(string: "https://github.com/yash1511-bogam/Swirl/releases") else { return }
+    app.updates.show(AppRelease(tag: "v" + version, download: page, page: page))
+  }
+
   // SURVEY BEGIN
   private static func walk(_ view: UIView, _ depth: Int, _ text: inout String) {
     let name = String(describing: type(of: view)).prefix(70), frame = view.convert(view.bounds, to: nil), safe = view.safeAreaInsets, room = view.directionalLayoutMargins

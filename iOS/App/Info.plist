@@ -69,6 +69,11 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>altstore</string>
+		<string>sidestore</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -147,5 +152,7 @@
 			</dict>
 		</dict>
 	</array>
+	<key>UpdateRepository</key>
+	<string>$(UPDATE_GITHUB_REPOSITORY)</string>
 </dict>
 </plist>

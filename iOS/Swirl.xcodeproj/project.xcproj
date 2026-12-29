@@ -120,6 +120,7 @@
     { "path": "../App/Intents/AppShortcuts.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/Integration/Media/MediaFileSaver.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/Integration/Cloud/CloudPump.swift", "target-membership": [ "Swirl/compile-sources" ] },
+    { "path": "../App/Integration/Updates/ReleaseChecker.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/Integration/Developer/SampleDrive.swift", "target-membership": [ "Swirl/compile-sources" ] },
     { "path": "../App/AppIcon.icon", "target-membership": [ "Swirl/resources" ] },
     { "path": "../App/Assets.xcassets", "target-membership": [ "Swirl/resources" ] },
@@ -205,6 +206,8 @@
         "MARKETING_VERSION": "0.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.swirl.ios",
         "PRODUCT_NAME": "$(TARGET_NAME)",
+        // The same as the Mac app's. Empty for the App Store, which has updates of its own.
+        "UPDATE_GITHUB_REPOSITORY": "yash1511-bogam/Swirl",
       },
     }, {
       "name": "Swirl Widgets",

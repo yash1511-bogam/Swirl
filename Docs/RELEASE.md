@@ -40,12 +40,23 @@ The script:
 It doesn't publish anything.
 
 ## 4. Updates
-Swirl updates itself with [Sparkle](https://sparkle-project.org). It reads `appcast.xml` from the
-newest GitHub release, checks the download against a public key built into the app, installs it and opens
-again. Every push to `main` publishes such a release (see Automatic builds).
+The Mac app updates itself with [Sparkle](https://sparkle-project.org). It reads `appcast.xml` from the
+newest GitHub release, shows the download as it arrives, checks it against a public key built into the app, and
+asks before it installs it and opens again. Whoever chooses Later gets it when they quit. Every push to `main`
+publishes such a release (see Automatic builds).
+
+| | Finds it | Downloads it | Installs it |
+| --- | --- | --- | --- |
+| Mac | `appcast.xml` | in the app, with progress | in the app, after asking |
+| Android | GitHub's list of releases | in the app, with progress; the checksum, the package and its signature are checked | Android asks, installs it and offers to open it |
+| iPhone and iPad | GitHub's list of releases | AltStore or SideStore if one of them is there, otherwise the release's page | whatever installed Swirl: iOS lets no app replace itself |
+
+Stores install updates themselves and don't allow apps to do it. For Google Play, build Android with `-Pswirl.store=true`: it
+then neither looks for updates nor has the permission to install apps. For the App Store, empty
+`UPDATE_GITHUB_REPOSITORY` in `iOS/Swirl.xcodeproj` and take `LSApplicationQueriesSchemes` out of `iOS/App/Info.plist`.
 
 Without a public key in the project, Check for Updates only compares the build number with the
-releases of `UPDATE_GITHUB_REPOSITORY`, and opens the newest disk image in the browser. Builds 5 to 8 were
+releases of `UPDATE_GITHUB_REPOSITORY`, and Update downloads the newest disk image in the browser. Builds 5 to 8 were
 made that way, so people who have one of them install the next version by hand once.
 
 ### Set up once

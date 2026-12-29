@@ -68,7 +68,7 @@ object Background {
         isVisible = true
         swirl.hold("interface")
         conditions(app)
-        swirl.scope.launch { Updates.checkSometimes(swirl.prefs) }
+        swirl.scope.launch { Updates.checkSometimes(app, swirl.prefs) }
       }
 
       override fun onStop(owner: LifecycleOwner) {

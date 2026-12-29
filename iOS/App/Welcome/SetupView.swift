@@ -320,29 +320,36 @@ struct HapticTrack: View {
           .frame(width: 48, height: 48)
           .scaleEffect(start == nil ? 1 : 1.1)
           .offset(x: position * room)
-          .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-              .onChanged { drag in
-                if start == nil {
-                  Haptics.play(.lift)
-                  withAnimation(Motion.considerate(Motion.light)) { start = position }
-                }
-                position = Motion.bounded((start ?? 0.5) + drag.translation.width / max(room, 1), in: 0...1, limit: 0.12)
-                let new = min(max(Int((position * CGFloat(notches - 1)).rounded()), 0), notches - 1)
-                if new != notch {
-                  notch = new
-                  Haptics.play(.tick)
-                }
-              }
-              .onEnded { drag in
-                let rest = CGFloat(notch) / CGFloat(notches - 1)
-                withAnimation(Motion.release(velocity: drag.velocity.width, distance: (rest - position) * room, bounce: 0.35)) {
-                  position = rest
-                  start = nil
-                }
-                Haptics.play(.land)
-              })
       }
+      // All of the track is for the knob, not just the knob itself: a finger beside it would push the card away that it's on.
+      .contentShape(.capsule)
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { drag in
+            if start == nil {
+              Haptics.play(.lift)
+              // Held by the knob it keeps its place under the finger. From beside it, it comes to the finger.
+              let isOnKnob = abs(drag.startLocation.x - position * room - 24) <= 24
+              withAnimation(Motion.considerate(Motion.light)) {
+                start = isOnKnob ? position : min(max((drag.startLocation.x - 24) / max(room, 1), 0), 1)
+                position = start ?? position
+              }
+            }
+            position = Motion.bounded((start ?? 0.5) + drag.translation.width / max(room, 1), in: 0...1, limit: 0.12)
+            let new = min(max(Int((position * CGFloat(notches - 1)).rounded()), 0), notches - 1)
+            if new != notch {
+              notch = new
+              Haptics.play(.tick)
+            }
+          }
+          .onEnded { drag in
+            let rest = CGFloat(notch) / CGFloat(notches - 1)
+            withAnimation(Motion.release(velocity: drag.velocity.width, distance: (rest - position) * room, bounce: 0.35)) {
+              position = rest
+              start = nil
+            }
+            Haptics.play(.land)
+          })
     }
     .frame(height: 48)
     .opacity(isOn ? 1 : 0.5)

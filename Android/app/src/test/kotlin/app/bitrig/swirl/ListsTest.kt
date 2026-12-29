@@ -61,6 +61,14 @@ class ListsTest {
     assertNull(Updates.newest("[]"))
   }
 
+  @Test fun aReleaseSaysWhatItsFileHasToBe() {
+    val release = Updates.newest("""[{"tag_name":"v0.30","assets":[{"name":"Swirl.apk","size":58625335,"digest":"sha256:AB12","browser_download_url":"https://example.org/Swirl.apk"}]}]""")
+    assertEquals(58_625_335L, release?.size)
+    assertEquals("ab12", release?.digest)
+    val file = java.io.File.createTempFile("swirl", ".apk").apply { writeText("abc"); deleteOnExit() }
+    assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Updates.digest(file))
+  }
+
   @Test fun magnetLinks() {
     assertTrue(Links.isMagnet("magnet:?xt=urn:btih:" + "a".repeat(40) + "&dn=Debian%2013"))
     assertFalse(Links.isMagnet("magnet:?xt=urn:btih:short"))

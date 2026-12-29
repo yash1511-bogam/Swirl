@@ -259,21 +259,29 @@ private struct SoftwareUpdateSection: View {
     CardSection {
       Toggle("Automatically check for updates", isOn: $updates.checksAutomatically)
       if updates.installsUpdates {
-        Toggle("Automatically download and install updates", isOn: $updates.installsAutomatically)
+        Toggle("Automatically download updates", isOn: $updates.downloadsAutomatically)
           .disabled(!updates.checksAutomatically)
       }
       LabeledContent {
         if let update = updates.available {
-          Button(update.isReadyToInstall ? "Restart to Update" : "Update…", action: updates.checkForUpdates)
-            .buttonStyle(.borderedProminent)
+          if update.isMoving {
+            if case .downloading = update.stage { Button("Cancel Download", action: updates.stopDownload) }
+          } else {
+            Button(update.stage == .ready ? "Install and Restart" : "Update…", action: updates.update)
+              .buttonStyle(.borderedProminent)
+          }
         } else {
           Button("Check for Updates…", action: updates.checkForUpdates)
             .disabled(updates.isChecking)
         }
       } label: {
         if let update = updates.available {
-          Text(update.isReadyToInstall
-            ? "Swirl \(update.version) is ready to install" : "Swirl \(update.version) is available")
+          if update.isMoving {
+            Text(update.title)
+            UpdateBar(update: update).frame(maxWidth: 280)
+          } else {
+            Text(update.stage == .ready ? "Swirl \(update.version) is ready to install" : "Swirl \(update.version) is available")
+          }
         } else {
           Text("Swirl \(Bundle.main.shortVersion)")
         }
@@ -286,8 +294,8 @@ private struct SoftwareUpdateSection: View {
     } footer: {
       if !updates.installsUpdates {
         Text("New versions are downloaded from Swirl’s page on GitHub.").foregroundStyle(.secondary)
-      } else if updates.installsAutomatically {
-        Text("Updates install when you quit Swirl.").foregroundStyle(.secondary)
+      } else {
+        Text("Swirl asks before it installs an update. If you wait, it’s installed when you quit.").foregroundStyle(.secondary)
       }
     }
   }

@@ -5,6 +5,7 @@ import UserNotifications
 import WidgetKit
 
 struct GeneralSettings: View {
+  @Environment(AppModel.self) private var app
   @Environment(AppSettings.self) private var settings
   @Environment(PhoneSettings.self) private var phone
   @Environment(Navigator.self) private var navigator
@@ -30,6 +31,7 @@ struct GeneralSettings: View {
         Text("Shows the welcome screen again so you can review notifications, folders and other permissions.")
       }
       Section { Button("Change Language…") { openSystemSettings() } }
+      if app.updates.isOffered { UpdateSettings() }
     }
   }
 }

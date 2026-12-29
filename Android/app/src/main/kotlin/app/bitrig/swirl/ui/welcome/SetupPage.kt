@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,21 +36,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -75,6 +80,7 @@ import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.theme.offTheFold
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 /** Explains what Swirl can do and asks for each permission where it makes sense. All of it can be changed later. */
@@ -193,7 +199,22 @@ private fun Ask(ask: () -> Unit) = if (isMaterial) Button(ask) { Text(stringReso
 private fun SetupSwitch(title: String, isOn: Boolean, change: (Boolean) -> Unit) = Row(
   Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, null, null, role = Role.Switch, onValueChange = change), Arrangement.SpaceBetween, Alignment.CenterVertically) {
   Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-  Toggle(isOn, null)
+  Toggle(isOn, null, Modifier.slides(isOn, change))
+}
+
+/** A switch can be slid as well as touched. Without this, sliding it would push the card away that it's on. */
+@Composable
+private fun Modifier.slides(isOn: Boolean, change: (Boolean) -> Unit): Modifier {
+  val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val now by rememberUpdatedState(isOn)
+  val set by rememberUpdatedState(change)
+  return pointerInput(isMirrored) {
+    var way = 0f
+    detectHorizontalDragGestures({ way = 0f }, { if (abs(way) > 8.dp.toPx() && way > 0 != now) set(way > 0) }) { touch, distance ->
+      touch.consume()
+      way += if (isMirrored) -distance else distance
+    }
+  }
 }
 
 /** One permission. The cards come up one after the other, and a granted one turns its badge into a flower. */
