@@ -54,6 +54,33 @@ enum ReleaseSignature {
     return digest.starts(with: start) && isSigned(digest, Data(count: keySize - value.count) + value)
   }
 
+  /// Whether a signature was made when a version came out, or later. The list it's for doesn't name its version, so an older
+  /// release, with mistakes that are known by now, could otherwise be passed off as a new one.
+  /// - Parameter version: A date, such as "2026.12.12".
+  static func isRecent(_ signature: Data, for version: String) -> Bool {
+    let parts = version.split(separator: ".").prefix(3).compactMap { Int($0) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    guard parts.count == 3, let made = date(of: signature),
+      let released = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    else { return false }
+    // Somewhere on Earth it's still the day before.
+    return made >= released.addingTimeInterval(-86_400)
+  }
+
+  /// When it was made, from the details that are signed.
+  private static func date(of signature: Data) -> Date? {
+    var reader = Reader(rest: [UInt8](signature)[...])
+    guard reader.take(3) != nil, reader.take(4) != nil, let size = reader.number(), let details = reader.take(size) else { return nil }
+    var parts = Reader(rest: details)
+    while let length = parts.take(1)?.first {
+      // All of them are short, and a long one begins with a number this large.
+      guard length < 192, let part = parts.take(Int(length)), let kind = part.first else { return nil }
+      if kind & 0x7F == 2, part.count == 5 { return Date(timeIntervalSince1970: part.dropFirst().reduce(0) { $0 * 256 + Double($1) }) }
+    }
+    return nil
+  }
+
   private static func isSigned(_ digest: SHA512.Digest, _ signature: Data) -> Bool {
     #if os(Android)
     guard let key = try? _RSA.Signing.PublicKey(derRepresentation: Self.key) else { return false }

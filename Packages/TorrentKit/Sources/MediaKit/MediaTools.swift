@@ -158,7 +158,7 @@ public actor MediaTools {
     #endif
     let sums = try await smallFile(release.appending(path: "SHA2-256SUMS"))
     let signature = try await smallFile(release.appending(path: "SHA2-256SUMS.sig"))
-    guard ReleaseSignature.isValid(signature, for: sums) else { throw URLError(.cannotDecodeContentData) }
+    guard ReleaseSignature.isValid(signature, for: sums), ReleaseSignature.isRecent(signature, for: version) else { throw URLError(.cannotDecodeContentData) }
     let line = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isNewline).first { $0.hasSuffix(" " + name) }
     guard let checksum = line?.split(separator: " ").first else { throw URLError(.badServerResponse) }
     let work = updates.appending(path: "install-\(UUID().uuidString)")

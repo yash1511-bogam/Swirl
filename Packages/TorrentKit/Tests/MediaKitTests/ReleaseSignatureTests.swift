@@ -44,6 +44,13 @@ struct ReleaseSignatureTests {
     #expect(!isValid(Self.signature, Data()))
   }
 
+  @Test func refusesAnOldReleaseUnderANewName() {
+    #expect(ReleaseSignature.isRecent(Self.signature, for: "2026.12.12") && ReleaseSignature.isRecent(Self.signature, for: "2026.12.12.1"))
+    #expect(!ReleaseSignature.isRecent(Self.signature, for: "2026.12.20") && !ReleaseSignature.isRecent(Self.signature, for: "2027.01.01"))
+    #expect(!ReleaseSignature.isRecent(Data(), for: "2026.12.12") && !ReleaseSignature.isRecent(Self.signature, for: "new"))
+    #expect(!ReleaseSignature.isRecent(Self.otherSignature, for: "2026.12.12"))
+  }
+
   @Test func refusesTheSignatureOfAnotherRelease() {
     #expect(Self.otherSignature.count == 566)
     #expect(!isValid(Self.otherSignature))
