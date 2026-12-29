@@ -110,6 +110,9 @@ anyone can open a pull request, but these settings on GitHub keep it at that:
 - Workflows from forks only run after the owner allowed them, every time, and never get the signing keys.
 - The workflow only runs for `main`, so a pull request can't start a release.
 
+**All three or nothing.** If the tests or the build of one app fail, the run stops the others and publishes nothing. Fix it and push
+again, or use *Re-run failed jobs* if it wasn't Swirl's fault.
+
 **One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 1.0.0 or
 0.21.001, until that's published, and after that its first part and the number of the run, such as 0.23 or 1.30. To choose the
 next version, set `MARKETING_VERSION` in `Swirl.xcodeproj` and `iOS/Swirl.xcodeproj` (Android takes it from the Mac's), and
@@ -127,8 +130,8 @@ installs itself open right away.
 
 Each one becomes the latest release and carries a signed `appcast.xml`, which installed copies update from.
 The message of the last commit is shown in the Mac's update window, and on phones and tablets under What's New in Settings
-(`AppRelease.changes` and `Change.all`): a title, text, and points with `- `. Write it for the people who use Swirl. The run fails before publishing if the secret is missing or
-belongs to another key.
+(`AppRelease.changes` and `Change.all`): a title, text, and points with `- `. Write it for the people who use Swirl. The run fails before
+publishing if the secret is missing or belongs to another key.
 
 Compiled code, packages and the media tools are cached between runs, so a push only compiles what
 changed. For Android, the engine, Python and FFmpeg are kept as they are until something they're made of changes, and then the tools
