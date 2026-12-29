@@ -166,6 +166,21 @@ actor DiskStorage {
     layout.files.indices.contains { !layout.files[$0].isPadding && layout.files[$0].length > 0 && FileManager.default.fileExists(atPath: fileURL($0).path) }
   }
 
+  enum Presence { case complete, incomplete, noFolder }
+
+  /// Whether the files that verified pieces are in are still there, and as long as they have to be. Doesn't read them.
+  func presence(of have: Bitfield) -> Presence {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: saveDirectory.path) else { return .noFolder }
+    for index in layout.files.indices where !layout.files[index].isPadding && layout.files[index].length > 0 {
+      guard let range = layout.pieceRange(ofFile: index), let last = range.last(where: { have[$0] }) else { continue }
+      let end = min(Int64(last + 1) * Int64(layout.pieceLength) - layout.files[index].offset, layout.files[index].length)
+      let size = ((try? fm.attributesOfItem(atPath: fileURL(index).path))?[.size] as? NSNumber)?.int64Value ?? -1
+      if size < end { return .incomplete }
+    }
+    return .complete
+  }
+
   /// Whether at least one piece of the torrent is there.
   func holdsAny(of info: TorrentInfo) -> Bool { hasContent && (0..<layout.pieceCount).contains { verify(piece: $0, info: info) } }
 
@@ -284,7 +299,11 @@ actor DiskStorage {
   }
 
   private func closeDescriptor(_ index: Int) {
-    if let entry = descriptors.removeValue(forKey: index) { close(entry.fd) }
+    if let entry = descriptors.removeValue(forKey: index) {
+      // `flush` can't reach it anymore, and its pieces may already count as downloaded.
+      if entry.writable { fsync(entry.fd) }
+      close(entry.fd)
+    }
     recentlyUsed.removeAll { $0 == index }
   }
 

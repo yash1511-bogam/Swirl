@@ -43,16 +43,27 @@ app="$work/staging/Swirl.app"
 ditto "$products/Swirl.app" "$app"
 "$root/Scripts/thin-arm64.sh" "$app"
 
-echo "▸ Signing what changed, from the inside out…"
+# All of it gets the hardened runtime, which keeps other programs from putting code into the app. Xcode leaves that out
+# without a developer account.
+echo "▸ Signing, from the inside out…"
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 service="$app/Contents/XPCServices/Swirl Media Service.xpc"
-codesign --force --sign - --preserve-metadata=entitlements,flags "$service"
-for item in "$sparkle"/Versions/B/XPCServices/*.xpc "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle" "$app"; do
-  codesign --force --sign - --preserve-metadata=entitlements "$item"
+for item in "$service" "$app"/Contents/PlugIns/*.appex "$sparkle"/Versions/B/XPCServices/*.xpc "$sparkle/Versions/B/Autoupdate" \
+  "$sparkle/Versions/B/Updater.app" "$sparkle"; do
+  codesign --force --sign - --options runtime --preserve-metadata=entitlements "$item"
 done
+# Frameworks have to come from the same developer as the app, which nobody can tell without an account. So this app may load
+# its Sparkle all the same.
+codesign -d --entitlements - --xml "$app" > "$work/entitlements.plist" 2> /dev/null
+plutil -replace 'com\.apple\.security\.cs\.disable-library-validation' -bool YES "$work/entitlements.plist"
+codesign --force --sign - --options runtime --entitlements "$work/entitlements.plist" "$app"
 
 echo "▸ Checking…"
 codesign --verify --deep --strict "$app"
+for item in "$app" "$service" "$app"/Contents/PlugIns/*.appex "$sparkle"; do
+  about=$(codesign -d --verbose=2 "$item" 2>&1)
+  grep -q 'flags=.*runtime' <<< "$about" || { echo "✗ No hardened runtime: $item" >&2; exit 1; }
+done
 "$root/Scripts/verify-arm64.sh" "$app" | tail -5
 tools="$service/Contents/Resources/Tools"
 echo "  yt-dlp $("$tools/yt-dlp/yt-dlp_macos" --version), $("$tools/ffmpeg" -version | head -1 | cut -d' ' -f1-3)"

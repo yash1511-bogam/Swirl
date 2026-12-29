@@ -90,6 +90,8 @@ actor TorrentController {
   private var checkTask: Task<Void, Never>?
   /// Whether it's clear that what's on disk under this torrent's name is its own. Until then nothing is written or deleted.
   private var hasPlace: Bool { resume.needsPlace != true }
+  /// Whether it's still being looked if the files from earlier are there.
+  private var isLooking = false
   private var errorMessage: String?
   private var downloadMeter = SpeedMeter()
   private var uploadMeter = SpeedMeter()
@@ -193,7 +195,7 @@ actor TorrentController {
   ) -> ((any TorrentStorage)?, PiecePicker, [FilePriority]) {
     // A destination is only opened when the torrent starts.
     let storage = resume.destination == nil
-      ? DiskStorage(info: info, saveDirectory: URL(filePath: resume.savePath), folder: folder(info, resume), renames: resume.renames) : nil
+      ? DiskStorage(info: info, saveDirectory: URL(filePath: resume.savePath), folder: folder(info, resume), renames: renames(info, resume)) : nil
     var have: Bitfield?
     if let data = resume.have, resume.pieceCount == info.pieceCount {
       have = Bitfield(bytes: data, count: info.pieceCount)
@@ -213,10 +215,16 @@ actor TorrentController {
     return (storage, picker, priorities)
   }
 
-  private static func folder(_ info: TorrentInfo, _ resume: ResumeState) -> String? {
-    if let folder = resume.folder { return folder }
-    // Renaming used to be forgotten when the app was closed.
-    guard info.isMultiFile, resume.name != info.name, let renamed = PathSanitizer.component(resume.name) else { return nil }
+  private static func folder(_ info: TorrentInfo, _ resume: ResumeState) -> String? { resume.folder ?? (info.isMultiFile ? forgottenName(info, resume) : nil) }
+
+  private static func renames(_ info: TorrentInfo, _ resume: ResumeState) -> [Int: [String]] {
+    guard !info.isMultiFile, resume.renames.isEmpty, let name = forgottenName(info, resume) else { return resume.renames }
+    return [0: [name]]
+  }
+
+  /// Renaming used to be forgotten when the app was closed. The files still have the new name.
+  private static func forgottenName(_ info: TorrentInfo, _ resume: ResumeState) -> String? {
+    guard resume.name != info.name, let renamed = PathSanitizer.component(resume.name) else { return nil }
     let exists = { (name: String) in FileManager.default.fileExists(atPath: URL(filePath: resume.savePath).appending(path: name).path) }
     return exists(renamed) && !exists(info.name) ? renamed : nil
   }
@@ -354,12 +362,12 @@ actor TorrentController {
     beginStream()
     let interrupted = resume.cleanlyStopped == false
     resume.cleanlyStopped = false
-    if interrupted, info != nil, picker?.isFinished == false, resume.destination == nil {
-      recoverInterruptedProgress()
+    if hasPlace, let storage = storage as? DiskStorage, let have = picker?.have, !have.isEmpty {
+      isLooking = true
+      Task { lookedForFiles(await storage.presence(of: have), interrupted) }
     } else {
-      saveResume()
+      carryOn(interrupted)
     }
-    createEmptyFiles()
     tickTask = Task { [weak self] in
       await self?.announce(event: .started)
       while !Task.isCancelled {
@@ -368,6 +376,31 @@ actor TorrentController {
       }
     }
     environment.stateChanged()
+  }
+
+  private func carryOn(_ interrupted: Bool) {
+    if interrupted, info != nil, picker?.isFinished == false, resume.destination == nil {
+      recoverInterruptedProgress()
+    } else {
+      saveResume()
+    }
+    createEmptyFiles()
+  }
+
+  /// Files can be moved, deleted or on a disk that isn't connected. What's saved about them would then be wrong, and writing
+  /// the rest would leave files with holes that count as complete.
+  private func lookedForFiles(_ presence: DiskStorage.Presence, _ interrupted: Bool) {
+    isLooking = false
+    guard isRunning else { return }
+    switch presence {
+    case .complete: carryOn(interrupted)
+    case .incomplete where picker?.isFinished == false:
+      // The person wants to have it, so what's missing is downloaded again.
+      recheck()
+    // It was complete once. Nobody asked for it again.
+    case .incomplete, .noFolder: return fail(StorageError.missingData.localizedDescription)
+    }
+    for peer in peers.values { fillRequests(peer) }
   }
 
   /// Stops transfers, disconnecting every peer.
@@ -967,7 +1000,7 @@ actor TorrentController {
   }
 
   private func fillRequests(_ peer: PeerSession) {
-    guard isRunning, var picker, !peer.peerChoking, peer.amInterested, let bits = peer.bitfield, checkProgress == nil, hasPlace
+    guard isRunning, var picker, !peer.peerChoking, peer.amInterested, let bits = peer.bitfield, checkProgress == nil, hasPlace, !isLooking
     else { return }
     let deficit = peer.requestQueueDepth() - peer.outstanding.count
     guard deficit > 0 else { return }

@@ -67,7 +67,15 @@ Swirl.app ─────────────── SwiftUI + AppKit interfa
   seeding goals), global/alternative/scheduled limits divided between transfers by priority with a
   work-conserving water-filling allocator, incoming listener, network-path monitoring, updates stream.
 - **StreamServer** — loopback HTTP with byte ranges; each read moves the picker's deadline window,
-  so playback and seeking fetch the needed pieces first.
+  so playback and seeking fetch the needed pieces first. Every address has a secret in it, so only the player it
+  was given to can use it.
+- **Strangers** — whatever comes from peers, trackers, feeds, links and torrent files can be made to do harm.
+  Numbers are compared before they're calculated with, everything that's kept has a limit (`Doorway`,
+  `PeerOutbox`, `LimitedLoader`, `TorrentInfo.maximumPieces`), and no piece counts without a check: for v2
+  magnet links, `PieceLayers` gets the missing hashes from peers, with proof. Tests are in `HostileInputTests`
+  and `HostilePeerTests`.
+- **Places on disk** — a torrent only writes to files that are its own. If something else has its name, it gets
+  another one (`findPlace`), and if its files are gone, it says so or loads them again (`lookedForFiles`).
 
 ### Concurrency model
 All mutable engine state is isolated to actors (`TorrentSession`, `TorrentController`,
@@ -129,14 +137,20 @@ without a sandbox runs them. macOS starts it with the first lookup, and it quits
 last one finishes, so it uses no memory otherwise.
 
 - **Tools** — `Scripts/fetch-media-tools.sh` prepares pinned, checksummed versions in
-  `Vendor/MediaTools`. `Scripts/build-ffmpeg.sh` builds FFmpeg from source with every decoder, demuxer
-  and protocol but only the encoders and formats the app offers, and `Scripts/media-tools/shrink.py`
+  `Vendor/MediaTools`. `Scripts/build-ffmpeg.sh` builds FFmpeg from source with the formats that sites and
+  people's files really use, and only the encoders the app offers. `Scripts/media-tools/shrink.py`
   repacks yt-dlp's Python modules. Together they take 53 MB instead of 113.
   `Scripts/embed-media-tools.sh` (a build phase) puts them inside the service.
   Sites change often, so when a download fails in a way a newer yt-dlp might fix, `MediaTools` fetches
-  the latest release, checks it against its published checksum and tries once more.
+  the latest release and tries once more. It has to match the release's list of checksums, and that list has to be
+  signed with yt-dlp's key, which is part of the app (`ReleaseSignature`).
+- **FFmpeg's own sandbox** — it takes apart files from anyone, so on a Mac it's only started through `js/ffmpeg`,
+  with the rights in `js/ffmpeg.sb`: the one folder of a download and the web, or the one local address of a
+  film that's played, or nothing but the pipes it's handed. iOS doesn't let apps start other programs, so there
+  it runs inside the app, and leaving out rare formats is what protects it.
 - **YouTube** needs a JavaScript engine. `js/qjs` runs macOS's own, about ten times faster than
-  QuickJS, which is the fallback. Those scripts get no network, no writing and no access to home folders.
+  QuickJS, which is the fallback. Those scripts can read themselves and nothing else, and reach no network, no
+  other program and none of the system's services (`js/script.sb`).
 - **Lookups** are saved for an hour, so a download starts without asking the site again.
 - **Files** are finished in the service's folder and handed over as an open file. The app saves them
   with its own access, cloning instead of copying on the same disk, so the service never needs access
@@ -181,12 +195,15 @@ app.
 - **Services** — S3's protocol covers Amazon S3, Backblaze B2, Cloudflare R2 and Google Cloud Storage.
   Azure, Box and OneDrive for Business use their own APIs with an app's credentials. FTP uses macOS's
   libcurl, and SFTP macOS's `ssh`, which gets passwords through a pipe and keys through an agent of its
-  own. Services that need a sign-in page aren't supported.
+  own. Before anything is sent to a new SFTP server, the person confirms its key's fingerprint (`ServerKey`). Services that need a sign-in page aren't supported.
 - **Keys** — connections are only ever written to disk in a `SecretFile`: ML-KEM-1024 with the private key
   in the Secure Enclave, and AES-256-GCM. There's no fallback to anything weaker.
   Fields that are part of signing in (`CloudField.isCredential`) are never shown again after connecting.
 - **Writing** — a `CloudWriter` takes a file while it's still being made. `PartWriter` sends parts side by
-  side, tries again after errors and remembers which ones arrived.
+  side, tries again after errors and remembers which ones arrived. On servers that would show a file before it's
+  complete, its name ends in `.part` until then.
+- **From this device** — `CloudUploads` keeps its list and how far each file got, so it goes on after the app was
+  closed, in all three apps.
 - **Web downloads** — `MediaPipeline` passes yt-dlp's output through FFmpeg straight to a writer with pipes.
 - **Playing** — `CloudPlayback` serves a file to a player on this Mac in 2 MB chunks with read-ahead.
   Fragmented MP4s, which streaming produces, get an HLS playlist made from the index at their end.

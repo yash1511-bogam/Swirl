@@ -98,7 +98,7 @@ extension CloudError: LocalizedError {
     case .noEncryption: String(localized: "This server doesn’t offer an encrypted connection.")
     case .noFileAccess: String(localized: "This server doesn’t offer SFTP.")
     case .unknownServer(let host, let fingerprint):
-      String(localized: "You’re connecting to “\(host)” for the first time. To be sure that it’s really your server, compare the fingerprint of its key with the one its owner gives you:\n\(fingerprint)")
+      String(localized: "You’re connecting to “\(host)” for the first time. To be sure that it’s really your server, compare the fingerprint of its key with the one its owner gives you: \(fingerprint)")
     case .serverChanged:
       String(localized: "This server isn’t the one you connected to before. Its key has changed, which can mean that someone is impersonating it. If you know why it changed, remove the connection and add it again.")
     case .invalidPrivateKey:

@@ -40987,6 +40987,70 @@
         }
       }
     },
+    "Something else has the same name, so this is saved as “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etwas anderes hat denselben Namen, daher wird dies als „%@“ gesichert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya hay algo con el mismo nombre, así que esto se guarda como “%@”"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre élément porte le même nom, donc celui-ci est enregistré sous « %@ »"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसी नाम का कुछ और पहले से मौजूद है, इसलिए इसे “%@” के रूप में सहेजा जाता है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualcos’altro ha lo stesso nome, quindi viene salvato come “%@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じ名前の項目がすでにあるため、“%@”として保存されます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "같은 이름의 항목이 이미 있으므로 “%@”(으)로 저장됩니다"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro item tem o mesmo nome, portanto este será salvo como “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другой объект уже имеет такое имя, поэтому сохраняется как «%@»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有同名项目，因此将存储为“%@”"
+          }
+        }
+      }
+    },
     "Something went wrong" : {
       "localizations" : {
         "de" : {
@@ -45614,6 +45678,70 @@
       },
       "extractionState" : "manual"
     },
+    "The server sent much more than expected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat viel mehr gesendet als erwartet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor ha enviado mucho más de lo esperado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a envoyé beaucoup plus de données que prévu."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सर्वर ने अपेक्षा से बहुत ज़्यादा डेटा भेजा।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server ha inviato molti più dati del previsto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバから想定をはるかに超える量のデータが送られてきました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버가 예상보다 훨씬 많은 데이터를 보냈습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor enviou muito mais dados do que o esperado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер отправил намного больше данных, чем ожидалось."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器发送的数据远超预期。"
+          }
+        }
+      }
+    },
     "The server took too long to answer." : {
       "localizations" : {
         "de" : {
@@ -49759,6 +49887,70 @@
         }
       }
     },
+    "Trust This Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesem Server vertrauen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confiar en este servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faire confiance à ce serveur"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस सर्वर पर भरोसा करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorizza questo server"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバを信頼"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 서버 신뢰"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confiar Neste Servidor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доверять этому серверу"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信任此服务器"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "de" : {
@@ -53877,6 +54069,76 @@
         }
       },
       "extractionState" : "manual"
+    },
+    "You’re connecting to “%@” for the first time. To be sure that it’s really your server, compare the fingerprint of its key with the one its owner gives you: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du verbindest dich zum ersten Mal mit „%1$@“. Um sicher zu sein, dass es wirklich dein Server ist, vergleiche den Fingerabdruck seines Schlüssels mit dem, den dir der Betreiber nennt: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You’re connecting to “%1$@” for the first time. To be sure that it’s really your server, compare the fingerprint of its key with the one its owner gives you: %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es la primera vez que te conectas a “%1$@”. Para asegurarte de que es realmente tu servidor, compara la huella digital de su clave con la que te dé su propietario: %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous vous connectez à « %1$@ » pour la première fois. Pour être sûr qu’il s’agit bien de votre serveur, comparez l’empreinte de sa clé avec celle que son propriétaire vous indique : %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप पहली बार “%1$@” से कनेक्ट कर रहे हैं। यह पक्का करने के लिए कि यह वाक़ई आपका सर्वर है, इसकी कुंजी के फ़िंगरप्रिंट की तुलना उससे करें जो इसका मालिक आपको बताता है: %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È la prima volta che ti colleghi a “%1$@”. Per essere sicuro che sia davvero il tuo server, confronta l’impronta digitale della sua chiave con quella fornita dal proprietario: %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”に接続するのは初めてです。本当に自分のサーバであることを確認するために、鍵のフィンガープリントを、サーバの管理者から知らされたものと比べてください: %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”에 처음 연결합니다. 정말로 사용자의 서버인지 확인하려면 키의 지문을 서버 소유자가 알려 준 지문과 비교하십시오. %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é a primeira vez que você se conecta a “%1$@”. Para ter certeza de que é mesmo o seu servidor, compare a impressão digital da chave dele com a informada pelo proprietário: %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы впервые подключаетесь к «%1$@». Чтобы убедиться, что это действительно Ваш сервер, сравните отпечаток его ключа с тем, который сообщил владелец: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是你首次连接“%1$@”。为确认它确实是你的服务器，请将其密钥指纹与服务器所有者提供的指纹进行比较：%2$@"
+          }
+        }
+      }
     },
     "You’re sharing what you have. Thank you." : {
       "localizations" : {

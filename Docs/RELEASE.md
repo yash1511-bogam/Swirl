@@ -29,8 +29,8 @@ DEVELOPMENT_TEAM=<TEAMID> NOTARY_PROFILE=SwirlNotary Scripts/package-release.sh
 The script:
 1. Archives the Release configuration for `arm64` only, and removes the Intel code that Sparkle
    ships with (`Scripts/thin-arm64.sh`).
-2. Exports with the Developer ID method. The hardened runtime turns on when a team is set; without
-   one, macOS would refuse to load the ad-hoc signed Sparkle framework.
+2. Exports with the Developer ID method. The hardened runtime turns on when a team is set. Without one, Xcode leaves
+   it out, and `package-ci.sh` turns it on when it signs, with permission to load the ad-hoc signed Sparkle framework.
 3. Runs `Scripts/verify-arm64.sh`.
 4. Builds a compressed disk image, which opens to a window for dragging Swirl into
    Applications, and signs it. `Scripts/dmg` holds that window's design.
@@ -92,9 +92,18 @@ silicon Mac, and publishes them together as one release when all of them have su
 
 | App | Tests | Script | File |
 | --- | --- | --- | --- |
-| Mac | the engine's, in `Packages/TorrentKit` | `Scripts/package-ci.sh` | `Swirl-<version>-arm64.dmg`, `appcast.xml` |
+| Mac | the engine's, in `Packages/TorrentKit` | `Scripts/package-ci.sh`, `Scripts/sign-feed.sh` | `Swirl-<version>-arm64.dmg`, `appcast.xml` |
 | iPhone and iPad | `Scripts/test-ios-ci.sh` | `Scripts/package-ios-ci.sh` | `Swirl-<version>-ios.ipa` |
-| Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh` | `Swirl-<version>-android.apk` |
+| Android | the app's own and lint, in the script | `Scripts/package-android-ci.sh`, `Scripts/sign-android.sh` | `Swirl-<version>-android.apk` |
+
+**What goes into a release can't be exchanged unnoticed.** Everything that's downloaded to make the apps has a checksum in the
+project: the tools' and codecs' sources in the scripts, Python packages in `Scripts/requirements`, Gradle and all it loads in
+`Android/gradle`, and the actions, which are pinned to a commit. The signing keys are only there in the two scripts that sign,
+after everything else has run. To take a newer version of something, change its checksum along with it. For Android that's
+`./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug`.
+
+Anyone who can push to `main` can publish a release. To have a look at each one first, add an environment with a required reviewer
+under Settings › Environments, and name it in the workflow's `release` job.
 
 **One version for all three.** `Scripts/version.sh` says which one: the projects' own `MARKETING_VERSION`, such as 1.0.0 or
 0.21.001, until that's published, and after that its first part and the number of the run, such as 0.23 or 1.30. To choose the
@@ -119,7 +128,7 @@ Compiled code, packages and the media tools are cached between runs, so a push o
 changed. For Android, the engine, Python and FFmpeg are kept as they are until something they're made of changes, and then the tools
 for building them aren't downloaded either. To start over, delete the caches under Actions › Caches.
 
-To try it on your Mac: `Scripts/package-ci.sh 1`, `Scripts/package-ios-ci.sh 1` and `Scripts/package-android-ci.sh 1`.
+To try it on your Mac, without the keys: `Scripts/package-ci.sh 1`, `Scripts/package-ios-ci.sh 1` and `Scripts/package-android-ci.sh 1`.
 
 ### Android's signing key
 Android only installs an update that's signed with the same key as the version before. `Scripts/setup-android-key.sh` makes that
