@@ -18,11 +18,13 @@ eval "$(sed -n '/^FFMPEG=/,/^"$/p' "$root/Scripts/build-ffmpeg.sh")"
 sources="$root/Vendor/Mobile/sources"
 mkdir -p "$sources"
 work=$(mktemp -d /tmp/ffmpeg-$platform.XXXXXX)
+# Some steps write everything into a log. What went wrong has to be said here all the same.
+exec 3>&2
 finish() {
   status=$?
   if [ $status != 0 ]; then
-    for log in "$work"/*.log; do if [ -s "$log" ]; then echo "── $(basename "$log")" && tail -25 "$log"; fi; done >&2
-    echo "error: building FFmpeg for $platform failed" >&2
+    for log in "$work"/*.log; do if [ -s "$log" ]; then echo "── $(basename "$log")" && tail -25 "$log"; fi; done >&3
+    echo "error: building FFmpeg for $platform failed" >&3
   fi
   rm -rf "$work"
   exit $status
@@ -157,10 +159,12 @@ sed -i '' -E 's|^(#define FFMPEG_CONFIGURATION) .*|\1 "for Swirl"|' config.h
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak
 if [ $platform = android ]; then make -sj"$jobs" ffmpeg; else
   # Its parts, but not the program: that has no main anymore.
-  objects=$(make -pn 2>/dev/null | sed -n 's/^OBJS-ffmpeg = //p' | head -1)
+  # Asked from make itself, since the list names other lists. It can also say what it's making first, on lines of its own.
+  objects=$(printf 'include Makefile\nswirl-parts:\n\t@echo "parts: $(OBJS-ffmpeg)"\n' | make -s -f - swirl-parts | sed -n 's/^parts: //p')
+  case $objects in *.o*) ;; *) echo "error: FFmpeg doesn't say what its program is made of: $objects"; exit 1 ;; esac
   make -sj"$jobs" $objects lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}/lib{avcodec,avfilter,avformat,avutil,swresample,swscale,avdevice}.a || make -kj"$jobs" ffmpeg || true
   # Only linking may fail there. All of the parts have to be complete.
-  for object in $objects; do [ -s "$object" ] || { echo "error: $object wasn't built"; tail -40 "$work/ffmpeg.log" >&2; exit 1; }; done
+  for object in $objects; do [ -s "$object" ] || { echo "error: $object wasn't built"; exit 1; }; done
 fi >> "$work/ffmpeg.log" 2>&1
 
 rm -rf "$out"
