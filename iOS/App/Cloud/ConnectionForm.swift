@@ -49,50 +49,61 @@ struct ConnectionForm: View {
 
   var body: some View {
     NavigationStack {
-      Form {
-        Section {
-          VStack(spacing: 12) {
-            CloudIcon(provider: provider, size: 72)
-            Text(existing?.name ?? provider.title).font(.title2.weight(.bold))
-            if existing == nil {
-              Text(provider.guide).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-              if let url = provider.guideURL { Link("Show Instructions", destination: url).font(.subheadline.weight(.semibold)) }
+      ScrollViewReader { form in
+        Form {
+          Section {
+            VStack(spacing: 12) {
+              CloudIcon(provider: provider, size: 72)
+              Text(existing?.name ?? provider.title).font(.title2.weight(.bold))
+              if existing == nil {
+                Text(provider.guide).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let url = provider.guideURL { Link("Show Instructions", destination: url).font(.subheadline.weight(.semibold)) }
+              }
             }
+            .frame(maxWidth: .infinity)
+            .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Color.clear)
           }
-          .frame(maxWidth: .infinity)
-          .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
-          .listRowBackground(Color.clear)
-        }
-        Section {
-          LabeledContent("Name") { TextField("Name", text: $account.name, prompt: Text(provider.title)).multilineTextAlignment(.trailing) }
-          ForEach(provider.fields) { row($0) }
-        } footer: {
-          note.padding(.top, 4)
-        }
-        .listRowBackground(Color.cardFill)
-        .disabled(connecting != nil || cannotDelete)
-      }
-      .canvasForm()
-      .scrollDismissesKeyboard(.interactively)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
-      .barsOnTop()
-      .safeAreaInset(edge: .bottom) {
-        if cannotDelete {
-          BigButton(title: "Done", symbol: "checkmark") { finish() }
-        } else if connecting != nil {
-          HStack(spacing: 12) {
-            ProgressView()
-            Text("Checking…")
-            Spacer()
-            Button("Cancel") { connecting?.cancel() }
+          Section {
+            LabeledContent("Name") { TextField("Name", text: $account.name, prompt: Text(provider.title)).multilineTextAlignment(.trailing) }
+            ForEach(provider.fields) { row($0) }
           }
-          .padding(16)
-          .card(radius: 28)
-          .padding(.horizontal, Metrics.margin)
-          .padding(.bottom, 8)
-        } else {
-          BigButton(title: fingerprint != nil ? "Trust This Server" : existing == nil ? "Connect" : "Save", action: connect).disabled(complete.missingField != nil)
+          .listRowBackground(Color.cardFill)
+          .disabled(connecting != nil || cannotDelete)
+          // Every message is here, above the button, which would cover it on a small screen.
+          Section { note.padding(.bottom, 12).id(Self.note).listRowBackground(Color.clear).listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16)) }
+            .listSectionSpacing(12)
+        }
+        .onChange(of: hasNews) { _, hasNews in
+          guard hasNews else { return }
+          Task {
+            // It's only there once the form has made room for it, and the keyboard has gone.
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation { form.scrollTo(Self.note, anchor: .bottom) }
+          }
+        }
+        .canvasForm()
+        .scrollDismissesKeyboard(.interactively)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+        .barsOnTop()
+        .safeAreaInset(edge: .bottom) {
+          if cannotDelete {
+            BigButton(title: "Done", symbol: "checkmark") { finish() }
+          } else if connecting != nil {
+            HStack(spacing: 12) {
+              ProgressView()
+              Text("Checking…")
+              Spacer()
+              Button("Cancel") { connecting?.cancel() }
+            }
+            .padding(16)
+            .card(radius: 28)
+            .padding(.horizontal, Metrics.margin)
+            .padding(.bottom, 8)
+          } else {
+            BigButton(title: fingerprint != nil ? "Trust This Server" : existing == nil ? "Connect" : "Save", action: connect).disabled(complete.missingField != nil)
+          }
         }
       }
     }
@@ -102,9 +113,17 @@ struct ConnectionForm: View {
     }
   }
 
+  private static let note = "note"
+  /// Whether there's something to read that wasn't there before.
+  private var hasNews: Bool { problem != nil || cannotDelete }
+
   @ViewBuilder private var note: some View {
-    if let problem, fingerprint != nil {
-      NoticeLabel(text: problem).textSelection(.enabled)
+    if let problem, let fingerprint {
+      VStack(alignment: .leading, spacing: 8) {
+        NoticeLabel(text: problem.replacing(fingerprint, with: "").trimmingCharacters(in: .whitespaces))
+        // In one line, because a hyphen where it breaks would look like a part of it.
+        Text(fingerprint).font(.callout.monospaced().weight(.medium)).lineLimit(1).minimumScaleFactor(0.4).textSelection(.enabled)
+      }
     } else if let problem {
       NoticeLabel(text: problem, symbol: "xmark.octagon.fill", tint: .red)
     } else if cannotDelete {
@@ -112,7 +131,7 @@ struct ConnectionForm: View {
     } else if provider == .ftp, account[.security] == FTPSecurity.none.rawValue {
       NoticeLabel(text: String(localized: "Without encryption, others on the network can read your password and files. Only use this on a network you trust."))
     } else if existing != nil {
-      Label("Saved credentials stay hidden. To replace one, enter a new one.", systemImage: "lock.shield")
+      Label("Saved credentials stay hidden. To replace one, enter a new one.", systemImage: "lock.shield").font(.footnote).foregroundStyle(.secondary)
     }
   }
 

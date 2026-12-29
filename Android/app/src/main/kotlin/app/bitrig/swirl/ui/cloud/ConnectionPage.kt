@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -185,7 +187,7 @@ fun ConnectionPage(app: AppModel, isNew: Boolean, name: String, back: () -> Unit
 
   PageFrame(if (existing == null) stringResource(R.string.add_named, provider.title) else stringResource(R.string.edit_named, existing.name), back = back) { padding ->
     Column(
-      Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = LocalFloatingSpace.current).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+      Modifier.fillMaxSize().imePadding().verticalScroll(rememberNewsScroll(draft)).padding(padding).padding(bottom = LocalFloatingSpace.current).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Column(Modifier.readable(), Arrangement.spacedBy(12.dp)) {
         if (existing == null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -224,6 +226,19 @@ fun ConnectionPage(app: AppModel, isNew: Boolean, name: String, back: () -> Unit
   }
 }
 
+/** Goes to the end when there's something to read, which is below everything else and could be out of sight. */
+@Composable
+private fun rememberNewsScroll(draft: ConnectionDraft): ScrollState {
+  val scroll = rememberScrollState()
+  LaunchedEffect(draft.problem, draft.limited) {
+    if (draft.problem == null && draft.limited == null) return@LaunchedEffect
+    // The page only knows how long it is once that has been laid out.
+    repeat(2) { withFrameNanos {} }
+    scroll.animateScrollTo(scroll.maxValue)
+  }
+  return scroll
+}
+
 /** Where the service explains how to get its keys, if it does. */
 @Composable
 private fun Instructions(provider: CloudProvider, words: @Composable RowScope.() -> Unit) {
@@ -240,7 +255,7 @@ private fun AppleConnectionPage(draft: ConnectionDraft, back: () -> Unit) {
   PageFrame("", back = back) { padding ->
     // Its padding includes the keyboard. Without one, the bars are over the page.
     Column(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingSpace.current), horizontalAlignment = Alignment.CenterHorizontally) {
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).readable(), Arrangement.spacedBy(16.dp)) {
+      Column(Modifier.weight(1f).verticalScroll(rememberNewsScroll(draft)).padding(horizontal = 16.dp).padding(bottom = 16.dp).readable(), Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           ProviderIcon(provider, 72.dp)
           Text(
