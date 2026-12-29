@@ -107,8 +107,6 @@ actor TorrentController {
   private var layerRequests: PieceLayerRequests?
   private var layerAnswers = PieceLayerAnswers()
   private var pieceLayers: [Data: Data] = [:]
-  /// Pieces that are there but were never checked, because their hashes weren't known.
-  private var unconfirmed: Set<Int> = []
   private var events: [ActivityEvent] = []
   private var speedHistory: [SpeedSample] = []
   private var wastedBytes: Int64 = 0
@@ -178,7 +176,7 @@ actor TorrentController {
       if metainfoData == nil { metainfoData = Metainfo(info: info, trackerTiers: tiers).encoded() }
       pieceLayers = metainfo?.pieceLayers ?? [:]
       layerRequests = PieceLayerRequests(info)
-      (self.picker!, unconfirmed) = Self.holdingBack(picker, info)
+      self.picker = Self.holdingBack(picker, info)
     }
     events = [ActivityEvent(date: Date(), kind: .info, message: String(localized: "Added"))]
   }
@@ -276,18 +274,16 @@ actor TorrentController {
   }
 
   /// Leaves out pieces whose hashes aren't known, also ones that were taken for good without a check.
-  private static func holdingBack(_ picker: PiecePicker, _ info: TorrentInfo) -> (PiecePicker, Set<Int>) {
-    var picker = picker, unconfirmed: Set<Int> = [], uncheckable = Bitfield(count: info.pieceCount)
+  private static func holdingBack(_ picker: PiecePicker, _ info: TorrentInfo) -> PiecePicker {
+    var picker = picker, uncheckable = Bitfield(count: info.pieceCount)
     for file in info.filesWithoutLayers {
       for piece in file.firstPiece..<file.firstPiece + file.pieceCount where info.pieceChecksV2[piece] == nil {
         uncheckable[piece] = true
-        guard picker.have[piece] else { continue }
-        unconfirmed.insert(piece)
-        picker.setHave(piece, false)
+        if picker.have[piece] { picker.setHave(piece, false) }
       }
     }
     picker.uncheckable = uncheckable.isEmpty ? nil : uncheckable
-    return (picker, unconfirmed)
+    return picker
   }
 
   // MARK: Hashes
@@ -322,21 +318,20 @@ actor TorrentController {
         metainfoData = metainfo.encoded()
         saveResume(includeMetainfo: true)
       }
-      await confirm(found.filter(unconfirmed.contains))
+      await confirm(found.filter { picker?.have[$0] == false })
       if let stream { await stream.begin(wanted: wantedFiles) }
       for peer in peers.values { fillRequests(peer) }
       requestHashes()
     }
   }
 
-  /// Checks pieces that were kept from a time when nothing was known about them.
+  /// Checks pieces that may be there from a time when nothing was known about them.
   private func confirm(_ pieces: [Int]) async {
-    guard let info, let storage, !pieces.isEmpty else { return }
-    unconfirmed.subtract(pieces)
+    guard let info, let storage = storage as? DiskStorage, hasPlace, !pieces.isEmpty else { return }
     for piece in pieces where await storage.verify(piece: piece, info: info) { picker?.setHave(piece, true) }
     recomputeWanted()
     resumeDirty = true
-    if picker?.isFinished == true, stream == nil, isRunning { finished() }
+    if picker?.isFinished == true, isRunning { finished() }
   }
 
   /// Counts something wrong that a peer sent, and has enough of it after a few times.
@@ -1284,7 +1279,7 @@ actor TorrentController {
     if resume.destination == nil { resume.needsPlace = true }
     let (storage, picker, priorities) = Self.prepare(info: parsed, resume: resume, selected: selectedFiles)
     self.storage = storage
-    (self.picker, unconfirmed) = Self.holdingBack(picker, parsed)
+    self.picker = Self.holdingBack(picker, parsed)
     layerRequests = PieceLayerRequests(parsed)
     filePriorities = priorities
     metainfoData = Metainfo(info: parsed, trackerTiers: resume.trackers).encoded()
