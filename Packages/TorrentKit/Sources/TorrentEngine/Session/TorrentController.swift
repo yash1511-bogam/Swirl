@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import Synchronization
 
 /// What a torrent needs from its session.
 struct TorrentEnvironment: Sendable {
@@ -16,6 +17,27 @@ struct TorrentEnvironment: Sendable {
   var persist: @Sendable (TorrentID, Data?, Data?, ResumeState) async -> Void
   /// Finds the place a torrent's files go to, if they aren't saved on this Mac.
   var destination: @Sendable (String) -> TorrentDestinationResult
+  /// Which torrent uses which place on disk.
+  var places = Places()
+}
+
+/// Keeps two torrents with the same name out of each other's files.
+final class Places: Sendable {
+  private let owners = Mutex<[String: TorrentID]>([:])
+
+  /// False if another torrent has it.
+  func claim(_ url: URL, for id: TorrentID) -> Bool {
+    // Most disks don't tell capital letters from small ones.
+    let key = url.standardizedFileURL.path.lowercased()
+    return owners.withLock { owners in
+      if let owner = owners[key], owner != id { return false }
+      owners = owners.filter { $0.value != id }
+      owners[key] = id
+      return true
+    }
+  }
+
+  func release(_ id: TorrentID) { owners.withLock { owners in owners = owners.filter { $0.value != id } } }
 }
 
 /// Whether a torrent's destination can be used.
@@ -66,6 +88,8 @@ actor TorrentController {
   private var tickTask: Task<Void, Never>?
   private var checkProgress: Double?
   private var checkTask: Task<Void, Never>?
+  /// Whether it's clear that what's on disk under this torrent's name is its own. Until then nothing is written or deleted.
+  private var hasPlace: Bool { resume.needsPlace != true }
   private var errorMessage: String?
   private var downloadMeter = SpeedMeter()
   private var uploadMeter = SpeedMeter()
@@ -169,7 +193,7 @@ actor TorrentController {
   ) -> ((any TorrentStorage)?, PiecePicker, [FilePriority]) {
     // A destination is only opened when the torrent starts.
     let storage = resume.destination == nil
-      ? DiskStorage(info: info, saveDirectory: URL(filePath: resume.savePath), renames: resume.renames) : nil
+      ? DiskStorage(info: info, saveDirectory: URL(filePath: resume.savePath), folder: folder(info, resume), renames: resume.renames) : nil
     var have: Bitfield?
     if let data = resume.have, resume.pieceCount == info.pieceCount {
       have = Bitfield(bytes: data, count: info.pieceCount)
@@ -187,6 +211,60 @@ actor TorrentController {
     }
     for i in info.files.indices where info.files[i].isPadding { priorities[i] = .skip }
     return (storage, picker, priorities)
+  }
+
+  private static func folder(_ info: TorrentInfo, _ resume: ResumeState) -> String? {
+    if let folder = resume.folder { return folder }
+    // Renaming used to be forgotten when the app was closed.
+    guard info.isMultiFile, resume.name != info.name, let renamed = PathSanitizer.component(resume.name) else { return nil }
+    let exists = { (name: String) in FileManager.default.fileExists(atPath: URL(filePath: resume.savePath).appending(path: name).path) }
+    return exists(renamed) && !exists(info.name) ? renamed : nil
+  }
+
+  // MARK: Place on disk
+
+  /// Notes the place of a torrent that was already there when the app was opened.
+  func keepPlace() async {
+    guard let storage = storage as? DiskStorage else { return }
+    if !hasPlace { return await findPlace() }
+    _ = environment.places.claim(await storage.contentURL, for: id)
+  }
+
+  /// Something with the same name may already be in the download folder. If it's an earlier download of this torrent, it's
+  /// used, and otherwise it's left alone and this one gets another name.
+  /// - Parameter isTrusted: The person said that it's the same.
+  func findPlace(isTrusted: Bool = false) async {
+    guard !hasPlace, let storage = storage as? DiskStorage else { return }
+    let isFree = environment.places.claim(await storage.contentURL, for: id)
+    if isFree, !isTrusted, await storage.hasContent { return recheck() }
+    if !isFree { await moveAside(storage) }
+    settled()
+  }
+
+  private func moveAside(_ storage: DiskStorage) async {
+    let places = environment.places, id = self.id
+    await storage.useAnotherName { (url: URL) in places.claim(url, for: id) }
+    resume.folder = await storage.folder
+    resume.renames = await storage.renames
+    resume.name = await storage.contentURL.lastPathComponent
+    log(.info, String(localized: "Something else has the same name, so this is saved as “\(resume.name)”"))
+    saveResume()
+  }
+
+  private func settled() {
+    if !hasPlace {
+      resume.needsPlace = nil
+      saveResume()
+    }
+    if isRunning { createEmptyFiles() }
+    for peer in peers.values { fillRequests(peer) }
+    environment.stateChanged()
+  }
+
+  private func createEmptyFiles() {
+    guard let storage, hasPlace else { return }
+    let wanted = Set(filePriorities.indices.filter { filePriorities[$0] != .skip })
+    Task { await storage.materializeEmptyFiles(wanted: wanted) }
   }
 
   /// Leaves out pieces whose hashes aren't known, also ones that were taken for good without a check.
@@ -281,10 +359,7 @@ actor TorrentController {
     } else {
       saveResume()
     }
-    if let storage {
-      let wanted = Set(filePriorities.indices.filter { filePriorities[$0] != .skip })
-      Task { await storage.materializeEmptyFiles(wanted: wanted) }
-    }
+    createEmptyFiles()
     tickTask = Task { [weak self] in
       await self?.announce(event: .started)
       while !Task.isCancelled {
@@ -889,7 +964,7 @@ actor TorrentController {
   }
 
   private func fillRequests(_ peer: PeerSession) {
-    guard isRunning, var picker, !peer.peerChoking, peer.amInterested, let bits = peer.bitfield, checkProgress == nil
+    guard isRunning, var picker, !peer.peerChoking, peer.amInterested, let bits = peer.bitfield, checkProgress == nil, hasPlace
     else { return }
     let deficit = peer.requestQueueDepth() - peer.outstanding.count
     guard deficit > 0 else { return }
@@ -1170,6 +1245,7 @@ actor TorrentController {
     metadata = nil
     info = parsed
     resume.name = parsed.name
+    if resume.destination == nil { resume.needsPlace = true }
     let (storage, picker, priorities) = Self.prepare(info: parsed, resume: resume, selected: selectedFiles)
     self.storage = storage
     (self.picker, unconfirmed) = Self.holdingBack(picker, parsed)
@@ -1181,8 +1257,7 @@ actor TorrentController {
     log(.info, String(localized: "Metadata received: \(parsed.name)"))
     environment.emit(.metadataReceived(id, name: parsed.name))
     saveResume(includeMetainfo: true)
-    let wanted = Set(filePriorities.indices.filter { filePriorities[$0] != .skip })
-    Task { await storage?.materializeEmptyFiles(wanted: wanted) }
+    if resume.destination == nil { Task { await findPlace() } }
     beginStream()
     for peer in peers.values { applyPendingAvailability(peer) }
     environment.stateChanged()
@@ -1309,7 +1384,14 @@ actor TorrentController {
   }
 
   func rename(to name: String) async throws {
-    try await storage?.renameTorrent(to: name)
+    if let storage = storage as? DiskStorage {
+      try await storage.renameTorrent(to: name)
+      resume.folder = await storage.folder
+      resume.renames = await storage.renames
+      await keepPlace()
+    } else {
+      try await storage?.renameTorrent(to: name)
+    }
     resume.name = name
     resumeDirty = true
     saveResume()
@@ -1329,6 +1411,7 @@ actor TorrentController {
     if wasRunning { stop(announce: false) }
     try await storage?.move(to: directory)
     resume.savePath = directory.path
+    await keepPlace()
     resumeDirty = true
     saveResume()
     if wasRunning { start() }
@@ -1395,8 +1478,14 @@ actor TorrentController {
       let have = await storage.recheck(info: info) { fraction in
         Task { await controller.updateCheckProgress(fraction) }
       }
+      guard !Task.isCancelled else { return }
+      if await !controller.hasPlace { await controller.decidePlace(have) }
       await controller.recheckFinished(have)
     }
+  }
+
+  private func decidePlace(_ have: Bitfield) async {
+    if have.isEmpty, let storage = storage as? DiskStorage { await moveAside(storage) }
   }
 
   private func updateCheckProgress(_ fraction: Double) {
@@ -1411,12 +1500,17 @@ actor TorrentController {
     log(.info, String(localized: "Check complete: \(have.setCount) of \(have.count) pieces present"))
     saveResume()
     if picker?.isFinished == true, resume.completedDate == nil { resume.completedDate = Date() }
-    environment.stateChanged()
+    settled()
   }
 
   /// Deletes the files, once it has stopped. Of what goes to a destination that's only the unfinished one.
   func deleteData() async {
-    if resume.destination == nil { await storage?.deleteData() } else if let stream { await stream.deleteData() } else { await (try? sender())?.deleteData() }
+    if resume.destination == nil {
+      checkTask?.cancel()
+      // Files that were there before are only deleted if they're really this torrent's.
+      if !hasPlace, let info, let storage = storage as? DiskStorage, await !storage.holdsAny(of: info) { return }
+      await storage?.deleteData()
+    } else if let stream { await stream.deleteData() } else { await (try? sender())?.deleteData() }
   }
 
   /// Deletes the files that arrived at the destination. It's paused first, so that nothing more is sent.

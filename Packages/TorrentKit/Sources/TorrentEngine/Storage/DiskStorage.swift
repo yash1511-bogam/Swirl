@@ -28,16 +28,18 @@ actor DiskStorage {
   let layout: StorageLayout
   private(set) var saveDirectory: URL
   private(set) var torrentName: String
+  private let originalName: String
   private let isMultiFile: Bool
   private var relativePaths: [[String]]
   private var descriptors: [Int: (fd: Int32, writable: Bool)] = [:]
   private var recentlyUsed: [Int] = []
   private static let maxOpenFiles = 48
 
-  init(info: TorrentInfo, saveDirectory: URL, renames: [Int: [String]] = [:]) {
+  init(info: TorrentInfo, saveDirectory: URL, folder: String? = nil, renames: [Int: [String]] = [:]) {
     layout = StorageLayout(info: info)
     self.saveDirectory = saveDirectory
-    torrentName = info.name
+    originalName = info.name
+    torrentName = folder.flatMap(PathSanitizer.component) ?? info.name
     isMultiFile = info.isMultiFile
     relativePaths = info.files.map(\.path)
     for (index, path) in renames where relativePaths.indices.contains(index) {
@@ -55,6 +57,9 @@ actor DiskStorage {
     let base = isMultiFile ? saveDirectory.appending(path: torrentName, directoryHint: .isDirectory) : saveDirectory
     return relativePaths[index].reduce(base) { $0.appending(path: $1) }
   }
+
+  /// The folder's name, if it was changed.
+  var folder: String? { isMultiFile && torrentName != originalName ? torrentName : nil }
 
   var renames: [Int: [String]] {
     var result: [Int: [String]] = [:]
@@ -156,6 +161,29 @@ actor DiskStorage {
 
   // MARK: File management
 
+  /// Whether any of the torrent's files is there already, from an earlier download or from something else.
+  var hasContent: Bool {
+    layout.files.indices.contains { !layout.files[$0].isPadding && layout.files[$0].length > 0 && FileManager.default.fileExists(atPath: fileURL($0).path) }
+  }
+
+  /// Whether at least one piece of the torrent is there.
+  func holdsAny(of info: TorrentInfo) -> Bool { hasContent && (0..<layout.pieceCount).contains { verify(piece: $0, info: info) } }
+
+  /// Leaves what has the same name alone and uses another one, like "Name 2".
+  func useAnotherName(isFree: @Sendable (URL) -> Bool) {
+    closeAll()
+    let original = contentURL.lastPathComponent
+    let ending = isMultiFile ? "" : (original as NSString).pathExtension
+    let base = ending.isEmpty ? original : (original as NSString).deletingPathExtension
+    for number in 2...10_000 {
+      let name = ending.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ending)"
+      let url = saveDirectory.appending(path: name)
+      guard !FileManager.default.fileExists(atPath: url.path), isFree(url) else { continue }
+      if isMultiFile { torrentName = name } else { relativePaths[0] = [name] }
+      return
+    }
+  }
+
   /// Creates empty files for zero-length entries so the folder structure is complete.
   func materializeEmptyFiles(wanted: Set<Int>) {
     for index in layout.files.indices where layout.files[index].length == 0 && !layout.files[index].isPadding {
@@ -208,16 +236,45 @@ actor DiskStorage {
     }
   }
 
-  /// Deletes the torrent's files (moving them to the Trash when possible).
+  /// Deletes the torrent's files (moving them to the Trash when possible). Anything else in its folder stays.
   func deleteData() {
     closeAll()
     let fm = FileManager.default
-    let target = contentURL
-    guard fm.fileExists(atPath: target.path) else { return }
+    let files = layout.files.indices.filter { !layout.files[$0].isPadding }.map(fileURL)
+    if isMultiFile, hasNothingElse { return discard(contentURL) }
+    for url in files where fm.fileExists(atPath: url.path) { discard(url) }
+    guard isMultiFile else { return }
+    // Folders that are empty now, the innermost first.
+    let root = contentURL.standardizedFileURL.path
+    var folders: Set<String> = []
+    for url in files {
+      var folder = url.deletingLastPathComponent().standardizedFileURL
+      while folder.path.hasPrefix(root), folders.insert(folder.path).inserted { folder = folder.deletingLastPathComponent().standardizedFileURL }
+    }
+    for folder in folders.sorted(by: { $0.count > $1.count }) {
+      guard let rest = try? fm.contentsOfDirectory(atPath: folder), rest.allSatisfy(Self.isByTheSystem) else { continue }
+      try? fm.removeItem(atPath: folder)
+    }
+  }
+
+  private static func isByTheSystem(_ name: String) -> Bool { [".DS_Store", ".localized", ".nomedia"].contains(name) }
+
+  /// Whether the torrent's folder only holds what the torrent put there.
+  private var hasNothingElse: Bool {
+    let fm = FileManager.default, own = Set(relativePaths.map { $0.joined(separator: "/") })
+    guard let all = try? fm.subpathsOfDirectory(atPath: contentURL.path) else { return false }
+    return all.allSatisfy { path in
+      if own.contains(path) || Self.isByTheSystem((path as NSString).lastPathComponent) { return true }
+      let type = (try? fm.attributesOfItem(atPath: contentURL.appending(path: path).path))?[.type] as? FileAttributeType
+      return type == .typeDirectory
+    }
+  }
+
+  private func discard(_ url: URL) {
     #if os(macOS)
-    if (try? fm.trashItem(at: target, resultingItemURL: nil)) != nil { return }
+    if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil { return }
     #endif
-    try? fm.removeItem(at: target)
+    try? FileManager.default.removeItem(at: url)
   }
 
   func closeAll() {
@@ -241,7 +298,7 @@ actor DiskStorage {
     let url = fileURL(index)
     // Defence in depth: never touch anything outside the save directory.
     let rootPath = saveDirectory.standardizedFileURL.path
-    guard url.standardizedFileURL.path.hasPrefix(rootPath) else { throw StorageError.outsideRoot(url.path) }
+    guard url.standardizedFileURL.path.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/") else { throw StorageError.outsideRoot(url.path) }
     let fd: Int32
     if writable {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

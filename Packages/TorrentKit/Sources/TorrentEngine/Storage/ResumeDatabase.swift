@@ -12,6 +12,10 @@ struct ResumeState: Codable, Sendable {
   var pieceCount: Int?
   var filePriorities: [Int]?
   var renames: [Int: [String]] = [:]
+  /// The folder's name on disk, if it isn't the torrent's own.
+  var folder: String?
+  /// It isn't clear yet whether files with the same name are its own.
+  var needsPlace: Bool?
   var userState: UserState = .active
   var forceStart = false
   var sequential = false

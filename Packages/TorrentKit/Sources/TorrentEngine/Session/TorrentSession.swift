@@ -37,6 +37,7 @@ public actor TorrentSession {
   private let portBox = Locked<UInt16>(0)
   private let mseTable = Locked<[Data: Data]>([:])
   private let doorway = Doorway()
+  private let places = Places()
   private let networkAvailable = Locked<Bool>(true)
   private var pathMonitor: NWPathMonitor?
   private var controllers: [TorrentID: TorrentController] = [:]
@@ -107,6 +108,7 @@ public actor TorrentSession {
     for stored in await database.loadAll() {
       do {
         try restore(stored)
+        await controllers[stored.id]?.keepPlace()
       } catch {
         logger.error("Could not restore \(stored.id.rawValue): \(error.localizedDescription)")
       }
@@ -199,15 +201,14 @@ public actor TorrentSession {
       resume.filePriorities = priorities
     }
     resume.trackers = metainfo.trackerTiers
+    if options.destination == nil { resume.needsPlace = true }
     let controller = TorrentController(
       infoHashes: metainfo.info.infoHashes, metainfo: metainfo, rawInfo: nil, resume: resume, magnet: nil,
       environment: environment())
     register(controller, id: id, wire: metainfo.info.infoHashes)
     await database.add(id: id, metainfo: data, rawInfo: nil, resume: resume)
     // Existing data (re-adding a finished download) is found by a quick check.
-    if !options.skipHashCheck, options.destination == nil, await Self.contentExists(info: metainfo.info, saveDirectory: URL(filePath: resume.savePath)) {
-      await controller.recheck()
-    }
+    await controller.findPlace(isTrusted: options.skipHashCheck)
     eventContinuation.yield(.added(id))
     requestQueueUpdate()
     return id
@@ -286,6 +287,7 @@ public actor TorrentSession {
       let stopping = await controller.stop(announce: true)
       await stopping?.save.value
       if deleteData { await controller.deleteData() }
+      places.release(id)
       let hashes = controller.infoHashes
       mseTable.withLock { table in
         for hash in [hashes.v1, hashes.v2Truncated].compactMap({ $0 }) {
@@ -300,11 +302,6 @@ public actor TorrentSession {
   /// Deletes what a transfer sent to its destination, such as cloud storage. The transfer itself stays, so that this can
   /// be tried again if it fails.
   public func deleteSentFiles(of id: TorrentID) async throws { try await controllers[id]?.deleteSentFiles() }
-
-  private static func contentExists(info: TorrentInfo, saveDirectory: URL) async -> Bool {
-    let url = info.isMultiFile ? saveDirectory.appending(path: info.name) : saveDirectory.appending(path: info.files[0].name)
-    return FileManager.default.fileExists(atPath: url.path)
-  }
 
   // MARK: Torrent control
 
@@ -473,7 +470,7 @@ public actor TorrentSession {
       persist: { id, metainfo, rawInfo, resume in
         await database.save(id: id, metainfo: metainfo, rawInfo: rawInfo, resume: resume)
       },
-      destination: { [destinations] id in destinations.withLock { $0 }(id) })
+      destination: { [destinations] id in destinations.withLock { $0 }(id) }, places: places)
   }
 
   // MARK: Updates

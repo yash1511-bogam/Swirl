@@ -25,12 +25,15 @@ struct PieceLayerRequests {
   init?(_ info: TorrentInfo) {
     let files = info.filesWithoutLayers
     guard !files.isEmpty else { return nil }
-    baseLayer = Self.baseLayer(info.pieceLength)
-    for file in files where layers[file.root] == nil {
-      let width = Merkle.nextPowerOfTwo(file.pieceCount), step = min(width, Self.largest)
-      let count = (file.pieceCount + step - 1) / step
-      layers[file.root] = Layer(pieces: file.pieceCount, width: width, step: step, parts: Array(repeating: nil, count: count))
-      for part in 0..<count { missing.insert(Part(root: file.root, index: part * step)) }
+    self.init(files.map { ($0.root, $0.pieceCount) }, pieceLength: info.pieceLength)
+  }
+
+  init(_ files: [(root: Data, pieces: Int)], pieceLength: Int) {
+    baseLayer = Self.baseLayer(pieceLength)
+    for (root, pieces) in files where layers[root] == nil {
+      let width = Merkle.nextPowerOfTwo(pieces), step = min(width, Self.largest), count = (pieces + step - 1) / step
+      layers[root] = Layer(pieces: pieces, width: width, step: step, parts: Array(repeating: nil, count: count))
+      for part in 0..<count { missing.insert(Part(root: root, index: part * step)) }
     }
   }
 
