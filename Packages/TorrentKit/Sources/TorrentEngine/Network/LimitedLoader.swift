@@ -49,7 +49,11 @@ public final class LimitedLoader: NSObject, URLSessionDataDelegate, Sendable {
       try await withCheckedThrowingContinuation { continuation in
         delegate.loads.withLock { $0[task.taskIdentifier] = Load(limit: limit, check: check, continuation: continuation) }
         task.resume()
-        if Task.isCancelled { task.cancel() }
+        // Cancelled before it was noted, it may already be over, and then nobody would ever answer.
+        if Task.isCancelled, let load = delegate.loads.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) {
+          task.cancel()
+          load.continuation.resume(throwing: CancellationError())
+        }
       }
     } onCancel: {
       task.cancel()

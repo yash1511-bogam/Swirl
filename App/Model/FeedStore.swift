@@ -41,6 +41,8 @@ final class FeedStore {
   @ObservationIgnored private let store: TorrentStore
   @ObservationIgnored private let storageURL: URL
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
+  /// Items that are being added, which takes a moment.
+  @ObservationIgnored private var adding: Set<FeedItem.ID> = []
   @ObservationIgnored private let logger = Logger(subsystem: "Swirl", category: "Feeds")
 
   /// How often a rule tries to add something, once with every refresh.
@@ -159,22 +161,25 @@ final class FeedStore {
   /// - Parameter isAutomatic: Whether a feed's rule chose it, rather than the person, who then isn't
   ///   asked where to save it.
   func download(_ item: FeedItem, isAutomatic: Bool = false) {
-    guard let target = item.torrentURL ?? item.link?.absoluteString else { return }
-    let adding: Task<Bool, Never>?
+    guard let target = item.torrentURL ?? item.link?.absoluteString, !adding.contains(item.id) else { return }
+    let work: Task<Bool, Never>?
     if target.lowercased().hasPrefix("magnet:") {
       var options = AddTorrentOptions()
       if isAutomatic { options.save(to: store.settings.downloadLocation) }
-      adding = store.addMagnet(target, options: options)
+      work = store.addMagnet(target, options: options)
     } else if let url = URL(string: target), ["http", "https"].contains(url.scheme?.lowercased()),
       !isAutomatic || TrackerURL.isPublic(target) || !TrackerURL.isPublic(feed(item.feedID)?.url.absoluteString ?? "") {
       let isLastTry = (item.attempts ?? 0) + 1 >= Self.patience
-      adding = Task { await store.downloadTorrent(from: url, isAutomatic: isAutomatic, isQuiet: isAutomatic && !isLastTry) }
+      work = Task { await store.downloadTorrent(from: url, isAutomatic: isAutomatic, isQuiet: isAutomatic && !isLastTry) }
     } else { return }
     mark(item, read: true)
     if isAutomatic { note(item) { $0.attempts = (item.attempts ?? 0) + 1 } }
     // Only once it's really there. Otherwise a rule would never look at it again.
+    adding.insert(item.id)
     Task {
-      if await adding?.value == true {
+      let isThere = await work?.value == true
+      adding.remove(item.id)
+      if isThere {
         note(item) {
           $0.isDownloaded = true
           $0.attempts = nil

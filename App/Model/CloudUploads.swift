@@ -154,7 +154,11 @@ final class CloudUploads {
   }
 
   private func upload(_ item: Item) async {
-    guard let drive = cloud.drive(item.location.account) else { return remove(item.id) }
+    guard let drive = cloud.drive(item.location.account) else {
+      // Its connection was removed, unless none of them could be opened.
+      guard let problem = cloud.vaultProblem else { return remove(item.id) }
+      return update(item.id) { $0.problem = problem.localizedDescription }
+    }
     let id = item.id, isClosing = isClosing, reported = Locked(Date.distantPast)
     let report: @Sendable (Int64) -> Void = { [weak self] sent in
       // Many small steps would keep the window busy.
