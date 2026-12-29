@@ -17,8 +17,6 @@ val releaseVersion = providers.gradleProperty("swirl.version").orNull
 // Swirl downloads its own new versions. Stores don't allow that and do it themselves: -Pswirl.store=true makes a version for one.
 val isForStore = providers.gradleProperty("swirl.store").map { it != "false" }.getOrElse(false)
 val updateFeed = providers.gradleProperty("swirl.feed").getOrElse("https://api.github.com/repos/$updateRepository/releases?per_page=20")
-// The key that releases are signed with, where they're made: see Scripts/package-android-ci.sh.
-val keystore = providers.environmentVariable("SWIRL_KEYSTORE").orNull
 
 android {
   namespace = "app.bitrig.swirl"
@@ -36,25 +34,13 @@ android {
     ndk { abiFilters += "arm64-v8a" }
   }
 
-  signingConfigs {
-    if (keystore != null) {
-      create("release") {
-        storeFile = file(keystore)
-        storeType = "pkcs12"
-        storePassword = providers.environmentVariable("SWIRL_KEYSTORE_PASSWORD").get()
-        keyAlias = "swirl"
-        keyPassword = storePassword
-      }
-    }
-  }
-
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Without the real key it's this computer's own, which is enough for trying it out.
-      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+      // This computer's own key is enough for trying it out. Releases get theirs afterwards: see Scripts/sign-android.sh.
+      signingConfig = signingConfigs.getByName("debug")
     }
   }
 

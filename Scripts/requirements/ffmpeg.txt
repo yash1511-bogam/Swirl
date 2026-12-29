@@ -1,0 +1,6 @@
+# What building FFmpeg needs.
+# Exactly these files, by their checksums: they run while the app is made, so nobody may be able to exchange them.
+# To update one, take the version and the wheel's SHA-256 from its page on pypi.org.
+meson==1.13.1 --hash=sha256:a00d772ab99f1388b360f9641563927261b27856f61d0f34e3efee791967acf7
+ninja==1.13.2 --hash=sha256:fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b
+pkgconf==3.0.7.post0 --hash=sha256:47cbf6889d84297b9a4e1741ae016daa4e198f3ec8bab7ce74554cc50b77cce4

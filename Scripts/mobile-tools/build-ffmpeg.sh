@@ -10,10 +10,10 @@ set -euo pipefail
 platform=$1
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 out="$root/Vendor/Mobile/$platform"
-stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$0" "$root"/Scripts/mobile-tools/ffmpeg-inside.* | shasum -a 256 | cut -c1-16)
+stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" "$0" "$root"/Scripts/mobile-tools/ffmpeg-inside.* | shasum -a 256 | cut -c1-16)
 [ "$(cat "$out/version" 2>/dev/null || true)" = "$stamp" ] && exit 0
 
-# The versions and checksums are the Mac's.
+# The versions, checksums and formats are the Mac's.
 eval "$(sed -n '/^FFMPEG=/,/^"$/p' "$root/Scripts/build-ffmpeg.sh")"
 sources="$root/Vendor/Mobile/sources"
 mkdir -p "$sources"
@@ -45,7 +45,7 @@ done
 unpack() { mkdir -p "$work/$1" && tar xf "$sources/$1".tar.* -C "$work/$1" --strip-components 1 && cd "$work/$1"; }
 
 python3 -m venv "$work/tools"
-"$work/tools/bin/pip" install --quiet --disable-pip-version-check "meson>=1.4,<2" ninja pkgconf
+"$work/tools/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --requirement "$root/Scripts/requirements/ffmpeg.txt"
 export PATH="$work/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig" PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 
@@ -147,6 +147,8 @@ python3 "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" "$platform" .
   --disable-shared --enable-static --disable-debug --disable-doc --disable-ffplay --disable-ffprobe --disable-autodetect \
   --extra-cflags="-I$prefix/include $flags" --extra-ldflags="-L$prefix/lib $link" --enable-version3 --enable-zlib \
   --enable-libdav1d --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libvpx \
+  --disable-protocols --disable-demuxers --disable-decoders \
+  --enable-protocol="$PROTOCOLS" --enable-demuxer="$DEMUXERS" --enable-decoder="$DECODERS" \
   --disable-indevs --disable-outdevs --disable-encoders --disable-muxers --disable-filters \
   --enable-encoder=$encoders,mpeg4,libvpx_vp9,png,mjpeg \
   --enable-encoder=$sound,alac,flac,libmp3lame,libopus,libvorbis,'pcm_*',mov_text,srt,subrip,webvtt,ass \
@@ -155,6 +157,8 @@ python3 "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" "$platform" .
   --enable-filter=scale,format,aformat,aresample,null,anull,trim,atrim,fps,setpts,asetpts,settb,asettb,setsar,setdar \
   --enable-filter=crop,pad,transpose,hflip,vflip,rotate,volume,pan,concat,copy,acopy,tonemap,colorspace,yadif \
   --enable-filter=hwdownload,hwupload,select,aselect,overlay,split,asplit >> "$work/ffmpeg.log" 2>&1
+# Phones have no XML library for one of them.
+if grep "did not match anything" "$work/ffmpeg.log"; then exit 1; fi
 # FFmpeg remembers how it was configured, with every path on this Mac.
 sed -i '' -E 's|^(#define FFMPEG_CONFIGURATION) .*|\1 "for Swirl"|' config.h
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak

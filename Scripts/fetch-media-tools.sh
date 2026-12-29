@@ -17,7 +17,7 @@ QUICKJS_SHA=7d5cb645b74e3c3f69b5b3b1c0467851d8d6e597c6edff12f60492a5af09e662
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 out="$root/Vendor/MediaTools"
-scripts=$(cat "$root"/Scripts/media-tools/* "$root/Scripts/fetch-media-tools.sh" "$root/Scripts/build-ffmpeg.sh" | shasum -a 256 | cut -c1-12)
+scripts=$(cat "$root"/Scripts/media-tools/* "$root/Scripts/fetch-media-tools.sh" "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" | shasum -a 256 | cut -c1-12)
 stamp="$YTDLP $QUICKJS $scripts"
 [ "$(cat "$out/versions" 2>/dev/null || true)" = "$stamp" ] && exit 0
 

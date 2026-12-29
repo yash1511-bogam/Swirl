@@ -3,12 +3,22 @@
 # the size of a general build. fetch-media-tools.sh runs this when its versions or options change. It
 # takes a few minutes, and the result is kept in Vendor/FFmpeg.
 #
-# Every decoder, demuxer and network protocol FFmpeg has is included, so whatever a site sends can be
-# read. Left out are the encoders, output formats and filters Swirl can't reach. TLS, XML,
-# hardware video and AAC come from macOS itself.
+# It reads the formats that sites and people's own files really use. FFmpeg knows hundreds more, hardly
+# used and hardly tested, and each could have a mistake that a file made for it takes advantage of. Left
+# out are also the encoders, output formats and filters Swirl can't reach. TLS, XML, hardware video and
+# AAC come from macOS itself.
 set -euo pipefail
 
 FFMPEG=9.1
+PROTOCOLS="file,pipe,http,https,httpproxy,tls,tcp,crypto,data,hls"
+DEMUXERS="mov,matroska,avi,asf,asf_o,flv,live_flv,mpegts,mpegps,mpegvideo,m4v,h264,hevc,av1,obu,ivf,vc1,rm,dv,mjpeg,hls,dash,webm_dash_manifest"
+DEMUXERS="$DEMUXERS,ogg,mp3,aac,ac3,eac3,dts,dtshd,truehd,flac,wav,w64,aiff,caf,au,amr,ape,tta,wv,mpc,mpc8,pcm_s16le,pcm_f32le"
+DEMUXERS="$DEMUXERS,concat,ffmetadata,srt,ass,webvtt,image2,image2pipe,image_png_pipe,image_jpeg_pipe,image_webp_pipe,image_gif_pipe,image_bmp_pipe,gif"
+DECODERS="h264,hevc,av1,libdav1d,vp8,vp9,vp3,theora,vp6,vp6a,vp6f,mpegvideo,mpeg1video,mpeg2video,mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3,h263,h263i,h263p,flv"
+DECODERS="$DECODERS,wmv1,wmv2,wmv3,vc1,rv10,rv20,rv30,rv40,svq1,svq3,cinepak,mjpeg,prores,dnxhd,dvvideo,huffyuv,ffvhuff,ffv1,utvideo,rawvideo"
+DECODERS="$DECODERS,png,webp,gif,bmp,aac,aac_latm,ac3,eac3,mp1,mp1float,mp2,mp2float,mp3,mp3float,opus,vorbis,flac,alac,ape,tta,wavpack,mpc7,mpc8,truehd,mlp,dca"
+DECODERS="$DECODERS,cook,ra_144,ra_288,sipr,atrac3,wmav1,wmav2,wmapro,wmavoice,wmalossless,amrnb,amrwb,speex,nellymoser,adpcm_ima_qt,adpcm_ima_wav,adpcm_ms,adpcm_swf"
+DECODERS="$DECODERS,pcm_*,ass,ssa,srt,subrip,webvtt,movtext,text"
 SOURCES="
 ffmpeg.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433 https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz
 dav1d.tar.xz 686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5 https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz
@@ -21,7 +31,7 @@ vpx.tar.gz 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a http
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 out="$root/Vendor/FFmpeg"
-stamp=$(shasum -a 256 "$root/Scripts/build-ffmpeg.sh" | cut -c1-16)
+stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" | shasum -a 256 | cut -c1-16)
 [ "$(cat "$out/version" 2>/dev/null || true)" = "$stamp" ] && exit 0
 
 # The codecs' build systems don't allow spaces in paths, so everything happens in a temporary folder.
@@ -50,7 +60,7 @@ unpack() { mkdir -p "$work/$1" && tar xf "$work/$1".tar.* -C "$work/$1" --strip-
 
 # dav1d needs Meson and Ninja, and FFmpeg needs pkg-config. They're only used here.
 python3 -m venv "$work/tools"
-"$work/tools/bin/pip" install --quiet --disable-pip-version-check "meson>=1.4,<2" ninja pkgconf
+"$work/tools/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --requirement "$root/Scripts/requirements/ffmpeg.txt"
 export PATH="$work/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig" PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 export MACOSX_DEPLOYMENT_TARGET=26.0
@@ -98,6 +108,8 @@ unpack ffmpeg
   --enable-version3 --enable-securetransport --enable-videotoolbox --enable-audiotoolbox \
   --enable-zlib --enable-bzlib --enable-iconv --enable-libxml2 \
   --enable-libdav1d --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libvpx \
+  --disable-protocols --disable-demuxers --disable-decoders \
+  --enable-protocol="$PROTOCOLS" --enable-demuxer="$DEMUXERS" --enable-decoder="$DECODERS" \
   --disable-indevs --disable-outdevs --disable-encoders --disable-muxers --disable-filters \
   --enable-encoder=h264_videotoolbox,hevc_videotoolbox,mpeg4,libvpx_vp9,png,mjpeg \
   --enable-encoder=aac,aac_at,alac,flac,libmp3lame,libopus,libvorbis,'pcm_*',mov_text,srt,subrip,webvtt,ass \
@@ -116,6 +128,8 @@ $(addprefix libavcodec/,aacenc.o aacenc_is.o aacenc_tns.o aaccoder.o aacpsy.o ps
 libavcodec/aac/%.o libavcodec/opus/%.o libswresample/%.o: CFLAGS += -O3
 libavutil/tx.o libavutil/tx_float.o libavutil/tx_double.o libavutil/tx_int32.o libavutil/float_dsp.o libavutil/crc.o: CFLAGS += -O3
 END
+# A name it doesn't know is only a warning, and then that format would quietly be missing.
+if grep "did not match anything" "$work/ffmpeg.log" >&2; then exit 1; fi
 make -sj"$jobs" ffmpeg >> "$work/ffmpeg.log" 2>&1
 strip -rSTx ffmpeg
 codesign --force --sign - ffmpeg 2>> "$work/ffmpeg.log"

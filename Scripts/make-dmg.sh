@@ -19,7 +19,7 @@ trap finish EXIT
 retry() { "$@" || { sleep 4; "$@"; } || { sleep 10; "$@"; }; }
 
 python3 -m venv "$work/tools"
-"$work/tools/bin/pip" install --quiet --disable-pip-version-check ds_store mac_alias
+"$work/tools/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --requirement "$root/Scripts/requirements/dmg.txt"
 
 mkdir "$work/contents"
 ditto "$app" "$work/contents/Swirl.app"
