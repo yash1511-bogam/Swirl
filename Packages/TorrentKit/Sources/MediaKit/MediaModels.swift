@@ -24,6 +24,20 @@ public enum AudioFormat: String, Codable, Sendable, CaseIterable, Identifiable {
   }
 }
 
+extension MediaOptions {
+  /// The kinds of files that conversions make, from the last step to the first.
+  var conversions: [String] {
+    guard kind == .audio else { return videoFormat == .original ? [] : [videoFormat.rawValue] }
+    switch audioFormat {
+    case .alac: return ["m4a"]
+    case .aac: return ["aac", "m4a"]
+    case .vorbis: return ["ogg"]
+    case .original: return ["opus", "ogg", "mp3", "flac", "wav", "aac", "m4a"]
+    default: return [audioFormat.rawValue]
+    }
+  }
+}
+
 /// What to download and how to save it.
 public struct MediaOptions: Codable, Sendable, Hashable {
   public var kind: MediaKind = .video

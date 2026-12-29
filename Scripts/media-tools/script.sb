@@ -1,0 +1,9 @@
+(version 1)
+(deny default)
+(import "system.sb")
+; macOS keeps its own tools in another place than their address says.
+(allow process-exec file-read* (literal (param "TOOL")) (literal (string-append "/System/Cryptexes/OS" (param "TOOL")))
+  (literal (string-append "/System/Volumes/Preboot/Cryptexes/OS" (param "TOOL"))))
+(allow dynamic-code-generation)
+(allow file-read-metadata)
+(allow file-read* (subpath (param "HERE")) (literal (param "SCRIPT")))

@@ -1,0 +1,22 @@
+(version 1)
+(deny default)
+(import "system.sb")
+(allow process-exec (literal (param "TOOL")))
+(allow signal (target self))
+(allow file-read-metadata)
+(allow file-read* (literal (param "TOOL")))
+(allow file-read* file-write* (subpath (param "FOLDER")))
+
+; The Mac's own video and audio encoders and decoders.
+(allow mach-lookup (global-name-prefix "com.apple.coremedia.video") (global-name "com.apple.audio.AudioComponentRegistrar"))
+(allow iokit-open (iokit-user-client-class
+  "IOSurfaceRootUserClient" "IOSurfaceAcceleratorClient" "AGXDeviceUserClient" "AppleAVDUserClient" "AppleJPEGDriverUserClient"))
+
+(define address (param "ADDRESS"))
+(cond
+  ((equal? address "web")
+    (system-network)
+    (allow network-outbound (remote ip "*:*") (literal "/private/var/run/mDNSResponder"))
+    (allow mach-lookup (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent") (global-name "com.apple.SecurityServer")))
+  ((not (equal? address "none"))
+    (allow network-outbound (remote ip address))))

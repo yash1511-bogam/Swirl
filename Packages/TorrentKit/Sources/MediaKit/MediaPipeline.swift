@@ -22,7 +22,7 @@ struct MediaPipeline: Equatable {
       var ext: String?
       var vcodec: String?
       var acodec: String?
-      var filesize: Int64?
+      var filesize: Double?
     }
     var title: String?
     var uploader: String?
@@ -31,7 +31,7 @@ struct MediaPipeline: Equatable {
     var ext: String?
     var vcodec: String?
     var acodec: String?
-    var filesize: Int64?
+    var filesize: Double?
     var duration: Double?
     var requested_formats: [Format]?
 
@@ -129,12 +129,12 @@ struct MediaPipeline: Equatable {
       }
       arguments = ["-map", "0:a:0", "-vn"] + arguments
     }
-    if arguments.isEmpty { size = parts[0].filesize } else if ext == "wav" {
+    if arguments.isEmpty { size = Int64(claimed: parts[0].filesize) } else if ext == "wav" {
       // Its title would come after the sound, where some players take it for noise.
       conversion = ["-map_metadata", "-1", "-fflags", "+bitexact"] + arguments
     } else {
       // Normally filled in at the end, when the start can't be changed anymore.
-      if ["mkv", "webm", "mka"].contains(ext), let duration = selection.duration, duration > 0 {
+      if ["mkv", "webm", "mka"].contains(ext), let duration = selection.duration, duration > 0, duration < 1e9 {
         let whole = Int(duration)
         arguments += ["-metadata:s", String(format: "DURATION=%02d:%02d:%06.3f", whole / 3600, whole / 60 % 60, duration - Double(whole / 60 * 60))]
       }
@@ -160,6 +160,7 @@ final class ProcessChain: Sendable {
   struct Step: Sendable {
     var tool: URL
     var arguments: [String]
+    var environment: [String: String]
   }
 
   private struct State {
@@ -173,7 +174,6 @@ final class ProcessChain: Sendable {
 
   let output: FileHandle
   private let state = Mutex(State())
-  private let environment: [String: String]
   private let folder: URL
 
   /// - Parameters:
@@ -181,8 +181,7 @@ final class ProcessChain: Sendable {
   ///   - join: Reads what the sources make, as "pipe:3" and "pipe:4". Without it, there's just one source.
   ///   - folder: Where the programs run.
   ///   - line: Called with each line the sources write about their progress.
-  init(sources: [Step], join: Step?, environment: [String: String], folder: URL, line: @escaping @Sendable (String) -> Void) throws {
-    self.environment = environment
+  init(sources: [Step], join: Step?, folder: URL, line: @escaping @Sendable (String) -> Void) throws {
     self.folder = folder
     var last: [Int32] = [0, 0]
     guard pipe(&last) == 0 else { throw MediaError.other(String(cString: strerror(errno))) }
@@ -219,7 +218,7 @@ final class ProcessChain: Sendable {
     defer { close(errors[1]) }
     let child: ProcessChild
     do {
-      child = try ProcessChild(step, inputs: inputs, output: output, errors: errors[1], environment: environment, folder: folder)
+      child = try ProcessChild(step, inputs: inputs, output: output, errors: errors[1], environment: step.environment, folder: folder)
     } catch {
       close(errors[0])
       throw error

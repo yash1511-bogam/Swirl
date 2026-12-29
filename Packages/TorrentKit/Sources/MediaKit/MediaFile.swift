@@ -16,10 +16,10 @@ public enum MediaFile {
     for item in (try? await asset.load(.commonMetadata)) ?? [] where item.commonKey == .commonKeyArtist { info.author = try? await item.load(.stringValue) }
     guard let picture = pictures.first, let (size, rate, formats) = try? await picture.load(.naturalSize, .nominalFrameRate, .formatDescriptions) else { return info }
     // Films from a phone are often upright. They're called by their shorter side, like others.
-    let height = Int(min(abs(size.width), abs(size.height)).rounded())
+    let height = Int(min(abs(size.width), abs(size.height), 100_000).rounded())
     if height >= 100 {
       let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
-      info.qualities = [.init(height: height, fps: rate >= 1 ? Int(rate.rounded()) : nil, bytes: bytes)]
+      info.qualities = [.init(height: height, fps: rate >= 1 && rate < 10_000 ? Int(rate.rounded()) : nil, bytes: bytes)]
     }
     if formats.contains(where: { $0.mediaSubType == .h264 }) { info.compatibleHeight = height }
     return info

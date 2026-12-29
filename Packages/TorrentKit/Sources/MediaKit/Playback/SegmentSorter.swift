@@ -107,9 +107,9 @@ struct SegmentSorter {
       guard let header = inside(data, track, "tkhd").first, let media = inside(data, track, "mdia").first, let times = inside(data, media, "mdhd").first,
         let handler = inside(data, media, "hdlr").first
       else { continue }
-      let isPicture = String(decoding: data[handler.lowerBound + 8..<handler.lowerBound + 12], as: UTF8.self) == "vide"
-      let id = integer(data, header.lowerBound + (data[header.lowerBound] == 1 ? 20 : 12))
-      let scale = integer(data, times.lowerBound + (data[times.lowerBound] == 1 ? 20 : 12))
+      let isPicture = integer(data, handler.lowerBound + 8) == 0x7669_6465  // "vide"
+      let id = integer(data, header.lowerBound + (integer(data, header.lowerBound, 1) == 1 ? 20 : 12))
+      let scale = integer(data, times.lowerBound + (integer(data, times.lowerBound, 1) == 1 ? 20 : 12))
       guard scale > 0, isPicture || result == nil else { continue }
       let defaults = inside(data, movie, "mvex").first.map { inside(data, $0, "trex") }?.first { integer(data, $0.lowerBound + 4) == id }
       result = (id, Double(scale), defaults.map { integer(data, $0.lowerBound + 20) } ?? 0)
@@ -131,7 +131,7 @@ struct SegmentSorter {
         let skipped = (given & 0x1 != 0 ? 8 : 0) + (given & 0x2 != 0 ? 4 : 0) + (given & 0x8 != 0 ? 4 : 0) + (given & 0x10 != 0 ? 4 : 0)
         flags = integer(data, header.lowerBound + 8 + skipped)
       }
-      let time = data[start.lowerBound] == 1 ? integer(data, start.lowerBound + 4, 8) : integer(data, start.lowerBound + 4)
+      let time = integer(data, start.lowerBound, 1) == 1 ? integer(data, start.lowerBound + 4, 8) : integer(data, start.lowerBound + 4)
       let fields = integer(data, run.lowerBound) & 0xFF_FFFF
       var position = run.lowerBound + 8 + (fields & 0x1 != 0 ? 4 : 0)
       let hasOwn = fields & 0x4 != 0
@@ -145,7 +145,7 @@ struct SegmentSorter {
         position += 4
       }
       let shift = fields & 0x800 != 0 ? Int(Int32(truncatingIfNeeded: integer(data, position))) : 0
-      return (Double(time + shift) / clock.scale, flags & 0x1_0000 == 0)
+      return ((Double(time) + Double(shift)) / clock.scale, flags & 0x1_0000 == 0)
     }
     return nil
   }

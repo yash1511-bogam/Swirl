@@ -25,7 +25,8 @@ public struct MediaShape: Codable, Sendable, Equatable {
   init(description: String) {
     for line in description.split(whereSeparator: \.isNewline) {
       if duration == nil, let match = line.firstMatch(of: /^\s*Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/) {
-        duration = (Double(match.1) ?? 0) * 3600 + (Double(match.2) ?? 0) * 60 + (Double(match.3) ?? 0)
+        let length = (Double(match.1) ?? 0) * 3600 + (Double(match.2) ?? 0) * 60 + (Double(match.3) ?? 0)
+        if Self.isLength(length) { duration = length }
       }
       guard let match = line.firstMatch(of: /^\s*Stream #0:(\d+)[^ ]*: (Video|Audio): ([A-Za-z0-9_]+)(.*)$/), let index = Int(match.1) else { continue }
       let rest = String(match.4)
@@ -36,6 +37,19 @@ public struct MediaShape: Codable, Sendable, Equatable {
       }
     }
   }
+
+  /// Whether something can be this long, in seconds. Files can claim any length, and it's cut into parts of a few seconds.
+  static func isLength(_ seconds: Double) -> Bool { seconds > 0 && seconds < 60 * 24 * 60 * 60 }
+
+  /// Kinds of files that hold films and songs. Left out are lists that lead to other files, which the player never needs.
+  static let formats = [
+    "matroska,webm", "mov,mp4,m4a,3gp,3g2,mj2", "avi", "asf", "asf_o", "flv", "live_flv", "mpegts", "mpeg", "mpegvideo", "m4v", "h264", "hevc", "av1", "obu",
+    "ivf", "vc1", "ogg", "mp3", "aac", "ac3", "eac3", "dts", "dtshd", "truehd", "flac", "wav", "w64", "aiff", "caf", "au", "amr", "ape", "tta", "wv", "tak", "mpc",
+    "mpc8", "rm", "dv", "mjpeg", "mxf", "nut", "gif", "xwma",
+  ].joined(separator: ",")
+
+  /// What FFmpeg may open for the player: something that the app itself serves, and nothing that this leads to.
+  static let input = ["-protocol_whitelist", "http,tcp", "-format_whitelist", formats]
 
   var picture: Track? { pictures.first(where: \.isDefault) ?? pictures.first }
   var sound: Track? { sounds.first(where: \.isDefault) ?? sounds.first }
@@ -119,7 +133,7 @@ public struct PlaybackJob: Codable, Sendable {
     // Kept pictures begin where one can start on its own, and the sound has to begin with them.
     if plan.picture != nil, plan.pictureWork == .keep { result += ["-noaccurate_seek"] }
     if start > 0 { result += ["-ss", String(format: "%.3f", plan.pictureWork == .keep && plan.picture != nil ? start + 0.01 : start)] }
-    result += ["-copyts", "-start_at_zero", "-i", address.absoluteString, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]
+    result += MediaShape.input + ["-copyts", "-start_at_zero", "-i", address.absoluteString, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]
     if let picture = plan.picture {
       result += ["-map", "0:\(picture)"]
       switch plan.pictureWork {

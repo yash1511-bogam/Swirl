@@ -1,0 +1,9 @@
+#!/bin/sh
+# FFmpeg with just the rights its work needs. It takes apart files that come from anyone, and a mistake
+# in one of its many formats must not become a way into the Mac. See ffmpeg.sb.
+#   SWIRL_FOLDER   the only folder it may use
+#   SWIRL_ADDRESS  the only address it may connect to, or "web"
+here=$(cd "$(dirname "$0")" && pwd -P)
+folder=$([ -n "$SWIRL_FOLDER" ] && cd "$SWIRL_FOLDER" 2>/dev/null && pwd -P)
+tool="$(dirname "$here")/ffmpeg"
+exec /usr/bin/sandbox-exec -D TOOL="$tool" -D FOLDER="${folder:-/var/empty}" -D ADDRESS="${SWIRL_ADDRESS:-none}" -f "$here/ffmpeg.sb" "$tool" "$@"

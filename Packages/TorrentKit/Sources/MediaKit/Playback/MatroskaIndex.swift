@@ -25,7 +25,10 @@ struct MatroskaIndex: Sendable, Equatable {
         for seek in Self.children(start, part) where seek.id == 0x4DBB {
           let fields = Self.children(start, seek)
           guard let id = fields.first(where: { $0.id == 0x53AB }), let place = fields.first(where: { $0.id == 0x53AC }) else { continue }
-          let target = origin + Int64(Self.integer(start, place))
+          // It can say anything. No file is as large as this.
+          let distance = Self.integer(start, place)
+          guard distance < 1 << 60 else { continue }
+          let target = origin + Int64(distance)
           switch Self.integer(start, id) {
           case 0x1C53_BB6B: cues = target
           case 0x1549_A966: info = target
@@ -50,7 +53,7 @@ struct MatroskaIndex: Sendable, Equatable {
       if field.id == 0x2AD7B1 { unit = Double(Self.integer(details, field)) / 1_000_000_000 }
       if field.id == 0x4489 { duration = Self.number(details, field) }
     }
-    duration = duration.map { $0 * unit }
+    duration = duration.map { $0 * unit }.flatMap { MediaShape.isLength($0) ? $0 : nil }
 
     let (list, all) = try await Self.whole(tracks, read)
     let film = Self.children(list, all).filter { $0.id == 0xAE }.map { Self.children(list, $0) }.first { track in
@@ -65,7 +68,8 @@ struct MatroskaIndex: Sendable, Equatable {
       let isFilm = fields.contains { place in
         place.id == 0xB7 && Self.children(points, place).contains { $0.id == 0xF7 && Self.integer(points, $0) == number }
       }
-      if isFilm { keyframes.append(Double(Self.integer(points, time)) * unit) }
+      let moment = Double(Self.integer(points, time)) * unit
+      if isFilm, moment == 0 || MediaShape.isLength(moment) { keyframes.append(moment) }
     }
     keyframes = Set(keyframes).sorted()
     guard keyframes.count > 1 else { return nil }

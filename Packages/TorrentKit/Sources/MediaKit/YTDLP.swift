@@ -1,5 +1,14 @@
 import Foundation
 
+extension Int64 {
+  /// Sizes and speeds come from sites, which can claim anything. Nothing is a million gigabytes large, and what's below that can
+  /// be added up safely.
+  init?(claimed value: Double?) {
+    guard let value, value >= 0, value < 1e15 else { return nil }
+    self.init(value)
+  }
+}
+
 /// yt-dlp's command line and output.
 public enum YTDLP {
   /// Only web addresses: yt-dlp also accepts search terms and local files, which this app doesn't.
@@ -18,7 +27,7 @@ public enum YTDLP {
   static func common(tools: MediaTools, cache: URL) -> [String] {
     [
       "--ignore-config", "--no-plugin-dirs", "--no-update", "--color", "never", "--no-js-runtimes", "--js-runtimes",
-      "quickjs:" + tools.javaScript.path, "--ffmpeg-location", tools.ffmpeg.path, "--cache-dir", cache.path,
+      "quickjs:" + tools.javaScript.path, "--ffmpeg-location", tools.safeFFmpeg.path, "--cache-dir", cache.path,
       "--socket-timeout", "20",
     ]
   }
@@ -132,7 +141,7 @@ public enum YTDLP {
     }
     var info = MediaInfo(title: raw.title ?? raw.id ?? "")
     info.author = raw.uploader ?? raw.channel
-    info.duration = raw.duration
+    info.duration = raw.duration.flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil }
     info.thumbnail = raw.thumbnail ?? raw.thumbnails?.last?.url ?? raw.entries?.lazy.compactMap { $0?.thumbnail ?? $0?.thumbnails?.last?.url }.first
     info.isLive = raw.live_status == "is_live" || raw.live_status == "is_upcoming"
 
@@ -152,9 +161,9 @@ public enum YTDLP {
     let sound = formats.filter(\.isAudioOnly).compactMap(\.bytes).max() ?? 0
     var best: [Int: MediaInfo.Quality] = [:]
     for format in videos {
-      guard let height = format.height, height >= 100 else { continue }
+      guard let height = format.height, (100...100_000).contains(height) else { continue }
       var quality = best[height] ?? .init(height: height)
-      if let fps = format.fps, fps >= 1 { quality.fps = max(quality.fps ?? 0, Int(fps.rounded())) }
+      if let fps = format.fps, fps >= 1, fps < 10_000 { quality.fps = max(quality.fps ?? 0, Int(fps.rounded())) }
       if let bytes = format.bytes { quality.bytes = max(quality.bytes ?? 0, bytes + (format.acodec == "none" ? sound : 0)) }
       best[height] = quality
       if format.isH264 { info.compatibleHeight = max(info.compatibleHeight ?? 0, height) }
@@ -199,7 +208,7 @@ public enum YTDLP {
       var vcodec: String?
       var acodec: String?
       var resolution: String?
-      var filesize: Int64?
+      var filesize: Double?
       var filesize_approx: Double?
       var url: String?
       var manifest_url: String?
@@ -209,7 +218,7 @@ public enum YTDLP {
       var isHLS: Bool { `protocol`?.hasPrefix("m3u8") == true }
       /// Not split into the separate fragments DASH players expect.
       var isPlainFile: Bool { `protocol`?.hasPrefix("http") == true && container?.contains("dash") != true }
-      var bytes: Int64? { filesize ?? filesize_approx.map { Int64($0) } }
+      var bytes: Int64? { Int64(claimed: filesize ?? filesize_approx) }
       var isAudioOnly: Bool {
         guard height == nil else { return false }
         return vcodec == "none" || resolution == "audio only" || ["m4a", "mp3", "aac", "opus", "ogg", "flac", "wav"].contains(ext)
@@ -277,7 +286,7 @@ struct OutputParser {
 
   mutating func parse(_ line: String) -> Update? {
     if line.hasPrefix(Self.total) {
-      expected = Double(line.dropFirst(Self.total.count)).map { Int64($0) }
+      expected = Int64(claimed: Double(line.dropFirst(Self.total.count)))
       return nil
     }
     if line.hasPrefix(Self.processing) {
@@ -288,9 +297,9 @@ struct OutputParser {
     guard line.hasPrefix(Self.progress) else { return nil }
     let fields = line.dropFirst(Self.progress.count).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
     guard fields.count == 6 else { return nil }
-    let received = Int64(Double(fields[1]) ?? 0)
-    let partTotal = Double(fields[2]).map { Int64($0) }
-    let speed = Double(fields[3]) ?? 0
+    let received = Int64(claimed: Double(fields[1])) ?? 0
+    let partTotal = Int64(claimed: Double(fields[2]))
+    let speed = Int64(claimed: Double(fields[3])).map(Double.init) ?? 0
     let format = fields[5]
     let earlier = arrived.filter { $0.key != format }.values.reduce(0, +)
     arrived[format] = received

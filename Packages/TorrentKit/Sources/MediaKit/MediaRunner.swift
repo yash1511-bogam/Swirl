@@ -136,6 +136,30 @@ public actor MediaRunner {
 
   public var isBusy: Bool { !running.isEmpty || !chains.isEmpty }
 
+  /// What FFmpeg may do on a Mac, where it runs outside the app's sandbox.
+  private enum Rights {
+    /// Read and write what it's handed, and nothing else.
+    case none
+    /// Fetch things from the web, as yt-dlp asks it to, and save them in a folder.
+    case web(URL?)
+    /// Read a file that the app serves.
+    case local(URL)
+  }
+
+  private func environment(_ rights: Rights) -> [String: String] {
+    var values = environment
+    #if os(macOS)
+    switch rights {
+    case .none: break
+    case .web(let folder):
+      values["SWIRL_ADDRESS"] = "web"
+      values["SWIRL_FOLDER"] = folder?.path
+    case .local(let url): values["SWIRL_ADDRESS"] = "localhost:\(url.port ?? 80)"
+    }
+    #endif
+    return values
+  }
+
   private var environment: [String: String] {
     var values = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "PYTHONUTF8": "1"]
     #if os(Android)
@@ -161,7 +185,7 @@ public actor MediaRunner {
     let all = YTDLP.common(tools: tools, cache: cache) + arguments
     func run() async throws -> Command.Result {
       let ytdlp = try await tools.ytdlp()
-      return try await Command.start(ytdlp.tool, ytdlp.arguments + all, environment: environment, folder: folder, handle: handle, line: line)
+      return try await Command.start(ytdlp.tool, ytdlp.arguments + all, environment: environment(.web(folder)), folder: folder, handle: handle, line: line)
     }
     var result = try await run()
     if result.status != 0, !handle.wasCancelled, case .other = YTDLP.error(from: result.errors), await tools.updateAfterFailure() {
@@ -212,6 +236,7 @@ public actor MediaRunner {
     let handle = begin(id)
     defer { if running[id] === handle { running[id] = nil } }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    Self.removeUnfinishedConversion(in: folder, job)
 
     let output = OutputReader { update in
       switch update {
@@ -269,7 +294,7 @@ public actor MediaRunner {
     let output = OutputReader { update in
       if case .progress(let progress) = update { events(.downloading(id: id, progress)) }
     }
-    let total = selection.parts.compactMap(\.filesize).reduce(0, +)
+    let total = selection.parts.compactMap { Int64(claimed: $0.filesize) }.reduce(0, +)
     if total > 0 { output.read(OutputParser.total + "\(total)") }
     let common = YTDLP.common(tools: tools, cache: cache) + YTDLP.progressArguments(job)
     let ytdlp = try await tools.ytdlp()
@@ -283,17 +308,18 @@ public actor MediaRunner {
     let sources = pipeline.formats.map { format in
       ProcessChain.Step(
         tool: ytdlp.tool,
-        arguments: ytdlp.arguments + common + fragments + ["--format", format, "--output", "-", "--load-info-json", details.path])
+        arguments: ytdlp.arguments + common + fragments + ["--format", format, "--output", "-", "--load-info-json", details.path],
+        environment: environment(.web(nil)))
     }
     let join = pipeline.conversion.map { conversion in
       ProcessChain.Step(
-        tool: tools.ffmpeg,
+        tool: tools.safeFFmpeg,
         arguments: ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] + pipeline.formats.indices.flatMap { ["-i", "pipe:\(3 + $0)"] }
-          + conversion + ["pipe:1"])
+          + conversion + ["pipe:1"], environment: environment(.none))
     }
     if handle.wasCancelled { throw MediaError.cancelled }
     let chain = try ProcessChain(
-      sources: sources, join: join, environment: environment, folder: FileManager.default.temporaryDirectory, line: { output.read($0) })
+      sources: sources, join: join, folder: FileManager.default.temporaryDirectory, line: { output.read($0) })
     chains[id] = chain
     return (chain.output, pipeline.name, pipeline.size)
   }
@@ -341,7 +367,7 @@ public actor MediaRunner {
     guard let url = URL(string: address), url.scheme == "http", url.host() == "127.0.0.1" else { throw MediaError.invalidURL }
     // It says so and then complains that there's nothing to do.
     let result = try await Command.start(
-      tools.ffmpeg, ["-hide_banner", "-nostdin", "-i", url.absoluteString], environment: environment, folder: nil, handle: nil, line: nil)
+      tools.safeFFmpeg, ["-hide_banner", "-nostdin"] + MediaShape.input + ["-i", url.absoluteString], environment: environment(.local(url)), folder: nil, handle: nil, line: nil)
     let shape = MediaShape(description: result.errors)
     guard shape.picture != nil || shape.sound != nil else { throw MediaError.notMedia }
     return shape
@@ -351,9 +377,9 @@ public actor MediaRunner {
   public func play(_ job: PlaybackJob) throws -> FileHandle {
     guard job.isLocal else { throw MediaError.invalidURL }
     let process = Process(), output = Pipe(), id = job.id
-    process.executableURL = tools.ffmpeg
+    process.executableURL = tools.safeFFmpeg
     process.arguments = job.arguments
-    process.environment = environment
+    process.environment = environment(.local(job.address))
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
@@ -385,6 +411,39 @@ public actor MediaRunner {
   private func folder(for id: String) throws -> URL {
     guard let uuid = UUID(uuidString: id) else { throw MediaError.other("Invalid download.") }
     return downloads.appending(path: uuid.uuidString)
+  }
+
+  /// Removes folders of downloads that aren't on the list anymore, such as when the app was closed right after removing one.
+  public func keepOnly(_ ids: Set<String>) {
+    let known = Set(ids.compactMap { UUID(uuidString: $0)?.uuidString })
+    for item in (try? FileManager.default.contentsOfDirectory(at: downloads, includingPropertiesForKeys: nil)) ?? []
+    where !known.contains(item.lastPathComponent) && running[item.lastPathComponent] == nil { try? FileManager.default.removeItem(at: item) }
+  }
+
+  /// A conversion that was cut off, by a pause or a crash, leaves the beginning of its file under the final name, and yt-dlp would
+  /// take that for the whole one. It only deletes what it converts from once that's complete, so if both are there, it isn't.
+  static func removeUnfinishedConversion(in folder: URL, _ job: MediaJob) {
+    let others: Set = ["jpg", "jpeg", "png", "webp", "gif", "vtt", "srt", "ass", "ttml", "json", "description", "part", "ytdl", "temp", ""]
+    let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+      .filter { !others.contains($0.pathExtension.lowercased()) && !$0.lastPathComponent.contains(".part-") }
+    // When the kind stays the same, it puts the first file aside under this name.
+    for file in files {
+      let name = file.deletingPathExtension()
+      guard name.pathExtension == "orig" else { continue }
+      let original = name.deletingPathExtension().appendingPathExtension(file.pathExtension)
+      try? FileManager.default.removeItem(at: original)
+      try? FileManager.default.moveItem(at: file, to: original)
+      return
+    }
+    // From the last step to the first: only the one it was working on isn't complete.
+    for kind in job.options.conversions {
+      for file in files where file.pathExtension == kind {
+        let name = file.deletingPathExtension().lastPathComponent
+        guard files.contains(where: { $0 != file && $0.deletingPathExtension().lastPathComponent == name }) else { continue }
+        try? FileManager.default.removeItem(at: file)
+        return
+      }
+    }
   }
 
   /// What a failed conversion leaves behind. yt-dlp would take it for the finished file the next time.

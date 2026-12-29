@@ -25,10 +25,18 @@ public actor MediaTools {
   nonisolated let bundled: URL
   #if os(Android)
   nonisolated var ffmpeg: URL { bundled.appending(path: "libffmpeg.so") }
+  /// Every app has its own rights there, and this is a program that the app started.
+  nonisolated var safeFFmpeg: URL { ffmpeg }
   nonisolated var javaScript: URL { bundled.appending(path: "libqjs.so") }
   private nonisolated var included: URL { bundled.appending(path: "libytdlp.so") }
   #else
   nonisolated var ffmpeg: URL { bundled.appending(path: "ffmpeg") }
+  #if os(macOS)
+  /// Starts it with only the rights it's given: see Scripts/media-tools/ffmpeg.
+  nonisolated var safeFFmpeg: URL { bundled.appending(path: "js/ffmpeg") }
+  #else
+  nonisolated var safeFFmpeg: URL { ffmpeg }
+  #endif
   nonisolated var javaScript: URL { bundled.appending(path: "js/qjs") }
   private nonisolated var included: URL { bundled.appending(path: "yt-dlp/yt-dlp_macos") }
   #endif

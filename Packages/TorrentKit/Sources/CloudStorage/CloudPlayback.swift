@@ -258,8 +258,10 @@ enum MP4 {
     while position + 8 <= range.upperBound {
       var size = integer(data, position), header = 8
       if size == 1 { (size, header) = (integer(data, position + 8, bytes: 8), 16) }
-      guard size >= header else { break }
-      result.append((type(data, position), position + header..<min(position + size, range.upperBound), position + size))
+      // Sizes are only claims, and can be too large to add.
+      let (end, overflow) = position.addingReportingOverflow(size)
+      guard size >= header, !overflow, position + header <= range.upperBound else { break }
+      result.append((type(data, position), position + header..<min(end, range.upperBound), end))
       position += size
     }
     return result
@@ -295,6 +297,7 @@ enum MP4 {
       }
     }
     guard fragments.count > 1, zip(fragments, fragments.dropFirst()).allSatisfy({ $0.offset < $1.offset && $0.time <= $1.time }),
+      fragments[0].offset >= 0, fragments[0].time >= 0, fragments.last!.time < 1e9,
       fragments.last!.offset < end
     else { return nil }
 

@@ -37,8 +37,8 @@ tools="$work/tools"
 mkdir -p "$tools/js"
 install -m 755 "$root/Vendor/FFmpeg/ffmpeg" "$tools/ffmpeg"
 install -m 755 "$work/quickjs" "$tools/quickjs"
-install -m 755 "$root/Scripts/media-tools/qjs" "$tools/js/qjs"
-install -m 644 "$root/Scripts/media-tools/console.js" "$tools/js/console.js"
+install -m 755 "$root"/Scripts/media-tools/{qjs,ffmpeg} "$tools/js/"
+install -m 644 "$root"/Scripts/media-tools/{console.js,script.sb,ffmpeg.sb} "$tools/js/"
 
 # Keep only Apple silicon code, and one copy of Python: the archive repeats it where links belong.
 # This uses lipo because "ditto --arch" keeps the Intel code on some versions of macOS.
