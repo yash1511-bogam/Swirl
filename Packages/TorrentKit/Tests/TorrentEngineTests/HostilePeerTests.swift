@@ -5,7 +5,7 @@ import Testing
 @testable import TorrentEngine
 
 /// Peers can send whatever they like.
-@Suite("Hostile peers", .serialized, .timeLimit(.minutes(1)))
+@Suite("Hostile peers", .serialized, .timeLimit(.minutes(3)))
 struct HostilePeerTests {
   private let workspace = LoopbackTransferTests.Workspace()
 

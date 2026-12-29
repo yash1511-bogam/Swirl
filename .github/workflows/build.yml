@@ -1,6 +1,7 @@
 # Tests Swirl, builds it for the Mac, for iPhone and iPad, and for Android, and publishes all three together
 # under Releases, for every push to main. The three are built beside each other and get the same version
-# number: see Scripts/version.sh. Nothing is published unless all of them succeed.
+# number: see Scripts/version.sh. Nothing is published unless all of them succeed: the first one that fails stops
+# the whole run.
 #
 # Intel Macs aren't supported: the project only builds arm64, and the packaging script fails if any Intel
 # code is left.
@@ -42,8 +43,14 @@ jobs:
     # An Apple silicon Mac. The project format and the macOS 27.3 SDK need a recent Xcode 27.
     runs-on: xcode-27
     timeout-minutes: 45
+    # To stop the run. Only the last step gets to use it.
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Choose the newest Xcode
         id: xcode
@@ -153,12 +160,28 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # One app that fails stops the others, too: nothing is released without all three.
+      - name: Stop the other builds
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS --retry 3 -o /dev/null -w 'Asked to stop: %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
   ios:
     name: iPhone and iPad
     runs-on: xcode-27
     timeout-minutes: 60
+    # To stop the run. Only the last step gets to use it.
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
       - name: Choose the newest Xcode that has its iOS
@@ -225,17 +248,33 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # One app that fails stops the others, too: nothing is released without all three.
+      - name: Stop the other builds
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS --retry 3 -o /dev/null -w 'Asked to stop: %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
   android:
     name: Android
     # The same Mac as for the others, so that it builds just like it does on a developer's.
     runs-on: xcode-27
     timeout-minutes: 75
+    # To stop the run. Only the last step gets to use it.
+    permissions:
+      contents: read
+      actions: write
     env:
       # The machine's own settings are for an older one.
       ANDROID_NDK_HOME: /Users/runner/Library/Android/ndk/android-ndk-r30
       ANDROID_NDK_ROOT: /Users/runner/Library/Android/ndk/android-ndk-r30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Everything in the app that isn't Kotlin: the engine, Python with yt-dlp, and FFmpeg. As long as nothing it's made of changes, the
       # next steps have nothing to do, and the tools for it, 3 GB, don't have to be downloaded either.
@@ -348,6 +387,16 @@ jobs:
           path: ${{ runner.temp }}/release
           if-no-files-found: error
           retention-days: 3
+
+      # One app that fails stops the others, too: nothing is released without all three.
+      - name: Stop the other builds
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS --retry 3 -o /dev/null -w 'Asked to stop: %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
 
   release:
     name: Release

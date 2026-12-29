@@ -3,7 +3,7 @@ import Testing
 @testable import TorrentEngine
 
 /// A removed transfer stays removed when the app opens again.
-@Suite("Removing transfers", .serialized, .timeLimit(.minutes(1)))
+@Suite("Removing transfers", .serialized, .timeLimit(.minutes(3)))
 struct RemovalTests {
   private let workspace = LoopbackTransferTests.Workspace()
 

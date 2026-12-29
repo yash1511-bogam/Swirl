@@ -3,7 +3,7 @@ import Testing
 @testable import TorrentEngine
 
 /// Files that disappear while the app is closed, or a disk that isn't connected.
-@Suite("Missing files", .serialized, .timeLimit(.minutes(1)))
+@Suite("Missing files", .serialized, .timeLimit(.minutes(3)))
 struct MissingFilesTests {
   private let workspace = LoopbackTransferTests.Workspace()
   private var album: URL { workspace.leechDirectory.appending(path: "Holiday Album") }

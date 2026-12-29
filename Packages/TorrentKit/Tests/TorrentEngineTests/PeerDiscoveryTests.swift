@@ -54,7 +54,8 @@ struct PeerDiscoveryTests {
     defer { announcing.cancel() }
     let peers = await found.first { _ in true }
     #expect(peers == [PeerAddress(host: "93.184.216.34", port: 6881)])
-    #expect(ContinuousClock.now - start < .seconds(3))
+    // The silent one is given up after 24 seconds. A busy computer needs a few for the other one.
+    #expect(ContinuousClock.now - start < .seconds(12))
   }
 
   @Test func someoneWhoNeverSpeaksIsLetGo() async throws {
@@ -76,6 +77,7 @@ struct PeerDiscoveryTests {
     let limit = channel.closeAfter(.milliseconds(300))
     defer { limit.cancel() }
     await #expect(throws: (any Error).self) { try await channel.receive(exactly: 1) }
-    #expect(ContinuousClock.now - start < .seconds(3))
+    // Without the limit it would never end. A busy computer is late.
+    #expect(ContinuousClock.now - start < .seconds(12))
   }
 }

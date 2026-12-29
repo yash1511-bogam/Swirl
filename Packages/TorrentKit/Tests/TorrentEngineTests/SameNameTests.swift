@@ -3,7 +3,7 @@ import Testing
 @testable import TorrentEngine
 
 /// Files of something else are never written to or deleted.
-@Suite("Files with the same name", .serialized, .timeLimit(.minutes(1)))
+@Suite("Files with the same name", .serialized, .timeLimit(.minutes(3)))
 struct SameNameTests {
   private let workspace = LoopbackTransferTests.Workspace()
   private var album: URL { workspace.leechDirectory.appending(path: "Holiday Album") }

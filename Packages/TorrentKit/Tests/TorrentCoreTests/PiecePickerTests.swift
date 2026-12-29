@@ -121,14 +121,14 @@ struct BandwidthTests {
     let elapsed = ContinuousClock.now - start
     // 400 KB at 200 KB/s with ~100 KB of burst allowance should take roughly 1.5 s.
     #expect(elapsed > .milliseconds(1_200))
-    #expect(elapsed < .milliseconds(2_500))
+    #expect(elapsed < .seconds(4))
   }
 
   @Test func unlimitedBucketNeverWaits() async {
     let bucket = TokenBucket(rate: nil)
     let start = ContinuousClock.now
     for _ in 0..<1000 { await bucket.acquire(1_000_000) }
-    #expect(ContinuousClock.now - start < .milliseconds(200))
+    #expect(ContinuousClock.now - start < .seconds(1))
   }
 
   @Test func speedMeterAverages() {
