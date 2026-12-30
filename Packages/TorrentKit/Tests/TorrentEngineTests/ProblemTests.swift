@@ -261,10 +261,13 @@ struct ProblemTests {
     await leecher.setLimits(id, download: 100_000, upload: nil)
     await leecher.addPeer(id, address: PeerAddress(host: "127.0.0.1", port: await seeder.listeningPort))
     try await wait(leecher, id) { $0.snapshot.progress > 0.1 }
+    // A computer can take long to let go of a disk. Until it has, next to nothing arrives, so that there's still something to come.
+    await leecher.setLimits(id, download: 1000, upload: nil)
 
     try await storage.write(piece: 0, offset: 0, data: Data(repeating: 2, count: 1000))
     try disk("detach", "-force", mount.path)
     isThere = false
+    await leecher.setLimits(id, download: 100_000, upload: nil)
     let result = await storage.flush()
     #expect(result.failures > 0 && result.problem != nil)
     // It says so, and doesn't claim to have everything.
