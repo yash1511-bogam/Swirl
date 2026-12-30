@@ -70,7 +70,13 @@ final class AzureDrive: CloudDrive {
   }
 
   func read(_ item: CloudItem, range: Range<Int64>) async throws -> Data {
-    try await send("GET", item.path, headers: ["x-ms-range": "bytes=\(range.lowerBound)-\(range.upperBound - 1)"]).data
+    guard let key else { throw CloudError.invalidCredentials }
+    return try await HTTPClient.readPart(range) { response in
+      response.http.isSuccess ? nil : self.problem(response, item.path)
+    } request: {
+      try self.request(
+        "GET", item.path, query: [:], headers: ["x-ms-range": "bytes=\(range.lowerBound)-\(range.upperBound - 1)"], body: nil, key: key)
+    }
   }
 
   func write(

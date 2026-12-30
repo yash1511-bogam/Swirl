@@ -234,6 +234,8 @@ public enum SessionEvent: Sendable {
   case failed(TorrentID, name: String, message: String)
   /// The device is online again.
   case networkRestored
+  /// The list of transfers, or how far they are, couldn't be read or saved. Sent once, until saving works again.
+  case libraryFailed(message: String)
 }
 
 public struct SpeedSchedule: Sendable, Codable, Hashable {

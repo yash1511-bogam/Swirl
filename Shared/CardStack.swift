@@ -1,5 +1,64 @@
 import SwiftUI
 
+/// What a card looks like in the room there is for it. The Android app has the same one, in CardStack.kt.
+struct CardShape: Equatable {
+  var size: CGSize
+  /// The sign has one side and the words the other. Otherwise it's above them.
+  var isWide: Bool
+  /// Large enough for larger words and signs.
+  var isRoomy: Bool { isWide ? size.width >= 600 && size.height >= 300 : size.width >= 420 && size.height >= 460 }
+
+  /// - Parameter room: Without the margins, and without what looks out from the cards below.
+  static func fitting(_ room: CGSize, isLargeText: Bool = false) -> CardShape {
+    // More room across than down, such as on a tablet that lies on its side or a phone that folds, closed.
+    if !isLargeText, room.width >= 440, room.width > room.height * 1.25 {
+      let height = min(max(room.height, 150), 400)
+      return CardShape(size: CGSize(width: min(room.width, max(height * 1.8, 540)), height: height), isWide: true)
+    }
+    let width = min(room.width, 480)
+    return CardShape(size: CGSize(width: width, height: min(max(room.height, 160), max(width * 1.25, 460))), isWide: false)
+  }
+
+  /// How large the sign is, and the coloured field that it lies on. Above the words it takes what they and the controls leave, so that there's no hole
+  /// in the middle of a tall card.
+  var sign: CGFloat { min(max(isWide ? min(size.height * 0.36, field * 0.5) : field * 0.54, 48), 124) }
+  var field: CGFloat { isWide ? size.width * 0.36 : min(max(size.height - (isRoomy ? 300 : 236), size.height * 0.3), size.height * 0.5) }
+}
+
+/// Where the controls on the cards are. A finger that starts there is for them, and never moves the card.
+@MainActor
+final class CardHold {
+  nonisolated static let space = "cards"
+  fileprivate var places: [UUID: (card: Int, frame: CGRect)] = [:]
+
+  /// Fingers are wide and miss a little, so some of what's around a control counts as well.
+  fileprivate func covers(_ point: CGPoint, on card: Int) -> Bool {
+    places.values.contains { $0.card == card && $0.frame.insetBy(dx: -24, dy: -14).contains(point) }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry fileprivate var cardHold: CardHold?
+  @Entry fileprivate var cardIndex = 0
+}
+
+extension View {
+  /// For what's slid on a card, such as a switch or a track.
+  func holdsCard() -> some View { modifier(HoldsCard()) }
+}
+
+private struct HoldsCard: ViewModifier {
+  @Environment(\.cardHold) private var hold
+  @Environment(\.cardIndex) private var index
+  @State private var id = UUID()
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardHold.space)) } action: { hold?.places[id] = (index, $0) }
+      .onDisappear { hold?.places[id] = nil }
+  }
+}
+
 /// Real cards on top of each other. The one on top follows the finger, leans the way it's pulled and is thrown aside, while the ones below come up.
 /// The Android app has the same one, in CardStack.kt.
 struct CardStack<Content: View>: View {
@@ -29,6 +88,7 @@ struct CardStack<Content: View>: View {
   @State private var isSideways: Bool?
   /// A card that's held near its lower edge leans the other way.
   @State private var grip: CGFloat = 1
+  @State private var hold = CardHold()
   @Environment(\.accessibilityReduceMotion) private var isReduced
   @Environment(\.colorScheme) private var scheme
   @Environment(\.layoutDirection) private var direction
@@ -38,7 +98,7 @@ struct CardStack<Content: View>: View {
   var body: some View {
     GeometryReader { geometry in
       // Far enough that nothing of it can be seen any more, also while it leans.
-      let away = (geometry.size.width + size.width) / 2 + 48
+      let away = (geometry.size.width + size.width) / 2 + 48 + size.height * 0.12
       ZStack(alignment: .bottom) {
         // Only those that can be seen are there at all.
         let first = max(Int((place - 0.999).rounded(.down)), 0)
@@ -48,6 +108,7 @@ struct CardStack<Content: View>: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       .contentShape(.rect)
+      .coordinateSpace(.named(CardHold.space))
       .gesture(drag(away: away, height: geometry.size.height))
     }
     .frame(height: size.height + Self.room)
@@ -65,6 +126,8 @@ struct CardStack<Content: View>: View {
   private func card(_ index: Int, away: CGFloat) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     return content(index, CGFloat(place) - CGFloat(index))
+      .environment(\.cardHold, hold)
+      .environment(\.cardIndex, index)
       .frame(width: size.width, height: size.height)
       .modifier(Placed(position: place, index: CGFloat(index), away: direction == .rightToLeft ? -away : away, grip: grip, shape: shape, color: color, isDark: scheme == .dark, step: Self.step, shown: CGFloat(Self.shown)))
       .allowsHitTesting(index == top)
@@ -73,9 +136,9 @@ struct CardStack<Content: View>: View {
 
   private func drag(away: CGFloat, height: CGFloat) -> some Gesture {
     let side: CGFloat = direction == .rightToLeft ? 1 : -1
-    return DragGesture(minimumDistance: 6)
+    return DragGesture(minimumDistance: 6, coordinateSpace: .named(CardHold.space))
       .onChanged { value in
-        if isSideways == nil { isSideways = abs(value.translation.width) >= abs(value.translation.height) }
+        if isSideways == nil { isSideways = abs(value.translation.width) >= abs(value.translation.height) && !hold.covers(value.startLocation, on: top) }
         guard isSideways == true else { return }
         if start == nil {
           start = place.rounded()

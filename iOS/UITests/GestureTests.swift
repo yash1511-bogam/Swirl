@@ -34,7 +34,9 @@ final class GestureTests: XCTestCase {
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: name + ".png"))
   }
 
-  private func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+  /// Places are measured in the window. On the inner display of an iPhone Duo, touches measured in the app itself never arrive.
+  private var window: XCUIElement { app.windows.firstMatch }
+  private func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
   private func element(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
   private func card(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
   private func expect(_ element: XCUIElement, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -44,7 +46,7 @@ final class GestureTests: XCTestCase {
   /// Where something is now. An element's own coordinate would move along when it opens.
   private func middle(of element: XCUIElement) -> XCUICoordinate {
     let frame = element.frame
-    return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+    return at(frame.midX, frame.midY)
   }
 
   private func title(_ text: String) -> XCUIElement {
@@ -161,7 +163,8 @@ final class GestureTests: XCTestCase {
 
   func testCapsuleOpensTheOverview() {
     launch()
-    let capsule = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'remaining' AND label CONTAINS 'transfers'")).firstMatch
+    // What's moving all together. How many transfers that are is only there when there's room for it.
+    let capsule = app.buttons.matching(NSPredicate(format: "label CONTAINS 'remaining' AND label CONTAINS '48%'")).firstMatch
     expect(capsule, "The capsule shows what's moving")
     capsule.tap()
     expect(app.switches["Alternative Speed Limits"].firstMatch, "It opens the overview")
@@ -187,13 +190,13 @@ final class GestureTests: XCTestCase {
   // MARK: Welcome
 
   func testFlickingTheArrowStartsTheWelcome() {
-    launch("-screen", "welcome", "-film")
+    launch("-screen", "welcome", "-film", "-patient")
     sleep(3)
     picture("welcome-arrow")
     point(0.5, 0.5).press(forDuration: 0.05, thenDragTo: point(0.5, 0.75), withVelocity: 1800, thenHoldForDuration: 0)
     sleep(2)
     picture("welcome-pouring")
-    XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 30), "The film ends with Get Started")
+    XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 90), "The film ends with Get Started")
     picture("welcome-written")
     app.buttons["Get Started"].tap()
     expect(app.buttons["Continue"], "The setup follows")
@@ -226,24 +229,42 @@ final class GestureTests: XCTestCase {
     picture("setup-haptics-before")
     // The track is just above the switch: on its knob, beside it, and quickly from end to end.
     let track = haptics.frame, y = track.minY - 36
-    let slides: [(CGFloat, CGFloat, XCUIGestureVelocity)] = [(0.5, 0.95, .slow), (0.2, 0.9, .default), (0.9, 0.05, .fast), (0.05, 0.6, .fast)]
+    // Each ends at another notch than the one before.
+    let slides: [(CGFloat, CGFloat, XCUIGestureVelocity)] = [(0.5, 0.95, .slow), (0.2, 0.7, .default), (0.9, 0.05, .fast), (0.05, 0.6, .fast)]
+    let strip = CGRect(x: track.minX, y: y - 24, width: track.width, height: 48)
     for (start, end, speed) in slides {
+      let before = look(strip)
       at(track.minX + track.width * start, y).press(forDuration: 0.05, thenDragTo: at(track.minX + track.width * end, y), withVelocity: speed, thenHoldForDuration: 0.1)
       sleep(1)
       XCTAssertTrue(haptics.isHittable, "The slider moves, not the card: from \(start) to \(end)")
+      XCTAssertNotEqual(look(strip), before, "The slider follows the finger: from \(start) to \(end)")
+    }
+    // Fingers miss a little: just above the track, between it and the switch, and beside its ends.
+    for (start, end, down) in [(0.3, 0.9, -34), (0.8, 0.1, 30), (-0.03, 0.8, 0), (1.03, 0.1, 0)] as [(CGFloat, CGFloat, CGFloat)] {
+      at(track.minX + track.width * start, y + down).press(forDuration: 0.05, thenDragTo: at(track.minX + track.width * end, y + down), withVelocity: .fast, thenHoldForDuration: 0)
+      sleep(1)
+      XCTAssertTrue(haptics.isHittable, "Missing the slider a little doesn't move the card: from \(start), \(down) below it")
     }
     slide(haptics, from: 0.95, to: 0.4)
     sleep(1)
     XCTAssertTrue(haptics.isHittable, "Sliding the switch doesn't move the card")
     picture("setup-haptics-after")
     // Everywhere else the card still moves.
-    at(track.midX, y - 150).press(forDuration: 0.05, thenDragTo: at(track.maxX + 20, y - 150), withVelocity: .fast, thenHoldForDuration: 0)
+    at(track.midX, y - 90).press(forDuration: 0.05, thenDragTo: at(track.maxX + 20, y - 90), withVelocity: .fast, thenHoldForDuration: 0)
     sleep(2)
     XCTAssertFalse(haptics.isHittable, "The card itself can still be pushed away")
     picture("setup-haptics-pushed")
   }
 
-  private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+  private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+
+  /// What a part of the window looks like now, to see that something in it moved.
+  private func look(_ area: CGRect) -> Data? {
+    let image = window.screenshot().image, scale = image.size.width / max(window.frame.width, 1)
+    return UIGraphicsImageRenderer(size: area.size).image { _ in
+      image.draw(in: CGRect(x: -area.minX, y: -area.minY, width: image.size.width / scale, height: image.size.height / scale))
+    }.pngData()
+  }
 
   private func slide(_ element: XCUIElement, from start: CGFloat, to end: CGFloat) {
     let frame = element.frame

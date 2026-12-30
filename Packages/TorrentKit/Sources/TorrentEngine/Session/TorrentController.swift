@@ -14,11 +14,13 @@ struct TorrentEnvironment: Sendable {
   var configuration: @Sendable () -> SessionConfiguration
   var emit: @Sendable (SessionEvent) -> Void
   var stateChanged: @Sendable () -> Void
-  var persist: @Sendable (TorrentID, Data?, Data?, ResumeState) async -> Void
+  var persist: @Sendable (TorrentID, Data?, Data?, ResumeState) async throws -> Void
   /// Finds the place a torrent's files go to, if they aren't saved on this Mac.
   var destination: @Sendable (String) -> TorrentDestinationResult
   /// Which torrent uses which place on disk.
   var places = Places()
+  /// What transfers to cloud storage share.
+  var memory = StreamingMemory()
 }
 
 /// Keeps two torrents with the same name out of each other's files.
@@ -115,6 +117,10 @@ actor TorrentController {
   private var optimisticPeer: PeerKey?
   private var lastDHT: ContinuousClock.Instant?
   private var resumeDirty = false
+  /// The pieces that are certainly on the disk, and not only on their way there.
+  private var safeHave: Data?
+  /// How often storing data had failed when that was last dealt with.
+  private var knownSyncFailures = 0
   private var selectedFiles: Set<Int>?
 
   /// How many addresses to try at once. Most of those a swarm hands out no longer answer, so a low
@@ -146,6 +152,7 @@ actor TorrentController {
     id = infoHashes.id
     self.infoHashes = infoHashes
     self.resume = resume
+    safeHave = resume.have
     self.environment = environment
     logger = Logger(subsystem: "Swirl", category: "Torrent")
     var tiers = resume.trackers
@@ -245,6 +252,12 @@ actor TorrentController {
     if isFree, !isTrusted, await storage.hasContent { return recheck() }
     if !isFree { await moveAside(storage) }
     settled()
+  }
+
+  private func placeDecided() async -> Bool {
+    guard !hasPlace, let check = checkTask else { return true }
+    await check.value
+    return !check.isCancelled
   }
 
   private func moveAside(_ storage: DiskStorage) async {
@@ -410,6 +423,7 @@ actor TorrentController {
   func stop(announce: Bool = true) -> Stopping? {
     guard isRunning else { return nil }
     isRunning = false
+    environment.memory.leave(id)
     streamRetry?.cancel()
     streamRetry = nil
     streamNotice = nil
@@ -493,12 +507,14 @@ actor TorrentController {
     }
     guard isRunning, streamRetry == nil else { return }
     let stream = StreamingStorage(
-      info: info, destination: target, progress: resume.stream ?? StreamProgress(), renames: resume.renames, isTemporary: isTemporary
+      info: info, destination: target, progress: resume.stream ?? StreamProgress(), renames: resume.renames, memory: environment.memory,
+      isTemporary: isTemporary
     ) { [weak self] event in
       Task { await self?.streamChanged(event) }
     }
     self.stream = stream
     storage = stream
+    environment.memory.join(id)
     await stream.begin(wanted: wantedFiles)
   }
 
@@ -1415,8 +1431,9 @@ actor TorrentController {
   }
 
   func rename(to name: String) async throws {
+    guard await placeDecided() else { return }
     if let storage = storage as? DiskStorage {
-      try await storage.renameTorrent(to: name)
+      try await takePlace(named: name, for: storage) { try await storage.renameTorrent(to: name) }
       resume.folder = await storage.folder
       resume.renames = await storage.renames
       await keepPlace()
@@ -1429,18 +1446,46 @@ actor TorrentController {
   }
 
   func renameFile(_ index: Int, to name: String) async throws {
-    guard let storage else { return }
-    try await storage.renameFile(index, to: name)
+    guard await placeDecided(), let storage else { return }
+    if let disk = storage as? DiskStorage, info?.isMultiFile == false {
+      // The file is all there is, so its name is the torrent's place.
+      try await takePlace(named: name, for: disk) { try await disk.renameFile(index, to: name) }
+    } else {
+      try await storage.renameFile(index, to: name)
+    }
     resume.renames = await storage.renames
     resumeDirty = true
     saveResume()
   }
 
+  /// Reserves the new name before files are renamed, because another torrent can have it without having any files yet. If
+  /// renaming fails, the torrent keeps its old place.
+  private func takePlace(named name: String, for storage: DiskStorage, _ rename: () async throws -> Void) async throws {
+    guard let safe = PathSanitizer.component(name) else { throw StorageError.outsideRoot(name) }
+    try await takePlace(await storage.saveDirectory.appending(path: safe), for: storage, rename)
+  }
+
+  private func takePlace(_ place: URL, for storage: DiskStorage, _ change: () async throws -> Void) async throws {
+    guard environment.places.claim(place, for: id) else { throw StorageError.nameTaken(place) }
+    do { try await change() } catch {
+      _ = environment.places.claim(await storage.contentURL, for: id)
+      throw error
+    }
+  }
+
   func move(to directory: URL) async throws {
-    guard resume.destination == nil else { return }
+    guard resume.destination == nil, await placeDecided() else { return }
     let wasRunning = isRunning
     if wasRunning { stop(announce: false) }
-    try await storage?.move(to: directory)
+    if let storage = storage as? DiskStorage {
+      let old = await storage.contentURL
+      let hadFiles = FileManager.default.fileExists(atPath: old.path)
+      try await takePlace(directory.appending(path: old.lastPathComponent), for: storage) { try await storage.move(to: directory) }
+      if !hadFiles {
+        resume.needsPlace = true
+        await checkTask?.value
+      }
+    }
     resume.savePath = directory.path
     await keepPlace()
     resumeDirty = true
@@ -1686,17 +1731,42 @@ actor TorrentController {
     resume.magnetURI = currentMagnet
     resume.errorMessage = errorMessage
     let state = resume
-    let metainfo = includeMetainfo || metainfoData != nil ? metainfoData : nil
-    let id = self.id
-    let persist = environment.persist
+    let known = knownSyncFailures
     let storage = self.storage
     let stream = self.stream
     return Task {
-      // Make the verified data durable before recording it as downloaded.
-      await storage?.flush()
-      await persist(id, metainfo, nil, await Self.adding(stream, to: state))
+      await record(state, storage, stream, known)
       if thenClose { await storage?.closeAll() }
     }
+  }
+
+  /// Makes the verified data durable, and only then records it as downloaded.
+  /// - Parameter known: `knownSyncFailures` from the moment `state` was made.
+  private func record(_ state: ResumeState, _ storage: (any TorrentStorage)?, _ stream: StreamingStorage?, _ known: Int) async {
+    var state = state
+    if let result = await storage?.flush(), result.failures > known {
+      dataWasLost(result)
+      state.have = safeHave
+      state.errorMessage = errorMessage
+    } else if stream == nil {
+      safeHave = state.have
+    }
+    do { try await environment.persist(id, metainfoData, nil, await Self.adding(stream, to: state)) } catch {
+      // The session tells people. It's tried again in a few seconds.
+      resumeDirty = true
+    }
+  }
+
+  /// The system couldn't put data on the disk. It may not even keep it in memory, so checking the files again proves nothing.
+  /// Everything since the last time it worked is forgotten, and downloaded again once the person resumes the transfer.
+  private func dataWasLost(_ result: SyncResult) {
+    knownSyncFailures = max(knownSyncFailures, result.failures)
+    if let info, picker != nil {
+      let have = safeHave.flatMap { Bitfield(bytes: $0, count: info.pieceCount) } ?? Bitfield(count: info.pieceCount)
+      picker?.resetHave(have)
+      recomputeWanted()
+    }
+    fail((result.problem ?? StorageError.missingData).localizedDescription)
   }
 
   /// Records what safely arrived at a destination. Pieces waiting in memory don't count.
@@ -1717,8 +1787,7 @@ actor TorrentController {
     }
     resume.magnetURI = currentMagnet
     resume.errorMessage = errorMessage
-    await storage?.flush()
-    await environment.persist(id, metainfoData, nil, await Self.adding(stream, to: resume))
+    await record(resume, storage, stream, knownSyncFailures)
     await storage?.closeAll()
   }
 

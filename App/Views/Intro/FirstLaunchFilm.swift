@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The animation a new install opens with, drawn for any moment of it.
 ///
-/// A small gold arrow drops in and dives, the icon's colours flood in behind it, and the flood opens into a
+/// A small gold arrow drops in and waits to be thrown down, the icon's colours flood in behind it, and the flood opens into a
 /// tunnel of arrows. The last arrow has the background's own colour: it carries everything else off the
 /// screen, so the icon ends up alone. Then a pen writes the welcome.
 struct FirstLaunchFilm {
@@ -15,14 +15,22 @@ struct FirstLaunchFilm {
     var arrow: CGRect?
   }
 
+  /// Right before the first colour pours in, which is where the arrow leads to.
+  static let begins: TimeInterval = 1.5
   /// When the icon has arrived and the writing is about to begin, which is where Skip goes.
   static let arrives: TimeInterval = 8.2
   static let ends = Handwriting.ends + 0.1
+  /// The icon touches down, and then light passes over it.
+  static let lands: TimeInterval = 8.3
+  /// When the light has passed, and nothing but the writing would follow.
+  static let settles: TimeInterval = 9.8
   /// Any moment after everything has come to rest.
   static let rest = ends + 1
 
   let size: CGSize
   let isDark: Bool
+  /// Where it starts and ends instead, if it does so on a page.
+  var logo: CGRect?
 
   private typealias Tone = ArrowArtwork.Tone
   private var width: CGFloat { size.width }
@@ -30,8 +38,26 @@ struct FirstLaunchFilm {
   private var ground: Color { isDark ? Color(red: 0.02, green: 0.02, blue: 0.027) : .white }
   private var ink: Color { isDark ? .white : Color(red: 0.043, green: 0.043, blue: 0.051) }
 
-  func draw(_ context: GraphicsContext, at time: TimeInterval, handoff: Handoff? = nil) {
+  /// The gold arrow while it's thrown. See `ArrowThrow`.
+  struct Throw {
+    /// How far it is from the middle of the screen, how fast it goes, in points and points a second, and how much longer it is than usual.
+    var y: CGFloat, speed: CGFloat, stretch: CGFloat
+  }
+
+  /// - Parameter time: Nil while the arrow waits and nothing has poured in yet.
+  func draw(_ context: GraphicsContext, at time: TimeInterval?, thrown: Throw? = nil, handoff: Handoff? = nil) {
     if let handoff { return draw(context, handoff) }
+    guard let time else {
+      context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ground))
+      if let thrown { herald(context, thrown) }
+      return
+    }
+    if let logo {
+      // The page is behind it all, so nothing is painted where that can be seen.
+      if time < Self.flooded { open(context, time, logo) }
+      dive(context, time)
+      return shine(context, time)
+    }
     let screen = Path(CGRect(origin: .zero, size: size))
     context.fill(screen, with: .color(ground))
     if time < Self.flooded {
@@ -40,9 +66,7 @@ struct FirstLaunchFilm {
       // The last colour stays until the tunnel fills the screen.
       context.fill(screen, with: .color(flat(ArrowArtwork.layers[5]).color))
     }
-    #if os(macOS)
-    herald(context, time)
-    #endif  // Touch screens begin with an arrow that can be taken hold of instead.
+    if let thrown, time < Self.flooded { herald(context, thrown) }
     dive(context, time)
     shine(context, time)
     write(context, time)
@@ -70,6 +94,12 @@ struct FirstLaunchFilm {
     return (tall, CGPoint(x: width / 2, y: height * 0.34 + tall * ((Self.meeting.y - Self.top) / Self.tall - 0.5)))
   }
 
+  /// Where the icon ends up: in the middle, or in the logo's place.
+  private var home: (height: CGFloat, meeting: CGPoint) {
+    guard let logo else { return icon }
+    return (logo.height, CGPoint(x: logo.midX, y: logo.midY + logo.height * ((Self.meeting.y - Self.top) / Self.tall - 0.5)))
+  }
+
   /// A layer's colour where it's so close that its gradient can't be seen.
   private func flat(_ layer: ArrowArtwork.Layer) -> Tone { blend(layer.top, layer.bottom, 0.92) }
   private func blend(_ a: Tone, _ b: Tone, _ k: Double) -> Tone {
@@ -86,54 +116,81 @@ struct FirstLaunchFilm {
     return context
   }
 
+  /// An arrow without what a smaller one inside it hides. There are dozens of them as large as the screen in the tunnel, and painting all of
+  /// each is more than a computer can do for every picture.
+  /// - Parameters:
+  ///   - inside: How large the smaller one is, compared to this one.
+  ///   - turn: How it's turned, compared to this one.
+  ///   - lift: How far it's moved up, in the artwork's units.
+  private static func rim(_ inside: CGFloat, turn: CGFloat = 0, lift: CGFloat = 0) -> Path {
+    var path = ArrowArtwork.outline
+    path.addPath(
+      ArrowArtwork.outline,
+      transform: CGAffineTransform(translationX: meeting.x, y: meeting.y - lift).rotated(by: turn).scaledBy(x: inside, y: inside).translatedBy(x: -meeting.x, y: -meeting.y))
+    return path
+  }
+
+  /// The two parts of a shadow: how much larger than the arrow they are, how dark, and what of them looks out from under it.
+  private static let shades: [(grow: CGFloat, dark: Double, rim: Path)] = [(1.055, 0.10), (1.028, 0.16)].map { ($0.0, $0.1, rim(0.975 / $0.0, lift: 6 / $0.0)) }
+
   /// One arrow whose layers would meet at `point`. `scale` is in points for each unit of the artwork.
+  /// - Parameter hidden: The next arrow, which hides what's behind it: how large it is and how it's turned, compared to this one.
   private func arrow(
     _ context: GraphicsContext, _ colors: (top: Tone, bottom: Tone), at point: CGPoint, scale: CGFloat, stretch: CGFloat = 1,
-    turn: CGFloat = 0, opacity: CGFloat = 1, edge: Double = 0.34, edgeWidth: CGFloat = 1.6, shade: Double = 0
+    turn: CGFloat = 0, opacity: CGFloat = 1, edge: Double = 0.34, edgeWidth: CGFloat = 1.6, shade: Double = 0, hidden: (scale: CGFloat, turn: CGFloat)? = nil
   ) {
     guard scale > 0, opacity > 0 else { return }
     // A soft shade on whatever is behind it, like cut paper.
     if shade > 0 {
-      for (grow, dark) in [(1.055, 0.10), (1.028, 0.16)] {
+      for (grow, dark, rim) in Self.shades {
         let wide = scale * grow
         let shadow = place(context, CGPoint(x: point.x, y: point.y + scale * 6), CGSize(width: wide, height: wide), turn)
-        shadow.fill(ArrowArtwork.outline, with: .color(.black.opacity(dark * shade)))
+        // The arrow lies on most of it.
+        if opacity < 1 { shadow.fill(ArrowArtwork.outline, with: .color(.black.opacity(dark * shade))) } else {
+          shadow.fill(rim, with: .color(.black.opacity(dark * shade)), style: FillStyle(eoFill: true))
+        }
       }
     }
     var placed = place(context, point, CGSize(width: scale / stretch.squareRoot(), height: scale * stretch), turn)
     placed.opacity *= opacity
+    let shape = hidden.map { Self.rim($0.scale * 0.985, turn: $0.turn) } ?? ArrowArtwork.outline, style = FillStyle(eoFill: hidden != nil)
     if scale * Self.tall > height * 4 {
-      placed.fill(ArrowArtwork.outline, with: .color(blend(colors.top, colors.bottom, 0.92).color))
+      placed.fill(shape, with: .color(blend(colors.top, colors.bottom, 0.92).color), style: style)
     } else {
       placed.fill(
-        ArrowArtwork.outline,
+        shape,
         with: .linearGradient(
           Gradient(colors: [colors.top.color, colors.bottom.color]), startPoint: CGPoint(x: 0, y: Self.top),
-          endPoint: CGPoint(x: 0, y: Self.top + Self.tall)))
+          endPoint: CGPoint(x: 0, y: Self.top + Self.tall)), style: style)
     }
     if edge > 0 { placed.stroke(ArrowArtwork.outline, with: .color(.white.opacity(edge)), lineWidth: min(5, edgeWidth / scale)) }
   }
 
   // MARK: Scenes
 
-  /// One gold arrow drops in, waits a moment, and dives.
-  private func herald(_ context: GraphicsContext, _ time: TimeInterval) {
-    guard time > 0.25, time < 1.78 else { return }
-    let gold = ArrowArtwork.layers[5], tall = min(width, height) * 0.13, scale = tall / Self.tall
-    let drop = part(time, 0.25, 1.15), coil = sin(part(time, 1.12, 1.42) * .pi / 2), go = part(time, 1.40, 1.78)
-    let landed = 1 - exp(-6.5 * drop) * cos(1.5 * .pi * drop)
-    let y = mix(-tall * 1.2, height * 0.5, landed) - coil * tall * 0.34 * (1 - go) + go * go * go * (height * 0.75 + tall)
-    let speed = go * go
-    if speed > 0.02 {
+  /// The gold arrow, where a finger has it or where it was thrown.
+  private func herald(_ context: GraphicsContext, _ thrown: Throw) {
+    let gold = ArrowArtwork.layers[5], tall = Self.gold(size), scale = tall / Self.tall, y = height * 0.5 + thrown.y
+    guard y < height + tall * 3, y > -tall * 3 else { return }
+    // Its artwork is held at a point near its lower end, and it hangs by its middle.
+    let middle = CGPoint(x: width / 2, y: y + tall * ((Self.meeting.y - Self.top) / Self.tall - 0.5))
+    // It leaves a trail when it's fast.
+    let fast = min(max(abs(thrown.speed) / height - 0.7, 0) / 2.6, 1)
+    if fast > 0 {
       for ghost in stride(from: CGFloat(7), to: 0, by: -1) {
         arrow(
-          context, (gold.top, gold.bottom), at: CGPoint(x: width / 2, y: y - ghost * tall * 0.44 * speed), scale: scale * (1 - ghost * 0.03),
-          opacity: 0.16 * (1 - ghost / 8) * min(1, speed * 3), edge: 0)
+          context, (gold.top, gold.bottom), at: CGPoint(x: middle.x, y: middle.y - ghost * tall * 0.4 * fast * (thrown.speed < 0 ? -1 : 1)), scale: scale * (1 - ghost * 0.03),
+          stretch: 1 + thrown.stretch, opacity: 0.16 * (1 - ghost / 8) * fast, edge: 0)
       }
     }
-    arrow(
-      context, (gold.top, gold.bottom), at: CGPoint(x: width / 2, y: y), scale: scale, stretch: 1 - coil * 0.16 * (1 - go) + speed * 0.55)
+    // Soft light below it, in its own colour.
+    var glow = context
+    glow.addFilter(.shadow(color: gold.bottom.color.opacity(0.35), radius: tall * 0.16, y: tall * 0.09))
+    arrow(glow, (gold.top, gold.bottom), at: middle, scale: scale, stretch: 1 + thrown.stretch)
   }
+
+  /// How tall the gold arrow is.
+  static func gold(_ size: CGSize) -> CGFloat { min(max(min(size.width, size.height) * 0.18, 64), 150) }
 
   /// When each colour starts to pour in, faster and faster.
   private static let pours: [TimeInterval] = [1.52, 2.00, 2.42, 2.78, 3.08, 3.34]
@@ -142,13 +199,40 @@ struct FirstLaunchFilm {
   private func flood(_ context: GraphicsContext, _ time: TimeInterval) {
     let scale = max(width / 300, height / 390) * 2.7  // fills the screen once it has landed
     let covering = Self.pours.lastIndex { time > $0 + 1 } ?? 0
+    // The point of the first arrow is just above the screen when it starts, so that none of it is there all at once.
+    let above = -(ArrowArtwork.outline.boundingRect.maxY - Self.meeting.y + 14) * scale
     for index in covering..<Self.pours.count where time > Self.pours[index] {
       let layer = ArrowArtwork.layers[index], fallen = 1 - pow(1 - part(time, Self.pours[index], Self.pours[index] + 1), 2.6)
       arrow(
         context, (layer.top, layer.bottom),
-        at: CGPoint(x: width / 2, y: mix(-height * 0.10, height + max(height, width * 0.62) * 1.02, fallen)), scale: scale,
+        at: CGPoint(x: width / 2, y: mix(above, height + max(height, width * 0.62) * 1.02, fallen)), scale: scale,
         turn: sin(CGFloat(index) * 2.1) * 0.05 * (1 - fallen), edge: 0.30, shade: 1)
     }
+  }
+
+  /// The logo lifts off the page and comes closer, until its innermost colour fills the screen.
+  private func open(_ context: GraphicsContext, _ time: TimeInterval, _ logo: CGRect) {
+    let starts = Self.begins + 0.16, home = home, small = home.height / Self.tall, layers = ArrowArtwork.layers
+    let near = max(width / 300, height / 390) * 2.7 / layers[5].scale  // the gold fills the screen
+    // Every moment it grows by the same part of its size, which is what coming closer looks like. It ducks a little before it jumps.
+    let k = pow(part(time, starts, 4.75), 0.8), closer = k * k * (3 - 2 * k)
+    let scale = small * pow(near / small, closer) * (1 - 0.13 * sin(part(time, Self.begins, Self.begins + 0.42) * .pi))
+    // It opens around the middle of the gold, which is above the point where the layers meet.
+    let center = CGPoint(x: width / 2, y: height / 2), below = (height + max(height, width * 0.62) * 1.02 - center.y) / near
+    let moved = ease(part(time, starts, starts + 1.6))
+    let focus = CGPoint(x: mix(home.meeting.x, center.x, moved), y: mix(home.meeting.y - below * small, center.y, moved))
+    let turn = sin(part(time, starts, starts + 1.7) * .pi) * (home.meeting.x < center.x ? -0.12 : 0.12)
+    let point = CGPoint(x: focus.x - sin(turn) * below * scale, y: focus.y + cos(turn) * below * scale)
+    let lifted = part(time, Self.begins, starts + 0.5), nearest = layers.indices.last { covers(point, scale * layers[$0].scale, turn) } ?? 0
+    for index in nearest..<layers.count {
+      let layer = layers[index]
+      arrow(
+        context, (layer.top, layer.bottom), at: point, scale: scale * layer.scale, turn: turn, edge: scale * layer.scale * Self.tall > height * 2.6 ? 0 : Double(mix(0.28, 0.34, lifted)),
+        edgeWidth: mix(home.height / 110, 1.6, lifted), shade: Double(lifted), hidden: index < 5 ? (scale: layers[index + 1].scale / layer.scale, turn: 0) : nil)
+    }
+    // From here on it's one even colour, like in the tunnel.
+    let even = part(time, 4, Self.flooded)
+    if even > 0 { context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(flat(layers[5]).color.opacity(even))) }
   }
 
   /// How large the arrow `depth` layers in is. The icon's own spacing carries on in both directions.
@@ -164,11 +248,11 @@ struct FirstLaunchFilm {
   private func dive(_ context: GraphicsContext, _ time: TimeInterval) {
     let begins = 3.72, lands = 8.35, first = -25, progress = part(time, begins, lands)
     guard progress > 0 else { return }
-    let icon = icon, unit = icon.height / Self.tall
+    let icon = icon, home = home, unit = icon.height / Self.tall, landed = ease(logo == nil ? part(time, 5.6, lands - 0.2) : part(time, 6.2, lands))
     let ahead = 38 * pow(1 - pow(progress, 1.22), 3)
-    let point = CGPoint(x: icon.meeting.x, y: mix(height * 0.5, icon.meeting.y, ease(part(time, 5.6, lands - 0.2))))
+    let point = CGPoint(x: mix(width / 2, home.meeting.x, landed), y: mix(height * 0.5, home.meeting.y, landed))
     let leaving = 22 * pow(part(time, 6.15, 7.75), 2.2), calm = 1 - ease(part(time, 5.6, 7.6)), sway = sin(time * 1.25) * 0.13 * calm
-    let settle = 1 + sin(part(time, lands - 0.55, lands + 0.35) * .pi) * 0.05
+    let settle = (1 + sin(part(time, lands - 0.55, lands + 0.35) * .pi) * 0.05) * pow(home.height / icon.height, landed)
     func position(_ number: Int) -> (depth: CGFloat, scale: CGFloat, turn: CGFloat) {
       let depth = CGFloat(number) + ahead - (number < 0 ? leaving : 0)
       return (depth, scale(at: depth) * unit * (number < 0 ? 1 : settle), sway * min(1.6, max(0, 1 - depth / 10)))
@@ -178,13 +262,20 @@ struct FirstLaunchFilm {
       let place = position(number)
       return covers(point, place.scale, place.turn)
     }
+    // On a page, the gold stays until the arrows cover the screen. The opening in the last one is tiny then, and from there on the page can be seen through it.
+    let isOpen = logo != nil && nearest != nil
+    if logo != nil, !isOpen, time >= Self.flooded { context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(flat(ArrowArtwork.layers[5]).color)) }
     for number in (nearest ?? first)...5 {
       let (depth, scale, turn) = position(number)
       guard scale * Self.tall > 1.5 else { continue }
       let opacity = min(1, (scale * Self.tall - 1.5) / 8)
+      // Those that are very small shine through, and hide nothing.
+      let next = number < 5 ? position(number + 1) : nil
+      let hidden = next.flatMap { $0.scale * Self.tall > 12 ? (scale: $0.scale / scale, turn: $0.turn - turn) : nil }
+      if number == -1, isOpen { continue }
       if number == -1 {
         let hole = place(context, point, CGSize(width: scale, height: scale), turn)
-        hole.fill(ArrowArtwork.outline, with: .color(ground.opacity(opacity)))
+        hole.fill(hidden.map { Self.rim($0.scale * 0.985, turn: $0.turn) } ?? ArrowArtwork.outline, with: .color(ground.opacity(opacity)), style: FillStyle(eoFill: hidden != nil))
         continue
       }
       let layer = ArrowArtwork.layers[number < 0 ? (((number + 1) % 6) + 6) % 6 : number]
@@ -192,11 +283,15 @@ struct FirstLaunchFilm {
       let light = number < 0 ? far : mix(far, 1, ease(part(time, 6.4, 7.6)))
       arrow(
         context, (dim(layer.top, light), dim(layer.bottom, light)), at: point, scale: scale, turn: turn, opacity: opacity,
-        edge: scale * Self.tall > height * 2.6 ? 0 : 0.34, shade: number < 0 ? 1 : number == 0 ? calm : calm * 0.9 + 0.1)
+        edge: scale * Self.tall > height * 2.6 ? 0 : Double(mix(0.34, logo == nil || number < 0 ? 0.34 : 0.28, landed)),
+        edgeWidth: mix(1.6, logo == nil || number < 0 ? 1.6 : home.height / 110, landed),
+        shade: number < 0 ? 1 : number == 0 ? calm : calm * 0.9 + (logo == nil ? 0.1 : 0.1 * (1 - landed)), hidden: hidden)
     }
   }
 
   private func covers(_ point: CGPoint, _ scale: CGFloat, _ turn: CGFloat) -> Bool {
+    // Most are far too small, which is quicker to find out.
+    guard scale * Self.tall > height else { return false }
     let c = cos(turn), s = sin(turn)
     return [CGPoint(x: 0, y: 0), CGPoint(x: width, y: 0), CGPoint(x: 0, y: height), CGPoint(x: width, y: height)].allSatisfy { corner in
       let x = (corner.x - point.x) / scale, y = (corner.y - point.y) / scale
@@ -208,7 +303,7 @@ struct FirstLaunchFilm {
   private func shine(_ context: GraphicsContext, _ time: TimeInterval) {
     let progress = part(time, 8.45, 9.75)
     guard progress > 0, progress < 1 else { return }
-    let scale = icon.height / Self.tall, y = mix(Self.top - 260, Self.top + Self.tall + 260, ease(progress))
+    let icon = home, scale = icon.height / Self.tall, y = mix(Self.top - 260, Self.top + Self.tall + 260, ease(progress))
     var light = place(context, icon.meeting, CGSize(width: scale, height: scale), 0)
     light.clip(to: ArrowArtwork.outline)
     light.blendMode = .overlay
@@ -236,9 +331,9 @@ struct FirstLaunchFilm {
       let k = part(time, stroke.start, stroke.start + stroke.duration), drawn = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)
       var line = pen
       line.opacity *= min(1, (time - stroke.start) / 0.09)
-      line.stroke(
-        k < 1 ? stroke.path.trimmedPath(from: 0, to: drawn) : stroke.path, with: .color(ink),
-        style: StrokeStyle(lineWidth: Handwriting.penWidth, lineCap: .round, lineJoin: .round))
+      for piece in k < 1 ? stroke.written(drawn) : stroke.pieces.map(\.path) {
+        line.stroke(piece, with: .color(ink), style: StrokeStyle(lineWidth: Handwriting.penWidth, lineCap: .round, lineJoin: .round))
+      }
     }
   }
 

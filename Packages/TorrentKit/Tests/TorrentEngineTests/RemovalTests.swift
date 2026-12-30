@@ -16,7 +16,7 @@ struct RemovalTests {
   private func saved() async -> [String] {
     let database = ResumeDatabase(url: workspace.root.appending(path: "library.sqlite"))
     defer { Task { await database.close() } }
-    return await database.loadAll().map(\.resume.name)
+    return ((try? await database.loadAll()) ?? []).map(\.resume.name)
   }
 
   /// Once at once and once after a moment, because what brought them back was a save that finished late.

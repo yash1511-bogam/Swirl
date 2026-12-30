@@ -1,6 +1,7 @@
 import ImageIO
 import QuickLookThumbnailing
 import SwiftUI
+import TorrentEngine
 
 /// A small preview picture, reduced while decoding and kept on disk at the size it's shown.
 struct MediaThumbnail: View {
@@ -39,6 +40,7 @@ struct MediaThumbnail: View {
 
 private enum ThumbnailLoader {
   private static let maximumPixels = 480
+  private static let maximumBytes = 16 * 1_048_576, maximumArea = 40_000_000
 
   /// Tries the site's picture, then a smaller one that YouTube has for every video.
   static func load(_ address: String) async -> CGImage? {
@@ -64,8 +66,11 @@ private enum ThumbnailLoader {
     let name = url.absoluteString.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
     let cached = folder.appending(path: String(name, radix: 16) + ".jpg")
     if let source = CGImageSourceCreateWithURL(cached as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) { return image }
-    guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
-      let source = CGImageSourceCreateWithData(data as CFData, nil)
+    guard let (data, response) = try? await LimitedLoader.load(url, limit: maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
+      let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let size = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = size[kCGImagePropertyPixelWidth] as? Int, let height = size[kCGImagePropertyPixelHeight] as? Int,
+      width > 0, height > 0, width <= maximumArea / height
     else { return nil }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: maximumPixels,

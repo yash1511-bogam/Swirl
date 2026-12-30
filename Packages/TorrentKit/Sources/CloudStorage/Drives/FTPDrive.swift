@@ -62,13 +62,10 @@ final class FTPDrive: CloudDrive {
     } else {
       try await createFolder(CloudPath.parent(path))
     }
-    return FTPWriter(FTPConnection(server), path: unfinished, start: start, progress: progress) { [browsing] in
-      let rename = FTPConnection.Request(command: "RNFR \(unfinished)", then: "RNTO \(path)")
-      do { try await browsing.run(rename, name: name) } catch {
-        // Some servers don't replace a file that's there already.
-        _ = try? await browsing.run(.init(command: "DELE \(path)"), name: name)
-        try await browsing.run(rename, name: name)
-      }
+    return FTPWriter(FTPConnection(server), path: unfinished, start: start, progress: progress) { [self] in
+      // Many servers replace a file without asking, so it's checked first. Nothing is ever deleted to make room.
+      if try await list(CloudPath.parent(path)).contains(where: { $0.path == path }) { throw CloudError.alreadyExists(name) }
+      try await browsing.run(.init(command: "RNFR \(unfinished)", then: "RNTO \(path)"), name: name)
     } discard: { [browsing] in
       _ = try? await browsing.run(.init(command: "DELE \(unfinished)"), name: name)
     }

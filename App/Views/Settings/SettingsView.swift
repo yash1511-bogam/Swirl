@@ -523,9 +523,7 @@ private struct AppearanceSettings: View {
       }
       CardSection("Menu Bar and Dock") {
         Toggle("Show in menu bar", isOn: $settings.showMenuBarItem)
-        if #available(macOS 27.3, *) {
-          Toggle("Show a Live Activity while transferring", isOn: $settings.showLiveActivity)
-        }
+        Toggle("Show a Live Activity while transferring", isOn: $settings.showLiveActivity)
         Toggle("Show progress on the Dock icon", isOn: $settings.showDockProgress)
       }
     }

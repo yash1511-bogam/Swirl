@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -18,13 +19,33 @@ import kotlin.math.sqrt
  * leaned forward and written with a round pen; the W and the finishing strokes are drawn to match.
  */
 object Handwriting {
-  /** @property path The middle of the pen's line, y down, in the font's units. */
-  class Stroke(val path: Path, val start: Float, val duration: Float) {
-    private val measure = PathMeasure().apply { setPath(path, false) }
-    private val length = measure.length
+  /**
+   * The middle of the pen's line, y down, in the font's units. It's kept in short pieces: while it's written, only the last one changes, and a line that
+   * changes is much more work to draw than one that stays.
+   */
+  class Stroke(points: List<Offset>, val start: Float, val duration: Float) {
+    private class Piece(val path: Path, val length: Float) {
+      val measure = PathMeasure().apply { setPath(path, false) }
+    }
+    private val pieces = (0 until points.lastIndex step 24).map { first ->
+      val part = points.subList(first, min(first + 24, points.lastIndex) + 1)
+      Piece(line(part), part.zipWithNext().sumOf { (a, b) -> (b - a).getDistance().toDouble() }.toFloat())
+    }
+    private val length = pieces.sumOf { it.length.toDouble() }.toFloat()
+    val bounds = line(points).getBounds()
 
-    fun trimmed(to: Float) = Path().also { measure.getSegment(0f, length * to, it, true) }
+    /** What of it has been written, 0 to 1: the pieces that are done, and the one the pen is on. */
+    fun written(part: Float, draw: (Path) -> Unit) {
+      var left = length * part
+      for (piece in pieces) {
+        if (left <= 0) return
+        if (part >= 1 || left >= piece.length) draw(piece.path) else draw(Path().also { piece.measure.getSegment(0f, piece.measure.length * left / piece.length, it, true) })
+        left -= piece.length
+      }
+    }
   }
+
+  private fun line(points: List<Offset>) = Path().apply { points.forEachIndexed { i, point -> if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) } }
 
   /** When the pen first touches down, and how wide its line is. */
   const val BEGINS = 8.5f
@@ -81,18 +102,51 @@ object Handwriting {
           Point(numbers[0].toFloat() + x, numbers[1].toFloat(), part.endsWith('!'))
         }
       }).map { Offset(it.x * 1.07f + it.y * 0.27f, -it.y) }
-      val path = Path().apply { points.forEachIndexed { i, point -> if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) } }
       val length = points.zipWithNext().sumOf { (a, b) -> (b - a).getDistance().toDouble() }
       val duration = (0.16 + (length / 4.4).pow(0.8) / 240).toFloat()
-      Stroke(path, start, duration).also { start += duration - min(0.1f, duration * 0.3f) }
+      Stroke(simplified(points), start, duration).also { start += duration - min(0.1f, duration * 0.3f) }
     }
+  }
+
+  /**
+   * Leaves out points that are so close to a straight line that no screen can show the difference. Every one of them costs time in every picture of the
+   * film. (Ramer, Douglas and Peucker's way.)
+   */
+  internal fun simplified(points: List<Offset>, exact: Float = 0.5f): List<Offset> {
+    if (points.size < 3) return points
+    val keeps = BooleanArray(points.size).also {
+      it[0] = true
+      it[points.lastIndex] = true
+    }
+    val open = ArrayDeque(listOf(0 to points.lastIndex))
+    while (open.isNotEmpty()) {
+      val (first, last) = open.removeLast()
+      val a = points[first]
+      val along = points[last] - a
+      val length = along.getDistance()
+      var farthest = 0
+      var most = exact
+      for (index in first + 1 until last) {
+        val to = points[index] - a
+        val distance = if (length < 0.001f) to.getDistance() else abs(along.y * to.x - along.x * to.y) / length
+        if (distance > most) {
+          farthest = index
+          most = distance
+        }
+      }
+      if (farthest == 0) continue
+      keeps[farthest] = true
+      open += first to farthest
+      open += farthest to last
+    }
+    return points.filterIndexed { index, _ -> keeps[index] }
   }
 
   /** When the last stroke is done. */
   val ends = strokes.maxOf { it.start + it.duration }
 
   /** Everything the pen covers, including its width. */
-  val bounds: Rect = strokes.map { it.path.getBounds() }
+  val bounds: Rect = strokes.map { it.bounds }
     .reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }.inflate(PEN / 2)
 
   /** A curve through the points: a centripetal Catmull-Rom spline, evened out between the turns. */

@@ -10,6 +10,22 @@ enum Handwriting {
     let path: Path
     let start: TimeInterval
     let duration: TimeInterval
+    /// The same line in short pieces, and how far along it each one ends. While it's written, only the last piece changes, and a line that
+    /// changes is much more work to draw than one that stays.
+    let pieces: [(path: Path, end: CGFloat)]
+
+    /// What of it has been written, as pieces that are done and the one the pen is on.
+    func written(_ part: CGFloat) -> [Path] {
+      var result: [Path] = [], start: CGFloat = 0
+      for piece in pieces {
+        if piece.end <= part { result.append(piece.path) } else {
+          if part > start { result.append(piece.path.trimmedPath(from: 0, to: (part - start) / (piece.end - start))) }
+          break
+        }
+        start = piece.end
+      }
+      return result
+    }
   }
 
   /// When the pen first touches down, and how wide its line is.
@@ -20,14 +36,48 @@ enum Handwriting {
     // Each stroke gathers speed and slows down by itself, and the next begins just before it ends.
     var start = begins
     return outlines.map { points in
+      let few = simplified(points)
       var path = Path()
-      path.addLines(points)
+      path.addLines(few)
       let length = zip(points, points.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
       let duration = 0.16 + pow(length / 4.4, 0.8) / 240
       defer { start += duration - min(0.1, duration * 0.3) }
-      return Stroke(path: path, start: start, duration: duration)
+      return Stroke(path: path, start: start, duration: duration, pieces: pieces(few))
     }
   }()
+
+  private static func pieces(_ points: [CGPoint]) -> [(path: Path, end: CGFloat)] {
+    var lengths: [CGFloat] = [0]
+    for (a, b) in zip(points, points.dropFirst()) { lengths.append(lengths[lengths.count - 1] + hypot(b.x - a.x, b.y - a.y)) }
+    let whole = max(lengths[lengths.count - 1], 0.001)
+    return stride(from: 0, to: points.count - 1, by: 24).map { first in
+      let last = min(first + 24, points.count - 1)
+      var path = Path()
+      path.addLines(Array(points[first...last]))
+      return (path, last == points.count - 1 ? 1 : lengths[last] / whole)
+    }
+  }
+
+  /// Leaves out points that are so close to a straight line that no screen can show the difference. Every one of them costs time in every
+  /// picture of the film. (Ramer, Douglas and Peucker's way.)
+  private static func simplified(_ points: [CGPoint], exact: CGFloat = 0.5) -> [CGPoint] {
+    guard points.count > 2 else { return points }
+    var keeps = Array(repeating: false, count: points.count), open = [(0, points.count - 1)]
+    keeps[0] = true
+    keeps[points.count - 1] = true
+    while let (first, last) = open.popLast() {
+      let a = points[first], b = points[last], dx = b.x - a.x, dy = b.y - a.y, length = hypot(dx, dy)
+      var farthest = (index: 0, distance: exact)
+      for index in first + 1..<max(last, first + 1) {
+        let p = points[index], distance = length < 0.001 ? hypot(p.x - a.x, p.y - a.y) : abs(dy * (p.x - a.x) - dx * (p.y - a.y)) / length
+        if distance > farthest.distance { farthest = (index, distance) }
+      }
+      guard farthest.index > 0 else { continue }
+      keeps[farthest.index] = true
+      open += [(first, farthest.index), (farthest.index, last)]
+    }
+    return zip(points, keeps).filter(\.1).map(\.0)
+  }
 
   /// When the last stroke is done.
   static let ends = strokes.map { $0.start + $0.duration }.max() ?? begins

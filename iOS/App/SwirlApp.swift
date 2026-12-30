@@ -6,6 +6,7 @@ struct SwirlApp: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @Environment(\.scenePhase) private var phase
   @AppStorage("hasCompletedOnboarding") private var isSetUp = false
+  @State private var film = LogoFilm()
   private let app = AppModel.shared
 
   var body: some Scene {
@@ -13,7 +14,9 @@ struct SwirlApp: App {
       ZStack {
         RootView()
         if !isSetUp { WelcomeView { isSetUp = true }.transition(.opacity).zIndex(1) }
+        if film.isPlaying { LogoFilmView().zIndex(2).transition(.identity) }
       }
+      .environment(film)
       .modifier(KnowsTheDisplay())
       .shares(app)
       .onOpenURL { app.open($0) }

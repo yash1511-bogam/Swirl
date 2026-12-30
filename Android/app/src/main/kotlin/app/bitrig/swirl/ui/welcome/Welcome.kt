@@ -9,10 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,13 +45,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -62,11 +67,9 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.LocalReduceMotion
 import app.bitrig.swirl.feel.Springs
-import app.bitrig.swirl.feel.rubber
 import app.bitrig.swirl.feel.sinks
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.theme.LocalIsDark
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -100,18 +103,17 @@ private fun Film(arrow: () -> Rect?, written: () -> Unit, done: () -> Unit) {
   val density = LocalDensity.current.density
   var phase by remember { mutableStateOf(if (reduceMotion) Phase.Written else Phase.Playing) }
   var time by remember { mutableFloatStateOf(if (reduceMotion) WelcomeFilm.rest else 0f) }
+  val gold = remember { ArrowThrow() }
+  /** Counts the pictures while only the arrow moves, so that each is drawn. */
+  var picture by remember { mutableIntStateOf(0) }
   var isFlicked by remember { mutableStateOf(false) }
   /** The colours follow the arrow. */
   var isPouring by remember { mutableStateOf(false) }
   // Only what changes with them is made again, and not the whole page for every picture of the film.
-  val hasLanded by remember { derivedStateOf { time > 1f } }
-  val canSkip by remember { derivedStateOf { time < WelcomeFilm.ARRIVES - 0.2f } }
+  var hasLanded by remember { mutableStateOf(false) }
+  val canSkip by remember { derivedStateOf { time > WelcomeFilm.POURS + 0.6f && time < WelcomeFilm.ARRIVES - 0.2f } }
   val currentWritten by rememberUpdatedState(written)
   LaunchedEffect(phase) { if (phase == Phase.Written) currentWritten() }
-  LaunchedEffect(Unit) { withContext(Dispatchers.Default) { WelcomeFilm.prepare() } }
-  /** Where the arrow is drawn, and where the finger is, compared to where it hangs. */
-  val pull = remember { Animatable(0f) }
-  var pulled by remember { mutableFloatStateOf(0f) }
   var isHeld by remember { mutableStateOf(false) }
   val leaving = remember { Animatable(0f) }
   var size by remember { mutableStateOf(IntSize.Zero) }
@@ -123,7 +125,18 @@ private fun Film(arrow: () -> Rect?, written: () -> Unit, done: () -> Unit) {
       val before = time
       val step = ((now - last) / 1e9f).coerceIn(0f, 0.034f)
       last = now
-      time = if (isPouring) before + step else minOf(before + step, WelcomeFilm.WAITS)
+      gold.advance(step)
+      picture++
+      if (!hasLanded && gold.hasLanded) hasLanded = true
+      if (!isPouring) {
+        // In the same picture, so that there's no gap between the arrow and the colours.
+        if (gold.pours) {
+          time = maxOf(time, WelcomeFilm.POURS)
+          isPouring = true
+        }
+        continue
+      }
+      time = before + step
       fun passes(moment: Float) = before < moment && time >= moment
       WelcomeFilm.pours.forEachIndexed { index, pour -> if (passes(pour + 0.42f)) haptics.land(0.35f + index * 0.1f) }
       if (passes(8.3f)) haptics.land(1f)
@@ -134,21 +147,13 @@ private fun Film(arrow: () -> Rect?, written: () -> Unit, done: () -> Unit) {
     }
   }
 
-  /** It keeps the speed it was let go with and falls out of the screen, and the colours pour in behind it. */
-  fun flick(velocity: Float = 0f, byHand: Boolean = true) {
-    if (isFlicked) return
+  /** A touch is enough, and after a while it falls by itself. */
+  fun toss(byHand: Boolean = true) {
+    if (isFlicked || phase != Phase.Playing) return
+    gold.toss()
+    if (!gold.isFalling) return
     isFlicked = true
     if (byHand) haptics.land(0.5f)
-    scope.launch {
-      // Without a finger it gathers strength first.
-      if (velocity <= 0f && pull.value < 1f) pull.animateTo(-size.height * 0.03f, spring(1f, 500f))
-      launch {
-        snapshotFlow { pull.value }.first { it > size.height * 0.16f }
-        time = maxOf(time, WelcomeFilm.POURS)
-        isPouring = true
-      }
-      pull.animateTo(size.height * 0.95f, spring(1f, 70f), velocity.coerceAtLeast(size.height * 0.9f))
-    }
   }
   fun leave() {
     if (phase != Phase.Written) return
@@ -158,55 +163,88 @@ private fun Film(arrow: () -> Rect?, written: () -> Unit, done: () -> Unit) {
       done()
     }
   }
-  // Nobody has to play along.
   LaunchedEffect(Unit) {
-    delay(7_500)
-    while (isHeld) delay(200)
-    if (phase == Phase.Playing) flick(byHand = false)
+    // What the first pictures need is worked out before anything moves.
+    withContext(Dispatchers.Default) { WelcomeFilm.prepare() }
+    snapshotFlow { size.height }.first { it > 0 }
+    delay(300)
+    gold.drop()
+    // Nobody has to play along: once it was left alone for a while, it falls by itself.
+    snapshotFlow { hasLanded }.first { it }
+    var alone = 0
+    while (alone < 30) {
+      delay(200)
+      alone = if (isHeld) 0 else alone + 1
+    }
+    toss(byHand = false)
   }
   BackHandler { activity?.moveTaskToBack(true) }
 
-  /** Letting go from here on makes it fall. */
-  fun reach() = size.height * 0.13f
-  var isArmed by remember { mutableStateOf(false) }
-  val drag = rememberDraggableState { delta ->
-    pulled += delta
-    // Down it comes along, exactly under the finger; up it resists.
-    val shown = if (pulled > 0) pulled else rubber(pulled, 1f, 0.35f).coerceAtLeast(-80f * density)
-    scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(shown) }
-    if ((pulled > reach()) != isArmed) {
-      isArmed = !isArmed
-      if (isArmed) haptics.armed() else haptics.disarmed()
-    }
-  }
   val welcome = stringResource(R.string.welcome)
   val hint = stringResource(R.string.flick_to_start)
   val isWaiting = phase == Phase.Playing && !isFlicked
   Box(
-    Modifier.fillMaxSize().onSizeChanged { size = it }.semantics { contentDescription = if (isWaiting) hint else welcome }
-      .draggable(drag, Orientation.Vertical, isWaiting, onDragStarted = {
+    Modifier.fillMaxSize().onSizeChanged {
+      size = it
+      gold.height = it.height.toFloat()
+    }.semantics {
+      contentDescription = if (isWaiting) hint else welcome
+      if (isWaiting) onClick { toss(); true }
+    }.pointerInput(isWaiting) {
+      if (!isWaiting) return@pointerInput
+      // The arrow is under the finger from the first moment on. Waiting until it has moved a little would make the arrow lag behind.
+      awaitEachGesture {
+        val down = awaitFirstDown()
+        gold.take()
+        if (!gold.isHeld) return@awaitEachGesture
+        down.consume()
         isHeld = true
-        // It can be caught on its way back.
-        pulled = pull.value
         haptics.lift()
-      }, onDragStopped = { velocity ->
+        val tracker = VelocityTracker().apply { addPointerInputChange(down) }
+        var farthest = 0f
+        var isArmed = false
+        var isLifted = false
+        while (true) {
+          val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+          tracker.addPointerInputChange(change)
+          val moved = change.position - down.position
+          farthest = maxOf(farthest, moved.getDistance())
+          gold.move(moved.y)
+          change.consume()
+          if (gold.isArmed != isArmed) {
+            isArmed = !isArmed
+            if (isArmed) haptics.armed() else haptics.disarmed()
+          }
+          if (change.changedToUpIgnoreConsumed()) {
+            isLifted = true
+            break
+          }
+          if (!change.pressed) break
+        }
         isHeld = false
-        // Where it would come to rest decides, so a short, quick flick is as good as a long pull.
-        if (velocity > -200 * density && pulled + velocity * 0.12f > reach()) flick(velocity.coerceAtLeast(1f)) else scope.launch { pull.animateTo(0f, spring(0.55f, 260f), velocity) }
-        isArmed = false
-      })
-      // A tap is enough for anyone who can't flick.
-      .clickable(remember { MutableInteractionSource() }, null, isWaiting, onClick = { flick() }),
+        // Hardly moved, it was only touched.
+        if (isLifted && farthest < 8 * density) toss() else if (gold.release(if (isLifted) tracker.calculateVelocity().y else 0f)) {
+          isFlicked = true
+          haptics.land(0.5f)
+        }
+      }
+    },
   ) {
     Canvas(Modifier.fillMaxSize()) {
       if (phase == Phase.Leaving && !reduceMotion) {
         val target = arrow() ?: Rect(Offset(this.size.width / 2, this.size.height * 0.16f), 48.dp.toPx())
         film.draw(this, 0f, handoff = WelcomeFilm.Handoff(leaving.value, target))
-      } else film.draw(this, time, pull.value, pull.velocity)
+      } else {
+        picture
+        film.draw(this, time, gold)
+      }
     }
     FlickHint(
       isWaiting && hasLanded && !isHeld, film.ink,
-      Modifier.align(Alignment.Center).offset { IntOffset(0, (size.height * 0.16f + pull.value.coerceAtLeast(0f)).toInt()) })
+      Modifier.align(Alignment.Center).offset {
+        val tall = WelcomeFilm.goldHeight(Size(size.width.toFloat(), size.height.toFloat()), density)
+        IntOffset(0, (tall * 0.5f + maxOf(size.height * 0.075f, 48 * density)).toInt())
+      })
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
       AnimatedVisibility(phase == Phase.Playing && isPouring && canSkip, Modifier.align(Alignment.TopEnd), fadeIn(), fadeOut()) {
         // Readable over any of the film's colours.

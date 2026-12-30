@@ -20,7 +20,11 @@ struct FTPServerTests {
       try await Task.sleep(for: .milliseconds(500))
       #expect(try await drive.list("a folder").map(\.name).contains("film.mp4") == (round == 2))
       try await writer.write(data.dropFirst(2_000_000))
-      try await writer.finish()
+      if round == 1 { try await writer.finish() } else {
+        // The one that's there stays.
+        await #expect(throws: CloudError.alreadyExists("film.mp4")) { try await writer.finish() }
+        await writer.cancel()
+      }
       let items = try await drive.list("a folder")
       #expect(items.map(\.name) == ["film.mp4"] && items.first?.size == Int64(data.count))
     }

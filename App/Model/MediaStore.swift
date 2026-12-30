@@ -618,11 +618,7 @@ final class MediaStore {
 
   private func save() {
     guard !isShowingSamples else { return }
-    if items.isEmpty {
-      try? FileManager.default.removeItem(at: storageURL)
-    } else if let data = try? JSONEncoder().encode(items) {
-      try? data.write(to: storageURL, options: .atomic)
-    }
+    SavedList.save(items.isEmpty ? nil : items, to: storageURL)
   }
 
   private func saveOptions() {

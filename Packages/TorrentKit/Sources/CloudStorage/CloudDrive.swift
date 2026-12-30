@@ -6,7 +6,8 @@ public protocol CloudDrive: Sendable {
   func createFolder(_ path: String) async throws
   /// Deletes a file, or a folder with everything in it.
   func delete(_ item: CloudItem) async throws
-  /// Starts a file, replacing one that's already there. Folders on the way are created.
+  /// Starts a file. Folders on the way are created. Choose a name that's free: what's already there is replaced on some services,
+  /// and on others, such as SFTP and FTP, this or `finish` throws `CloudError.alreadyExists`.
   /// - Parameters:
   ///   - size: How large it will be, where that's known. Some services need it for large files.
   ///   - checkpoint: Where an earlier writer for the same file left off.

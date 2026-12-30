@@ -188,6 +188,56 @@ struct DriveTests {
     }
   }
 
+  /// A file, or a link, that someone else puts there while an upload is on its way. It used to be deleted.
+  @Test func neverReplacesWhatIsOnTheServer() async throws {
+    let drive = Self.drive(.sftp), file = Self.root.appending(path: "taken/film.bin")
+    let writer = try await drive.write(to: "taken/film.bin", size: 100_000, resuming: nil) { _ in }
+    try await writer.write(Self.random(100_000))
+    try Data("Mine".utf8).write(to: file)
+    await #expect(throws: CloudError.alreadyExists("film.bin")) { try await writer.finish() }
+    await writer.cancel()
+    #expect(try String(contentsOf: file, encoding: .utf8) == "Mine")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path) == ["film.bin"])
+
+    // Listings leave out links, so nobody can know that the name is taken.
+    let link = file.deletingLastPathComponent().appending(path: "link.bin")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+    await #expect(throws: CloudError.alreadyExists("link.bin")) { _ = try await drive.write(to: "taken/link.bin", size: 1, resuming: nil) { _ in } }
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path).hasSuffix("film.bin"))
+    try FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    await drive.close()
+  }
+
+  /// Sends the whole file, whichever part was asked for.
+  private struct Careless: SimulatedServices.Service {
+    var data: Data
+    var saysSize: Bool
+    func answer(_ call: SimulatedServices.Call) -> SimulatedServices.Answer {
+      .init(body: data, headers: saysSize ? ["Content-Length": "\(data.count)"] : [:])
+    }
+  }
+
+  @Test(arguments: [false, true]) func takesNoMoreThanItAskedFor(saysSize: Bool) async throws {
+    let small = Self.random(700_000), large = Self.random(6_000_000), item = CloudItem(path: "film.bin", isFolder: false)
+    let drives: [any CloudDrive] = [
+      S3Drive(
+        CloudAccount(provider: .s3, name: "", values: [.keyID: "key", .secretKey: "good"]), bucket: "films",
+        endpoint: EndpointFinder(host: "careless.test", region: "auto")),
+      AzureDrive(
+        CloudAccount(provider: .azure, name: "", values: [.accountName: "films", .secretKey: SimulatedAzure.key, .bucket: "container"]),
+        endpoint: "https://careless.test"),
+    ]
+    let link = try #require(URL(string: "https://careless.test/film.bin")), range: Range<Int64> = 100_000..<150_000
+    SimulatedServices.add(Careless(data: small, saysSize: saysSize), at: "careless.test")
+    for drive in drives { #expect(try await drive.read(item, range: range) == small[100_000..<150_000]) }
+    #expect(try await HTTPClient.readRange(range, of: link, name: "film.bin") == small[100_000..<150_000])
+
+    SimulatedServices.add(Careless(data: large, saysSize: saysSize), at: "careless.test")
+    let tooMuch = CloudError.server("The server sent much more than expected.")
+    for drive in drives { await #expect(throws: tooMuch) { _ = try await drive.read(item, range: range) } }
+    await #expect(throws: tooMuch) { _ = try await HTTPClient.readRange(range, of: link, name: "film.bin") }
+  }
+
   /// Without knowing the size, Box and OneDrive only take what fits in one go.
   @Test func acceptsFilesOfUnknownSize() async throws {
     for kind in Kind.allCases {

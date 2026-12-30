@@ -13,6 +13,8 @@ import android.graphics.Canvas
 import android.media.AudioAttributes
 import android.os.Build
 import android.view.View
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -34,6 +36,8 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Thumbnails
 import app.bitrig.swirl.ui.Actions
+import app.bitrig.swirl.ui.parts.ArrowArtwork
+import app.bitrig.swirl.ui.parts.fillingIcon
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.transfers.Moving
 import java.io.File
@@ -187,12 +191,13 @@ object LiveUpdate {
     else builder.addAction(0, words.getString(R.string.open), show)
     builder.addAction(0, words.getString(R.string.alternative_speeds), CommandReceiver.intent(context, Command.ToggleSlow))
 
+    if (moving.isDownloading) builder.setLargeIcon(icon(progress))
     if (progress != null) {
       val value = (progress * 1000).toInt()
       builder.setProgress(1000, value, false)
       builder.setStyle(
         NotificationCompat.ProgressStyle().setStyledByProgress(true).setProgress(value).setProgressTrackerIcon(IconCompat.createWithBitmap(tracker(context)))
-          .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(1000).setColor(color))))
+          .setProgressSegments(segments(context, color)))
       // What fits beside the camera.
       builder.setShortCriticalText(Format.percent(progress))
     } else if (moving.isDownloading) {
@@ -221,6 +226,25 @@ object LiveUpdate {
   /** The wallpaper's colour with Material You. */
   private fun accent(context: Context) =
     context.getColor(if (Build.VERSION.SDK_INT >= 31 && Swirl.get(context).prefs.values.usesMaterialYou) android.R.color.system_accent1_600 else R.color.swirl_blue)
+
+  /** The bar in the arrow's colours, or in the wallpaper's with Material You. Their lengths add up to 1000. */
+  private fun segments(context: Context, color: Int): List<NotificationCompat.ProgressStyle.Segment> {
+    if (Swirl.get(context).prefs.values.usesMaterialYou) return listOf(NotificationCompat.ProgressStyle.Segment(1000).setColor(color))
+    val colors = ArrowArtwork.layers.map { it.top.toArgb() }
+    return colors.mapIndexed { index, one -> NotificationCompat.ProgressStyle.Segment(1000 * (index + 1) / colors.size - 1000 * index / colors.size).setColor(one) }
+  }
+
+  private var lastIcon: Pair<Int, Bitmap>? = null
+
+  /** Swirl's icon, which fills from bottom to top. It's drawn again only when that can be seen. */
+  private fun icon(progress: Double?): Bitmap {
+    val level = iconLevel(progress)
+    lastIcon?.let { (last, bitmap) -> if (last == level) return bitmap }
+    return fillingIcon(level / 50f, 192).asAndroidBitmap().also { lastIcon = level to it }
+  }
+
+  /** In steps of a fiftieth. What has begun always shows a little, and what isn't finished never looks full. */
+  internal fun iconLevel(progress: Double?) = if (progress == null || progress <= 0) 0 else if (progress >= 1) 50 else (progress * 50).toInt().coerceIn(5, 47)
 
   private var trackerIcon: Bitmap? = null
 

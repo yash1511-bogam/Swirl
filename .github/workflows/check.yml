@@ -1,0 +1,57 @@
+# Tests every pull request before it's merged. It has no signing keys and publishes nothing: build.yml does that for main.
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+# A newer commit replaces a check that's still running.
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apple:
+    name: Engine, Mac and iPhone
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Test the engine
+        working-directory: Packages/TorrentKit
+        run: |
+          xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+            -derivedDataPath ../../build/tests LM_SKIP_METADATA_EXTRACTION=YES
+
+      - name: Test the iPhone app's own code
+        run: Scripts/test-ios-ci.sh
+
+  android:
+    name: Android
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Without the engine the app uses sample transfers, which is enough for these.
+      - name: Test and check
+        working-directory: Android
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease

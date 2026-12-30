@@ -5,19 +5,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 
 /** Swirl's mark: the six layered arrows of its icon. The same as Shared/LayeredArrow.swift. */
 object ArrowArtwork {
@@ -94,4 +101,19 @@ fun LayeredArrow(size: Dp, modifier: Modifier = Modifier, level: Float = 1f, pla
   Canvas(modifier.size(size).clearAndSetSemantics {}) {
     with(ArrowArtwork) { arrows(Rect(Offset.Zero, this@Canvas.size), level, plain) }
   }
+}
+
+/** The app's icon with the arrow filling up, as a picture for places outside the app. The same as Shared/FillingAppIcon.swift. */
+fun fillingIcon(level: Float, size: Int): ImageBitmap {
+  val image = ImageBitmap(size, size)
+  val whole = Size(size.toFloat(), size.toFloat())
+  CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), whole) {
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF2B2B30), Color(0xFF0D0D0F))), cornerRadius = CornerRadius(size * 0.235f))
+    val place = Rect(center, size * 0.38f)
+    with(ArrowArtwork) {
+      if (level < 1) arrows(place, plain = Color.White.copy(alpha = 0.45f))
+      arrows(place, level)
+    }
+  }
+  return image
 }

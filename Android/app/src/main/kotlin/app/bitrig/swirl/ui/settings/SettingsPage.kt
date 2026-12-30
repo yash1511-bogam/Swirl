@@ -36,7 +36,6 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.Button
 import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.Group
-import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.Sign
@@ -45,6 +44,7 @@ import app.bitrig.swirl.ui.shell.StorageRow
 import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.ui.welcome.Logo
 
 /** The panes of the Mac app's settings, and two that only a phone needs. */
 enum class Pane(val title: Int, val icon: Int, val hue: Hue) {
@@ -122,7 +122,7 @@ private fun About(app: AppModel) {
   val style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, fontFeatureSettings = "tnum")
   Card(Modifier.readable()) {
     Row(Modifier.padding(20.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-      LayeredArrow(54.dp)
+      Logo(app.logoFilm, 54.dp)
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
         Text(stringResource(R.string.version_name, BuildConfig.VERSION_NAME), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

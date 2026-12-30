@@ -45,8 +45,14 @@ protocol TorrentStorage: Actor {
   func renameFile(_ index: Int, to newName: String) throws
   func renameTorrent(to newName: String) throws
   func deleteData() async
-  func flush()
+  func flush() -> SyncResult
   func closeAll() async
+}
+
+/// How often data couldn't be put on the disk so far, and why it failed last.
+struct SyncResult: Sendable {
+  var failures = 0
+  var problem: StorageError?
 }
 
 extension DiskStorage: TorrentStorage {}
@@ -58,6 +64,20 @@ struct StreamProgress: Codable, Sendable, Equatable {
   var checkpoint: Data?
   /// Where the finished ones are. Files from before this was noted aren't in it.
   var places: [Int: String]?
+}
+
+/// The memory that all transfers to a destination use together. Each gets an equal part of it.
+final class StreamingMemory: Sendable {
+  #if os(macOS)
+  static let total = 192 * 1_048_576
+  #else
+  static let total = 64 * 1_048_576
+  #endif
+  private let running = Locked<Set<TorrentID>>([])
+
+  func join(_ id: TorrentID) { running.withLock { _ = $0.insert(id) } }
+  func leave(_ id: TorrentID) { running.withLock { _ = $0.remove(id) } }
+  var share: Int { Self.total / max(running.withLock { $0.count }, 1) }
 }
 
 /// Sends a torrent's files somewhere else while it downloads, without writing any of it to this Mac.
@@ -83,8 +103,9 @@ actor StreamingStorage: TorrentStorage {
   private var paths: [[String]]
   private let isTemporary: @Sendable (any Error) -> Bool
   private let report: @Sendable (Event) -> Void
-  /// How much may be waiting in memory.
+  /// How much may be waiting in memory, if there's no other transfer like this.
   private let capacity: Int
+  private let memory: StreamingMemory?
 
   private var wanted: Set<Int> = []
   private(set) var progress: StreamProgress
@@ -102,6 +123,7 @@ actor StreamingStorage: TorrentStorage {
 
   init(
     info: TorrentInfo, destination: any TorrentDestination, progress: StreamProgress, renames: [Int: [String]] = [:], capacity: Int = 48 * 1_048_576,
+    memory: StreamingMemory? = nil,
     isTemporary: @escaping @Sendable (any Error) -> Bool, report: @escaping @Sendable (Event) -> Void
   ) {
     layout = StorageLayout(info: info)
@@ -110,6 +132,7 @@ actor StreamingStorage: TorrentStorage {
     self.isTemporary = isTemporary
     self.report = report
     self.capacity = capacity
+    self.memory = memory
     name = info.name
     isMultiFile = info.isMultiFile
     paths = info.files.map(\.path)
@@ -183,7 +206,7 @@ actor StreamingStorage: TorrentStorage {
   /// The pieces to ask for now, the next ones first. Those that are here already aren't among them.
   func window() -> [Int] {
     guard let file else { return [] }
-    let limit = max(capacity / layout.pieceLength, 4)
+    let limit = max(min(capacity, memory?.share ?? capacity) / layout.pieceLength, 4)
     var result: [Int] = []
     var seen = Set<Int>()
     func add(_ range: ClosedRange<Int>) -> Bool {
@@ -372,7 +395,7 @@ actor StreamingStorage: TorrentStorage {
   func recoverMissing(info: TorrentInfo, have: Bitfield, progress: @Sendable (Double) -> Void) async -> [Int] { [] }
   func materializeEmptyFiles(wanted: Set<Int>) {}
   func move(to newDirectory: URL) {}
-  func flush() {}
+  func flush() -> SyncResult { SyncResult() }
 
   /// Files that were already sent or started keep their names.
   func renameFile(_ index: Int, to newName: String) throws {

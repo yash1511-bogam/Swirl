@@ -9,11 +9,19 @@ import SwiftUI
 final class FirstLaunchIntro {
   static let shared = FirstLaunchIntro()
 
-  enum Phase { case playing, written, leaving }
+  enum Phase { case waiting, playing, written, leaving }
 
   /// While this is true the main window waits behind the film, without its welcome sheet.
   private(set) var isShowing = false
-  private(set) var phase = Phase.playing
+  private(set) var phase = Phase.waiting
+  /// The arrow that's thrown to start the film, and whether it hangs there and can be explained.
+  @ObservationIgnored let gold = ArrowThrow()
+  fileprivate(set) var hasLanded = false
+  private(set) var isHeld = false
+  @ObservationIgnored fileprivate var lastTouched = ContinuousClock.now
+  /// Whether the colours pour in. Until then only the arrow is there.
+  @ObservationIgnored fileprivate private(set) var hasPoured = false
+  @ObservationIgnored private var swipe: (monitor: Any?, pull: CGFloat, speed: CGFloat, last: TimeInterval) = (nil, 0, 0, 0)
   /// Where the main window shows the same arrow, from its top left corner.
   @ObservationIgnored var arrowFrame: CGRect?
 
@@ -55,6 +63,8 @@ final class FirstLaunchIntro {
     window.contentView = NSHostingView(rootView: FirstLaunchIntroView(intro: self))
     window.setFrame(screen.frame, display: false)
     self.window = window
+    gold.height = screen.frame.height
+    followSwipes()
     isShowing = true
     NSApp.activate()
     window.makeKeyAndOrderFront(nil)
@@ -85,7 +95,63 @@ final class FirstLaunchIntro {
 
   /// Goes to the finished icon, where the writing begins.
   func skip() {
-    if phase == .playing { time = max(time, FirstLaunchFilm.arrives) }
+    guard phase == .playing || phase == .waiting else { return }
+    hasPoured = true
+    time = max(time, FirstLaunchFilm.arrives)
+    phase = .playing
+  }
+
+  // MARK: The arrow
+
+  fileprivate func take() {
+    guard phase == .waiting, !isHeld else { return }
+    gold.take()
+    isHeld = gold.isHeld
+  }
+
+  fileprivate func letGo(speed: CGFloat) {
+    guard isHeld else { return }
+    isHeld = false
+    lastTouched = .now
+    if gold.release(speed: speed) { phase = .playing }
+  }
+
+  /// A click or a key is enough, and after a while it falls by itself.
+  fileprivate func toss() {
+    guard phase == .waiting else { return }
+    isHeld = false
+    gold.toss()
+    if gold.isFalling { phase = .playing }
+  }
+
+  /// Two fingers on the trackpad move the arrow just like a drag does.
+  private func followSwipes() {
+    swipe.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      let phase = event.phase, time = event.timestamp
+      // Always the way the fingers go, whichever way the person has text scroll. A wheel only clicks, so one click counts as a push.
+      let isPrecise = event.hasPreciseScrollingDeltas, way: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1, moved = event.scrollingDeltaY * way
+      MainActor.assumeIsolated { self?.swiped(moved, phase, isPrecise: isPrecise, at: time) }
+      return nil
+    }
+  }
+
+  private func swiped(_ moved: CGFloat, _ step: NSEvent.Phase, isPrecise: Bool, at now: TimeInterval) {
+    guard phase == .waiting else { return }
+    guard isPrecise else { return moved > 0 ? toss() : () }
+    if step.contains(.began) {
+      take()
+      (swipe.pull, swipe.speed, swipe.last) = (0, 0, now)
+    }
+    guard isHeld else { return }
+    if step.contains(.began) || step.contains(.changed) {
+      let passed = now - swipe.last
+      swipe.pull += moved * 1.6
+      if passed > 0 { swipe.speed += (moved * 1.6 / passed - swipe.speed) * 0.5 }
+      swipe.last = now
+      gold.move(swipe.pull)
+    }
+    // Fingers that rested before they were lifted don't throw it.
+    if step.contains(.ended) || step.contains(.cancelled) { letGo(speed: now - swipe.last > 0.08 ? 0 : swipe.speed) }
   }
 
   /// Called for every frame.
@@ -93,11 +159,20 @@ final class FirstLaunchIntro {
     let step = min(0.034, max(0, date.timeIntervalSince(lastFrame ?? date)))
     lastFrame = date
     guard isReady else { return }
-    if phase == .leaving { leaving += step } else { time += step }
+    if phase == .leaving {
+      leaving += step
+      return
+    }
+    gold.advance(step)
+    if hasPoured { time += step } else if gold.pours {
+      // In the same picture, so that there's no gap between the arrow and the colours.
+      hasPoured = true
+      time = FirstLaunchFilm.begins
+    }
   }
 
   fileprivate func finishedWriting() {
-    if phase == .playing { phase = .written }
+    if phase == .playing || phase == .waiting { phase = .written }
   }
 
   /// "Get Started": glides into the main window.
@@ -126,6 +201,8 @@ final class FirstLaunchIntro {
     guard isShowing else { return }
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
+    if let monitor = swipe.monitor { NSEvent.removeMonitor(monitor) }
+    swipe.monitor = nil
     window?.orderOut(nil)
     window = nil
     isShowing = false
@@ -155,7 +232,28 @@ private struct FirstLaunchIntroView: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Welcome to Swirl")
+        .accessibilityHint(intro.phase == .waiting ? Text("Starts the welcome") : Text(verbatim: ""))
+        .accessibilityAddTraits(intro.phase == .waiting ? .isButton : [])
+        .accessibilityAction { intro.toss() }
+        .contentShape(.rect)
+        .gesture(touch)
 
+        if intro.phase == .waiting {
+          // Return and Space throw it, too.
+          Button("Continue") { intro.toss() }.keyboardShortcut(.defaultAction).opacity(0).accessibilityHidden(true)
+          Button("Continue") { intro.toss() }.keyboardShortcut(.space, modifiers: []).opacity(0).accessibilityHidden(true)
+        }
+        if intro.phase == .waiting, intro.hasLanded, !intro.isHeld {
+          VStack(spacing: 8) {
+            Text("Flick it down").font(.title3.weight(.medium))
+            Image(systemName: "chevron.compact.down").font(.title).symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1)))
+          }
+          .foregroundStyle(.secondary)
+          .position(x: geometry.size.width / 2, y: geometry.size.height * 0.5 + FirstLaunchFilm.gold(geometry.size) * 0.5 + geometry.size.height * 0.08)
+          .transition(.opacity)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
         if intro.phase == .written {
           Button("Get Started") { intro.leave() }
             .buttonStyle(IntroButtonStyle(isDark: colorScheme == .dark))
@@ -184,6 +282,18 @@ private struct FirstLaunchIntroView: View {
     .task { await follow() }
   }
 
+  /// The arrow follows the pointer from wherever on the screen it's pressed.
+  private var touch: some Gesture {
+    DragGesture(minimumDistance: 0)
+      .onChanged { drag in
+        intro.take()
+        intro.gold.move(drag.translation.height)
+      }
+      .onEnded { drag in
+        if max(abs(drag.translation.height), abs(drag.translation.width)) < 5 { intro.toss() } else { intro.letGo(speed: drag.velocity.height) }
+      }
+  }
+
   private func draw(_ film: FirstLaunchFilm, in context: GraphicsContext, at date: Date) {
     intro.advance(to: date)
     if intro.phase == .leaving, let destination = intro.destination {
@@ -196,7 +306,9 @@ private struct FirstLaunchIntroView: View {
         film.draw(context, at: FirstLaunchFilm.rest, handoff: .init(progress: progress, window: destination.window, arrow: destination.arrow))
       }
     } else {
-      film.draw(context, at: reduceMotion || intro.phase == .written ? FirstLaunchFilm.rest : intro.time)
+      let gold = intro.gold, isStill = reduceMotion || intro.phase == .written
+      film.draw(
+        context, at: isStill ? FirstLaunchFilm.rest : intro.hasPoured ? intro.time : nil, thrown: isStill ? nil : .init(y: gold.y, speed: gold.speed, stretch: gold.stretch))
     }
   }
 
@@ -206,7 +318,16 @@ private struct FirstLaunchIntroView: View {
     await settle()
     intro.isReady = true
     if reduceMotion { return intro.finishedWriting() }
-    await reach(0.8)
+    intro.gold.drop()
+    while !intro.gold.hasLanded, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+    withAnimation(.smooth(duration: 0.5)) { intro.hasLanded = true }
+    // Nobody has to play along: once it was left alone for a while, it falls by itself.
+    intro.lastTouched = .now
+    while intro.phase == .waiting, !Task.isCancelled {
+      if !intro.isHeld, .now - intro.lastTouched > .seconds(7) { intro.toss() }
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    await reach(FirstLaunchFilm.begins + 0.6)
     showsSkip = true
     await reach(FirstLaunchFilm.arrives - 0.2)
     showsSkip = false

@@ -54,8 +54,19 @@ public actor CloudPlayback {
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
     let listener = try NWListener(using: parameters), files = files
+    // A player uses a few. Any app on this device can connect, also without knowing an address.
+    let open = Mutex(0)
     listener.newConnectionHandler = { connection in
-      Task.detached(priority: .userInitiated) { await PlaybackConnection(connection).serve { files.reader($0) } }
+      let hasRoom = open.withLock { count in
+        guard count < 32 else { return false }
+        count += 1
+        return true
+      }
+      guard hasRoom else { return connection.cancel() }
+      Task.detached(priority: .userInitiated) {
+        await PlaybackConnection(connection).serve { files.reader($0) }
+        open.withLock { $0 -= 1 }
+      }
     }
     let ready = AsyncStream<UInt16?>.makeStream()
     listener.stateUpdateHandler = { [weak listener] state in
@@ -176,13 +187,21 @@ private struct PlaybackConnection {
   func serve(_ reader: (String) -> RangeReader?) async {
     connection.start(queue: DispatchQueue(label: "Swirl.cloud-playback.connection"))
     defer { connection.cancel() }
-    var received = Data()
+    var received = Data(), isFirst = true
     while true {
       let end = Data("\r\n\r\n".utf8)
+      // Someone who never asks for anything is let go. A player that already did may take a while until it asks again.
+      let limit = Task { [connection, isFirst] in
+        guard (try? await Task.sleep(for: .seconds(isFirst ? 10 : 60))) != nil else { return }
+        connection.cancel()
+      }
+      defer { limit.cancel() }
+      isFirst = false
       while received.range(of: end) == nil {
         guard received.count < 16_384, let more = await receive() else { return }
         received += more
       }
+      limit.cancel()
       let head = received.range(of: end)!
       let lines = String(decoding: received[..<head.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
       received = Data(received[head.upperBound...])

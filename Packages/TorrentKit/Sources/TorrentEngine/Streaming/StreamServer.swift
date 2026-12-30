@@ -29,8 +29,12 @@ actor StreamServer {
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
     guard let listener = try? NWListener(using: parameters) else { return }
     let resolve = self.resolve, secret = self.secret
+    // A player uses a few. Any app on this device can connect, also without knowing the secret.
+    let connections = ConnectionBudget(limit: 32)
     listener.newConnectionHandler = { connection in
+      guard connections.reserve() else { return connection.cancel() }
       Task.detached(priority: .userInitiated) {
+        defer { connections.release() }
         await StreamServer.serve(connection, secret: secret, resolve: resolve)
       }
     }
@@ -66,11 +70,15 @@ actor StreamServer {
     defer { channel.close() }
     do {
       try await channel.open(timeout: .seconds(5))
+      // Someone who connects but never asks for anything is let go.
+      let limit = channel.closeAfter(.seconds(10))
+      defer { limit.cancel() }
       var header = Data()
       while header.range(of: Data("\r\n\r\n".utf8)) == nil {
         guard header.count < 16 * 1024 else { return }
         header.append(try await channel.receive(upTo: 4096))
       }
+      limit.cancel()
       guard let text = String(data: header, encoding: .utf8) else { return }
       let lines = text.components(separatedBy: "\r\n")
       let requestLine = lines.first?.split(separator: " ") ?? []

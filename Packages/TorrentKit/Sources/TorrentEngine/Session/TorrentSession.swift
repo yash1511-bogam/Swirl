@@ -37,7 +37,10 @@ public actor TorrentSession {
   private let portBox = Locked<UInt16>(0)
   private let mseTable = Locked<[Data: Data]>([:])
   private let doorway = Doorway()
+  /// Whether people already know that the library can't be read or saved.
+  private let hasReportedLibrary = Locked(false)
   private let places = Places()
+  private let memory = StreamingMemory()
   private let networkAvailable = Locked<Bool>(true)
   private var pathMonitor: NWPathMonitor?
   private var controllers: [TorrentID: TorrentController] = [:]
@@ -93,7 +96,7 @@ public actor TorrentSession {
   public func start() async {
     guard !started else { return }
     started = true
-    if let data = await database.value(for: "stats"), let totals = try? JSONDecoder().decode([Int64].self, from: data),
+    if let data = try? await database.value(for: "stats"), let totals = try? JSONDecoder().decode([Int64].self, from: data),
       totals.count == 2
     {
       allTimeBase = (totals[0], totals[1])
@@ -101,18 +104,25 @@ public actor TorrentSession {
     applyLimits()
     await startListener()
     let knownNodes =
-      (await database.value(for: "dht.nodes")).flatMap { try? JSONDecoder().decode([PeerAddress].self, from: $0) } ?? []
+      (try? await database.value(for: "dht.nodes")).flatMap { try? JSONDecoder().decode([PeerAddress].self, from: $0) } ?? []
     if configuration.dhtEnabled { await startDHT(knownNodes: knownNodes) }
     if configuration.lpdEnabled { startLPD() }
 
-    for stored in await database.loadAll() {
+    var library: [StoredTorrent] = [], unreadable: [(id: TorrentID, name: String)]?
+    do {
+      library = try await database.loadAll()
+      unreadable = await database.unreadable
+    } catch { reportLibrary(error) }
+    for stored in library {
       do {
         try restore(stored)
         await controllers[stored.id]?.keepPlace()
       } catch {
         logger.error("Could not restore \(stored.id.rawValue): \(error.localizedDescription)")
+        unreadable?.append((id: stored.id, name: stored.resume.name))
       }
     }
+    if let unreadable { await reportUnreadable(unreadable) }
     startPathMonitor()
     loopTask = Task { [weak self] in await self?.runLoop() }
   }
@@ -163,7 +173,7 @@ public actor TorrentSession {
     }
     if let dht {
       let nodes = await dht.exportNodes()
-      if let data = try? JSONEncoder().encode(nodes) { await database.setValue(data, for: "dht.nodes") }
+      if let data = try? JSONEncoder().encode(nodes) { try? await database.setValue(data, for: "dht.nodes") }
       await dht.stop()
     }
     await saveTotals().value
@@ -207,7 +217,11 @@ public actor TorrentSession {
       infoHashes: metainfo.info.infoHashes, metainfo: metainfo, rawInfo: nil, resume: resume, magnet: nil,
       environment: environment())
     register(controller, id: id, wire: metainfo.info.infoHashes)
-    await database.add(id: id, metainfo: data, rawInfo: nil, resume: resume)
+    do { try await database.add(id: id, metainfo: data, rawInfo: nil, resume: resume) } catch {
+      // It would be gone the next time the app opens.
+      unregister(id)
+      throw error
+    }
     // Existing data (re-adding a finished download) is found by a quick check.
     await controller.findPlace(isTrusted: options.skipHashCheck)
     eventContinuation.yield(.added(id))
@@ -234,7 +248,10 @@ public actor TorrentSession {
     let controller = TorrentController(
       infoHashes: link.infoHashes, metainfo: nil, rawInfo: nil, resume: resume, magnet: link, environment: environment())
     register(controller, id: id, wire: link.infoHashes)
-    await database.add(id: id, metainfo: nil, rawInfo: nil, resume: resume)
+    do { try await database.add(id: id, metainfo: nil, rawInfo: nil, resume: resume) } catch {
+      unregister(id)
+      throw error
+    }
     eventContinuation.yield(.added(id))
     requestQueueUpdate()
     return id
@@ -277,6 +294,35 @@ public actor TorrentSession {
     }
   }
 
+  /// Undoes `register`.
+  private func unregister(_ id: TorrentID) {
+    guard let hashes = controllers.removeValue(forKey: id)?.infoHashes else { return }
+    order.removeAll { $0 == id }
+    mseTable.withLock { table in
+      for hash in [hashes.v1, hashes.v2Truncated].compactMap({ $0 }) { table[Hashing.sha1(Data("req2".utf8) + hash)] = nil }
+    }
+  }
+
+  /// Tells people that the library can't be read or saved, but not again with every attempt.
+  private nonisolated func reportLibrary(_ error: any Error) {
+    let isKnown = hasReportedLibrary.withLock { known in
+      defer { known = true }
+      return known
+    }
+    if !isKnown { eventContinuation.yield(.libraryFailed(message: error.localizedDescription)) }
+  }
+
+  private func reportUnreadable(_ entries: [(id: TorrentID, name: String)]) async {
+    let known = (try? await database.value(for: "unreadable")).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
+    let ids = Set(entries.map { $0.id.rawValue })
+    if ids != known, let data = try? JSONEncoder().encode(ids.sorted()) { try? await database.setValue(data, for: "unreadable") }
+    let new = entries.filter { !known.contains($0.id.rawValue) }
+    guard !new.isEmpty else { return }
+    var lines = new.prefix(5).map { String(localized: "“\($0.name)” couldn’t be read.") }
+    if new.count > lines.count { lines.append("…") }
+    eventContinuation.yield(.libraryFailed(message: lines.joined(separator: "\n")))
+  }
+
   public func remove(_ ids: [TorrentID], deleteData: Bool) async {
     removals += 1
     defer { removals -= 1 }
@@ -284,7 +330,7 @@ public actor TorrentSession {
       guard let controller = controllers.removeValue(forKey: id) else { continue }
       order.removeAll { $0 == id }
       // Before anything that takes longer, so that it's gone even if the app quits now.
-      await database.delete(id: id)
+      do { try await database.delete(id: id) } catch { reportLibrary(error) }
       let stopping = await controller.stop(announce: true)
       await stopping?.save.value
       if deleteData { await controller.deleteData() }
@@ -468,10 +514,17 @@ public actor TorrentSession {
         guard let self else { return }
         Task { await self.requestQueueUpdate() }
       },
-      persist: { id, metainfo, rawInfo, resume in
-        await database.save(id: id, metainfo: metainfo, rawInfo: rawInfo, resume: resume)
+      persist: { [hasReportedLibrary, weak self] id, metainfo, rawInfo, resume in
+        do {
+          try await database.save(id: id, metainfo: metainfo, rawInfo: rawInfo, resume: resume)
+          hasReportedLibrary.withLock { $0 = false }
+        } catch {
+          self?.reportLibrary(error)
+          throw error
+        }
       },
-      destination: { [destinations] id in destinations.withLock { $0 }(id) }, places: places)
+      destination: { [destinations] id in destinations.withLock { $0 }(id) }, places: places,
+      memory: memory)
   }
 
   // MARK: Updates
@@ -629,7 +682,7 @@ public actor TorrentSession {
     let database = self.database
     return Task {
       guard let data = try? JSONEncoder().encode(totals) else { return }
-      await database.setValue(data, for: "stats")
+      try? await database.setValue(data, for: "stats")
     }
   }
 

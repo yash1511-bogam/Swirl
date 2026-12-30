@@ -87,7 +87,11 @@ final class SFTPDrive: CloudDrive {
     to path: String, size: Int64?, resuming checkpoint: CloudCheckpoint?, progress: @escaping @Sendable (Int64) -> Void
   ) async throws -> any CloudWriter {
     let client = try await connection.ready()
-    if checkpoint == nil { try await client.createFolder(CloudPath.parent(path)) }
+    if checkpoint == nil {
+      try await client.createFolder(CloudPath.parent(path))
+      // Links aren't in listings, so whoever chose the name can't know about one. It's better to say so before sending anything.
+      if try await client.exists(path) { throw CloudError.alreadyExists(CloudPath.name(path)) }
+    }
     let handle = try await client.open(CloudPath.unfinished(path), keepingContent: checkpoint != nil)
     // The end of what arrived before a connection broke may have gaps, so a little is sent again.
     let start = checkpoint == nil ? 0 : max(try await client.size(of: handle) - 4 * 1_048_576, 0)
@@ -268,18 +272,24 @@ final class SFTPClient: Sendable {
   func removeFile(_ path: String) async throws { try check(try await send(13) { $0.append(string: self.full(path)) }, CloudPath.name(path)) }
   func removeFolder(_ path: String) async throws { try check(try await send(15) { $0.append(string: self.full(path)) }, CloudPath.name(path)) }
 
-  /// Replaces what has the name already.
+  /// Never replaces or deletes what has the name already.
   func rename(_ path: String, to new: String) async throws {
-    func once() async throws -> Reply {
+    // Some servers refuse to replace a file, but without a clear reason, and others just do it. So it's checked first.
+    if try await exists(new) { throw CloudError.alreadyExists(CloudPath.name(new)) }
+    try check(
       try await send(18) {
         $0.append(string: self.full(path))
         $0.append(string: self.full(new))
-      }
-    }
-    do { try check(try await once(), CloudPath.name(new)) } catch {
-      try? await removeFile(new)
-      try check(try await once(), CloudPath.name(new))
-    }
+      }, CloudPath.name(new))
+  }
+
+  /// Whether anything has this name: a file, a folder, or a link, wherever that leads.
+  func exists(_ path: String) async throws -> Bool {
+    let name = CloudPath.name(path)
+    let reply = try await send(7) { $0.append(string: self.full(path)) }
+    if reply.kind == 105 { return true }
+    do { try check(reply, name) } catch CloudError.notFound { return false }
+    throw CloudError.busy
   }
 
   func open(_ path: String, keepingContent: Bool) async throws -> Data {

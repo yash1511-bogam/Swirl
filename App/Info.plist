@@ -46,8 +46,6 @@
 	<string>Copyright © 2026 Swirl. All rights reserved.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Swirl discovers and exchanges data with peers on your local network to speed up transfers.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>SUBundleName</key>
 	<string>Swirl</string>
 	<key>SUEnableAutomaticChecks</key>

@@ -28,6 +28,7 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.shell.Shell
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.SwirlTheme
+import app.bitrig.swirl.ui.welcome.LogoFilmPage
 import app.bitrig.swirl.ui.welcome.Welcome
 import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.launch
@@ -60,8 +61,9 @@ class MainActivity : ComponentActivity() {
         }
         CompositionLocalProvider(LocalOrigins provides remember { Origins() }) {
           Box(Modifier.fillMaxSize()) {
-            if (prefs.hasFinishedSetup) Shell(app)
+            if (prefs.hasFinishedSetup) Box(Modifier.fillMaxSize().then(app.logoFilm.behind)) { Shell(app) }
             Welcome(app)
+            LogoFilmPage(app.logoFilm)
           }
         }
       }

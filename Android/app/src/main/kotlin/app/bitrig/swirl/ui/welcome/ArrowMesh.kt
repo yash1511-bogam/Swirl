@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * The arrow's outline as triangles. The film has dozens of arrows in every picture, most as large as the screen, and curves of that size are
@@ -63,6 +65,32 @@ internal class ArrowMesh(outline: Path, private val from: Float, private val tal
     place(0, 0f) { color(it) or (alpha shl 24) }
     place(1, pixel * 1.2f) { color(it) }
     draw(canvas, 2, whole)
+  }
+
+  /**
+   * The same without what a smaller arrow inside it hides. There are dozens of them as large as the screen in the tunnel, and painting all of each is more
+   * than some phones can do for every picture.
+   * @param middle The point that the smaller one shrinks towards.
+   * @param inside How large it is, compared to this one, how it's turned, in radians, and how far it's moved up.
+   */
+  fun rim(canvas: Canvas, pixel: Float, top: Color, bottom: Color, opacity: Float, middle: Offset, inside: Float, turn: Float = 0f, lift: Float = 0f) {
+    val a = top.toArgb()
+    val b = bottom.toArgb()
+    val alpha = ((a ushr 24) * opacity).toInt().coerceIn(0, 255) shl 24
+    fun color(y: Float) = mixed(a, b, ((y - from) / tall).coerceIn(0f, 1f))
+    val c = cos(turn) * inside
+    val s = sin(turn) * inside
+    for (index in 0 until count) {
+      val x = points[index].x - middle.x
+      val y = points[index].y - middle.y
+      val down = middle.y - lift + x * s + y * c
+      places[index * 2] = middle.x + x * c - y * s
+      places[index * 2 + 1] = down
+      colors[index] = color(down) or alpha
+    }
+    place(1, 0f) { color(it) or alpha }
+    place(2, pixel * 1.2f) { color(it) }
+    draw(canvas, 3, border)
   }
 
   /** A line along the inside of the edge. */

@@ -10,6 +10,10 @@ public enum StorageError: Error, LocalizedError, Sendable {
   case outsideRoot(String)
   case missingData
 
+  static func nameTaken(_ url: URL) -> StorageError {
+    .io(String(localized: "An item with that name already exists"), path: url.path)
+  }
+
   public var errorDescription: String? {
     switch self {
     case .io(let why, let path): String(localized: "Couldn’t access “\((path as NSString).lastPathComponent)”: \(why)")
@@ -34,6 +38,11 @@ actor DiskStorage {
   private var descriptors: [Int: (fd: Int32, writable: Bool)] = [:]
   private var recentlyUsed: [Int] = []
   private static let maxOpenFiles = 48
+  /// Whether something was written since the last `flush`.
+  private var hasNewData = false
+  /// How often written data couldn't be put on the disk, and why it failed last.
+  private var syncFailures = 0
+  private var syncProblem: StorageError?
 
   init(info: TorrentInfo, saveDirectory: URL, folder: String? = nil, renames: [Int: [String]] = [:]) {
     layout = StorageLayout(info: info)
@@ -77,6 +86,7 @@ actor DiskStorage {
       defer { cursor += slice.length }
       if slice.isPadding { continue }
       let fd = try descriptor(for: slice.fileIndex, writable: true)
+      hasNewData = true
       let written = data[cursor..<(cursor + slice.length)].withUnsafeBytes { raw in
         pwrite(fd, raw.baseAddress!, slice.length, off_t(slice.fileOffset))
       }
@@ -131,8 +141,38 @@ actor DiskStorage {
 
   /// Flushes written data to the disk so saved progress never claims data that a power
   /// loss could erase.
-  func flush() {
-    for (_, entry) in descriptors where entry.writable { fsync(entry.fd) }
+  /// - Returns: How often that has failed since the torrent was opened, and why it failed last. Files that were closed in
+  ///   the meantime count too. A number that's higher than before means that recent data may not be on the disk.
+  func flush() -> SyncResult {
+    guard hasNewData else { return SyncResult(failures: syncFailures, problem: syncProblem) }
+    hasNewData = false
+    for (index, entry) in descriptors where entry.writable { sync(entry.fd, index) }
+    #if !os(Android)
+    // `fsync` only hands the data to the drive, which may still keep it in its own memory. This empties that, for every
+    // file on the drive at once. Network drives and some others can't do it, and there `fsync` is all there is.
+    let folder = open(saveDirectory.path, O_RDONLY | O_CLOEXEC)
+    if folder >= 0 {
+      if fcntl(folder, F_FULLFSYNC) == -1, errno == EIO { noteSyncFailure(EIO, path: saveDirectory.path) }
+      close(folder)
+    }
+    #endif
+    return SyncResult(failures: syncFailures, problem: syncProblem)
+  }
+
+  private func sync(_ fd: Int32, _ index: Int) {
+    while fsync(fd) == -1 {
+      let code = errno
+      if code == EINTR { continue }
+      return noteSyncFailure(code, path: fileURL(index).path)
+    }
+    // A disk that was pulled out took its files along. macOS says that `fsync` worked anyway, but knows nothing about the file.
+    var details = stat()
+    if fstat(fd, &details) == -1 { noteSyncFailure(EIO, path: fileURL(index).path) }
+  }
+
+  private func noteSyncFailure(_ code: Int32, path: String) {
+    syncFailures += 1
+    syncProblem = .io(String(cString: strerror(code)), path: path)
   }
 
   /// Finds pieces that are on disk and valid but missing from `have` (written after the last
@@ -203,11 +243,7 @@ actor DiskStorage {
   func materializeEmptyFiles(wanted: Set<Int>) {
     for index in layout.files.indices where layout.files[index].length == 0 && !layout.files[index].isPadding {
       guard wanted.contains(index) else { continue }
-      let url = fileURL(index)
-      try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      if !FileManager.default.fileExists(atPath: url.path) {
-        _ = FileManager.default.createFile(atPath: url.path, contents: nil)
-      }
+      if let fd = try? openInside(index, writable: true) { close(fd) }
     }
   }
 
@@ -226,36 +262,49 @@ actor DiskStorage {
 
   func renameFile(_ index: Int, to newName: String) throws {
     guard let safe = PathSanitizer.component(newName) else { throw StorageError.outsideRoot(newName) }
-    closeDescriptor(index)
-    let old = fileURL(index)
     var path = relativePaths[index]
     path[path.count - 1] = safe
-    relativePaths[index] = path
-    let new = fileURL(index)
-    if FileManager.default.fileExists(atPath: old.path) {
-      try FileManager.default.moveItem(at: old, to: new)
+    guard path != relativePaths[index] else { return }
+    guard !crossesLink(index) else { throw StorageError.outsideRoot(fileURL(index).path) }
+    let old = fileURL(index)
+    let new = old.deletingLastPathComponent().appending(path: safe)
+    // Another file of this torrent can have the name without being on disk yet.
+    let wanted = path.joined(separator: "/").lowercased()
+    for other in relativePaths.indices where other != index && !layout.files[other].isPadding {
+      let taken = relativePaths[other].joined(separator: "/").lowercased()
+      if taken == wanted || taken.hasPrefix(wanted + "/") { throw StorageError.nameTaken(new) }
     }
+    closeDescriptor(index)
+    try relocate(old, to: new)
+    // Only now, so that a move that failed changes nothing.
+    relativePaths[index] = path
+  }
+
+  /// Moves a file or folder if it's there. Never replaces anything, and throws if the name is taken.
+  private func relocate(_ old: URL, to new: URL) throws {
+    let fm = FileManager.default
+    // On most disks "Film" and "film" are the same file, so changing only capital letters isn't a collision.
+    let isSameFile = old.path.lowercased() == new.path.lowercased()
+    if !isSameFile, fm.fileExists(atPath: new.path) { throw StorageError.nameTaken(new) }
+    if fm.fileExists(atPath: old.path) { try fm.moveItem(at: old, to: new) }
   }
 
   func renameTorrent(to newName: String) throws {
     guard let safe = PathSanitizer.component(newName) else { throw StorageError.outsideRoot(newName) }
-    closeAll()
     let old = contentURL
-    if isMultiFile {
-      torrentName = safe
-    } else {
-      relativePaths[0] = [safe]
-    }
-    if FileManager.default.fileExists(atPath: old.path) {
-      try FileManager.default.moveItem(at: old, to: contentURL)
-    }
+    guard old.lastPathComponent != safe else { return }
+    closeAll()
+    try relocate(old, to: saveDirectory.appending(path: safe))
+    // Only now, so that a move that failed changes nothing.
+    if isMultiFile { torrentName = safe } else { relativePaths[0] = [safe] }
   }
 
   /// Deletes the torrent's files (moving them to the Trash when possible). Anything else in its folder stays.
   func deleteData() {
-    closeAll()
+    closeAll(keepingData: false)
     let fm = FileManager.default
-    let files = layout.files.indices.filter { !layout.files[$0].isPadding }.map(fileURL)
+    // What's behind a link isn't in the download folder, so it isn't this torrent's to delete.
+    let files = layout.files.indices.filter { !layout.files[$0].isPadding && !crossesLink($0) }.map(fileURL)
     if isMultiFile, hasNothingElse { return discard(contentURL) }
     for url in files where fm.fileExists(atPath: url.path) { discard(url) }
     guard isMultiFile else { return }
@@ -292,8 +341,14 @@ actor DiskStorage {
     try? FileManager.default.removeItem(at: url)
   }
 
-  func closeAll() {
-    for (_, entry) in descriptors { close(entry.fd) }
+  func closeAll() { closeAll(keepingData: true) }
+
+  /// - Parameter keepingData: Whether what was written still matters. `flush` can't reach these files afterwards.
+  private func closeAll(keepingData: Bool) {
+    for (index, entry) in descriptors {
+      if keepingData, entry.writable { sync(entry.fd, index) }
+      close(entry.fd)
+    }
     descriptors.removeAll()
     recentlyUsed.removeAll()
   }
@@ -301,10 +356,55 @@ actor DiskStorage {
   private func closeDescriptor(_ index: Int) {
     if let entry = descriptors.removeValue(forKey: index) {
       // `flush` can't reach it anymore, and its pieces may already count as downloaded.
-      if entry.writable { fsync(entry.fd) }
+      if entry.writable { sync(entry.fd, index) }
       close(entry.fd)
     }
     recentlyUsed.removeAll { $0 == index }
+  }
+
+  /// The names that lead from the download folder to a file, the file's own last.
+  private func steps(to index: Int) -> [String] { (isMultiFile ? [torrentName] : []) + relativePaths[index] }
+
+  /// Opens a file by going from folder to folder, starting at the download folder. Each step refuses links, so neither a link
+  /// that's there already nor one that's made at the same moment can lead anywhere else.
+  private func openInside(_ index: Int, writable: Bool) throws -> Int32 {
+    let steps = steps(to: index), path = fileURL(index).path
+    func problem(_ code: Int32) -> StorageError {
+      code == ELOOP || code == ENOTDIR ? .outsideRoot(path) : .io(String(cString: strerror(code)), path: path)
+    }
+    #if os(Android)
+    // Only passes through, which is also allowed in folders whose contents the app may not list.
+    let passing = O_PATH | O_DIRECTORY | O_CLOEXEC
+    #else
+    let passing = O_RDONLY | O_DIRECTORY | O_CLOEXEC
+    #endif
+    if writable { try FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true) }
+    // The person chose this folder, so it may be a link itself.
+    var folder = open(saveDirectory.path, passing)
+    guard folder >= 0 else { throw problem(errno) }
+    defer { close(folder) }
+    for name in steps.dropLast() {
+      if writable, mkdirat(folder, name, 0o755) == -1, errno != EEXIST { throw problem(errno) }
+      let next = openat(folder, name, passing | O_NOFOLLOW)
+      guard next >= 0 else { throw problem(errno) }
+      close(folder)
+      folder = next
+    }
+    let fd = openat(folder, steps[steps.count - 1], (writable ? O_RDWR | O_CREAT : O_RDONLY) | O_NOFOLLOW | O_CLOEXEC, 0o644)
+    guard fd >= 0 else { throw problem(errno) }
+    return fd
+  }
+
+  /// Whether one of the folders a file is in is a link, so that the file is really somewhere else.
+  private func crossesLink(_ index: Int) -> Bool {
+    var url = saveDirectory
+    for name in steps(to: index).dropLast() {
+      url.append(path: name)
+      // This looks at a link itself, and not at what it leads to.
+      let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+      if type == .typeSymbolicLink { return true }
+    }
+    return false
   }
 
   private func descriptor(for index: Int, writable: Bool) throws -> Int32 {
@@ -318,14 +418,7 @@ actor DiskStorage {
     // Defence in depth: never touch anything outside the save directory.
     let rootPath = saveDirectory.standardizedFileURL.path
     guard url.standardizedFileURL.path.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/") else { throw StorageError.outsideRoot(url.path) }
-    let fd: Int32
-    if writable {
-      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      fd = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
-    } else {
-      fd = open(url.path, O_RDONLY | O_CLOEXEC)
-    }
-    guard fd >= 0 else { throw StorageError.io(String(cString: strerror(errno)), path: url.path) }
+    let fd = try openInside(index, writable: writable)
     if writable, layout.files[index].isExecutable { fchmod(fd, 0o755) }
     descriptors[index] = (fd, writable)
     recentlyUsed.append(index)

@@ -100,8 +100,8 @@ import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.LocalTones
 import app.bitrig.swirl.ui.theme.between
 import app.bitrig.swirl.ui.theme.table
-import kotlin.math.absoluteValue
 import kotlin.math.abs
+import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -117,23 +117,30 @@ fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> U
   // The pile comes up from below, once the arrow has arrived.
   val arrival = remember { Animatable(0f) }
   LaunchedEffect(isShown) { if (isShown) arrival.animateTo(1f, spring<Float>(0.8f, 160f).unless(isReduced)) }
-  val greeting = @Composable {
+  val greeting = @Composable { isLarge: Boolean, arrow: Dp ->
+    // On a tablet, or with one side of the fold for itself, everything is larger, and not only farther apart.
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      LayeredArrow(76.dp, Modifier.onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
-      Text(stringResource(R.string.welcome), Modifier.padding(top = 14.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+      LayeredArrow(arrow, Modifier.onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
+      Text(stringResource(R.string.welcome), Modifier.padding(top = if (isLarge) 24.dp else 14.dp).semantics { heading() }, style = if (isLarge) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
       Text(
-        stringResource(R.string.setup_detail), Modifier.widthIn(max = 420.dp).padding(horizontal = 36.dp).padding(top = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.bodyMedium)
+        stringResource(R.string.setup_detail), Modifier.widthIn(max = if (isLarge) 560.dp else 420.dp).padding(horizontal = 36.dp).padding(top = if (isLarge) 8.dp else 4.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        style = if (isLarge) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal) else MaterialTheme.typography.bodyMedium)
     }
   }
   val folds = LocalFolds.current
   val fold = folds.table ?: folds.between(0.dp)
   val insets = WindowInsets.safeDrawing
   Box(Modifier.fillMaxSize().background(canvas)) {
-    if (fold != null) Box(
+    // One side of the fold is all the greeting's, and large enough to stand up to the card on the other.
+    if (fold != null) BoxWithConstraints(
       if (fold.isUpright) Modifier.fillMaxHeight().width(fold.start).windowInsetsPadding(insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
       else Modifier.fillMaxWidth().height(fold.start).windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)), Alignment.Center,
-    ) { greeting() }
+    ) {
+      val tall = maxHeight
+      val hasRoom = tall >= 480.dp && maxWidth >= 300.dp
+      // The arrow's point pulls the eye down, so the middle looks right a little higher.
+      Box(Modifier.padding(bottom = if (hasRoom) tall * 0.05f else 0.dp)) { greeting(hasRoom, if (hasRoom) (tall * 0.24f).coerceIn(112.dp, 184.dp) else (tall * 0.3f).coerceIn(56.dp, 92.dp)) }
+    }
     BoxWithConstraints(
       when {
         fold == null -> Modifier.fillMaxSize().windowInsetsPadding(insets)
@@ -144,22 +151,29 @@ fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> U
     ) {
       // The cards need the room more than the words above them do.
       val isShort = maxHeight < 620.dp || hasLargeText
+      val hasSmallGreeting = maxHeight >= 500.dp && !hasLargeText
+      // Beside the fold, the cards are as wide as the button below them.
+      val side = if (fold?.isUpright == true) 16.dp else 24.dp
       // Half of a foldable, or the small outside of a flip phone.
       val isLow = maxHeight < 480.dp
       val isTiny = maxHeight < 360.dp
-      val width = (maxWidth - 48.dp).coerceAtMost(400.dp)
+      val isLarge = maxWidth >= 700.dp && maxHeight >= 880.dp
       Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (fold != null) Unit
-        else if (!isShort) Box(Modifier.padding(top = 16.dp)) { greeting() }
-        else LaunchedEffect(Unit) { arrowPlaced(Rect.Zero) }
+        else if (!isShort) Box(Modifier.padding(top = if (isLarge) 48.dp else 16.dp)) { greeting(isLarge, if (isLarge) 108.dp else 76.dp) }
+        else if (hasSmallGreeting) Column(Modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          // The outside of a foldable has room for a small one.
+          LayeredArrow(48.dp, Modifier.onGloballyPositioned { arrowPlaced(it.boundsInRoot()) }.graphicsLayer { alpha = if (isShown) 1f else 0f })
+          Text(stringResource(R.string.welcome), Modifier.padding(top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+        } else LaunchedEffect(Unit) { arrowPlaced(Rect.Zero) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
           val margin = if (isLow) 10.dp else 22.dp
-          val height = (maxHeight - stackRoom - margin * 2).coerceAtMost(520.dp)
+          val shape = CardShape.fitting(maxWidth - side * 2, maxHeight - stackRoom - margin * 2, hasLargeText)
           CardStack(
-            stack, width, height, 32.dp, Modifier.fillMaxWidth().height(height + stackRoom).graphicsLayer {
+            stack, shape.width, shape.height, 32.dp, Modifier.fillMaxWidth().height(shape.height + stackRoom).graphicsLayer {
               translationY = (1 - arrival.value) * 90.dp.toPx()
               alpha = arrival.value.coerceIn(0f, 1f)
-            }, stringResource(R.string.next_card), stringResource(R.string.previous_card)) { index, gone -> DeckCard(cards[index], isLow, height, index == stack.top, gone) }
+            }, stringResource(R.string.next_card), stringResource(R.string.previous_card)) { index, gone -> DeckCard(cards[index], shape, index == stack.top, gone) }
         }
         // The dots go along with the finger, too.
         val here = MaterialTheme.colorScheme.primary
@@ -186,13 +200,15 @@ fun SetupDeck(cards: List<SetupCard>, isShown: Boolean, arrowPlaced: (Rect) -> U
 
 /**
  * All of them are the same size, with their signs, words and buttons on the same lines, whatever they say.
- * @param isLow Puts the sign beside the words, where there isn't much height.
  * @param isTop Whether it's the one that lies on top.
  * @param gone How far it's from there: up to 1 while it goes, and below 0 while it waits.
  */
 @Composable
-private fun DeckCard(card: SetupCard, isLow: Boolean, height: Dp, isTop: Boolean, gone: () -> Float) {
+private fun DeckCard(card: SetupCard, shape: CardShape, isTop: Boolean, gone: () -> Float) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  if (shape.isWide) return WideCard(card, shape, isTop, gone)
+  // Where there isn't much height, the sign is beside the words.
+  val isLow = shape.height < 330.dp || hasLargeText
   // Of the cards below, only their paper can be seen. What's on them comes with them.
   Column(Modifier.fillMaxSize().paper(RoundedCornerShape(32.dp)).graphicsLayer { alpha = (1 + gone()).coerceIn(0f, 1f) }.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     if (isLow) Row(Modifier.weight(1f).fillMaxWidth().padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -202,23 +218,47 @@ private fun DeckCard(card: SetupCard, isLow: Boolean, height: Dp, isTop: Boolean
         Text(card.detail, color = quiet, style = MaterialTheme.typography.bodyMedium)
       }
     } else {
-      Box(Modifier.fillMaxWidth().height(height * 0.34f).clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) {
-        Sheets(card, (height * 0.18f).coerceIn(56.dp, 92.dp), isTop, gone)
+      Box(Modifier.fillMaxWidth().height(shape.field).clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) {
+        Sheets(card, shape.sign, isTop, gone)
       }
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 16.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
-        Text(card.detail, Modifier.padding(top = 6.dp), quiet, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = if (shape.isRoomy) 28.dp else 16.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(card.title, Modifier.semantics { heading() }, style = titleStyle(shape), textAlign = TextAlign.Center)
+        Text(card.detail, Modifier.padding(top = 6.dp), quiet, style = detailStyle(shape), textAlign = TextAlign.Center)
       }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-      if (card.isDone) Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        val color = LocalStatusColors.current.upload
-        Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(22.dp), color)
-        Text(stringResource(R.string.allowed), color = color, style = MaterialTheme.typography.titleMedium)
-      } else card.control(this)
-    }
+    Column(
+      Modifier.fillMaxWidth().padding(horizontal = if (shape.isRoomy) 24.dp else 8.dp).padding(bottom = if (shape.isRoomy) 20.dp else 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Control(card) }
   }
 }
+
+/** The sign has one side, and what there is to read and decide the other. */
+@Composable
+private fun WideCard(card: SetupCard, shape: CardShape, isTop: Boolean, gone: () -> Float) =
+  Row(Modifier.fillMaxSize().paper(RoundedCornerShape(32.dp)).graphicsLayer { alpha = (1 + gone()).coerceIn(0f, 1f) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.width(shape.field - 12.dp).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(card.hue.color.copy(alpha = 0.10f)), Alignment.Center) { Sheets(card, shape.sign, isTop, gone) }
+    Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (shape.isRoomy) 28.dp else 20.dp, vertical = 4.dp), Arrangement.Center) {
+      // Only the words scroll if there isn't room for all of them. What there is to decide stays in sight.
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(if (shape.isRoomy) 10.dp else 4.dp)) {
+        Text(card.title, Modifier.semantics { heading() }, style = titleStyle(shape))
+        Text(card.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = detailStyle(shape))
+      }
+      Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = if (shape.height < 240.dp) 6.dp else 18.dp), Arrangement.spacedBy(if (shape.height < 240.dp) 4.dp else 12.dp)) { Control(card) }
+    }
+  }
+
+@Composable
+private fun titleStyle(shape: CardShape) = (if (shape.isRoomy) MaterialTheme.typography.headlineMedium else if (shape.isWide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
+  .copy(fontWeight = FontWeight.Bold)
+
+@Composable
+private fun detailStyle(shape: CardShape) = if (shape.isRoomy) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium
+
+@Composable
+private fun ColumnScope.Control(card: SetupCard) = if (card.isDone) Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+  val color = LocalStatusColors.current.upload
+  Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(22.dp), color)
+  Text(stringResource(R.string.allowed), color = color, style = MaterialTheme.typography.titleMedium)
+} else card.control(this)
 
 /**
  * What a card is about, on sheets of paper that are twisted against each other, like the arrows of the icon. They fan out when the card comes to lie on
@@ -260,7 +300,7 @@ fun HapticTrack(isOn: Boolean) {
   var isHeld by remember { mutableStateOf(false) }
   val lift by animateDpAsState(if (isHeld) 10.dp else 4.dp, Springs.light(), label = "lift")
   val dot = MaterialTheme.colorScheme.onSurface
-  BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).graphicsLayer { alpha = if (isOn) 1f else 0.5f }.clearAndSetSemantics {}) {
+  BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).holdsCard().graphicsLayer { alpha = if (isOn) 1f else 0.5f }.clearAndSetSemantics {}) {
     val room = maxWidth - 48.dp
     val roomPixels = with(LocalDensity.current) { room.toPx() }
     // All of the track is for the knob, not just the knob itself: a finger beside it would push the card away that it's on.

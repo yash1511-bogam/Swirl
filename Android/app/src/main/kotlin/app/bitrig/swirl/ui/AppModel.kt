@@ -37,6 +37,8 @@ import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.LocalMedia
 import app.bitrig.swirl.system.PastedLinks
+import app.bitrig.swirl.system.readUpTo
+import app.bitrig.swirl.ui.welcome.LogoFilm
 import app.bitrig.swirl.widget.Widgets
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +47,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import app.bitrig.swirl.system.readUpTo
 
 /** Sheets that come up from the bottom, one at a time. */
 sealed interface SheetContent {
@@ -80,6 +81,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   val swirl = Swirl.get(application)
   val transfers = swirl.transfers
   val settings = swirl.settings
+  val logoFilm = LogoFilm()
   // In the app's own language, also before Android 13.
   private val context: Context get() = Languages.wrap(getApplication())
   /** Speaks the language chosen for the app. */

@@ -12,6 +12,14 @@ struct WelcomeView: View {
   private enum Phase { case waiting, playing, written, leaving, setup }
   @State private var phase: Phase = Self.isNew ? .waiting : .setup
   @State private var clock = FilmClock()
+  @State private var gold = ArrowThrow()
+  /// The arrow hangs there, and people can be told what to do with it.
+  @State private var hasLanded = false
+  @State private var isHeld = false
+  @State private var lastTouched = ContinuousClock.now
+  @State private var isArmed = false
+  @State private var canSkip = false
+  @GestureState private var isTouched = false
   @State private var arrow = CGRect.zero
   /// What the clock or a rail keep free at each edge.
   @State private var edges = EdgeInsets()
@@ -37,7 +45,7 @@ struct WelcomeView: View {
         GeometryReader { geometry in
           ZStack {
             film(geometry)
-            if phase == .waiting { GoldArrow(size: geometry.size) { start() } }
+            hint(geometry.size)
             controls(geometry.size)
           }
         }
@@ -45,7 +53,7 @@ struct WelcomeView: View {
       }
     }
     .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { edges = $0 }
-    .onGeometryChange(for: CGRect?.self) { $0.isUnfolded ? $0.crease : $0.bend } action: { crease = $0 }
+    .onGeometryChange(for: CGRect?.self) { $0.bend } action: { crease = $0 }
     .animation(.smooth(duration: phase == .leaving ? 0.2 : 0.6), value: phase)
     .background { (phase == .setup ? Color.canvas : ground).ignoresSafeArea() }
     .onAppear {
@@ -55,11 +63,13 @@ struct WelcomeView: View {
       if let moment = Demo.value("-moment").flatMap(Double.init) {
         clock.isFrozen = true
         clock.time = moment
+        clock.hasPoured = true
         phase = moment > FirstLaunchFilm.ends ? .written : .playing
       }
       #endif
     }
     .task(id: phase == .playing) { if phase == .playing { await finishWriting() } }
+    .task { if phase == .waiting { await wait() } }
   }
 
   private var ground: Color { colorScheme == .dark ? Color(red: 0.02, green: 0.02, blue: 0.027) : .white }
@@ -71,11 +81,11 @@ struct WelcomeView: View {
       width: geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing,
       height: geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom)
     let film = FirstLaunchFilm(size: full, isDark: colorScheme == .dark)
-    return TimelineView(.animation(paused: phase == .waiting || phase == .written)) { timeline in
+    return TimelineView(.animation(paused: phase == .written)) { timeline in
       Canvas { context, _ in
-        clock.advance(to: timeline.date, isLeaving: phase == .leaving, isRunning: phase == .playing)
+        gold.height = full.height
+        clock.advance(to: timeline.date, isLeaving: phase == .leaving, isRunning: phase == .playing, gold: gold)
         switch phase {
-        case .waiting: context.fill(Path(CGRect(origin: .zero, size: full)), with: .color(ground))
         case .leaving:
           let progress = min(1, clock.leaving / FilmClock.leavingTime)
           if reduceMotion {
@@ -88,15 +98,95 @@ struct WelcomeView: View {
               handoff: .init(progress: progress, window: CGRect(origin: .zero, size: full), arrow: arrow == .zero ? nil : arrow))
           }
         case .written: film.draw(context, at: FirstLaunchFilm.rest)
-        default: film.draw(context, at: clock.time)
+        default: film.draw(context, at: clock.hasPoured ? clock.time : nil, thrown: .init(y: gold.y, speed: gold.speed, stretch: gold.stretch))
         }
       }
     }
     .accessibilityElement()
     .accessibilityLabel("Welcome to Swirl")
+    .accessibilityHint(phase == .waiting ? Text("Starts the welcome") : Text(verbatim: ""))
+    .accessibilityAddTraits(phase == .waiting ? .isButton : [])
+    .accessibilityAction { if phase == .waiting { toss() } }
     .contentShape(.rect)
-    .gesture(DragGesture().onEnded { if $0.translation.height < -50 || $0.predictedEndTranslation.height < -160 { skip() } })
+    .gesture(touch)
+    // A gesture that the system takes over never ends by itself.
+    .onChange(of: isTouched) { _, isTouched in if !isTouched, isHeld { letGo(speed: 0) } }
     .allowsHitTesting(phase != .leaving)
+  }
+
+  /// The arrow follows a finger from wherever on the screen it starts. Once it has fallen, a push up skips the film.
+  private var touch: some Gesture {
+    DragGesture(minimumDistance: 0)
+      .updating($isTouched) { _, isTouched, _ in isTouched = true }
+      .onChanged { drag in
+        guard phase == .waiting else { return }
+        if !isHeld {
+          gold.take()
+          guard gold.isHeld else { return }
+          isHeld = true
+          Haptics.prepare()
+          Haptics.play(.lift)
+        }
+        gold.move(drag.translation.height)
+        if gold.isArmed != isArmed {
+          isArmed.toggle()
+          Haptics.play(isArmed ? .arm : .disarm)
+        }
+      }
+      .onEnded { drag in
+        if isHeld {
+          // A touch is enough, too.
+          if max(abs(drag.translation.height), abs(drag.translation.width)) < 8 { toss() } else { letGo(speed: drag.velocity.height) }
+        } else if phase == .playing, drag.translation.height < -50 || drag.predictedEndTranslation.height < -160 { skip() }
+      }
+  }
+
+  private func letGo(speed: CGFloat) {
+    isHeld = false
+    lastTouched = .now
+    isArmed = false
+    if gold.release(speed: speed) { fall() }
+  }
+
+  private func toss(byHand: Bool = true) {
+    isHeld = false
+    gold.toss()
+    if gold.isFalling { fall(byHand: byHand) }
+  }
+
+  /// The colours pour in as soon as the arrow is far enough down: see `FilmClock`.
+  private func fall(byHand: Bool = true) {
+    if byHand { Haptics.play(.land) }
+    phase = .playing
+  }
+
+  /// The arrow drops in. Nobody has to play along: once it was left alone for a while, it falls by itself.
+  private func wait() async {
+    try? await Task.sleep(for: .milliseconds(350))
+    gold.drop()
+    while !gold.hasLanded, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+    withAnimation(.smooth(duration: 0.5)) { hasLanded = true }
+    lastTouched = .now
+    #if DEBUG
+    // So that a test can tell whether a finger did it.
+    if Demo.has("-patient") { return }
+    #endif
+    while isHeld || .now - lastTouched < .seconds(6), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+    if !Task.isCancelled, phase == .waiting { toss(byHand: false) }
+  }
+
+  @ViewBuilder private func hint(_ size: CGSize) -> some View {
+    if phase == .waiting, hasLanded, !isHeld {
+      VStack(spacing: 6) {
+        Text("Flick it down").font(.callout.weight(.medium))
+        Image(systemName: "chevron.compact.down").font(.title2).symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1)))
+      }
+      .foregroundStyle(.secondary)
+      .position(x: size.width / 2, y: size.height * 0.5 + FirstLaunchFilm.gold(size) * 0.5 + max(size.height * 0.07, 44))
+      .transition(.opacity)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+    }
   }
 
   @ViewBuilder private func controls(_ size: CGSize) -> some View {
@@ -106,7 +196,7 @@ struct WelcomeView: View {
         .position(x: middle(size), y: size.height * 0.87)
         .transition(.opacity.combined(with: .offset(y: 16)))
     }
-    if phase == .playing, clock.time < FirstLaunchFilm.arrives {
+    if phase == .playing, canSkip {
       Button("Skip", action: skip)
         .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(.white)
@@ -122,27 +212,26 @@ struct WelcomeView: View {
     }
   }
 
-  /// Opened wide, the button is on the side where a thumb is, instead of in the fold.
+  /// Half open, the button is on the side where a thumb is, instead of in the fold. Flat, it belongs below the arrow and the words.
   private func middle(_ size: CGSize) -> CGFloat {
     guard let crease, crease.height > crease.width else { return size.width / 2 }
     return (edges.leading + crease.midX + size.width) / 2
   }
 
-  private func start() {
-    // Where the film's own arrow would have dived, and the colours pour in after it.
-    clock.time = 1.5
-    phase = .playing
-  }
-
   /// Goes to the finished icon, where the writing begins.
   private func skip() {
     guard phase == .playing || phase == .waiting else { return }
+    clock.hasPoured = true
     clock.time = max(clock.time, FirstLaunchFilm.arrives)
     phase = .playing
   }
 
   private func finishWriting() async {
-    while clock.time < FirstLaunchFilm.ends, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
+    while clock.time < FirstLaunchFilm.ends, !Task.isCancelled {
+      let isTime = clock.time > FirstLaunchFilm.begins + 0.6 && clock.time < FirstLaunchFilm.arrives - 0.2
+      if canSkip != isTime { withAnimation(.easeInOut(duration: 0.4)) { canSkip = isTime } }
+      try? await Task.sleep(for: .milliseconds(30))
+    }
     if !Task.isCancelled, phase == .playing { phase = .written }
   }
 
@@ -164,125 +253,24 @@ private final class FilmClock {
   var time: TimeInterval = 0
   var leaving: TimeInterval = 0
   var isFrozen = false
+  /// Whether the arrow has fallen far enough for the film to begin.
+  var hasPoured = false
   private var last: Date?
 
-  func advance(to date: Date, isLeaving: Bool, isRunning: Bool) {
+  func advance(to date: Date, isLeaving: Bool, isRunning: Bool, gold: ArrowThrow) {
     let step = min(0.034, max(0, date.timeIntervalSince(last ?? date)))
     last = date
     guard !isFrozen else { return }
-    if isLeaving { leaving += step } else if isRunning { time += step }
-  }
-}
-
-/// The smallest arrow of the icon. It hangs in the middle of the screen until it's flicked down.
-private struct GoldArrow: View {
-  let size: CGSize
-  let onDive: () -> Void
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var offset: CGFloat = -1_000
-  @State private var hasLanded = false
-  @State private var nods = false
-  @State private var isDiving = false
-  @State private var start: CGFloat?
-  /// Letting go now makes it fall.
-  @State private var isArmed = false
-  @State private var presented = Presented()
-
-  var body: some View {
-    let tall = min(size.width, size.height) * 0.2, pull = min(max(offset, -120), 240)
-    ZStack {
-      GoldShape()
-        .fill(LinearGradient(colors: [ArrowArtwork.layers[5].top.color, ArrowArtwork.layers[5].bottom.color], startPoint: .top, endPoint: .bottom))
-        .overlay { GoldShape().stroke(.white.opacity(0.4), lineWidth: 1.4) }
-        .frame(width: tall, height: tall)
-        .shadow(color: ArrowArtwork.layers[5].bottom.color.opacity(0.35), radius: 18, y: 10)
-        // Pulling stretches it, like anything elastic.
-        .scaleEffect(x: 1 - pull / 1_600, y: 1 + pull / 700)
-        .offset(y: nods && hasLanded && start == nil ? 9 : 0)
-        .animation(hasLanded && !isDiving ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: nods)
-        .offset(offset, along: .vertical, noting: presented)
-        .padding(60)
-        .contentShape(.rect)
-        .gesture(
-          DragGesture(minimumDistance: 0)
-            .onChanged { drag in
-              if start == nil {
-                start = presented.value
-                Haptics.prepare()
-                Haptics.play(.lift)
-              }
-              let moved = (start ?? 0) + drag.translation.height
-              offset = moved < 0 ? Motion.rubber(moved, limit: 90) : moved
-              if (moved > Self.reach) != isArmed {
-                isArmed.toggle()
-                Haptics.play(isArmed ? .arm : .disarm)
-              }
-            }
-            .onEnded { drag in
-              start = nil
-              isArmed = false
-              let isTap = abs(drag.translation.height) < 8
-              if isTap || Motion.landing(from: offset, velocity: drag.velocity.height) > Self.reach {
-                dive(velocity: max(drag.velocity.height, 900))
-              } else {
-                withAnimation(Motion.release(velocity: drag.velocity.height, distance: -offset, duration: 0.5, bounce: 0.4)) { offset = 0 }
-              }
-            }
-        )
-        .accessibilityElement()
-        .accessibilityLabel("Welcome to Swirl")
-        .accessibilityHint("Starts the welcome")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { dive(velocity: 900) }
-      if hasLanded, !isDiving, start == nil {
-        VStack(spacing: 6) {
-          Text("Flick it down").font(.callout.weight(.medium))
-          Image(systemName: "chevron.compact.down").font(.title2).symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1)))
-        }
-        .foregroundStyle(.secondary)
-        .offset(y: tall * 1.15 + 20)
-        .transition(.opacity)
-        .allowsHitTesting(false)
+    if isLeaving {
+      leaving += step
+    } else {
+      gold.advance(step)
+      if hasPoured, isRunning { time += step } else if gold.pours {
+        // In the same picture, so that there's no gap between the arrow and the colours.
+        hasPoured = true
+        time = FirstLaunchFilm.begins
       }
     }
-    .frame(width: size.width, height: size.height)
-    .task {
-      offset = -size.height * 0.62
-      try? await Task.sleep(for: .milliseconds(350))
-      withAnimation(.spring(duration: 0.75, bounce: 0.42)) { offset = 0 }
-      try? await Task.sleep(for: .milliseconds(1_030))
-      withAnimation(.smooth(duration: 0.5)) { hasLanded = true }
-      nods = true
-      // Nobody has to play along.
-      try? await Task.sleep(for: .seconds(6))
-      while start != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-      if !Task.isCancelled, !isDiving { dive(velocity: 600, byHand: false) }
-    }
-  }
-
-  /// How far it has to be pulled.
-  private static let reach: CGFloat = 130
-
-  private func dive(velocity: CGFloat, byHand: Bool = true) {
-    guard !isDiving else { return }
-    isDiving = true
-    if byHand { Haptics.play(.land) }
-    let distance = size.height * 0.75 - offset
-    withAnimation(.interpolatingSpring(duration: 0.42, bounce: 0, initialVelocity: min(velocity / max(distance, 1), 12))) { offset += distance }
-    Task {
-      try? await Task.sleep(for: .milliseconds(190))
-      onDive()
-    }
-  }
-}
-
-private struct GoldShape: Shape {
-  func path(in rect: CGRect) -> Path {
-    // The whole artwork's place for this layer is off centre, so the outline is fitted on its own.
-    let outline = ArrowArtwork.outline, bounds = outline.boundingRect
-    let fit = min(rect.width / bounds.width, rect.height / bounds.height)
-    return outline.applying(
-      CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: fit, y: fit).translatedBy(x: -bounds.midX, y: -bounds.midY))
   }
 }
 

@@ -95,7 +95,7 @@ Close it and it's a phone, open it and there's room for everything. The app carr
 - **Liquid Glass interface** with Light Mode, Dark Mode and Increase Contrast.
 - **Dock and menu bar** — the Dock icon fills up as transfers progress, and a menu bar item shows them at
   a glance.
-- **Live Activities**, on macOS 27.3 or later.
+- **Live Activity** — a ring in the menu bar with the progress; point at it for the time left, click it for more.
 - **Notifications, Shortcuts, widgets and Control Center controls.**
 - **11 languages** — English, German, Spanish, French, Hindi, Italian, Japanese, Korean, Brazilian
   Portuguese, Russian and Simplified Chinese.
@@ -192,7 +192,7 @@ xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm6
 | `Android` | The app for Android, and the bridge between it and the engine |
 | `Packages/TorrentKit` | The torrent engine, media downloads and cloud storage, with their tests |
 | `Media Service` | The separate process that runs yt-dlp and FFmpeg |
-| `Widget Extension` | Widgets, Control Center controls and Live Activities |
+| `Widget Extension` | Widgets and Control Center controls |
 | `Share Extension` | Swirl in the Mac's Share menu |
 | `Shared` | Code used by both the app and its widgets |
 | `Scripts` | Building, packaging and releasing |

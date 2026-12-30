@@ -17,7 +17,11 @@ struct PermissionsOnboardingView: View {
   @State private var isDefaultApp = false
   @State private var reading: Legal.Kind?
 
-  private static let card = CGSize(width: 400, height: 326)
+  /// Wide, like the windows and displays of a Mac, and larger where there's room for it.
+  private var shape: CardShape {
+    let isLarge = (NSScreen.main?.visibleFrame.height ?? 800) >= 920
+    return .fitting(isLarge ? CGSize(width: 620, height: 330) : CGSize(width: 540, height: 280))
+  }
   private var isLast: Bool { index == Card.allCases.count - 1 }
 
   var body: some View {
@@ -37,7 +41,7 @@ struct PermissionsOnboardingView: View {
       .padding(.top, 26)
       .padding(.horizontal, 40)
 
-      CardStack(count: Card.allCases.count, top: $index, size: Self.card, radius: 26, color: Color(nsColor: .controlBackgroundColor)) { index, gone in
+      CardStack(count: Card.allCases.count, top: $index, size: shape.size, radius: 26, color: Color(nsColor: .controlBackgroundColor)) { index, gone in
         page(Card.allCases[index], isTop: index == self.index, gone: gone)
       }
       .padding(.vertical, 20)
@@ -79,7 +83,7 @@ struct PermissionsOnboardingView: View {
         .padding(.top, 14)
         .padding(.bottom, 20)
     }
-    .frame(width: 580)
+    .frame(width: shape.size.width + 140)
     .background(Color.canvas)
     .interactiveDismissDisabled()
     .sheet(item: $reading) { LegalSheet(kind: $0) }
@@ -102,7 +106,7 @@ struct PermissionsOnboardingView: View {
     @Bindable var settings = settings
     switch card {
     case .notifications:
-      PermissionCard(symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention.", isTop: isTop, gone: gone) {
+      PermissionCard(symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention.", shape: shape, isTop: isTop, gone: gone) {
         switch notificationStatus {
         case .authorized, .provisional, .ephemeral:
           GrantedBadge()
@@ -122,18 +126,18 @@ struct PermissionsOnboardingView: View {
     case .folder:
       PermissionCard(
         symbol: "folder", hue: .blue, title: "Download Location",
-        detail: "Saving to \(FileManager.default.displayName(atPath: settings.downloadFolderPath)). Choose another folder to give Swirl access to it.", isTop: isTop, gone: gone
+        detail: "Saving to \(FileManager.default.displayName(atPath: settings.downloadFolderPath)). Choose another folder to give Swirl access to it.", shape: shape, isTop: isTop, gone: gone
       ) {
         Button("Choose…", action: chooseFolder)
       }
     case .network:
       PermissionCard(
-        symbol: "network", hue: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. macOS will ask for permission.", isTop: isTop, gone: gone
+        symbol: "network", hue: .teal, title: "Local Network", detail: "Find peers on your network for faster transfers. macOS will ask for permission.", shape: shape, isTop: isTop, gone: gone
       ) {
         if settings.localNetworkRequested { GrantedBadge(title: "Requested") } else { Button("Allow") { settings.localNetworkRequested = true } }
       }
     case .torrents:
-      PermissionCard(symbol: "link", hue: .sky, title: "Default Torrent App", detail: "Open .torrent files and magnet links in Swirl.", isTop: isTop, gone: gone) {
+      PermissionCard(symbol: "link", hue: .sky, title: "Default Torrent App", detail: "Open .torrent files and magnet links in Swirl.", shape: shape, isTop: isTop, gone: gone) {
         if isDefaultApp { GrantedBadge() } else {
           Button("Make Default") {
             Task {
@@ -144,12 +148,12 @@ struct PermissionsOnboardingView: View {
         }
       }
     case .login:
-      PermissionCard(symbol: "power", hue: .green, title: "Open at Login", detail: "Keep seeding and finish downloads without opening Swirl yourself.", isTop: isTop, gone: gone) {
-        Toggle("Open at Login", isOn: $launchAtLogin).toggleStyle(.switch)
+      PermissionCard(symbol: "power", hue: .green, title: "Open at Login", detail: "Keep seeding and finish downloads without opening Swirl yourself.", shape: shape, isTop: isTop, gone: gone) {
+        Toggle("Open at Login", isOn: $launchAtLogin).toggleStyle(.switch).holdsCard()
       }
     case .menuBar:
-      PermissionCard(symbol: "menubar.rectangle", hue: .graphite, title: "Menu Bar", detail: "Check speeds and control transfers from an icon in the menu bar.", isTop: isTop, gone: gone) {
-        Toggle("Show in Menu Bar", isOn: $settings.showMenuBarItem).toggleStyle(.switch)
+      PermissionCard(symbol: "menubar.rectangle", hue: .graphite, title: "Menu Bar", detail: "Check speeds and control transfers from an icon in the menu bar.", shape: shape, isTop: isTop, gone: gone) {
+        Toggle("Show in Menu Bar", isOn: $settings.showMenuBarItem).toggleStyle(.switch).holdsCard()
       }
     }
   }
@@ -186,31 +190,36 @@ private struct PermissionCard<Control: View>: View {
   let hue: Hue
   let title: LocalizedStringKey
   let detail: LocalizedStringKey
+  let shape: CardShape
   let isTop: Bool
   let gone: CGFloat
   @ViewBuilder var control: Control
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    VStack(spacing: 0) {
-      SignSheets(symbol: symbol, hue: hue, size: 76, isTop: isTop, gone: gone)
-        .frame(maxWidth: .infinity)
-        .frame(height: 152)
+    HStack(spacing: 0) {
+      SignSheets(symbol: symbol, hue: hue, size: shape.sign, isTop: isTop, gone: gone)
+        .frame(width: shape.field - 10)
+        .frame(maxHeight: .infinity)
         .background(hue.color(in: scheme).opacity(0.1), in: .rect(cornerRadius: 16, style: .continuous))
-      Text(title)
-        .font(.title2.weight(.semibold))
-        .padding(.top, 16)
-      Text(detail)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 4)
-        .padding(.horizontal, 16)
-      Spacer(minLength: 8)
-      control
-        .controlSize(.large)
-        .frame(minHeight: 32)
-        .padding(.bottom, 8)
+      VStack(alignment: .leading, spacing: 0) {
+        Spacer(minLength: 0)
+        Text(title)
+          .font((shape.isRoomy ? Font.title : .title2).weight(.semibold))
+        Text(detail)
+          .font(shape.isRoomy ? .title3 : .body)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 6)
+        control
+          .controlSize(.large)
+          .frame(minHeight: 32)
+          .padding(.top, 20)
+        Spacer(minLength: 0)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, 26)
+      .padding(.trailing, 18)
     }
     .padding(10)
     .accessibilityElement(children: .contain)

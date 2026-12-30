@@ -17,7 +17,7 @@ final class DebugAutomation {
   private let router: WindowRouter
   private var handlers: [String: () -> Void] = [:]
 
-  init(store: TorrentStore, settings: AppSettings, router: WindowRouter, feeds: FeedStore, updates: UpdateController) {
+  init(store: TorrentStore, settings: AppSettings, router: WindowRouter, feeds: FeedStore, updates: UpdateController, liveActivity: LiveActivityController) {
     self.store = store
     self.settings = settings
     self.router = router
@@ -28,6 +28,11 @@ final class DebugAutomation {
         store.showSamples(SampleDrive.isForStores ? TorrentSnapshot.forStores : TorrentSnapshot.samples)
         feeds.showSamples()
       },
+      // The Live Activity with samples: one download, several, an upload, and what's shown when all is done.
+      "activity": { liveActivity.showSample(0) },
+      "activitylist": { liveActivity.showSample(1) },
+      "activityupload": { liveActivity.showSample(2) },
+      "activitydone": { liveActivity.showSample(3) },
       "updatecheck": { updates.checkForUpdates() },
       "updatego": { updates.update() },
       "updatestop": { updates.stopDownload() },

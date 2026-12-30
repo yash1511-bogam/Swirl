@@ -154,6 +154,9 @@ final class TorrentStore {
   init(session: TorrentSession, settings: AppSettings) {
     self.session = session
     self.settings = settings
+    SavedList.onFailure = { [weak self] error in
+      self?.presentedError = PresentedError(title: String(localized: "Something Went Wrong"), message: error.localizedDescription)
+    }
   }
 
   func start() {
@@ -227,6 +230,8 @@ final class TorrentStore {
     case .networkRestored:
       media?.networkRestored()
       uploads?.networkRestored()
+    case .libraryFailed(let message):
+      presentedError = PresentedError(title: String(localized: "Something Went Wrong"), message: message)
     case .metadataReceived, .removed: break
     }
   }

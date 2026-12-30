@@ -114,8 +114,16 @@ final class S3Drive: CloudDrive {
   }
 
   func read(_ item: CloudItem, range: Range<Int64>) async throws -> Data {
-    let response = try await send("GET", key: item.path, headers: ["range": "bytes=\(range.lowerBound)-\(range.upperBound - 1)"])
-    return response.http.statusCode == 206 ? response.data : response.data.dropFirst(Int(range.lowerBound)).prefix(range.count)
+    let endpoint = try await endpoint.find()
+    return try await HTTPClient.readPart(range) { response in
+      response.http.isSuccess
+        ? nil : self.problem(XMLElement.parse(response.data), status: response.http.statusCode, http: response.http, key: item.path)
+    } request: {
+      try S3Signer(keyID: self.keyID, secret: self.secret, region: endpoint.region)
+        .request(
+          "GET", endpoint: endpoint.url, path: self.bucket + "/" + item.path,
+          headers: ["range": "bytes=\(range.lowerBound)-\(range.upperBound - 1)"])
+    }
   }
 
   // MARK: Uploading

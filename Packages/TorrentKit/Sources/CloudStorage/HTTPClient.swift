@@ -20,15 +20,19 @@ struct HTTPClient: Sendable {
     configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
     #endif
     if !services.isEmpty { configuration.protocolClasses = services }
-    return URLSession(configuration: configuration)
+    return URLSession(configuration: configuration, delegate: Loader(), delegateQueue: nil)
   }
+
+  /// More than any list or answer needs. Parts of files have their own limit: see `readPart`.
+  static let answerLimit = 32 << 20
 
   /// - Parameters:
   ///   - attempts: How often to try. Uploading a part of a large file is worth more patience.
+  ///   - limit: How many bytes the answer may have. A larger one is stopped, and never kept in memory.
   ///   - problem: What a response means if it isn't a success. Nil lets it through.
   ///   - request: Makes the request. It's asked again each time, because signatures and tokens expire.
   static func send(
-    attempts: Int = 3, body: Data? = nil, progress: (@Sendable (Int64) -> Void)? = nil,
+    attempts: Int = 3, body: Data? = nil, limit: Int = answerLimit, progress: (@Sendable (Int64) -> Void)? = nil,
     problem: @Sendable (Response) async -> CloudError?, request: @Sendable () async throws -> URLRequest
   ) async throws -> Response {
     var attempt = 1
@@ -42,11 +46,9 @@ struct HTTPClient: Sendable {
         if body != nil, request.value(forHTTPHeaderField: "Content-Type") == nil {
           request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         }
-        let delegate = TaskDelegate(progress: progress)
-        let (data, response) =
-          if let body { try await session.upload(for: request, from: body, delegate: delegate) } else {
-            try await session.data(for: request, delegate: delegate)
-          }
+        let session = session
+        guard let loader = session.delegate as? Loader else { throw CloudError.busy }
+        let (data, response) = try await loader.load(request, body, limit: limit, progress: progress, in: session)
         guard let http = response as? HTTPURLResponse else { throw CloudError.busy }
         let result = Response(data, http)
         if [408, 429, 500, 502, 503, 504].contains(http.statusCode) {
@@ -69,18 +71,97 @@ struct HTTPClient: Sendable {
     }
   }
 
-  /// Reports what's been sent. Redirects are left to the caller: following one by itself would hand the
-  /// keys in the request to another server.
-  private final class TaskDelegate: NSObject, URLSessionTaskDelegate {
-    let progress: (@Sendable (Int64) -> Void)?
-    init(progress: (@Sendable (Int64) -> Void)?) { self.progress = progress }
+  /// Reads part of a file. Some services ignore which part was asked for and send the whole file. A small one is cut to size, and a
+  /// large one is stopped, because it could fill the memory.
+  static func readPart(
+    _ range: Range<Int64>, problem: @Sendable (Response) async -> CloudError?, request: @Sendable () async throws -> URLRequest
+  ) async throws -> Data {
+    let answer = try await send(limit: range.count + (1 << 20), problem: problem, request: request)
+    guard answer.http.statusCode != 206 else { return answer.data }
+    // A copy, because a slice would keep all of it in memory.
+    return Data(answer.data.dropFirst(Int(range.lowerBound)).prefix(range.count))
+  }
+
+  /// Runs the requests of a session, and stops answers that are too large while they arrive.
+  private final class Loader: NSObject, URLSessionDataDelegate, Sendable {
+    private struct Load {
+      var limit: Int
+      var progress: (@Sendable (Int64) -> Void)?
+      var data = Data()
+      var response: URLResponse?
+      var isTooLarge = false
+      var continuation: CheckedContinuation<(Data, URLResponse), any Error>
+    }
+    private let loads = Mutex<[Int: Load]>([:])
+
+    func load(
+      _ request: URLRequest, _ body: Data?, limit: Int, progress: (@Sendable (Int64) -> Void)?, in session: URLSession
+    ) async throws -> (Data, URLResponse) {
+      let task = if let body { session.uploadTask(with: request, from: body) } else { session.dataTask(with: request) }
+      return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+          loads.withLock { $0[task.taskIdentifier] = Load(limit: limit, progress: progress, continuation: continuation) }
+          task.resume()
+          // Cancelled before it was noted, it may already be over, and then nobody would ever answer.
+          if Task.isCancelled, let load = loads.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) {
+            task.cancel()
+            load.continuation.resume(throwing: CancellationError())
+          }
+        }
+      } onCancel: {
+        task.cancel()
+      }
+    }
+
+    func urlSession(
+      _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+      completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+    ) {
+      let isFine = loads.withLock { loads in
+        guard let limit = loads[dataTask.taskIdentifier]?.limit else { return false }
+        loads[dataTask.taskIdentifier]?.response = response
+        // It's -1 if the service doesn't say.
+        guard response.expectedContentLength > Int64(limit) else { return true }
+        loads[dataTask.taskIdentifier]?.isTooLarge = true
+        return false
+      }
+      completionHandler(isFine ? .allow : .cancel)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+      let isFine = loads.withLock { loads in
+        guard let load = loads[dataTask.taskIdentifier], !load.isTooLarge else { return false }
+        guard load.data.count + data.count <= load.limit else {
+          loads[dataTask.taskIdentifier]?.isTooLarge = true
+          loads[dataTask.taskIdentifier]?.data = Data()
+          return false
+        }
+        loads[dataTask.taskIdentifier]?.data.append(data)
+        return true
+      }
+      if !isFine { dataTask.cancel() }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+      guard let load = loads.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) else { return }
+      if load.isTooLarge {
+        load.continuation.resume(throwing: CloudError.server(String(localized: "The server sent much more than expected.")))
+      } else if let error {
+        load.continuation.resume(throwing: error)
+      } else if let response = load.response ?? task.response {
+        load.continuation.resume(returning: (load.data, response))
+      } else {
+        load.continuation.resume(throwing: CloudError.busy)
+      }
+    }
 
     func urlSession(
       _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64
     ) {
-      progress?(totalBytesSent)
+      loads.withLock { $0[task.taskIdentifier]?.progress }?(totalBytesSent)
     }
 
+    /// Redirects are left to the caller: following one by itself would hand the keys in the request to another server.
     func urlSession(
       _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
       completionHandler: @escaping @Sendable (URLRequest?) -> Void

@@ -88,6 +88,7 @@ struct SettingsScreen: View {
   @Environment(\.folds) private var folds
   @Environment(\.hasTwoSides) private var hasTwoSides
   @Environment(\.isStacked) private var isStacked
+  @Environment(LogoFilm.self) private var film
 
   /// On the inner display of a phone that folds, the chosen page is on the other side of the fold instead of on top.
   private var isSplit: Bool { hasTwoSides && (sizeClass == .regular || isStacked) }
@@ -114,7 +115,7 @@ struct SettingsScreen: View {
         if let release = app.updates.available { UpdateNotice(release: release) }
         Section {
           HStack(spacing: 16) {
-            LayeredArrow(size: 54)
+            Logo(size: 54)
             VStack(alignment: .leading, spacing: 2) {
               Text(verbatim: "Swirl").font(.title3.weight(.bold))
               Text("Version \(Bundle.main.shortVersion)").font(.subheadline).foregroundStyle(.secondary)
@@ -137,6 +138,7 @@ struct SettingsScreen: View {
         section("About", SettingsPage.about)
         section("Legal", SettingsPage.legal)
       }
+      .scrollDisabled(film.isPlaying)
       .softBottomEdge()
       .canvasForm()
       .ignoresSafeArea(.container, edges: isSplit && !isStacked ? .trailing : [])

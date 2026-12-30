@@ -146,7 +146,7 @@ moves; it opens into the session overview, and into actions while selecting.
 | Welcome film and permissions | touch version; plays once | the same |
 | Help, open-source licences, 11 languages | all | all |
 | Dock progress, menu bar | App badge; Live Activity | Live Update chip |
-| Live Activity | Lock Screen, Dynamic Island, StandBy | Live Update (Android 16+): lock screen, status bar chip beside the camera; a rich progress notification before that |
+| Live Activity | Lock Screen, Dynamic Island, StandBy | Live Update (Android 16+): lock screen, status bar chip beside the camera, a bar in the arrow's colours and the icon filling up; a rich progress notification before that |
 | Widgets small/medium/large with buttons | + extra large (iPad), Lock Screen accessories, speeds, time remaining; a look of their own in StandBy | Glance: 2×2, 4×2, 4×4, resizable, themed |
 | Control Center: alternative speeds, pause all | + resume all, add from clipboard | Quick Settings tiles: the same four |
 | Shortcuts | App Intents, Siri, Spotlight, Action button | app shortcuts |
@@ -224,6 +224,10 @@ What a widget, a notification or the system's own player says has to be true.
 
 - The cards of the setup lie on top of each other (`CardStack.swift`, `CardStack.kt`). The one on top follows the finger, leans the way it's pulled and is
   thrown aside. All of them are the same size, and their signs, words and buttons are on the same lines.
+- `CardShape` decides what they look like from the room there is: tall on a phone, wide with the sign beside the words where there's more width than height,
+  and with larger words and signs on a tablet. On the inner screen of a foldable, the greeting has one side of the fold and the cards the other, as large as
+  each other. The outer screen has a small greeting above the cards.
+- A finger that starts on a slider or a switch, or a little beside it, never moves the card (`holdsCard`).
 - The terms and the privacy policy are in `App/Resources/Legal`, one file for each language, and all apps read the same ones. After a change, change the date in
   every file. `LegalTest.kt` checks that no language has less than the others.
 

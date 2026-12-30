@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -18,6 +20,8 @@ import java.security.MessageDigest
 /** Small pictures of videos, from the web or out of a finished file, kept in memory and on disk. */
 object Thumbnails {
   private const val WIDTH = 480
+  private const val TALLEST = 2 * WIDTH
+  private const val LARGEST = 16 * 1024 * 1024
   private val memory = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
   }
@@ -45,7 +49,11 @@ object Thumbnails {
       connection.readTimeout = 10_000
       try {
         val part = File(saved.path + ".part")
-        connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+        val isWhole = connection.inputStream.use { input -> part.outputStream().use { input.copyUpTo(LARGEST, it) } }
+        if (!isWhole) {
+          part.delete()
+          return null
+        }
         part.renameTo(saved)
       } finally {
         connection.disconnect()
@@ -53,14 +61,32 @@ object Thumbnails {
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(saved.path, bounds)
-    BitmapFactory.decodeFile(saved.path, BitmapFactory.Options().apply { inSampleSize = (bounds.outWidth / WIDTH).coerceAtLeast(1) })
+    BitmapFactory.decodeFile(saved.path, BitmapFactory.Options().apply { inSampleSize = shrink(bounds) })
   }.getOrNull()
+
+  private fun InputStream.copyUpTo(limit: Int, output: OutputStream): Boolean {
+    val buffer = ByteArray(1 shl 16)
+    var total = 0
+    while (true) {
+      val count = read(buffer)
+      if (count < 0) return true
+      total += count
+      if (total > limit) return false
+      output.write(buffer, 0, count)
+    }
+  }
+
+  private fun shrink(bounds: BitmapFactory.Options) = maxOf(bounds.outWidth / WIDTH, bounds.outHeight / TALLEST).coerceAtLeast(1)
 
   private fun fromFile(path: String): Bitmap? = runCatching {
     if (!File(path).canRead()) return null
     MediaMetadataRetriever().use { reader ->
       reader.setDataSource(path)
-      reader.embeddedPicture?.let { return BitmapFactory.decodeByteArray(it, 0, it.size) }
+      reader.embeddedPicture?.let { picture ->
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+        return BitmapFactory.decodeByteArray(picture, 0, picture.size, BitmapFactory.Options().apply { inSampleSize = shrink(bounds) })
+      }
       reader.getScaledFrameAtTime(5_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDTH, WIDTH * 9 / 16)
     }
   }.getOrNull()

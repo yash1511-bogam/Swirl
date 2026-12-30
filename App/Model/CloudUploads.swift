@@ -220,9 +220,7 @@ final class CloudUploads {
     saving = nil
     let used = Set(items.compactMap(\.access))
     access = access.filter { used.contains($0.key) }
-    if items.isEmpty { try? FileManager.default.removeItem(at: storageURL) } else if let data = try? JSONEncoder().encode(Saved(items: items, access: access)) {
-      try? data.write(to: storageURL, options: .atomic)
-    }
+    SavedList.save(items.isEmpty ? nil : Saved(items: items, access: access), to: storageURL)
   }
 
   private nonisolated static func open(_ data: Data?) -> Progress? {

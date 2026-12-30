@@ -197,7 +197,7 @@ private fun Ask(ask: () -> Unit) = if (isMaterial) Button(ask) { Text(stringReso
 
 @Composable
 private fun SetupSwitch(title: String, isOn: Boolean, change: (Boolean) -> Unit) = Row(
-  Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, null, null, role = Role.Switch, onValueChange = change), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+  Modifier.fillMaxWidth().holdsCard().heightIn(min = 48.dp).toggleable(isOn, null, null, role = Role.Switch, onValueChange = change), Arrangement.SpaceBetween, Alignment.CenterVertically) {
   Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
   Toggle(isOn, null, Modifier.slides(isOn, change))
 }

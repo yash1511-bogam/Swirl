@@ -197,6 +197,11 @@ struct CloudTorrentDestination: TorrentDestination {
     private func checked(_ work: () async throws -> Void) async throws {
       do { try await work() } catch let error as CloudError {
         if isContinued, case .notFound = error { throw UnfinishedFileIsGone(error) }
+        // Someone else took the name while this was on its way. It starts again with another name.
+        if case .alreadyExists = error {
+          await writer.cancel()
+          throw UnfinishedFileIsGone(error)
+        }
         throw error
       }
     }

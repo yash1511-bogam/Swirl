@@ -237,9 +237,7 @@ final class FeedStore {
   #endif
 
   private func save() {
-    guard let data = try? JSONEncoder().encode(Archive(feeds: feeds, items: items)) else { return }
-    try? FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? data.write(to: storageURL, options: .atomic)
+    SavedList.save(Archive(feeds: feeds, items: items), to: storageURL)
   }
 }
 

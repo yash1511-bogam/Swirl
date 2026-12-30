@@ -1,8 +1,10 @@
 # Swirl Architecture
 
-Swirl is a native, Apple Silicon–only macOS BitTorrent client written entirely in Swift 6
-with strict concurrency. The only third-party dependency is
-[Sparkle](https://sparkle-project.org), which installs app updates.
+Swirl is a native BitTorrent client and media downloader for Mac (Apple silicon only), iPhone, iPad and Android.
+All of them share one engine, `Packages/TorrentKit`, written in Swift 6 with strict concurrency. This document is about the
+engine and the Mac app. For the phone apps, see [MOBILE.md](MOBILE.md).
+
+In the Mac app, the only third-party code that's linked is [Sparkle](https://sparkle-project.org), which installs app updates.
 
 ```
 Swirl.app ─────────────── SwiftUI + AppKit interface, system integrations
@@ -54,12 +56,14 @@ Swirl.app ─────────────── SwiftUI + AppKit interfa
   `announce_peer`, responses to incoming queries, routing table persisted across launches.
 - **Local Peer Discovery** — BEP 14 multicast announcements for public torrents.
 - **Storage** — `pread`/`pwrite` with a bounded descriptor cache; padding never touches disk; moves,
-  renames, deletion to Trash, recheck, and `fsync` before progress is recorded.
+  renames, deletion to Trash, recheck, and `fsync` before progress is recorded. A name is only changed after the file was
+  moved, and links inside the download folder are never followed.
 - **Destinations** — a torrent can go somewhere other than this Mac (`TorrentDestination`).
   `StreamingStorage` then keeps verified pieces in memory (48 MB at most), sends files from first byte to
   last, and only asks peers for the pieces that come next, so a slow upload slows the download. Bookmarks
   let it continue after an interruption. With no local copy, these torrents don't seed.
-- **Resume database** — SQLite (system `libsqlite3`) in Application Support.
+- **Resume database** — SQLite (the system's on Apple devices) in Application Support. If it can't be read or saved, the session
+  sends `libraryFailed` and the app shows why.
 - **TorrentController** (one actor per torrent) — connections, choking (tit-for-tat + optimistic),
   request pipelining sized to throughput, hash verification, peer banning, uploads, metadata,
   PEX, announces, streaming focus, resume data and crash recovery.
@@ -85,8 +89,9 @@ bytes are available now and defers the rest to the next tick. The session's upda
 per second only while something is active and otherwise sleeps until woken.
 
 ### Reliability
-- Progress is saved every few seconds while it changes, always after `fsync`, so saved progress
-  never claims data a power loss could erase.
+- Progress is saved every few seconds while it changes, always after `fsync`, and on Apple devices also `F_FULLFSYNC`, which
+  empties the drive's own memory. If `fsync` fails, the last safe progress is kept and the transfer stops with a message. Some
+  drives, such as network drives, can't promise that data survives a power loss.
 - A torrent found running at launch was interrupted; pieces written after the last save are
   recovered by verifying only what's missing (`recoversDownloadedDataAfterAnInterruption` test).
 - Network loss pauses connection attempts; when the path is restored, peers are retried, back-off
@@ -171,11 +176,13 @@ last one finishes, so it uses no memory otherwise.
 | Control Center | `ControlWidgetToggle` (alternative speeds) and `ControlWidgetButton` (pause all), macOS 26+. |
 | App Intents | Status, pause/resume all, toggle speeds, add magnet link, pause/resume a transfer entity. |
 | Floating panel | A floating mini transfers window (`.windowLevel(.floating)`). |
-| Live Activities | ActivityKit on macOS 27.3 and later: the app icon filling in the menu bar while transferring; opened, it lists up to four transfers with their speeds, and Pause. macOS only lets the frontmost app start one; updates continue in the background. Earlier versions use the menu bar item, Dock tile and floating panel. |
+| Live Activity | A pill in the menu bar while something moves (`App/Integration/LiveActivity`): a ring and the percentage. With the pointer over it the arrow falls through the ring and the time left shows; a click opens a card. Swirl draws it itself, because activities of ActivityKit can't tell when the pointer is over them, keep still, and only start while the app is in front. |
 
-The first launch of a new install opens with a film over the whole screen (`App/Views/Intro`). It's drawn with
-`Canvas` for any moment in time, waits until the app has finished opening behind it, and then shrinks into the main
-window. Someone who reduces motion sees its last frame. To look at it again: `open -a Swirl --args -playIntro YES`.
+The first launch of a new install opens with a film over the whole screen (`App/Views/Intro`), on every system. A gold arrow hangs there until it's
+thrown down, by a finger, two fingers on the trackpad, a click or a key, or falls by itself after a while. `ArrowThrow` moves it by one
+simulation of weight and springs, so it never jumps, at any frame rate. The film is drawn with `Canvas` for any moment in time, waits until
+the app has finished opening behind it, and then shrinks into the main window. There are dozens of arrows as large as the screen in some pictures, so only what
+can be seen of each is painted (`rim`). Someone who reduces motion sees its last frame. To look at it again: `open -a Swirl --args -playIntro YES`.
 
 Widgets and controls never run the engine. They read a small JSON snapshot in a folder that both
 have an entitlement for (`SharedFolder`) and send commands through a file-locked queue plus a Darwin notification that wakes the
@@ -193,11 +200,11 @@ app.
 `CloudStorage` in the package has a driver for each service (`CloudDrive`); the app adds the interface.
 
 - **Services** — S3's protocol covers Amazon S3, Backblaze B2, Cloudflare R2 and Google Cloud Storage.
-  Azure, Box and OneDrive for Business use their own APIs with an app's credentials. FTP uses macOS's
+  Azure, Box and OneDrive for Business use their own APIs with an app's credentials. On a Mac, FTP uses macOS's
   libcurl, and SFTP macOS's `ssh`, which gets passwords through a pipe and keys through an agent of its
-  own. Before anything is sent to a new SFTP server, the person confirms its key's fingerprint (`ServerKey`). Services that need a sign-in page aren't supported.
+  own. Phones use Swirl's own SSH client (`SecureShell`). For FTP, Android has libcurl and iOS a client of its own (`ftp.c`). Before anything is sent to a new SFTP server, the person confirms its key's fingerprint (`ServerKey`). Services that need a sign-in page aren't supported.
 - **Keys** — connections are only ever written to disk in a `SecretFile`: ML-KEM-1024 with the private key
-  in the Secure Enclave, and AES-256-GCM. There's no fallback to anything weaker.
+  in the Secure Enclave, and AES-256-GCM. On Android, a key in the Keystore encrypts the private key instead. There's no fallback to anything weaker.
   Fields that are part of signing in (`CloudField.isCredential`) are never shown again after connecting.
 - **Writing** — a `CloudWriter` takes a file while it's still being made. `PartWriter` sends parts side by
   side, tries again after errors and remembers which ones arrived. On servers that would show a file before it's

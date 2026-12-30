@@ -110,7 +110,8 @@ anyone can open a pull request, but these settings on GitHub keep it at that:
   every new commit. Nobody else can push to `main`, rewrite it or delete it. The owner can push directly.
 - The ruleset *Released versions stay as they are*: tags of releases can't be moved or deleted.
 - Workflows from forks only run after the owner allowed them, every time, and never get the signing keys.
-- The workflow only runs for `main`, so a pull request can't start a release.
+- The workflow that releases only runs for `main`, so a pull request can't start a release. Pull requests get `check.yml`, which runs
+  tests, has no signing keys and publishes nothing.
 
 **All three or nothing.** If the tests or the build of one app fail, the run stops the others and publishes nothing. Fix it and push
 again, or use *Re-run failed jobs* if it wasn't Swirl's fault.

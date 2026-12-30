@@ -6653,70 +6653,6 @@
         }
       }
     },
-    "An icon fills from bottom to top as transfers download or upload. It starts when Swirl is the active app. Turn it off in Settings › Appearance." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Symbol füllt sich von unten nach oben, während Übertragungen laden oder hochladen. Es startet, wenn Swirl die aktive App ist. Deaktivieren kannst du es unter Einstellungen › Erscheinungsbild."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un icono se llena de abajo arriba mientras las transferencias se descargan o se suben. Se inicia cuando Swirl es la app activa. Desactívalo en Ajustes › Apariencia."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une icône se remplit de bas en haut pendant la réception ou l’envoi des transferts. Elle apparaît lorsque Swirl est l’app active. Désactivez-la dans Réglages › Apparence."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ट्रांसफ़र डाउनलोड या अपलोड होते समय एक आइकॉन नीचे से ऊपर भरता है। यह तब शुरू होता है जब Swirl सक्रिय ऐप हो। इसे सेटिंग्ज़ › अपीयरेंस में बंद करें।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un’icona si riempie dal basso verso l’alto durante il download o l’upload dei trasferimenti. Si avvia quando Swirl è l’app attiva. Puoi disattivarla in Impostazioni › Aspetto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "転送のダウンロード中やアップロード中は、アイコンが下から上へ満たされます。これはSwirlがアクティブなアプリのときに開始します。「設定」›「外観」でオフにできます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "전송을 다운로드하거나 업로드하는 동안 아이콘이 아래에서 위로 채워집니다. Swirl이 활성 앱일 때 시작됩니다. 설정 › 화면 모드에서 끌 수 있습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um ícone se enche de baixo para cima enquanto há downloads ou uploads. Ele começa quando o Swirl é o app ativo. Desative em Ajustes › Aparência."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Во время загрузки или отдачи значок заполняется снизу вверх. Он запускается, когда Swirl — активное приложение. Отключить можно в меню «Настройки» › «Оформление»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任务下载或上传时，图标会从下往上填充。当 Swirl 为当前活跃 App 时开始显示。可在“设置”›“外观”中关闭。"
-          }
-        }
-      }
-    },
     "An item with that name already exists" : {
       "extractionState" : "manual",
       "comment" : "A message from the BitTorrent engine",
@@ -17126,6 +17062,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已完成的文件会保留在云存储中，除非你也将其删除。删除操作无法撤销。"
+          }
+        }
+      }
+    },
+    "Flick it down" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnipp ihn nach unten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lánzala hacia abajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancez-la vers le bas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे नीचे झटकें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lanciala verso il basso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下へはじいて"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아래로 튕겨 보세요"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogue para baixo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смахните её вниз"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向下轻扫它"
           }
         }
       }
@@ -36764,6 +36764,70 @@
         }
       }
     },
+    "Starts the welcome" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet die Begrüßung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia la bienvenida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lance l’accueil"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्वागत शुरू करता है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia il benvenuto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ようこそ画面を開始します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "환영 화면을 시작합니다"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia as boas-vindas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускает приветствие"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始欢迎动画"
+          }
+        }
+      }
+    },
     "Statistics" : {
       "localizations" : {
         "de" : {
@@ -54388,6 +54452,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开储存空间设置"
+          }
+        }
+      }
+    },
+    "A ring in the menu bar fills up while transfers download or upload. Point at it to see the time that’s left, and click it for the speeds and Pause. Turn it off in Settings › Appearance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Ring in der Menüleiste füllt sich, während Übertragungen laden oder hochladen. Zeige darauf, um die Restzeit zu sehen, und klicke darauf für die Geschwindigkeiten und zum Pausieren. Du kannst sie unter Einstellungen › Erscheinungsbild ausschalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un anillo en la barra de menús se llena mientras las transferencias se descargan o se suben. Pon el puntero encima para ver el tiempo restante y haz clic para ver las velocidades y pausar. Puedes desactivarla en Ajustes › Apariencia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un anneau dans la barre des menus se remplit pendant la réception ou l’envoi des transferts. Placez le pointeur dessus pour voir le temps restant, et cliquez dessus pour les vitesses et la pause. Désactivez-la dans Réglages › Apparence."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ट्रांसफ़र डाउनलोड या अपलोड होने पर मेनू बार में एक घेरा भरता जाता है। बचा हुआ समय देखने के लिए उस पर पॉइंटर ले जाएँ, और गति देखने या रोकने के लिए उस पर क्लिक करें। इसे सेटिंग्ज़ › अपीयरेंस में बंद करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un anello nella barra dei menu si riempie mentre i trasferimenti scaricano o caricano. Passaci sopra il puntatore per vedere il tempo rimanente e fai clic per le velocità e la pausa. Puoi disattivarla in Impostazioni › Aspetto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送のダウンロード中やアップロード中に、メニューバーのリングが満ちていきます。ポインタを合わせると残り時間が表示され、クリックすると速度の確認や一時停止ができます。「設定」›「外観」でオフにできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송이 다운로드되거나 업로드되는 동안 메뉴 막대의 고리가 채워집니다. 포인터를 올려 남은 시간을 확인하고, 클릭하여 속도를 보거나 일시 정지하세요. 설정 › 화면 모드에서 끌 수 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um anel na barra de menus se enche enquanto as transferências baixam ou enviam. Passe o ponteiro sobre ele para ver o tempo restante e clique para ver as velocidades e pausar. Desative em Ajustes › Aparência."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кольцо в строке меню заполняется, пока идёт загрузка или отдача. Наведите на него указатель, чтобы увидеть оставшееся время, и нажмите, чтобы увидеть скорость или приостановить. Отключить можно в разделе «Настройки» › «Оформление»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务下载或上传时，菜单栏中的圆环会逐渐填满。将指针移到上面可查看剩余时间，点按可查看速度和暂停。可在“设置”›“外观”中关闭。"
+          }
+        }
+      }
+    },
+    "Uploading" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird hochgeladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subiendo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoi en cours"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपलोड जारी"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In upload"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロード中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업로드 중"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отдача"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在上传"
           }
         }
       }

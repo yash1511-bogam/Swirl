@@ -29,45 +29,7 @@ struct SetupView: View {
   var body: some View {
     @Bindable var phone = phone
     GeometryReader { geometry in
-      // On a display that's wide and folds, the words have one side and the cards the other.
-      let halves = typeSize.isAccessibilitySize ? nil : geometry.halves(margin: 0)
-      // Standing like a laptop, the cards have the upper half and the button the lower one.
-      let bend = halves == nil ? geometry.bend.flatMap { $0.width > $0.height ? $0 : nil } : nil
-      // The cards need the room more than the words above them do. Closed, a phone that folds is wide but not tall.
-      let isShort = halves == nil && (geometry.size.height < (rail == nil ? 560 : 700) || typeSize.isAccessibilitySize || bend != nil)
-      let sides = halves.map { AnyLayout(HStackLayout(spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: 0))
-      sides {
-        if !isShort {
-          VStack(spacing: 0) {
-            LayeredArrow(size: 84)
-              .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
-              .padding(.top, 8)
-            Text("Welcome to Swirl").font(.title.weight(.bold)).padding(.top, 16)
-            Text("Choose what Swirl can do. You can change any of these later in Settings.")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
-              .multilineTextAlignment(.center)
-              .padding(.horizontal, 36)
-              .padding(.top, 4)
-          }
-          .frame(width: halves?.leading)
-          // On a tall display, the words and the cards stay together.
-          .padding(.top, halves == nil ? max((geometry.size.height - 1000) * 0.4, 0) : 0)
-        }
-        VStack(spacing: 0) {
-          GeometryReader { room in deck(width: room.size.width, height: room.size.height) }
-            .frame(height: bend?.minY)
-            .endsBeforeRail()
-            // Beside something else, a card that's thrown ends where its side does.
-            .clipShape(Sides(isClipped: halves != nil || rail != nil))
-          if let bend { Spacer(minLength: bend.height) }
-          dots.padding(.bottom, 16)
-          BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
-          Acceptance { reading = $0 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 8)
-        }
-        .frame(width: halves?.trailing)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      if let halves = typeSize.isAccessibilitySize ? nil : geometry.halves(margin: Self.margin) { pages(halves, height: geometry.size.height) } else { column(geometry) }
     }
     .onCanvas()
     .task { status = await app.notifier.status }
@@ -91,6 +53,92 @@ struct SetupView: View {
     }
   }
 
+  // MARK: Layouts
+
+  private static let margin: CGFloat = 24
+
+  /// Opened wide, the welcome has the page on one side of the fold, and what there is to decide the one on the other. Both are in the middle of their
+  /// page, and as high as each other.
+  private func pages(_ halves: Halves, height: CGFloat) -> some View {
+    HStack(spacing: halves.gap) {
+      VStack(spacing: 0) {
+        arrow(min(max(height * 0.25, 120), 190))
+        Text("Welcome to Swirl").font(.system(.largeTitle, weight: .bold)).padding(.top, 28)
+        Text("Choose what Swirl can do. You can change any of these later in Settings.")
+          .font(.title3)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: 340)
+          .padding(.top, 8)
+      }
+      // The arrow's point pulls the eye down, so the middle looks right a little higher.
+      .padding(.bottom, height * 0.05)
+      .frame(width: halves.leading)
+      VStack(spacing: 0) {
+        GeometryReader { room in deck(room.size, margin: 0) }
+          // A card that's thrown ends where its page does.
+          .clipShape(Sides(isClipped: true, more: 22))
+          .zIndex(hasArrived ? 1 : 0)
+        dots.padding(.bottom, 14)
+        BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.horizontal, -Metrics.margin)
+        Acceptance { reading = $0 }.font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+      }
+      .frame(width: halves.trailing)
+    }
+    .padding(.horizontal, Self.margin)
+    .padding(.vertical, 12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func column(_ geometry: GeometryProxy) -> some View {
+    let size = geometry.size
+    // Standing like a laptop, the cards have the upper half and the button the lower one.
+    let bend = geometry.bend.flatMap { $0.width > $0.height ? $0 : nil }
+    // The cards need the room more than the words above them do. Closed, a phone that folds is wide but not tall.
+    let isShort = size.height < (rail == nil ? 560 : 700) || typeSize.isAccessibilitySize || bend != nil
+    // On a tablet everything is larger, and not only farther apart.
+    let isLarge = size.width >= 700 && size.height >= 900
+    return VStack(spacing: 0) {
+      if !isShort {
+        VStack(spacing: 0) {
+          arrow(isLarge ? 112 : 84).padding(.top, 8)
+          Text("Welcome to Swirl").font((isLarge ? Font.largeTitle : .title).weight(.bold)).padding(.top, 16)
+          Text("Choose what Swirl can do. You can change any of these later in Settings.")
+            .font(isLarge ? .title3 : .subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 36)
+            .padding(.top, 4)
+        }
+        // On a tall display, the words and the cards stay together.
+        .padding(.top, max((size.height - 1000) * 0.4, 0))
+      } else if size.height >= 520, bend == nil, !typeSize.isAccessibilitySize {
+        // The outside of a phone that folds has room for a small one.
+        VStack(spacing: 8) {
+          arrow(52)
+          Text("Welcome to Swirl").font(.title2.weight(.bold))
+        }
+        .padding(.top, 18)
+      }
+      GeometryReader { room in deck(room.size) }
+        .frame(height: bend?.minY)
+        .endsBeforeRail()
+        // Beside something else, a card that's thrown ends where its side does.
+        .clipShape(Sides(isClipped: rail != nil))
+        // Its shadow lies on what's behind the button, but it comes up from behind.
+        .zIndex(hasArrived ? 1 : 0)
+      if let bend { Spacer(minLength: bend.height) }
+      dots.padding(.bottom, 16)
+      BigButton(title: isLast ? "Start Using Swirl" : "Continue", action: next).padding(.bottom, 12)
+      Acceptance { reading = $0 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 8)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func arrow(_ size: CGFloat) -> some View {
+    LayeredArrow(size: size).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrowFrame = $0 }
+  }
+
   private var isLast: Bool { index == Card.shown.count - 1 }
 
   private var held: CGFloat? {
@@ -101,13 +149,16 @@ struct SetupView: View {
     #endif
   }
 
-  private func deck(width: CGFloat, height: CGFloat) -> some View {
-    let cards = Card.shown, margin: CGFloat = 22, tall = min(height - CardStack<EmptyView>.room - margin * 2, 520)
+  /// - Parameter margin: What stays free on either side.
+  private func deck(_ size: CGSize, margin: CGFloat = SetupView.margin) -> some View {
+    let cards = Card.shown, above: CGFloat = size.height < 330 ? 8 : rail != nil || margin == 0 ? 14 : 22
+    let room = CGSize(width: size.width - margin * 2, height: size.height - CardStack<EmptyView>.room - above * 2)
+    let shape = CardShape.fitting(room, isLargeText: typeSize.isAccessibilitySize)
     return CardStack(
-      count: cards.count, top: $index, size: CGSize(width: min(width - 48, 400), height: max(tall, 160)), radius: 32, color: .cardFill,
+      count: cards.count, top: $index, size: shape.size, radius: 32, color: .cardFill,
       feel: { Haptics.play($0 == .passed ? .tick : .land) }, held: held
-    ) { index, gone in page(cards[index], height: tall, isTop: index == self.index, gone: gone) }
-      .padding(.vertical, margin)
+    ) { index, gone in page(cards[index], shape: shape, isTop: index == self.index, gone: gone) }
+      .padding(.vertical, above)
       .frame(maxHeight: .infinity)
       // The pile comes up from below, once the arrow has arrived.
       .offset(y: hasArrived ? 0 : 90)
@@ -129,8 +180,8 @@ struct SetupView: View {
 
   // MARK: Cards
 
-  @ViewBuilder private func page(_ card: Card, height: CGFloat, isTop: Bool, gone: CGFloat) -> some View {
-    let place = CardPlace(height: height, isTop: isTop, gone: gone)
+  @ViewBuilder private func page(_ card: Card, shape: CardShape, isTop: Bool, gone: CGFloat) -> some View {
+    let place = CardPlace(shape: shape, isTop: isTop, gone: gone)
     switch card {
     case .notifications:
       SetupCard(place: place, symbol: "bell.badge", hue: .coral, title: "Notifications", detail: "Know when a download finishes or needs attention, and play or open it from there.") {
@@ -178,6 +229,7 @@ struct SetupView: View {
           Toggle("Live Activities", isOn: $settings.showLiveActivity)
         }
         .font(.subheadline.weight(.medium))
+        .holdsCard()
       }
     case .haptics:
       SetupCard(place: place, symbol: "hand.tap", hue: .rose, title: "Haptics", detail: "Swirl answers your touch: a tick for a notch, a soft thud when something lands.") {
@@ -186,6 +238,7 @@ struct SetupView: View {
           HapticTrack(isOn: phone.haptics)
           Toggle("Haptics", isOn: $phone.haptics).font(.subheadline.weight(.medium))
         }
+        .holdsCard()
       }
     }
   }
@@ -202,15 +255,17 @@ struct SetupView: View {
   }
 }
 
-/// Where a card is in the pile, and how tall.
+/// Where a card is in the pile, and what it looks like.
 private struct CardPlace {
-  let height: CGFloat, isTop: Bool, gone: CGFloat
+  let shape: CardShape, isTop: Bool, gone: CGFloat
 }
 
 /// Only the sides: what a card throws up or down can be seen.
 private struct Sides: Shape {
   let isClipped: Bool
-  func path(in rect: CGRect) -> Path { Path(isClipped ? rect.insetBy(dx: 0, dy: -200) : rect.insetBy(dx: -2000, dy: -2000)) }
+  /// How much more can be seen, so that a card as wide as its side keeps its shadow.
+  var more: CGFloat = 0
+  func path(in rect: CGRect) -> Path { Path(isClipped ? rect.insetBy(dx: -more, dy: -200) : rect.insetBy(dx: -2000, dy: -2000)) }
 }
 
 /// All of them are the same size, with their signs, words and buttons on the same lines, whatever they say.
@@ -225,9 +280,36 @@ private struct SetupCard<Control: View>: View {
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
+    let shape = place.shape
+    if shape.isWide { wide(shape) } else { tall(shape) }
+  }
+
+  /// The sign has one side, and what there is to read and decide the other.
+  private func wide(_ shape: CardShape) -> some View {
+    HStack(spacing: 0) {
+      SignSheets(symbol: symbol, hue: hue, size: shape.sign, isTop: place.isTop, gone: place.gone)
+        .frame(width: shape.field - 12)
+        .frame(maxHeight: .infinity)
+        .background(hue.color(in: scheme).opacity(0.1), in: .rect(cornerRadius: 22, style: .continuous))
+      VStack(alignment: .leading, spacing: 0) {
+        Spacer(minLength: 0)
+        words(.leading)
+        Spacer(minLength: shape.size.height < 240 ? 6 : 16)
+        control.frame(maxWidth: 420, alignment: .leading)
+        Spacer(minLength: 0)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, shape.isRoomy ? 28 : 20)
+      .padding(.vertical, 4)
+    }
+    .padding(12)
+    .accessibilityElement(children: .contain)
+  }
+
+  private func tall(_ shape: CardShape) -> some View {
     // Where there isn't much height, the sign is beside the words.
-    let isLow = place.height < 330 || typeSize.isAccessibilitySize
-    VStack(spacing: 0) {
+    let isLow = shape.size.height < 330 || typeSize.isAccessibilitySize
+    return VStack(spacing: 0) {
       if isLow {
         HStack(spacing: 16) {
           if !typeSize.isAccessibilitySize { SignSheets(symbol: symbol, hue: hue, size: 60, isTop: place.isTop, gone: place.gone).padding(12) }
@@ -235,23 +317,24 @@ private struct SetupCard<Control: View>: View {
         }
         .padding(8)
       } else {
-        SignSheets(symbol: symbol, hue: hue, size: min(max(place.height * 0.18, 56), 92), isTop: place.isTop, gone: place.gone)
+        SignSheets(symbol: symbol, hue: hue, size: shape.sign, isTop: place.isTop, gone: place.gone)
           .frame(maxWidth: .infinity)
-          .frame(height: place.height * 0.34)
+          .frame(height: shape.field)
           .background(hue.color(in: scheme).opacity(0.1), in: .rect(cornerRadius: 22, style: .continuous))
-        words(.center).padding(.horizontal, 12).padding(.top, 16)
+        words(.center).padding(.horizontal, 12).padding(.top, shape.isRoomy ? 28 : 16)
       }
       Spacer(minLength: 12)
-      control.padding(.horizontal, 8).padding(.bottom, 4)
+      control.padding(.horizontal, shape.isRoomy ? 24 : 8).padding(.bottom, shape.isRoomy ? 20 : 4)
     }
     .padding(12)
     .accessibilityElement(children: .contain)
   }
 
   private func words(_ side: HorizontalAlignment) -> some View {
-    let text = VStack(alignment: side, spacing: 6) {
-      Text(title).font(.title2.weight(.bold))
-      Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    let isRoomy = place.shape.isRoomy
+    let text = VStack(alignment: side, spacing: isRoomy ? 10 : 6) {
+      Text(title).font((isRoomy ? Font.title : .title2).weight(.bold))
+      Text(detail).font(isRoomy ? .body : .subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     .multilineTextAlignment(side == .center ? .center : .leading)
     .frame(maxWidth: .infinity, alignment: side == .center ? .center : .leading)

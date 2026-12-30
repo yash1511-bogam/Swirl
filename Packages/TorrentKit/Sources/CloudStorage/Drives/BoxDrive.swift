@@ -203,13 +203,12 @@ final class BoxDrive: CloudDrive {
 extension HTTPClient {
   /// Reads part of a file from an address that needs no keys.
   static func readRange(_ range: Range<Int64>, of url: URL, name: String) async throws -> Data {
-    let answer = try await send { response in
+    try await readPart(range) { response in
       response.http.isSuccess ? nil : response.http.statusCode == 404 ? .notFound(name) : .accessDenied
     } request: {
       var request = URLRequest(url: url)
       request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
       return request
     }
-    return answer.http.statusCode == 206 ? answer.data : answer.data.dropFirst(Int(range.lowerBound)).prefix(range.count)
   }
 }

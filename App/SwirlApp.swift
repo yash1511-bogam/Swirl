@@ -119,7 +119,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let widgets = WidgetBridge()
   /// Every transfer there is, to notice when one was removed.
   private var known: Set<String> = []
-  private var liveActivity: (any TransferActivityPresenting)?
+  private lazy var liveActivity = LiveActivityController { [weak self] action in
+    switch action {
+    case .pauseAll: self?.pauseEverything()
+    case .resumeAll: self?.resumeEverything()
+    case .open: self?.router.showMainWindow()
+    }
+  }
+  /// Videos and music that were paused from the Live Activity, which is what it carries on with.
+  private var pausedMedia: [String] = []
   private lazy var statusMenu = StatusItemMenu(store: store, settings: settings, router: router, updates: updates)
   private var statusItem: StatusItemController?
   private var commands: CommandObserver?
@@ -168,9 +176,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings.applyAppearance()
     settings.onEngineSettingsChange = { [weak self] in self?.scheduleConfigurationPush() }
 
-    if #available(macOS 27.3, *) { liveActivity = LiveActivityController() }
     store.onUpdate = { [weak self] update in self?.handle(update) }
     store.onCompletion = { [weak self] id, name in
+      self?.liveActivity.completed()
       guard let self, self.settings.notifyOnCompletion else { return }
       self.notifier.post(
         title: String(localized: "Download Complete"), body: name, id: id, sound: self.settings.playCompletionSound,
@@ -185,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self.refreshStatus(self.lastUpdate ?? SessionUpdate(torrents: [], statistics: SessionStatistics()))
     }
     media.onCompletion = { [weak self] item in
+      self?.liveActivity.completed()
       guard let self, self.settings.notifyOnCompletion else { return }
       self.notifier.post(
         title: String(localized: "Download Complete"), body: item.title, mediaID: item.id, sound: self.settings.playCompletionSound)
@@ -217,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    debugAutomation = DebugAutomation(store: store, settings: settings, router: router, feeds: feeds, updates: updates)
+    debugAutomation = DebugAutomation(store: store, settings: settings, router: router, feeds: feeds, updates: updates, liveActivity: liveActivity)
     #endif
     commands = CommandObserver { [weak self] list in self?.execute(list) }
     commands?.drain()
@@ -260,13 +269,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for window in NSApp.windows where window.isVisible { window.orderOut(nil) }
     statusItem?.remove()
     statusItem = nil
+    liveActivity.remove()
     widgets.appWillTerminate()
     dockProgress.update(.idle)
     media.shutdown()
     let session = store.session
     Task {
       await uploads.shutdown()
-      await liveActivity?.endAll()
       await session.shutdown()
       NSApp.reply(toApplicationShouldTerminate: true)
     }
@@ -290,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let active = activeTransfers(in: update.torrents)
     dockProgress.update(settings.showDockProgress && !active.isEmpty ? .transferring(fraction: active.progress) : .idle)
     statusItem?.update(downloadRate: store.downloadRate, uploadRate: update.statistics.uploadRate)
-    liveActivity?.update(active, uploadRate: update.statistics.uploadRate, isEnabled: settings.showLiveActivity)
+    liveActivity.update(active, uploadRate: update.statistics.uploadRate, isEnabled: settings.showLiveActivity)
     // What's gone isn't offered to be played or shared any more.
     let ids = Set(update.torrents.map(\.id.rawValue) + media.items.map(\.id))
     if ids != known {
@@ -346,6 +355,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     if !media.isEmpty { store.share(media, moving: true) }
+  }
+
+  private func pauseEverything() {
+    store.pauseAll()
+    pausedMedia = media.items.filter(\.isRunning).map(\.id)
+    pausedMedia.forEach(media.pause)
+  }
+
+  private func resumeEverything() {
+    store.resumeAll()
+    pausedMedia.forEach(media.resume)
+    pausedMedia = []
   }
 
   private func execute(_ list: [SharedCommand]) {

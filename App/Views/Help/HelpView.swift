@@ -14,11 +14,9 @@ struct HelpView: View {
       CardSection("Menu Bar") {
         HelpTopic("Click the icon", "See speeds and active transfers, and pause or resume everything.")
         HelpTopic("Right-click the icon", "Add transfers, limit speeds, or open Settings.")
-        if #available(macOS 27.3, *) {
-          HelpTopic(
-            "Live Activity",
-            "An icon fills from bottom to top as transfers download or upload. It starts when Swirl is the active app. Turn it off in Settings › Appearance.")
-        }
+        HelpTopic(
+          "Live Activity",
+          "A ring in the menu bar fills up while transfers download or upload. Point at it to see the time that’s left, and click it for the speeds and Pause. Turn it off in Settings › Appearance.")
       }
       CardSection("If Downloads Are Slow") {
         HelpTopic("Check for limits", "Make sure Transfers › Alternative Speed Limits is off, and review Settings › Bandwidth.")
