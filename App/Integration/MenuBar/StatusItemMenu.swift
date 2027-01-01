@@ -31,8 +31,8 @@ final class StatusItemMenu: NSObject {
     menu.addItem(command(String(localized: "Download Video or Audio…"), "play.rectangle.on.rectangle", #selector(downloadMedia)))
     menu.addItem(.separator())
 
-    menu.addItem(command(String(localized: "Resume All"), "play.fill", #selector(resumeAll), enabled: store.canResumeAny))
-    menu.addItem(command(String(localized: "Pause All"), "pause.fill", #selector(pauseAll), enabled: store.canPauseAny))
+    menu.addItem(command(String(localized: "Resume All"), "play.fill", #selector(resumeAll), enabled: store.canResumeAnyHere))
+    menu.addItem(command(String(localized: "Pause All"), "pause.fill", #selector(pauseAll), enabled: store.canPauseAnyHere))
     let speeds = command(String(localized: "Alternative Speed Limits"), "tortoise", #selector(toggleAlternativeSpeeds))
     speeds.state = settings.alternativeSpeedsEnabled ? .on : .off
     menu.addItem(speeds)
@@ -55,9 +55,10 @@ final class StatusItemMenu: NSObject {
     return menu
   }
 
+  /// This Mac's own, also while the window shows a paired server's: the menu bar is this Mac's.
   private var summary: String {
-    let downloading = store.filterCounts[.downloading] ?? 0
-    let seeding = store.filterCounts[.seeding] ?? 0
+    let downloading = store.countHere(.downloading)
+    let seeding = store.countHere(.seeding)
     switch (downloading, seeding) {
     case (0, 0): return String(localized: "No Active Transfers")
     case (_, 0): return String(localized: "\(downloading) Downloading")
@@ -89,8 +90,8 @@ final class StatusItemMenu: NSObject {
     router.showMainWindow()
     store.downloadMedia()
   }
-  @objc private func resumeAll() { store.resumeAll() }
-  @objc private func pauseAll() { store.pauseAll() }
+  @objc private func resumeAll() { store.resumeAllHere() }
+  @objc private func pauseAll() { store.pauseAllHere() }
   @objc private func toggleAlternativeSpeeds() { store.toggleAlternativeSpeeds() }
   @objc private func checkForUpdates() { updates.checkForUpdates() }
   @objc private func updateSwirl() {

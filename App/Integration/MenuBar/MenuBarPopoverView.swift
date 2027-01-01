@@ -7,27 +7,29 @@ struct MenuBarPopoverView: View {
   @Environment(AppSettings.self) private var settings
   @Environment(MediaStore.self) private var media
   let router: WindowRouter
+  /// Covers it like the windows while Swirl is locked.
+  let lock: AppLock
   let close: () -> Void
 
   private var active: [TorrentSnapshot] {
-    store.torrents.filter { $0.activity == .downloading || $0.activity == .fetchingMetadata || $0.uploadRate >= 1 }
+    store.torrentsHere.filter { $0.activity == .downloading || $0.activity == .fetchingMetadata || $0.uploadRate >= 1 }
       .sorted { $0.downloadRate + $0.uploadRate > $1.downloadRate + $1.uploadRate }
   }
 
   private var recent: [TorrentSnapshot] {
-    store.torrents.filter { $0.completedDate != nil }
+    store.torrentsHere.filter { $0.completedDate != nil }
       .sorted { ($0.completedDate ?? .distantPast) > ($1.completedDate ?? .distantPast) }
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      SpeedSummary(download: store.downloadRate, upload: store.statistics.uploadRate)
+      SpeedSummary(download: store.downloadRateHere, upload: store.statisticsHere.uploadRate)
 
-      if let progress = store.overallDownloadProgress {
+      if let progress = store.downloadProgressHere {
         VStack(alignment: .leading, spacing: 6) {
           ProgressBar(value: progress, tint: .download, height: 6)
           HStack {
-            Text("\(store.filterCounts[.downloading] ?? 0) downloading · \(store.activeCount) active")
+            Text("\(store.countHere(.downloading)) downloading · \(store.countHere(.active)) active")
             Spacer()
             Text(Format.percent(progress))
               .monospacedDigit()
@@ -36,7 +38,7 @@ struct MenuBarPopoverView: View {
           .foregroundStyle(.secondary)
         }
       } else {
-        Text(store.torrents.isEmpty ? "No transfers" : "\(store.activeCount) active · \(store.completedCount) completed")
+        Text(store.torrentsHere.isEmpty ? "No transfers" : "\(store.countHere(.active)) active · \(store.countHere(.completed)) completed")
           .font(.caption)
           .foregroundStyle(.secondary)
       }
@@ -53,11 +55,11 @@ struct MenuBarPopoverView: View {
 
       GlassEffectContainer(spacing: 8) {
         HStack(spacing: 8) {
-          Button("Pause All", systemImage: "pause.fill") { store.pauseAll() }
-            .disabled(!store.canPauseAny)
+          Button("Pause All", systemImage: "pause.fill") { store.pauseAllHere() }
+            .disabled(!store.canPauseAnyHere)
             .help("Pause all transfers")
-          Button("Resume All", systemImage: "play.fill") { store.resumeAll() }
-            .disabled(!store.canResumeAny)
+          Button("Resume All", systemImage: "play.fill") { store.resumeAllHere() }
+            .disabled(!store.canResumeAnyHere)
             .help("Resume all transfers")
           Toggle(isOn: Binding(get: { settings.alternativeSpeedsEnabled }, set: { settings.alternativeSpeedsEnabled = $0 })) {
             Label("Alternative Speeds", systemImage: "tortoise")
@@ -92,6 +94,8 @@ struct MenuBarPopoverView: View {
         Menu("Recent Transfers") {
           ForEach(recent.prefix(8)) { torrent in
             Button(torrent.name) {
+              // It's this Mac's, so the window shows this Mac's transfers for it.
+              if store.remote != nil { store.servers?.show(nil) }
               store.select(torrent.id)
               router.showMainWindow()
               close()
@@ -118,6 +122,30 @@ struct MenuBarPopoverView: View {
     }
     .padding(16)
     .frame(width: 320)
+    // Inside the body, so that it follows the lock: the popover is made once, outside of any scene.
+    .lockable(lock)
+  }
+}
+
+extension TorrentStore {
+  // What the menu bar shows: this Mac's own transfers, also while the store's lists are a paired server's.
+
+  var torrentsHere: [TorrentSnapshot] { remote == nil ? torrents : localUpdate?.torrents ?? [] }
+  var statisticsHere: SessionStatistics { remote == nil ? statistics : localUpdate?.statistics ?? SessionStatistics() }
+  /// Torrents, video and audio, and web downloads together.
+  var downloadRateHere: Double { statisticsHere.downloadRate + (media?.downloadRate ?? 0) + (web?.downloadRate ?? 0) }
+  var canPauseAnyHere: Bool { torrentsHere.contains(where: \.canPause) || media?.canPauseAny == true || web?.canPauseAny == true }
+  var canResumeAnyHere: Bool { torrentsHere.contains(where: \.canResume) || media?.canResumeAny == true || web?.canResumeAny == true }
+
+  func countHere(_ filter: TransferFilter) -> Int { remote == nil ? filterCounts[filter] ?? 0 : torrentsHere.filter(filter.matches).count }
+
+  /// Combined progress of everything this Mac downloads.
+  var downloadProgressHere: Double? {
+    guard remote != nil else { return overallDownloadProgress }
+    let downloading = torrentsHere.filter { $0.activity == .downloading && $0.hasMetadata }
+    let wanted = downloading.reduce(Int64(0)) { $0 + $1.wantedSize }
+    guard wanted > 0 else { return nil }
+    return Double(downloading.reduce(Int64(0)) { $0 + $1.completedSize }) / Double(wanted)
   }
 }
 

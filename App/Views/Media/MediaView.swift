@@ -2,57 +2,158 @@ import MediaKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Downloads from the web: a place to paste a link, with everything downloaded so far below it.
+/// Downloads from the web: a place to paste links, with everything downloaded so far below it, videos and songs and files
+/// together.
 struct MediaView: View {
   @Environment(TorrentStore.self) private var store
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
+  @AppStorage("downloadsFilter") private var filter: DownloadsFilter = .all
 
   var body: some View {
-    let items = media.items.filter {
-      store.searchText.isEmpty || $0.title.localizedStandardContains(store.searchText)
-        || $0.author?.localizedStandardContains(store.searchText) == true
-    }
+    // While a paired server is shown, its videos, songs and files (ServerMirror.swift).
+    let files = web.downloads
+    let isEmpty = media.items.isEmpty && files.isEmpty
+    let entries = DownloadEntry.list(media: media.items, web: files, filter: filter, search: store.searchText)
     GeometryReader { proxy in
       ScrollView {
         VStack(spacing: 28) {
-          MediaComposer(isWelcoming: media.items.isEmpty)
-          if !media.items.isEmpty { downloads(items) }
+          if let offer = web.pageOffer { PageOfferCard(offer: offer).id(offer.id) }
+          MediaComposer(isWelcoming: isEmpty && web.pageOffer == nil)
+          if let remote = store.remote {
+            ServerOnlyNote(text: String(localized: "Videos, songs and files go to “\(remote.name)”, and download there."))
+          }
+          if !isEmpty { downloads(entries) }
         }
         .frame(maxWidth: 760)
         .padding(.horizontal, 24)
         .padding(.top, 14)
-        .padding(.bottom, media.items.isEmpty ? 60 : 24)
+        .padding(.bottom, isEmpty ? 60 : 24)
         // With nothing downloaded yet, the link bar sits in the middle of the page.
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: media.items.isEmpty ? .center : .top)
+        .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: isEmpty ? .center : .top)
       }
       .scrollBounceBehavior(.basedOnSize)
     }
   }
 
-  private func downloads(_ items: [MediaItem]) -> some View {
+  private func downloads(_ entries: [DownloadEntry]) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text("Downloads")
-          .font(.headline)
-          .accessibilityAddTraits(.isHeader)
+        Picker("Show", selection: $filter) {
+          ForEach(DownloadsFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
         Spacer()
-        if media.items.contains(where: { $0.state == .finished }) {
-          Button("Clear Finished") { media.removeFinished() }
+        if hasFinished {
+          Button("Clear Finished", action: clearFinished)
             .buttonStyle(.borderless)
             .help("Files stay in their folder")
         }
       }
       .padding(.horizontal, 10)
-      if items.isEmpty {
-        ContentUnavailableView.search(text: store.searchText)
-          .padding(.vertical, 30)
+      if entries.isEmpty {
+        if store.searchText.isEmpty {
+          ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Nothing of this kind has been downloaded yet."))
+            .padding(.vertical, 30)
+        } else {
+          ContentUnavailableView.search(text: store.searchText)
+            .padding(.vertical, 30)
+        }
       } else {
         LazyVStack(spacing: 2) {
-          ForEach(items) { MediaRow(item: $0) }
+          ForEach(entries) { entry in
+            switch entry {
+            case .media(let item): MediaRow(item: item)
+            case .file(let download): WebDownloadRow(download: download)
+            }
+          }
         }
         .card(cornerRadius: 18, darkOpacity: 0)
       }
     }
+  }
+
+  private var hasFinished: Bool {
+    filter != .files && media.items.contains { $0.state == .finished } || filter != .media && web.downloads.contains { $0.state == .done }
+  }
+
+  private func clearFinished() {
+    if filter != .files { media.removeFinished() }
+    if filter != .media { web.removeFinished() }
+  }
+}
+
+extension View {
+  /// Shows Downloads when a page whose linked files wait to be chosen comes from anywhere: pasting, opening a link, the
+  /// Share menu or Safari. Until a screen shows them, pages go to the media downloader (`WebDownloadStore.showsPageOffers`).
+  func showsPageOffers() -> some View { modifier(PageOfferFollower()) }
+}
+
+private struct PageOfferFollower: ViewModifier {
+  @Environment(TorrentStore.self) private var store
+  @Environment(WebDownloadStore.self) private var web
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear {
+        web.showsPageOffers = true
+        if web.pageOffer != nil { store.sidebarSelection = .media }
+      }
+      .onChange(of: web.pageOffer?.id) { _, id in if id != nil { store.sidebarSelection = .media } }
+  }
+}
+
+/// Which downloads the list shows.
+enum DownloadsFilter: String, CaseIterable {
+  case all, media, files
+
+  var title: String {
+    switch self {
+    case .all: String(localized: "All")
+    case .media: String(localized: "Video & Audio")
+    case .files: String(localized: "Files")
+    }
+  }
+}
+
+/// A download of either kind, for one list: the newest first, and what was added together in the order of the queue.
+enum DownloadEntry: Identifiable {
+  case media(MediaItem)
+  case file(WebDownload)
+
+  var id: String {
+    switch self {
+    case .media(let item): "media-" + item.id
+    case .file(let download): "web-" + download.id
+    }
+  }
+
+  var added: Date {
+    switch self {
+    case .media(let item): item.added
+    case .file(let download): download.status.added
+    }
+  }
+
+  static func list(media: [MediaItem], web: [WebDownload], filter: DownloadsFilter, search: String) -> [DownloadEntry] {
+    var all: [DownloadEntry] = []
+    if filter != .files {
+      all += media.filter { search.isEmpty || $0.title.localizedStandardContains(search) || $0.author?.localizedStandardContains(search) == true }.map(Self.media)
+    }
+    if filter != .media {
+      all += web.filter { download in
+        search.isEmpty || download.name.localizedStandardContains(search) || download.status.url.host(percentEncoded: false)?.localizedStandardContains(search) == true
+      }
+      .map(Self.file)
+    }
+    // A series added at once keeps its order, instead of showing its last file first.
+    return all.enumerated().sorted { first, second in
+      let a = first.element.added.timeIntervalSince1970.rounded(.down), b = second.element.added.timeIntervalSince1970.rounded(.down)
+      return a != b ? a > b : first.offset < second.offset
+    }
+    .map(\.element)
   }
 }
 
@@ -138,7 +239,7 @@ private struct MediaRow: View {
     if item.state == .finished {
       if item.cloud == nil {
         Button("Open", systemImage: "play") { media.open(item) }
-        OpenWithMenu(item: item)
+        OpenWithMenu(file: item.fileURL) { media.open(item, with: $0) }
       } else {
         Button("Play", systemImage: "play", action: play)
       }
@@ -168,7 +269,7 @@ private struct MediaRow: View {
 
   /// A finished file opens in the person's own player. Before that, Swirl plays it from the site.
   private func play() {
-    if item.state == .finished, item.cloud == nil { media.open(item) } else if item.canPlay { openWindow(id: "player", value: StreamRequest(media: item)) }
+    if item.state == .finished, item.cloud == nil, media.server == nil { media.open(item) } else if item.canPlay { openWindow(id: "player", value: StreamRequest(media: item)) }
   }
 
   private func revealButton(_ symbol: String) -> some View {
@@ -187,9 +288,10 @@ private struct MediaRow: View {
 }
 
 /// The apps that can open a file, like Finder's Open With menu: the default first, then the others.
-private struct OpenWithMenu: View {
-  @Environment(MediaStore.self) private var media
-  let item: MediaItem
+struct OpenWithMenu: View {
+  let file: URL?
+  /// Opens the file with the app at this address.
+  let open: @MainActor (URL) -> Void
 
   private struct App: Identifiable {
     var url: URL
@@ -199,7 +301,7 @@ private struct OpenWithMenu: View {
 
   var body: some View {
     Menu("Open With", systemImage: "arrow.up.forward.app") {
-      if let file = item.fileURL {
+      if let file {
         let main = NSWorkspace.shared.urlForApplication(toOpen: file)
         let others = NSWorkspace.shared.urlsForApplications(toOpen: file).filter { $0 != main }.map(app)
           .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -220,7 +322,7 @@ private struct OpenWithMenu: View {
   }
 
   private func button(_ app: App, title: String) -> some View {
-    Button { media.open(item, with: app.url) } label: {
+    Button { open(app.url) } label: {
       Label { Text(title) } icon: { Image(nsImage: icon(of: app.url)) }
     }
   }
@@ -236,7 +338,7 @@ private struct OpenWithMenu: View {
     panel.directoryURL = URL(filePath: "/Applications")
     panel.allowedContentTypes = [.application]
     panel.prompt = String(localized: "Open")
-    if panel.runModal() == .OK, let app = panel.url { media.open(item, with: app) }
+    if panel.runModal() == .OK, let app = panel.url { open(app) }
   }
 }
 

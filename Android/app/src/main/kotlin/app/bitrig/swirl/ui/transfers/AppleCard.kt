@@ -189,6 +189,10 @@ private fun Numbers(torrent: Torrent) {
       amount()
     }
     if (torrent.labels.isNotEmpty()) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(8.dp)) { torrent.labels.take(3).forEach { Tag(it) } }
+    // The upload half of a transfer to the cloud, under the download's.
+    torrent.sending?.let { SendingLine(it) }
+    // Why it shares less than it could from the cloud.
+    torrent.cloudSeeding?.takeIf { it.notice != null }?.let { CloudSeedingLine(it) }
   }
 }
 

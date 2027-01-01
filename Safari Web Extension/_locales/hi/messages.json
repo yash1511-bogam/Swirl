@@ -1,0 +1,18 @@
+{
+  "extension_name": {
+    "message": "Swirl",
+    "description": "The extension's name, which is the app's."
+  },
+  "extension_description": {
+    "message": "लिंक, फ़ाइलें और पेज डाउनलोड के लिए Swirl को देता है।",
+    "description": "What the extension does, in Safari's settings."
+  },
+  "menu_title": {
+    "message": "Swirl से डाउनलोड करें",
+    "description": "The item in the menu of a link, picture, film or page."
+  },
+  "action_title": {
+    "message": "Swirl से डाउनलोड करें",
+    "description": "The button in Safari's toolbar, which hands over the page that's open."
+  }
+}

@@ -37,11 +37,9 @@ struct PeerDiscoveryTests {
 
   @Test func aSilentTrackerDoesNotHoldBackTheOthers() async throws {
     let silent = try Self.tracker(answers: false)
+    defer { silent.socket.close() }
     let working = try Self.tracker(answers: true)
-    defer {
-      silent.socket.close()
-      working.socket.close()
-    }
+    defer { working.socket.close() }
     let announcer = TrackerAnnouncer(tiers: [[silent.url], [working.url]])
     let (found, continuation) = AsyncStream<[PeerAddress]>.makeStream()
     let start = ContinuousClock.now
@@ -68,10 +66,14 @@ struct PeerDiscoveryTests {
     let (ready, continuation) = AsyncStream<UInt16>.makeStream()
     listener.stateUpdateHandler = { [weak listener] in if case .ready = $0, let port = listener?.port { continuation.yield(port.rawValue) } }
     listener.start(queue: .global())
-    defer { listener.cancel() }
+    defer {
+      listener.cancel()
+      for connection in connections.value.withLock({ $0 }) { connection.cancel() }
+    }
     let port = try #require(await ready.first { _ in true })
 
     let channel = TCPChannel(to: PeerAddress(host: "127.0.0.1", port: port))
+    defer { channel.close() }
     try await channel.open()
     let start = ContinuousClock.now
     let limit = channel.closeAfter(.milliseconds(300))

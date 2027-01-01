@@ -104,6 +104,7 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
+import app.bitrig.swirl.ui.categories.categoriesOf
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.DropdownMenu
@@ -178,6 +179,8 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>?, width: Dp = 276.dp, close
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
   val cloud by app.swirl.cloud.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
+  val web by app.swirl.web.state.collectAsStateWithLifecycle()
+  val categories = categoriesOf(app)
   Column(
     Modifier.width(width).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
   ) {
@@ -196,11 +199,18 @@ fun Sidebar(app: AppModel, choices: List<PlusChoice>?, width: Dp = 276.dp, close
         }
       }
       item { SectionTitle(stringResource(R.string.sections)) }
-      item { Item(R.drawable.ic_video_library, stringResource(R.string.video_audio), media.size, app.tab == Tab.media) { app.show(Tab.media) } }
+      item { Item(R.drawable.ic_download, stringResource(R.string.downloads), media.size + web.downloads.size, app.tab == Tab.media) { app.show(Tab.media) } }
       item { Item(R.drawable.ic_cloud, stringResource(R.string.cloud_storage), 0, app.tab == Tab.cloud && app.pages.isEmpty()) { app.show(Tab.cloud) } }
-      items(cloud.accounts) { account -> Item(account.provider.logo, account.name, 0, "cloud/${account.id}/" in app.pages, true) { app.show(Tab.cloud, "cloud/${account.id}/") } }
+      items(cloud.accounts.filter { !it.isRetired }) { account -> Item(account.provider.logo, account.name, 0, "cloud/${account.id}/" in app.pages, true) { app.show(Tab.cloud, "cloud/${account.id}/") } }
       item { Item(R.drawable.ic_rss, stringResource(R.string.all_feeds), feeds.unread, app.tab == Tab.feeds) { app.show(Tab.feeds) } }
       item { Item(R.drawable.ic_settings, stringResource(R.string.settings), 0, app.tab == Tab.settings) { app.show(Tab.settings) } }
+      if (categories.isNotEmpty()) item { SectionTitle(stringResource(R.string.categories)) }
+      items(categories) { category ->
+        Item(R.drawable.ic_folder, category.name, state.torrents.count { it.category == category.id }, app.tab == Tab.transfers && app.filter == Filter.Category(category.id)) {
+          app.filter = Filter.Category(category.id)
+          app.show(Tab.transfers)
+        }
+      }
       if (state.labels.isNotEmpty()) item { SectionTitle(stringResource(R.string.labels)) }
       items(state.labels) { label ->
         Item(R.drawable.ic_label, label.name, label.count, app.filter == Filter.Label(label.name)) { app.filter = Filter.Label(label.name); app.show(Tab.transfers) }
@@ -315,6 +325,7 @@ fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, edg
   val feeds by app.swirl.feeds.state.collectAsStateWithLifecycle()
   val media by app.swirl.media.items.collectAsStateWithLifecycle()
   var closed by rememberSaveable { mutableStateOf(emptySet<String>()) }
+  val categories = categoriesOf(app)
   val isInTransfers = app.tab == Tab.transfers
   val back = if (LocalIsDark.current) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFE5E9ED)
 
@@ -348,6 +359,12 @@ fun AppleSidebar(app: AppModel, close: () -> Unit, width: Dp = sidebarWidth, edg
         item("transfers title") { Section("transfers", R.string.transfers) }
         if ("transfers" !in closed) items(Filter.Kind.entries.drop(1), { "filter " + it.name }) { kind ->
           SidebarRow(kind.sign, stringResource(kind.title), state.torrents.count(kind::matches), isInTransfers && app.filter == kind, Modifier.animateItem()) { filter(kind) }
+        }
+        if (categories.isNotEmpty()) item("categories title") { Section("categories", R.string.categories) }
+        if ("categories" !in closed) items(categories, { "category " + it.id }) { category ->
+          SidebarRow(
+            R.drawable.ic_line_folder, category.name, state.torrents.count { it.category == category.id }, isInTransfers && app.filter == Filter.Category(category.id), Modifier.animateItem(),
+          ) { filter(Filter.Category(category.id)) }
         }
         if (state.labels.isNotEmpty()) item("labels title") { Section("labels", R.string.labels) }
         if ("labels" !in closed) items(state.labels, { "label " + it.name }) { label ->

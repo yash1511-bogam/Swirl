@@ -1,4 +1,8 @@
+#if os(Android)
 @_exported import Android
+#elseif os(Linux)
+@_exported import Glibc
+#endif
 import CloudStorage
 import Foundation
 import Observation
@@ -63,67 +67,4 @@ extension URL {
   /// Only Apple's sandbox needs these.
   func startAccessingSecurityScopedResource() -> Bool { false }
   func stopAccessingSecurityScopedResource() {}
-}
-
-/// Reading a response in pieces, which Foundation doesn't have on Android. Like the real one, whoever asks sees what
-/// kind of thing it is before all of it has arrived.
-extension URLSession {
-  struct AsyncBytes: AsyncSequence {
-    typealias Element = UInt8
-    struct Handle { let cancel: @Sendable () -> Void }
-    struct AsyncIterator: AsyncIteratorProtocol {
-      var chunks: AsyncThrowingStream<Data, any Error>.Iterator
-      var chunk = Data().makeIterator()
-      mutating func next() async throws -> UInt8? {
-        while true {
-          if let byte = chunk.next() { return byte }
-          guard let more = try await chunks.next() else { return nil }
-          chunk = more.makeIterator()
-        }
-      }
-    }
-    let task: Handle
-    fileprivate let chunks: AsyncThrowingStream<Data, any Error>
-    func makeAsyncIterator() -> AsyncIterator { AsyncIterator(chunks: chunks.makeAsyncIterator()) }
-  }
-
-  func bytes(from url: URL) async throws -> (AsyncBytes, URLResponse) {
-    let (chunks, continuation) = AsyncThrowingStream<Data, any Error>.makeStream()
-    let receiver = Receiver(continuation)
-    let session = URLSession(configuration: configuration, delegate: receiver, delegateQueue: nil)
-    let task = session.dataTask(with: url)
-    let response = try await withCheckedThrowingContinuation { waiting in
-      receiver.response.withLock { $0 = waiting }
-      task.resume()
-    }
-    session.finishTasksAndInvalidate()
-    return (AsyncBytes(task: .init { task.cancel() }, chunks: chunks), response)
-  }
-
-  private final class Receiver: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    let response = Locked<CheckedContinuation<URLResponse, any Error>?>(nil)
-    private let chunks: AsyncThrowingStream<Data, any Error>.Continuation
-    init(_ chunks: AsyncThrowingStream<Data, any Error>.Continuation) { self.chunks = chunks }
-
-    private func answer(_ result: Result<URLResponse, any Error>) {
-      let waiting = response.withLock { value in
-        defer { value = nil }
-        return value
-      }
-      waiting?.resume(with: result)
-    }
-
-    func urlSession(
-      _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-      completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
-    ) {
-      answer(.success(response))
-      completionHandler(.allow)
-    }
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { chunks.yield(data) }
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-      answer(.failure(error ?? URLError(.badServerResponse)))
-      chunks.finish(throwing: error)
-    }
-  }
 }

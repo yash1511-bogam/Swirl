@@ -25,27 +25,47 @@ struct CloudBrowser: View {
   @State private var deleting: [CloudItem] = []
   @State private var isDeleting = false
   @State private var problem: PresentedError?
+  /// Renaming, moving, copying, links, searching inside folders and the free space: CloudManage.swift.
+  @State private var manage = CloudManagement()
   @Environment(\.halves) private var halves
   @Environment(\.isStacked) private var isStacked
   @Environment(\.dynamicTypeSize) private var typeSize
 
   private var account: CloudAccount? { cloud.account(location.account) }
   private var drive: (any CloudDrive)? { cloud.drive(location.account) }
-  private var shown: [CloudItem] { search.isEmpty ? folder.items : folder.items.filter { $0.name.localizedStandardContains(search) } }
+  private var shown: [CloudItem] {
+    if manage.searchesInside, !search.isEmpty { return manage.results }
+    return search.isEmpty ? folder.items : folder.items.filter { $0.name.localizedStandardContains(search) }
+  }
 
   var body: some View {
+    questions(over: folderPage)
+      .onChange(of: deleting.isEmpty) { _, isEmpty in if !isEmpty { Haptics.play(.warning) } }
+      .onChange(of: problem?.id) { _, new in if new != nil { Haptics.play(.failure) } }
+  }
+
+  /// The folder, and what brings files into it.
+  private var folderPage: some View {
     Group {
       if let text = folder.problem { trouble(text) } else { list.softBottomEdge() }
     }
     .onCanvas()
     .pageTitle(location.path.isEmpty ? account?.name ?? "" : CloudPath.name(location.path))
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
+    .cloudSearchScopes(manage, isOffered: drive?.capabilities.contains(.search) == true)
     .toolbar { toolbar }
     .keepsButtons(isSelecting)
     .task {
       await cloud.load()
       load()
+      manage.loadSpace(on: drive)
     }
+    // A server says what its service can do a moment after its connection shows.
+    .onChange(of: drive?.capabilities) { manage.loadSpace(on: drive) }
+    .onChange(of: "\(manage.searchesInside) \(search)") {
+      if manage.searchesInside { manage.search(search, in: location.path, on: drive) } else { manage.stopSearching() }
+    }
+    .cloudManagement(manage, location: location, reload: load)
     .refreshable { load() }
     .onChange(of: uploads.finished + cloud.changes) { load() }
     .dropDestination(for: URL.self) { urls, _ in
@@ -57,30 +77,33 @@ struct CloudBrowser: View {
     }
     .photosPicker(isPresented: $isPickingPhotos, selection: $photos)
     .onChange(of: photos) { _, new in if !new.isEmpty { uploadPhotos(new) } }
-    .alert("New Folder", isPresented: $isNaming) {
-      TextField("Name", text: $name)
-      Button("Create", action: createFolder)
-      Button("Cancel", role: .cancel) {}
-    }
-    .alert(
-      deleting.count == 1 ? "Delete “\(deleting[0].name)”?" : "Delete \(deleting.count) Items?",
-      isPresented: Binding(get: { !deleting.isEmpty && !isDeleting }, set: { if !$0, !isDeleting { deleting = [] } })
-    ) {
-      Button("Delete", role: .destructive) { delete() }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text(
-        deleting.contains(where: \.isFolder)
-          ? "Folders are deleted with everything in them. You can’t undo this."
-          : "It’s deleted from \(account?.name ?? "") right away. You can’t undo this.")
-    }
-    .onChange(of: deleting.isEmpty) { _, isEmpty in if !isEmpty { Haptics.play(.warning) } }
-    .onChange(of: problem?.id) { _, new in if new != nil { Haptics.play(.failure) } }
-    .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
-      Button("OK") {}
-    } message: {
-      Text($0.message)
-    }
+  }
+
+  /// A new folder's name, whether to delete, and what went wrong.
+  private func questions(over page: some View) -> some View {
+    page
+      .alert("New Folder", isPresented: $isNaming) {
+        TextField("Name", text: $name)
+        Button("Create", action: createFolder)
+        Button("Cancel", role: .cancel) {}
+      }
+      .alert(
+        deleting.count == 1 ? "Delete “\(deleting[0].name)”?" : "Delete \(deleting.count) Items?",
+        isPresented: Binding(get: { !deleting.isEmpty && !isDeleting }, set: { if !$0, !isDeleting { deleting = [] } })
+      ) {
+        Button("Delete", role: .destructive) { delete() }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(
+          deleting.contains(where: \.isFolder)
+            ? "Folders are deleted with everything in them. You can’t undo this."
+            : "It’s deleted from \(account?.name ?? "") right away. You can’t undo this.")
+      }
+      .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
+        Button("OK") {}
+      } message: {
+        Text($0.message)
+      }
   }
 
   private var list: some View {
@@ -92,13 +115,16 @@ struct CloudBrowser: View {
           cards(shown.prefix(above))
         } below: {
           cards(shown.dropFirst(above))
+          undecrypted
         }
       } else {
         ScrollView {
           LazyVStack(spacing: 8) {
+            CloudSpaceRow(manage: manage)
             UploadList(account: location.account)
             if isUploading { nothing.padding(.top, 24) }
             cards(shown[...])
+            undecrypted
           }
           .padding(.horizontal, Metrics.margin)
           .padding(.bottom, Metrics.margin)
@@ -121,7 +147,12 @@ struct CloudBrowser: View {
     return CardColumns(halves: halves, spacing: 8) { ForEach(some) { row($0, lines: lines) } }
   }
 
-  private var isUploading: Bool { !uploads.items(in: location.account).isEmpty }
+  /// Items there that this connection's passwords don't decrypt, which aren't shown.
+  @ViewBuilder private var undecrypted: some View {
+    if folder.hidden > 0, !manage.searchesInside || search.isEmpty { UndecryptedNote(count: folder.hidden) }
+  }
+
+  private var isUploading: Bool { !uploads.items(in: location.account).isEmpty || !uploads.done(in: location.account).isEmpty }
 
   /// What's there instead of items.
   @ViewBuilder private var nothing: some View {
@@ -181,6 +212,7 @@ struct CloudBrowser: View {
             selected = [item.id]
           }
         }
+        CloudItemMenu(items: [item], capabilities: drive?.capabilities ?? [], manage: manage)
         Button("Delete…", systemImage: "trash", role: .destructive) { deleting = [item] }
       }
     }
@@ -193,8 +225,17 @@ struct CloudBrowser: View {
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if isSelecting {
       ToolbarItem(placement: .topBarTrailing) {
-        Button("Delete", systemImage: "trash", role: .destructive) { deleting = folder.items.filter { selected.contains($0.id) } }
+        Button("Delete", systemImage: "trash", role: .destructive) { deleting = shown.filter { selected.contains($0.id) } }
           .disabled(selected.isEmpty)
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        // Empty on a server whose connection this device may only look into.
+        if cloud.canCopyFiles || drive?.capabilities.contains(.move) == true {
+          Menu("Move or Copy", systemImage: "folder") {
+            CloudItemMenu(items: shown.filter { selected.contains($0.id) }, capabilities: (drive?.capabilities ?? []).subtracting([.rename, .share]), manage: manage)
+          }
+          .disabled(selected.isEmpty)
+        }
       }
       ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { stopSelecting() } }.staysInReach()
     } else {
@@ -211,7 +252,11 @@ struct CloudBrowser: View {
       MoreMenu {
         Button("Select", systemImage: "checkmark.circle") { Motion.run { isSelecting = true } }
         Button("Refresh", systemImage: "arrow.clockwise", action: load)
+        Button("Keep in Step…", systemImage: "arrow.triangle.2.circlepath") { manage.sheet = .sync }
         if let account { Button("Edit Connection…", systemImage: "pencil") { edit(account) } }
+        if let account, cloud.unfinished.canTidy(account.id) {
+          Button("Unfinished Uploads…", systemImage: "icloud.and.arrow.up") { cloud.unfinished.review(account.id) }
+        }
       }
     }
   }
@@ -339,9 +384,12 @@ private struct UploadList: View {
             button("Cancel", "xmark.circle") { uploads.remove(item.id) }
           }
         }
+        BackgroundUploadNote(account: account)
       }
       .padding(.bottom, 12)
     }
+    FinishedUploadsCard(account: account)
+    UnfinishedUploadsCard(account: account)
   }
 
   private func button(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {

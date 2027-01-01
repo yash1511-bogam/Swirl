@@ -13,6 +13,7 @@ import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.system.attempt
@@ -43,7 +44,23 @@ data class WidgetState(
   val isSlow: Boolean = false,
   val transfers: List<Row> = emptyList(),
   val finished: List<String> = emptyList(),
+  /** The paired server it's about, by its ID, or null for this phone (WidgetPlaces.kt). */
+  val place: String? = null,
+  /** The server's name, and what this phone may do there: "look", "add", "control" or "manage". */
+  val server: String? = null,
+  val rights: String? = null,
+  /** When a server's summary that isn't current was last known to be the server's. */
+  val asOf: Long? = null,
+  /** The server it was set to show isn't paired any more. */
+  val isGone: Boolean = false,
 ) {
+  /** A server that only lets this phone look gets no buttons that would change it. Its speed limits are its settings. */
+  val mayControl: Boolean get() = WidgetPlaces.allows(rights, RemoteRight.control)
+  val mayManage: Boolean get() = WidgetPlaces.allows(rights, RemoteRight.manage)
+
+  /** No longer what's true now: nothing moves, and when it was known stays. */
+  fun old() = copy(download = 0.0, upload = 0.0, transfers = transfers.map { it.copy(upload = 0.0, eta = null, isMoving = false) }, asOf = asOf ?: updated)
+
   /** @property isUnknown Whether it isn't known yet how large it is. */
   @Serializable
   data class Row(
@@ -84,14 +101,17 @@ object Widgets {
 
   /** Draws them right away when something started, stopped or finished, and every other second while its progress can be seen. */
   fun publish(context: Context, swirl: Swirl, isAppVisible: Boolean) {
-    val state = state(swirl)
-    val signature = state.transfers.joinToString { "${it.id}${it.isPaused}${it.isComplete}${it.isUnknown}" } + state.isSlow + (state.download >= 1) + (state.upload >= 1) + state.finished
+    // A server's, while one is shown, with its name and how current it is.
+    val state = WidgetPlaces.labelled(swirl, state(swirl))
+    val signature = state.transfers.joinToString { "${it.id}${it.isPaused}${it.isComplete}${it.isUnknown}" } + state.isSlow + (state.download >= 1) + (state.upload >= 1) + state.finished +
+      state.place + state.rights + (state.asOf != null)
     val now = System.currentTimeMillis()
     val isNews = signature != lastSignature
     if (!isNews && now - lastDrawn < pause(context, state, isAppVisible)) return
     lastSignature = signature
     lastDrawn = now
     write(context, state)
+    WidgetPlaces.publish(context, swirl, state)
     // One that's still being drawn is followed by the next one.
     if (isNews || !drawing.isLocked) swirl.scope.launch { draw(context) }
   }
@@ -108,7 +128,11 @@ object Widgets {
   suspend fun refresh(context: Context) {
     lastDrawn = 0
     val swirl = Swirl.get(context)
-    if (swirl.transfers.state.value.hasLoaded) write(context, state(swirl))
+    if (swirl.transfers.state.value.hasLoaded) {
+      val state = WidgetPlaces.labelled(swirl, state(swirl))
+      write(context, state)
+      WidgetPlaces.publish(context, swirl, state)
+    }
     draw(context)
   }
 
@@ -117,7 +141,10 @@ object Widgets {
     withContext(Dispatchers.Default) {
       val system = AppWidgetManager.getInstance(context)
       val manager = GlanceAppWidgetManager(context)
-      for ((receiver, widget) in listOf(TransfersWidgetReceiver::class.java to TransfersWidget(), SlowWidgetReceiver::class.java to SlowWidget())) {
+      for ((receiver, widget) in listOf(
+        TransfersWidgetReceiver::class.java to TransfersWidget(), SpeedsWidgetReceiver::class.java to SpeedsWidget(),
+        RemainingWidgetReceiver::class.java to RemainingWidget(), SlowWidgetReceiver::class.java to SlowWidget(),
+      )) {
         for (id in system.getAppWidgetIds(ComponentName(context, receiver))) attempt {
           system.updateAppWidget(id, widget.runComposition(context, manager.getGlanceIdBy(id)).first())
         }
@@ -130,7 +157,7 @@ object Widgets {
     if (Build.VERSION.SDK_INT < 35) return
     val manager = GlanceAppWidgetManager(context)
     attempt {
-      val answers = listOf(manager.setWidgetPreviews(TransfersWidgetReceiver::class), manager.setWidgetPreviews(SlowWidgetReceiver::class))
+      val answers = listOf(TransfersWidgetReceiver::class, SpeedsWidgetReceiver::class, RemainingWidgetReceiver::class, SlowWidgetReceiver::class).map { manager.setWidgetPreviews(it) }
       trace { "Widget previews: $answers" }
     }
   }

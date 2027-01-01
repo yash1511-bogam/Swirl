@@ -6,6 +6,7 @@ struct SidebarPanel: View {
   @Environment(TorrentStore.self) private var store
   @Environment(FeedStore.self) private var feeds
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
   @Environment(CloudStore.self) private var cloud
   @Environment(UpdateController.self) private var updates
   @Environment(\.openWindow) private var openWindow
@@ -14,6 +15,11 @@ struct SidebarPanel: View {
     @Bindable var store = store
     FloatingPanel {
       VStack(spacing: 0) {
+        // This Mac or a paired server, whose transfers the list shows: ServerViews.swift.
+        SourceSwitcher()
+          .padding(.horizontal, 14)
+          .padding(.top, PanelMetrics.sidebarToolbarZone + 14)
+          .padding(.bottom, 2)
         List(selection: $store.sidebarSelection) {
           Section("Transfers") {
             ForEach(TransferFilter.allCases) { filter in
@@ -23,22 +29,26 @@ struct SidebarPanel: View {
             }
           }
 
+          // While a paired server is shown, its downloads, connections, feeds and categories come from it (ServerMirror.swift).
           Section("From the Web") {
-            Label("Video & Audio", systemImage: "play.rectangle.on.rectangle")
-              .badge(media.items.count)
+            Label("Downloads", systemImage: "arrow.down.circle")
+              .badge(media.items.count + web.downloads.count)
               .tag(SidebarItem.media)
           }
 
           Section("Cloud Storage") {
             Label("Connections", systemImage: "externaldrive.badge.icloud")
               .tag(SidebarItem.cloud)
-            ForEach(cloud.accounts) { account in
+            ForEach(cloud.places) { account in
               Label { Text(account.name) } icon: { CloudIcon(provider: account.provider, size: 18) }
                 .lineLimit(1)
                 .badge(store.unfinished(in: account.id).count + media.unfinished(in: account.id).count)
                 .tag(SidebarItem.cloudAccount(account.id))
             }
           }
+
+          // Categories with their counts, the server's while one is shown: CategoryAppearance.swift.
+          CategoriesSidebarSection()
 
           if !store.labels.isEmpty {
             Section("Labels") {
@@ -47,9 +57,12 @@ struct SidebarPanel: View {
                   .badge(label.count)
                   .tag(SidebarItem.label(label.name))
                   .contextMenu {
-                    Button("Remove Label from All Transfers") {
-                      let ids = store.torrents.filter { $0.labels.contains(label.name) }.map(\.id)
-                      store.setLabels(ids, adding: nil, removing: label.name)
+                    // A device that may only look at a server's transfers can't change their labels.
+                    if store.canControlShown {
+                      Button("Remove Label from All Transfers") {
+                        let ids = store.torrents.filter { $0.labels.contains(label.name) }.map(\.id)
+                        store.setLabels(ids, adding: nil, removing: label.name)
+                      }
                     }
                   }
               }
@@ -154,6 +167,7 @@ private struct UpdateNotice: View {
 /// Free space on the download volume, like Finder's status bar.
 private struct StorageFooter: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
   @State private var volume: (name: String, available: Int64, total: Int64)?
 
   /// The Mac's own page about what takes how much.
@@ -170,7 +184,10 @@ private struct StorageFooter: View {
           .accessibilityElement(children: .combine)
           .accessibilityLabel("\(volume.name), \(Format.bytes(volume.available)) available")
           .accessibilityHint("Open Storage Settings")
-          .help("Free space where new downloads are saved")
+          // This Mac's disk, also while a server's transfers are shown, which are saved on the server.
+          .help(
+            store.remote.map { String(localized: "Free space on this Mac. Transfers of “\($0.name)” are saved on the server.") }
+              ?? String(localized: "Free space where new downloads are saved"))
       }
     }
     .task(id: settings.downloadFolderPath) {
@@ -271,9 +288,9 @@ struct TorrentTable: View {
     } primaryAction: { ids in
       store.revealInFinder(Array(ids))
     }
-    .onDeleteCommand { store.requestRemoval(Array(store.selection), deleteData: false) }
+    .onDeleteCommand { if store.canControlShown { store.requestRemoval(Array(store.selection), deleteData: false) } }
     .onKeyPress(.space) {
-      guard !store.selection.isEmpty else { return .ignored }
+      guard !store.selection.isEmpty, store.canControlShown else { return .ignored }
       store.togglePause(Array(store.selection))
       return .handled
     }
@@ -357,6 +374,11 @@ extension TorrentTable {
       .customizationID("labels")
       .defaultVisibility(.hidden)
 
+    TableColumn("Category", value: \.category, comparator: CategoryOrder(names: store.shownCategories.names)) { CategoryCell(id: $0.category) }
+      .width(min: 60, ideal: 100)
+      .customizationID("category")
+      .defaultVisibility(.hidden)
+
     TableColumn("Queue", value: \.queuePosition) { Text(($0.queuePosition + 1).formatted()).monospacedDigit() }
       .width(min: 36, ideal: 50)
       .customizationID("queue")
@@ -386,7 +408,8 @@ private struct NameCell: View {
       }
     }
     .padding(.vertical, compact ? 0 : 3)
-    .help(torrent.name)
+    // Compact rows have no line for the state, so why it waits is in the tooltip.
+    .help(compact ? "\(torrent.name)\n\(TransferStatusText.describe(torrent))" : torrent.name)
   }
 }
 
@@ -396,6 +419,7 @@ private struct StatusCell: View {
   var body: some View {
     Text(TransferStatusText.title(torrent.activity))
       .foregroundStyle(torrent.activity == .error && background != .increased ? .red : .secondary)
+      .help(TransferStatusText.describe(torrent))
   }
 }
 
@@ -445,34 +469,51 @@ struct TransferContextMenu: View {
   private var chosen: [TorrentSnapshot] { store.torrents.filter { ids.contains($0.id) } }
 
   var body: some View {
-    let inactive = chosen.contains { [.paused, .stopped, .error].contains($0.activity) }
-    if inactive {
-      Button("Resume", systemImage: "play.fill") { store.resume(ids) }
-    } else {
-      Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
+    // A server's transfers that this device may only look at get no buttons that change them.
+    let canControl = store.canControlShown
+    if canControl {
+      let inactive = chosen.contains { [.paused, .stopped, .error].contains($0.activity) }
+      if inactive {
+        Button("Resume", systemImage: "play.fill") { store.resume(ids) }
+      } else {
+        Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
+      }
+      Button("Force Start", systemImage: "forward.end.fill") { store.forceStart(ids) }
+      Button("Stop", systemImage: "stop.fill") { store.stop(ids) }
+
+      Divider()
+
+      TransferOrganizationItems(ids: ids)
+      SuperSeedingToggle(ids: ids)
+
+      Divider()
+
+      if !store.isInCloud(ids) {
+        Button("Verify Local Data", systemImage: "checkmark.circle") { store.recheck(ids) }
+      } else {
+        Button("Check Files in the Cloud", systemImage: "checkmark.icloud") { store.recheck(ids) }
+      }
+      CheckButtons(ids: Array(ids))
+      Button("Ask Trackers for More Peers", systemImage: "antenna.radiowaves.left.and.right") { store.reannounce(ids) }
+      if !store.isInCloud(ids) { Button("Move Files To…", systemImage: "folder") { store.chooseDestination(for: ids) } }
+
+      Divider()
     }
-    Button("Force Start", systemImage: "forward.end.fill") { store.forceStart(ids) }
-    Button("Stop", systemImage: "stop.fill") { store.stop(ids) }
-
-    Divider()
-
-    TransferOrganizationItems(ids: ids)
-
-    Divider()
-
-    if !store.isInCloud(ids) { Button("Verify Local Data", systemImage: "checkmark.circle") { store.recheck(ids) } }
-    Button("Ask Trackers for More Peers", systemImage: "antenna.radiowaves.left.and.right") { store.reannounce(ids) }
-    if !store.isInCloud(ids) { Button("Move Files To…", systemImage: "folder") { store.chooseDestination(for: ids) } }
-
-    Divider()
 
     Button("Copy Magnet Link", systemImage: "link") { store.copyMagnetLinks(ids) }
     RevealButton(ids: ids)
+    // To another of the person's Swirls: ServerViews.swift.
+    SendToMenu(ids: ids)
 
-    Divider()
+    if canControl {
+      Divider()
 
-    Button("Remove…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
-    Button("Remove and Delete Data…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
+      Button("Remove…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
+      // Deleting a server's data needs the right to manage it.
+      if store.canDeleteShownData {
+        Button("Remove and Delete Data…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
+      }
+    }
   }
 }
 
@@ -486,7 +527,9 @@ struct RevealButton: View {
     Button(isInCloud ? "Show in Cloud Storage" : "Show in Finder", systemImage: isInCloud ? "externaldrive.badge.icloud" : "folder") {
       store.revealInFinder(ids)
     }
-    .help(isInCloud ? "Show in Cloud Storage" : "Show in Finder")
+    // A server's files are on the server, where this Mac's Finder can't show them.
+    .disabled(store.remote != nil)
+    .help(store.remote.map { String(localized: "The files are on “\($0.name)”.") } ?? (isInCloud ? String(localized: "Show in Cloud Storage") : String(localized: "Show in Finder")))
   }
 }
 
@@ -526,6 +569,8 @@ struct TransferOrganizationItems: View {
       Button("New Label…") { store.labelEditorTarget = ids }
     }
 
+    CategoryMenu(ids: ids)
+
     Menu("Queue") {
       Button("Move to Top") { store.moveInQueue(ids, to: 0) }
       Button("Move to Bottom") { store.moveInQueue(ids, to: Int.max) }
@@ -546,7 +591,7 @@ struct NewLabelSheet: View {
     }
     .formStyle(.grouped)
     .frame(width: 340)
-    .navigationTitle("New Label")
+    .sheetTitle("New Label")
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       ToolbarItem(placement: .confirmationAction) {

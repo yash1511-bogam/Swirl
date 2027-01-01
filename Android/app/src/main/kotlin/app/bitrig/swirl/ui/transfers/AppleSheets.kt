@@ -50,6 +50,7 @@ import app.bitrig.swirl.store.EngineSettings
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
+import app.bitrig.swirl.ui.categories.categoriesOf
 import app.bitrig.swirl.ui.add.MenuItem
 import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.parts.Card
@@ -201,9 +202,15 @@ private fun MovingRow(item: Moving.Item) {
 @Composable
 internal fun AppleFilters(app: AppModel, close: () -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
+  val categories = categoriesOf(app)
   Sheet(stringResource(R.string.filters), close) {
     Group(title = stringResource(R.string.transfers)) {
       Filter.Kind.entries.forEach { kind -> row { FilterRow(app, kind, kind.sign, stringResource(kind.title), state.torrents.count(kind::matches), close) } }
+    }
+    if (categories.isNotEmpty()) Group(title = stringResource(R.string.categories)) {
+      categories.forEach { category ->
+        row { FilterRow(app, Filter.Category(category.id), R.drawable.ic_line_folder, category.name, state.torrents.count { it.category == category.id }, close) }
+      }
     }
     if (state.labels.isNotEmpty()) Group(title = stringResource(R.string.labels)) {
       state.labels.forEach { label ->

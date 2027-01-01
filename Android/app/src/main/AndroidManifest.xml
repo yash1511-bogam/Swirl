@@ -4,6 +4,9 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+  <!-- Android only tells the Wi-Fi's name to an app that may know the location. Asked for only when the conditions name networks. -->
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <!-- Finds peers on the same network, and servers at home. -->
   <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -15,7 +18,11 @@
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <!-- Goes on with transfers after the phone was restarted. -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <!-- Uploads the person started go on as a data transfer job, from Android 14 on. -->
+  <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <!-- Only used when the person turns on the app lock on the Privacy page. -->
+  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <!-- Android 10 only. Later versions let every app save in Download. -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
 
@@ -28,6 +35,9 @@
 
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+  <uses-feature android:name="android.hardware.location" android:required="false"/>
+  <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+  <uses-feature android:name="android.hardware.location.network" android:required="false"/>
 
   <application
       android:name=".SwirlApplication"
@@ -58,6 +68,13 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="magnet"/>
+      </intent-filter>
+      <!-- A Swirl server's pairing code: the camera reads the QR code and opens Swirl with it. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="swirl" android:host="pair"/>
       </intent-filter>
       <intent-filter>
         <action android:name="android.intent.action.VIEW"/>
@@ -145,6 +162,10 @@
           android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
           android:value="Peer-to-peer transfers that the person started. They can take many hours, and sharing goes on for as long as the person wants it to."/>
     </service>
+    <!-- Uploads to the cloud, which Android lets run for as long as they need (UploadJob.kt). -->
+    <service android:name=".service.UploadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+    <!-- Web downloads of a known size, the same way (WebDownloadJob.kt). -->
+    <service android:name=".service.WebDownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <receiver android:name=".service.CommandReceiver" android:exported="false"/>
     <!-- Only Android itself can send these. -->
     <receiver android:name=".service.RestartReceiver" android:exported="false">
@@ -168,9 +189,25 @@
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
     </service>
 
+    <!-- Asks whose transfers a widget shows: what Swirl shows, this phone, or a paired server (WidgetPlaces.kt). -->
+    <activity
+        android:name=".widget.WidgetSetupActivity"
+        android:excludeFromRecents="true"
+        android:exported="true"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+    </activity>
     <receiver android:name=".widget.TransfersWidgetReceiver" android:exported="true" android:label="@string/transfers">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/transfers_widget"/>
+    </receiver>
+    <receiver android:name=".widget.SpeedsWidgetReceiver" android:exported="true" android:label="@string/widget_speeds">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/speeds_widget"/>
+    </receiver>
+    <receiver android:name=".widget.RemainingWidgetReceiver" android:exported="true" android:label="@string/widget_remaining">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/remaining_widget"/>
     </receiver>
     <receiver android:name=".widget.SlowWidgetReceiver" android:exported="true" android:label="@string/alternative_speeds">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
@@ -180,5 +217,19 @@
     <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/>
     </provider>
+
+    <!-- WorkManager starts when it's first used, with the range of job numbers that SwirlApplication gives it, apart from the
+         uploads and web downloads jobs. -->
+    <provider
+        android:name="androidx.startup.InitializationProvider"
+        android:authorities="${applicationId}.androidx-startup"
+        android:exported="false"
+        tools:node="merge">
+      <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove"/>
+    </provider>
+
+    <!-- FFmpeg takes apart files from strangers, and yt-dlp reads their sites. Each runs here, in a process of its own for each job
+         that has none of the app's files, permissions or network. See ToolSandbox.kt and Scripts/mobile-tools/ytdlp-sandbox.c. -->
+    <service android:name="app.swirl.bridge.ToolService" android:exported="false" android:isolatedProcess="true" android:process=":tools"/>
   </application>
 </manifest>

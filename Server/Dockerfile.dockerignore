@@ -1,0 +1,17 @@
+# Only what Server/Dockerfile copies: everything else stays out of the build.
+*
+!Packages/TorrentKit/Package.swift
+!Packages/TorrentKit/Package.resolved
+!Packages/TorrentKit/Sources
+!Packages/TorrentKit/Tests
+!Packages/TorrentKit/Android
+!Packages/TorrentKit/Linux
+!Android/Bridge
+!App/Model
+!App/Integration/Cloud/CloudPump.swift
+!Android/app/src/main/assets/engine
+!Scripts/fetch-media-tools.sh
+!Server
+Server/.build
+Android/Bridge/.build
+Packages/TorrentKit/.build

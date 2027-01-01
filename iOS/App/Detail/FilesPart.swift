@@ -35,6 +35,7 @@ struct FilesPart: View {
             Button("Download All", systemImage: "checkmark.circle") { set(files.map(\.index), .normal) }
             Button("Skip All", systemImage: "nosign") { set(files.map(\.index), .skip) }
           }
+          .disabled(!store.canControlShown)
         }
         .partHeader()
         let priorities = Dictionary(uniqueKeysWithValues: files.map { ($0.index, $0.priority) })
@@ -78,6 +79,7 @@ struct FilesPart: View {
           .frame(width: Metrics.touch, height: Metrics.touch)
       }
       .buttonStyle(.pressSmall)
+      .disabled(!store.canControlShown)
       .accessibilityLabel(isWanted ? "Download \(node.name)" : "Skip \(node.name)")
       Button { tap(node) } label: {
         HStack(spacing: 12) {
@@ -125,34 +127,44 @@ struct FilesPart: View {
     var parts = [Format.bytes(node.length)]
     if isWanted, node.progress < 1 { parts.append(Format.percent(node.progress)) }
     if states.count == 1, let priority = states.first, priority != .normal { parts.append(priority.title) }
+    if let check = node.file?.check { parts.append(check.title) }
     return parts.joined(separator: " · ")
   }
 
   @ViewBuilder private func menu(_ node: FileNode) -> some View {
+    // A server's files are on the server, and one that this device may only look at isn't changed from here.
+    let isHere = store.remote == nil, canControl = store.canControlShown
     if let file = node.file {
-      if file.isPlayable, torrent.destination == nil { Button("Play", systemImage: "play.rectangle") { app.play(file, of: torrent.id) } }
-      if file.progress >= 1, torrent.destination == nil {
+      // Also while it's on its way to the cloud, and from there once it arrived.
+      if file.isPlayable, canControl { Button("Play", systemImage: "play.rectangle") { app.play(file, of: torrent.id) } }
+      if file.progress >= 1, torrent.destination == nil, isHere {
         Button("Preview", systemImage: "eye") { show(file) }
         Button("Share…", systemImage: "square.and.arrow.up") { withURL(of: file) { ShareSheet.present([$0]) } }
       }
     }
-    Menu("Priority", systemImage: "chevron.up.2") {
-      ForEach(FilePriority.downloadable, id: \.self) { priority in
-        Button(priority.title, systemImage: priority.symbol) { set(node.indices, priority) }
+    if canControl {
+      Menu("Priority", systemImage: "chevron.up.2") {
+        ForEach(FilePriority.downloadable, id: \.self) { priority in
+          Button(priority.title, systemImage: priority.symbol) { set(node.indices, priority) }
+        }
+        Divider()
+        Button("Don’t Download", systemImage: "nosign") { set(node.indices, .skip) }
       }
-      Divider()
-      Button("Don’t Download", systemImage: "nosign") { set(node.indices, .skip) }
     }
     if let file = node.file {
-      Button("Rename…", systemImage: "pencil") {
-        newName = file.name
-        renaming = file
+      if canControl {
+        Button("Rename…", systemImage: "pencil") {
+          newName = file.name
+          renaming = file
+        }
       }
-      Button(
-        torrent.destination == nil ? "Show in Files" : "Show in Cloud Storage",
-        systemImage: torrent.destination == nil ? "folder" : "externaldrive.badge.icloud"
-      ) {
-        if torrent.destination != nil { store.revealInFinder([torrent.id]) } else { withURL(of: file) { FilesApp.show($0) } }
+      if isHere {
+        Button(
+          torrent.destination == nil ? "Show in Files" : "Show in Cloud Storage",
+          systemImage: torrent.destination == nil ? "folder" : "externaldrive.badge.icloud"
+        ) {
+          if torrent.destination != nil { store.revealInFinder([torrent.id]) } else { withURL(of: file) { FilesApp.show($0) } }
+        }
       }
     }
   }
@@ -161,27 +173,33 @@ struct FilesPart: View {
     if node.children != nil {
       Motion.run { closed.formSymmetricDifference([node.id]) }
     } else if let file = node.file, torrent.destination == nil {
-      if file.isPlayable, file.priority != .skip { app.play(file, of: torrent.id) } else if file.progress >= 1 { show(file) }
+      // A server's file plays through the connection; there's nothing of it here to preview.
+      if file.isPlayable, file.priority != .skip, store.canControlShown {
+        app.play(file, of: torrent.id)
+      } else if file.progress >= 1, store.remote == nil {
+        show(file)
+      }
     }
   }
 
   private func show(_ file: FileSnapshot) { withURL(of: file) { preview = $0 } }
 
   private func withURL(of file: FileSnapshot, _ action: @escaping @MainActor (URL) -> Void) {
-    Task { if let url = await store.session.fileURL(for: torrent.id, file: file.index) { action(url) } }
+    // A server's files are on the server: there's nothing to open here.
+    guard store.remote == nil else { return Haptics.play(.failure) }
+    Task { if let url = await store.fileURL(for: torrent.id, file: file.index) { action(url) } }
   }
 
   private func set(_ indices: [Int], _ priority: FilePriority) {
-    let session = store.session, id = torrent.id
-    Task { await session.setFilePriorities(id, Dictionary(uniqueKeysWithValues: indices.map { ($0, priority) })) }
+    store.setFilePriorities(torrent.id, Dictionary(uniqueKeysWithValues: indices.map { ($0, priority) }))
   }
 
   private func rename() {
     guard let file = renaming else { return }
-    let name = newName, session = store.session, id = torrent.id
+    let name = newName, id = torrent.id
     renaming = nil
     Task {
-      do { try await session.renameFile(id, index: file.index, to: name) } catch {
+      do { try await store.renameFile(id, index: file.index, to: name) } catch {
         store.presentedError = PresentedError(title: String(localized: "Couldn’t Rename the File"), message: error.localizedDescription)
       }
     }

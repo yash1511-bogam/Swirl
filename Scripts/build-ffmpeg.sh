@@ -34,8 +34,12 @@ out="$root/Vendor/FFmpeg"
 stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" | shasum -a 256 | cut -c1-16)
 [ "$(cat "$out/version" 2>/dev/null || true)" = "$stamp" ] && exit 0
 
-# The codecs' build systems don't allow spaces in paths, so everything happens in a temporary folder.
-work=$(mktemp -d /tmp/ffmpeg-build.XXXXXX)
+# The codecs' build systems don't allow spaces in paths, so everything happens in a temporary folder. It's named after what's built
+# and the same on every Mac, because FFmpeg keeps the folder in what it builds, and a build can then be repeated (Docs/RELEASE.md).
+# Making it fails if something else made it in the meantime.
+work="/tmp/ffmpeg-build-$stamp"
+rm -rf "$work"
+mkdir -m 700 "$work"
 finish() {
   status=$?
   if [ $status != 0 ]; then

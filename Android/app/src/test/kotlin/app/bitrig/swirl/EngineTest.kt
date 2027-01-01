@@ -9,6 +9,8 @@ import app.bitrig.swirl.engine.MediaInfo
 import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.SessionUpdate
 import app.bitrig.swirl.engine.SwirlEngine
+import app.bitrig.swirl.engine.WebDownload
+import app.bitrig.swirl.engine.WebState
 import app.bitrig.swirl.engine.demo.DemoEngine
 import app.bitrig.swirl.store.EngineSettings
 import app.bitrig.swirl.store.problem
@@ -26,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class EngineTest {
   private val json = EngineClient.json
@@ -114,6 +117,31 @@ class EngineTest {
     client.call("torrent.moveInQueue", "ids" to listOf(id), "to" to 3)
     assertEquals(3, last.torrents.first { it.id == id }.queuePosition)
     assertThrows(EngineException::class.java) { runBlocking { client.call("torrent.addMagnet", "uri" to "https://example.org") } }
+    engine.stop()
+  }
+
+  /** A web download's own speed limit, as Engine+Web.swift sends it, and as the sample engine keeps it for debug builds. */
+  @Test fun aWebDownloadsOwnLimitIsShown() = runBlocking {
+    assertEquals(1_048_576L, json.decodeFromString(WebDownload.serializer(), """{"id":"a","speedLimit":1048576}""").speedLimit)
+    assertNull(json.decodeFromString(WebDownload.serializer(), """{"id":"a"}""").speedLimit)
+    val engine = DemoEngine()
+    val client = EngineClient(lazyOf(engine))
+    val shown = AtomicReference<WebState?>(null)
+    val loaded = CountDownLatch(1)
+    engine.start("""{"downloadDir":"/tmp"}""") { name, text ->
+      if (name == "web") {
+        val state = json.decodeFromString(WebState.serializer(), text)
+        shown.set(state)
+        if (state.downloads.isNotEmpty()) loaded.countDown()
+      }
+    }
+    assertTrue(loaded.await(10, TimeUnit.SECONDS))
+    val id = shown.get()!!.downloads.first().id
+    client.call("web.setSpeedLimit", "id" to id, "limit" to 512 * 1024)
+    assertEquals(512L * 1024, shown.get()!!.downloads.first { it.id == id }.speedLimit)
+    // Without a number there's no limit of its own.
+    client.call("web.setSpeedLimit", "id" to id)
+    assertNull(shown.get()!!.downloads.first { it.id == id }.speedLimit)
     engine.stop()
   }
 }

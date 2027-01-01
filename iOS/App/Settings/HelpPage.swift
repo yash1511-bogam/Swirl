@@ -10,8 +10,9 @@ struct HelpPage: View {
         topic("document.badge.plus", "Torrent files", "Tap +, then Open Torrent File. You can also open or share one to Swirl from other apps.")
         topic("link.badge.plus", "Magnet links", "Tap a magnet link in Safari, or copy it and choose Paste Link.")
         topic("dot.radiowaves.up.forward", "RSS feeds", "Add a feed to follow new torrents as they’re published, and choose words that download by themselves.")
-        topic("play.rectangle.on.rectangle", "Video and audio", "Paste a link in Video & Audio, then choose a format and quality.")
-        topic("square.and.arrow.up", "From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Video & Audio, where you choose the format.")
+        topic("play.rectangle.on.rectangle", "Video and audio", "Paste a link in Downloads, then choose a format and quality.")
+        topic("arrow.down.circle", "Files from the web", "Paste links to files in Downloads, also lists and numbered series like file[001-100].zip. A page’s files can be chosen by kind.")
+        topic("square.and.arrow.up", "From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Downloads, where you choose what to do with them.")
       }
       section("While You’re Away") {
         topic("lock.iphone", "Lock Screen and Dynamic Island", "An icon fills from bottom to top as transfers download or upload. Touch and hold it to see each one and to pause.")
@@ -27,6 +28,7 @@ struct HelpPage: View {
         topic("folder", "Where they are", "Open the Files app and choose Swirl under On My iPhone or On My iPad.")
         topic("externaldrive.badge.icloud", "In the cloud", "Connect your own storage under Cloud, and choose it when you add a transfer.")
       }
+      DiagnosticsSection()
     }
     .softBottomEdge()
     .canvasForm()
@@ -75,6 +77,7 @@ struct OpenSourcePage: View {
       file: "License-Python"),
     Project(
       name: "OpenSSL", purpose: "Keeps connections private", license: "Apache 2.0", symbol: "lock", website: "https://www.openssl.org", file: "License-OpenSSL"),
+    Project(name: "curl", purpose: "Connects to FTP servers", license: "curl", symbol: "server.rack", website: "https://curl.se", file: "License-curl"),
     Project(
       name: "Borel", purpose: "Shapes the handwritten welcome", license: "OFL 1.1", symbol: "signature",
       website: "https://github.com/RosaWagner/Borel", file: "License-Borel"),

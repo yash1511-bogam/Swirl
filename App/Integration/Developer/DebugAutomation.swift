@@ -137,7 +137,7 @@ final class DebugAutomation {
       },
       "cloudforms1": { store.cloud?.openForms = ["backblaze", "s3"] },
       "cloudforms2": { store.cloud?.openForms = ["azure", "sftp"] },
-      "cloudforms3": { store.cloud?.openForms = ["ftp", "box", "oneDrive"] },
+      "cloudforms3": { store.cloud?.openForms = ["ftp", "webdav", "smb"] },
       "cloudedit": {
         store.cloud?.openForms = []
         store.editConnection(SampleDrive.account.id)
@@ -211,6 +211,21 @@ final class DebugAutomation {
         let url = URL(filePath: NSTemporaryDirectory()).appending(path: "Snapshots/windows.txt")
         try? (lines.joined(separator: "\n") + "\nrouter=\(router.openWindow != nil)").write(to: url, atomically: true, encoding: .utf8)
       },
+      // The views of the open sheet, or of the main window, with their classes and places, to find out what draws something.
+      "views": {
+        let windows = NSApp.windows.filter { $0.isVisible }
+        guard let window = windows.compactMap(\.attachedSheet).first ?? windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { return }
+        var lines = ["\(window.className) background=\(window.backgroundColor.description) opaque=\(window.isOpaque)"]
+        @MainActor func note(_ view: NSView, _ depth: Int) {
+          let effect = (view as? NSVisualEffectView).map { " material=\($0.material.rawValue) blending=\($0.blendingMode.rawValue)" } ?? ""
+          lines.append(String(repeating: "  ", count: depth) + "\(view.className) \(NSStringFromRect(view.convert(view.bounds, to: nil))) hidden=\(view.isHidden)\(effect)")
+          if depth < 14 { view.subviews.forEach { note($0, depth + 1) } }
+        }
+        if let top = window.contentView?.superview ?? window.contentView { note(top, 0) }
+        let url = URL(filePath: NSTemporaryDirectory()).appending(path: "Snapshots/views.txt")
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+      },
       "activate": {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
@@ -271,7 +286,8 @@ final class DebugAutomation {
         var image: CGImage?
         // While the screen is locked, windows are blank unless they draw themselves.
         let isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
-        if !isLocked, let shared = content?.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) {
+        // One that closed meanwhile has the number -1.
+        if !isLocked, let number = CGWindowID(exactly: window.windowNumber), let shared = content?.windows.first(where: { $0.windowID == number }) {
           let filter = SCContentFilter(desktopIndependentWindow: shared), configuration = SCStreamConfiguration()
           configuration.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
           configuration.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))

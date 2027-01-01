@@ -27,6 +27,12 @@ struct ResumeState: Codable, Sendable {
   var downloadLimit: Int?
   var uploadLimit: Int?
   var trackers: [[String]] = []
+  /// Those of its trackers that only go to the internet, by identity (`TrackerURL.identity`): the ones a paired device that
+  /// doesn't manage named from afar (TorrentSession+FromAfar.swift). Nil for none, as in every transfer from before.
+  var internetOnlyTrackers: [String]?
+  /// Whether the DHT nodes its torrent file names (`nodes`) may only be on the internet, as for a torrent a paired device that
+  /// doesn't manage this one added from afar (DHTNode+Internet.swift). Nil as in every transfer from before.
+  var internetOnlyNodes: Bool?
   var peers: [PeerAddress] = []
   var queuePosition = 0
   var seedingSeconds: Double = 0
@@ -43,6 +49,31 @@ struct ResumeState: Codable, Sendable {
   /// Where files go instead of `savePath`, in the app's own words, and what has arrived there.
   var destination: String?
   var stream: StreamProgress?
+  /// More places for the files: with `destination` they get them straight from the download too, without it a copy
+  /// of what's saved here. Earlier versions had one place at most, which reads as none here.
+  var copies: [String]?
+  /// How far each copy of what's saved here got, by its place.
+  var copyProgress: [String: StreamProgress]?
+  /// Its category, and what happens once it's finished.
+  var category: TransferCategoryState?
+  /// When it last uploaded anything, and how many seeds its swarm had the last time a tracker said, for seeding by need.
+  var lastUploaded: Date?
+  var swarmSeeds: Int?
+  /// How far a check of its files got, what its files looked like at the last safe point, and when it was last checked
+  /// regularly: see TorrentController+Checking.swift.
+  var check: SavedCheck?
+  var fileStamps: FileStamps?
+  var lastChecked: Date?
+  /// What its files have at the end of their names while they aren't complete, such as ".part", from when it was added.
+  var partEnding: String?
+  /// Its web seeds, and which of them the person turned off or added: see TorrentController+WebSeeds.swift. Nil for
+  /// transfers from before, which take them from their torrent then.
+  var webSeeds: WebSeedList?
+  /// Super seeding as the person chose it for this transfer, or nil for the automatic rule (TorrentController+Seeding.swift).
+  var superSeeding: Bool?
+  /// For a transfer to the cloud: what its files there looked like, those that changed, and whether they're looked for
+  /// before anything is sent (TorrentController+CloudSeeding.swift).
+  var cloudSeed: CloudSeedState?
 }
 
 struct StoredTorrent: Sendable {
@@ -69,6 +100,10 @@ actor ResumeDatabase {
 
   init(url: URL) {
     path = url.path
+    (db, problem) = Self.open(url)
+  }
+
+  private static func open(_ url: URL) -> (OpaquePointer?, StorageError?) {
     try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     var handle: OpaquePointer?
     var code = sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil)
@@ -88,18 +123,54 @@ actor ResumeDatabase {
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value BLOB);
         """, nil, nil, nil)
     }
-    if code == SQLITE_OK {
-      db = handle
-    } else {
-      // The file stays as it is: it may be possible to rescue it.
-      problem = .io(handle.map { String(cString: sqlite3_errmsg($0)) } ?? String(cString: sqlite3_errstr(code)), path: url.path)
-      sqlite3_close(handle)
-    }
+    if code == SQLITE_OK { return (handle, nil) }
+    // The file stays as it is: it may be possible to rescue it.
+    let problem = StorageError.io(handle.map { String(cString: sqlite3_errmsg($0)) } ?? String(cString: sqlite3_errstr(code)), path: url.path)
+    sqlite3_close(handle)
+    return (nil, problem)
   }
 
   func close() {
     sqlite3_close(db)
     db = nil
+  }
+
+  /// Whether every page of the library can be read, as far as SQLite's quick check sees.
+  var isHealthy: Bool {
+    guard let db else { return false }
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "PRAGMA quick_check", -1, &statement, nil) == SQLITE_OK else { return false }
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW, let text = sqlite3_column_text(statement, 0) else { return false }
+    return String(cString: text) == "ok"
+  }
+
+  /// Puts a damaged library aside, with its journal, and starts an empty one in its place. The old file stays as it was,
+  /// for rescuing more of it later. Returns where it went.
+  func startOver() throws -> URL {
+    sqlite3_close(db)
+    db = nil
+    let url = URL(filePath: path)
+    let stamp = Int(Date().timeIntervalSince1970)
+    let aside = url.deletingPathExtension().appendingPathExtension("damaged-\(stamp)").appendingPathExtension(url.pathExtension.isEmpty ? "sqlite" : url.pathExtension)
+    let files = FileManager.default
+    var moved: [String] = []
+    // The journal goes first, so that it can never be read into the new library.
+    for ending in ["-wal", "-shm", ""] where files.fileExists(atPath: path + ending) {
+      do {
+        try files.moveItem(atPath: path + ending, toPath: aside.path + ending)
+        moved.append(ending)
+      } catch {
+        // Without moving all of it, an empty library would take its place.
+        for back in moved { try? files.moveItem(atPath: aside.path + back, toPath: path + back) }
+        (db, problem) = Self.open(url)
+        throw StorageError.io(error.localizedDescription, path: path)
+      }
+    }
+    (db, problem) = Self.open(url)
+    unreadable = []
+    if let problem { throw problem }
+    return aside
   }
 
   /// The connection, or the reason why there's none.
@@ -108,15 +179,19 @@ actor ResumeDatabase {
     return db
   }
 
-  private func failure(_ db: OpaquePointer) -> StorageError {
+  func failure(_ db: OpaquePointer) -> StorageError {
     let error = StorageError.io(String(cString: sqlite3_errmsg(db)), path: path)
-    logger.error("\(error.localizedDescription)")
+    logger.error("\(error.kindForLog, privacy: .public) \(error.localizedDescription, privacy: .private)")
+    ProblemLog.note(.library, error)
     return error
   }
 
-  /// Prepares a statement, hands it over, and cleans up.
-  private func run<R>(_ sql: String, _ body: (_ db: OpaquePointer, _ statement: OpaquePointer?) throws -> R) throws -> R {
+  /// Prepares a statement, hands it over, and cleans up. Tables of other parts use it too (ResumeDatabase+History.swift).
+  func run<R>(_ sql: String, _ body: (_ db: OpaquePointer, _ statement: OpaquePointer?) throws -> R) throws -> R {
     let db = try connection()
+    // A test that makes the app crash copies the library between statements, never during one (CrashPoints.swift).
+    let hold = CrashPoints.writing(at: path)
+    defer { hold?.end() }
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw failure(db) }
     defer { sqlite3_finalize(statement) }
@@ -135,7 +210,7 @@ actor ResumeDatabase {
         let metainfo = Self.blob(statement, 1)
         let rawInfo = Self.blob(statement, 2)
         guard let resumeData = Self.blob(statement, 3), let resume = try? decoder.decode(ResumeState.self, from: resumeData) else {
-          logger.error("Skipping unreadable resume record \(id.rawValue)")
+          logger.error("Skipping unreadable resume record \(id.rawValue, privacy: .private(mask: .hash))")
           let name = Self.blob(statement, 3).flatMap { try? decoder.decode(Named.self, from: $0) }?.name
           unreadable.append((id: id, name: name ?? metainfo.flatMap { try? Metainfo(data: $0) }?.info.name ?? id.rawValue))
           continue

@@ -52,6 +52,7 @@ import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.Sheet
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.paper
+import app.bitrig.swirl.ui.settings.phoneOwnWords
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.transfers.IconAndText
 import java.io.File
@@ -66,6 +67,10 @@ import kotlinx.coroutines.withContext
 /** Something picked to share: its address, name, and everything in it if it's a folder. */
 private data class Source(val uri: Uri, val name: String, val isFolder: Boolean, val path: File?)
 
+/**
+ * Makes a torrent of files on this phone. That's always done by this phone's own engine, which seeds it here too: a server that's shown
+ * doesn't have the files.
+ */
 @Composable
 fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
   val context = LocalContext.current
@@ -74,6 +79,8 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
   var format by rememberSaveable { mutableStateOf("hybrid") }
   var pieceLength by rememberSaveable { mutableIntStateOf(0) }
   var trackers by rememberSaveable { mutableStateOf("") }
+  // Web servers with the same files (BEP 19), one per line.
+  var webSeeds by rememberSaveable { mutableStateOf("") }
   var comment by rememberSaveable { mutableStateOf("") }
   var isPrivate by rememberSaveable { mutableStateOf(false) }
   var seeds by rememberSaveable { mutableStateOf(true) }
@@ -94,19 +101,21 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
         val own = chosen.path?.takeIf { path -> withContext(Dispatchers.IO) { isReadable(path) } }
         val content = own ?: run {
           step = R.string.copying to null
-          withContext(Dispatchers.IO) { copy(context, chosen, File(app.settings.values.downloadFolderPath.ifEmpty { Folders.usual(context).path })) { step = R.string.copying to it } }
+          withContext(Dispatchers.IO) { copy(context, chosen, File(app.swirl.ownSettings().downloadFolderPath.ifEmpty { Folders.usual(context).path })) { step = R.string.copying to it } }
         }
         app.swirl.creating.value = 0f
         step = R.string.hashing to null
         val output = File(content.parentFile, content.name + ".torrent")
         val tiers = trackers.split(Regex("\\n\\s*\\n")).map { tier -> tier.lines().map(String::trim).filter(String::isNotEmpty) }.filter { it.isNotEmpty() }
-        app.swirl.call(
+        app.swirl.callHere(
           "torrent.create", "path" to content.path, "format" to format, "pieceLength" to (pieceLength * 1024).takeIf { it > 0 }, "trackers" to tiers,
+          "webSeeds" to webSeeds.lines().map(String::trim).filter(String::isNotEmpty),
           "comment" to comment.ifBlank { null }, "isPrivate" to isPrivate, "output" to output.path)
         if (seeds && output.exists()) {
           val data = withContext(Dispatchers.IO) { Base64.encodeToString(output.readBytes(), Base64.NO_WRAP) }
-          val torrent = app.swirl.call(InspectedTorrent.serializer(), "torrent.inspect", "base64" to data)
-          app.add(torrent, AddOptions(SaveLocation.Folder(content.parent!!)))
+          val torrent = app.swirl.callHere(InspectedTorrent.serializer(), "torrent.inspect", "base64" to data)
+          // Its files are where they are: a category's place mustn't move it elsewhere.
+          app.add(torrent, AddOptions(SaveLocation.Folder(content.parent!!), placeIsChosen = true), isHere = true)
         }
         if (output.exists()) Folders.share(context, listOf(output))
         app.felt.tryEmit(Haptic.Success)
@@ -135,6 +144,8 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
       if (isMaterial || now == null) MainButton(stringResource(R.string.create), R.drawable.ic_upload, source != null && now == null, R.drawable.ic_wand, act = ::create)
     },
   ) {
+    // While a server is shown, it isn't in the list behind this afterwards.
+    phoneOwnWords(app)?.let { Note(it) }
     if (!isMaterial) {
       Group(title = stringResource(R.string.content), footer = stringResource(R.string.copy_note)) {
         source?.let { chosen -> row { Row(chosen.name, icon = if (chosen.isFolder) R.drawable.ic_folder else R.drawable.ic_file) } }
@@ -150,6 +161,15 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
         }
         Footer(stringResource(R.string.trackers_note), Modifier.padding(top = 8.dp))
+      }
+      Column {
+        SectionTitle(stringResource(R.string.web_seeds))
+        Card {
+          PlainField(
+            webSeeds, { webSeeds = it }, stringResource(R.string.web_seeds), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), "https://example.org/files/", style = codeStyle,
+            lines = 2..4, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+        }
+        Footer(stringResource(R.string.web_seeds_note), Modifier.padding(top = 8.dp))
       }
       Group(footer = stringResource(R.string.private_note)) {
         row {
@@ -172,6 +192,10 @@ fun CreateTorrentSheet(app: AppModel, close: () -> Unit) {
     OutlinedTextField(
       trackers, { trackers = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.trackers)) }, placeholder = { Text("udp://tracker.example.org:1337/announce", maxLines = 1) },
       supportingText = { Text(stringResource(R.string.trackers_note)) }, minLines = 3, maxLines = 6, shape = MaterialTheme.shapes.large,
+      textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+    OutlinedTextField(
+      webSeeds, { webSeeds = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.web_seeds)) }, placeholder = { Text("https://example.org/files/", maxLines = 1) },
+      supportingText = { Text(stringResource(R.string.web_seeds_note)) }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.large,
       textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
     OutlinedTextField(comment, { comment = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.comment)) }, shape = MaterialTheme.shapes.large)
     Group {

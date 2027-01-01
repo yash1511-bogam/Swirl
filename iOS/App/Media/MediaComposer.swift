@@ -1,19 +1,27 @@
+import DownloadKit
 import MediaKit
 import SwiftUI
 
-/// Paste one or more links, choose a format and quality, and download.
+/// Paste one or more links. What they are is found out first: video and audio get a format and quality, files their name,
+/// mirrors, checksum and sign-in, a page its files by kind.
 struct MediaComposer: View {
   /// With an introduction, for when there's nothing below it yet.
   let isWelcoming: Bool
   @Bindable var lookup: LinkLookup
   @Environment(TorrentStore.self) private var store
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
   @Environment(AppSettings.self) private var settings
   @FocusState private var isTyping: Bool
 
+  private var showsContinue: Bool {
+    if lookup.draft.isInspecting { return true }
+    return lookup.isMedia && (lookup.links.isEmpty || lookup.isLooking || lookup.info == nil)
+  }
+
   var body: some View {
     VStack(spacing: 12) {
-      if isWelcoming, lookup.links.isEmpty { introduction }
+      if isWelcoming, !lookup.isComposing { introduction }
       linkBar
       if let notice = lookup.notice {
         switch notice {
@@ -21,18 +29,29 @@ struct MediaComposer: View {
         case .note(let text): NoticeLabel(text: text, symbol: "info.circle", tint: .secondary)
         }
       }
-      if lookup.links.count > 1 || lookup.info != nil {
+      if lookup.draft.facts != nil { LinkKindRow(draft: lookup.draft, choose: lookup.take) }
+      if lookup.isMedia, lookup.links.count > 1 || lookup.info != nil {
         card.transition(Motion.isReduced ? .opacity : .scale(scale: 0.94, anchor: .top).combined(with: .opacity))
+      } else if !lookup.isMedia, let handler = lookup.draft.handler {
+        // While a paired server is shown, its folders, connections and categories are the places (ServerFolders.swift).
+        WebLinkCard(draft: lookup.draft, handler: handler, choose: lookup.take)
+          .serverCategoryPlaces()
+          .transition(Motion.isReduced ? .opacity : .scale(scale: 0.94, anchor: .top).combined(with: .opacity))
       } else {
         status
       }
     }
     .moves(with: lookup.links)
     .moves(with: lookup.notice)
+    .moves(with: lookup.draft.handler)
     .fileImporter(isPresented: $lookup.isAsking, allowedContentTypes: [.folder]) { result in
       guard case .success(let url) = result else { return }
       FolderAccess.remember(url)
-      lookup.download(to: .folder(url), with: media)
+      if lookup.isMedia {
+        lookup.download(to: .folder(url), with: media)
+      } else {
+        Task { if await lookup.addFiles(to: .folder(url), store: store) { Haptics.play(.success) } else { Haptics.play(.failure) } }
+      }
     }
     .onAppear {
       // The page may come back, or be made again, in the middle of choosing.
@@ -45,20 +64,28 @@ struct MediaComposer: View {
       #endif
     }
     .onChange(of: store.mediaRequest, initial: true) { old, new in
-      guard new > 0, old != new || !store.mediaDraft.isEmpty else { return }
-      if store.mediaDraft.isEmpty { isTyping = true } else {
+      guard new > 0, old != new || !store.mediaDraft.isEmpty || !store.linksDraft.isEmpty else { return }
+      if !store.linksDraft.isEmpty {
+        // Links that are asked about first, such as from the sheet for magnet links.
+        lookup.text = store.linksDraft
+        store.linksDraft = ""
+        lookup.lookUp(on: media, web: web)
+      } else if store.mediaDraft.isEmpty {
+        isTyping = true
+      } else {
+        // What comes this way was found to be video or audio already.
         lookup.text = store.mediaDraft
         store.mediaDraft = ""
-        lookup.lookUp(on: media)
+        lookup.use(lookup.text, on: media, web: web, asMedia: true)
       }
     }
   }
 
   private var introduction: some View {
     VStack(spacing: 8) {
-      Image(systemName: "play.rectangle.on.rectangle.fill").font(.system(size: 46)).foregroundStyle(.tint).padding(.bottom, 4).accessibilityHidden(true)
-      Text("Download Video & Audio").font(.title2.weight(.bold))
-      Text("Save videos, music and playlists from the web in the format you want.").foregroundStyle(.secondary)
+      Image(systemName: "arrow.down.circle.fill").font(.system(size: 46)).foregroundStyle(.tint).padding(.bottom, 4).accessibilityHidden(true)
+      Text("Download from the Web").font(.title2.weight(.bold))
+      Text("Save files, videos, music and playlists, and the files a page links to.").foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
     .padding(.top, 8)
@@ -82,13 +109,13 @@ struct MediaComposer: View {
           if lookup.text.hasSuffix("\n"), isTyping {
             lookup.text.removeLast()
             isTyping = false
-            lookup.lookUp(on: media)
+            lookup.lookUp(on: media, web: web)
           } else {
             lookup.textChanged()
           }
         }
       if lookup.text.isEmpty {
-        PasteButton(payloadType: String.self) { lookup.use($0.joined(separator: "\n"), on: media) }
+        PasteButton(payloadType: String.self) { lookup.use($0.joined(separator: "\n"), on: media, web: web) }
           .labelStyle(.iconOnly)
           .buttonBorderShape(.capsule)
       } else {
@@ -98,12 +125,12 @@ struct MediaComposer: View {
           .foregroundStyle(.secondary)
           .barText()
           .buttonStyle(.pressSmall)
-        if lookup.links.isEmpty || lookup.isLooking || lookup.info == nil {
+        if showsContinue {
           Button {
             isTyping = false
-            lookup.lookUp(on: media)
+            lookup.lookUp(on: media, web: web)
           } label: {
-            Group { if lookup.isLooking { ProgressView().tint(.white) } else { Image(systemName: "arrow.right").fontWeight(.bold) } }
+            Group { if lookup.isLooking || lookup.draft.isInspecting { ProgressView().tint(.white) } else { Image(systemName: "arrow.right").fontWeight(.bold) } }
               .foregroundStyle(.white)
               .barText()
               .frame(width: 40, height: 40)
@@ -111,7 +138,7 @@ struct MediaComposer: View {
               .fingerSized()
           }
           .buttonStyle(.pressSmall)
-          .disabled(lookup.isLooking)
+          .disabled(lookup.isLooking || lookup.draft.isInspecting)
           .accessibilityLabel("Continue")
         }
       }
@@ -129,11 +156,12 @@ struct MediaComposer: View {
   @ViewBuilder private var status: some View {
     if let message = lookup.links.first?.message {
       NoticeLabel(text: message)
-    } else if lookup.isLooking {
+    } else if lookup.isLooking || lookup.draft.isInspecting {
       Text("Looking up the link…").font(.callout).foregroundStyle(.secondary)
     } else if isWelcoming, lookup.notice == nil {
       VStack(spacing: 8) {
         Text("To download several at once, paste one link per line.")
+        Text("A numbered series like file[001-100].zip becomes one download for each.")
         Text("Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.")
       }
       .font(.footnote)
@@ -274,10 +302,13 @@ extension LinkLookup {
 struct DownloadBar: View {
   let lookup: LinkLookup
   @Environment(MediaStore.self) private var media
+  @Environment(TorrentStore.self) private var store
   @Environment(AppSettings.self) private var settings
 
   var body: some View {
-    if let info = lookup.info {
+    if !lookup.isMedia, let handler = lookup.draft.handler {
+      WebDownloadButton(lookup: lookup, handler: handler)
+    } else if let info = lookup.info {
       Button {
         if settings.asks(for: lookup.location) { lookup.isAsking = true } else { lookup.download(to: lookup.location, with: media) }
       } label: {

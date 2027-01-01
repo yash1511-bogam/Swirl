@@ -2,11 +2,13 @@ import AppIntents
 import Foundation
 
 // On a phone the app is usually asleep when a widget's button is pressed. A `LiveActivityIntent` wakes it, so
-// that pausing and resuming really happen instead of waiting for the app to be opened.
+// that pausing and resuming really happen instead of waiting for the app to be opened. For a paired server it's what makes
+// them possible at all: only the app holds this device's key (ServerIntents.swift).
 extension PauseAllTransfersIntent: LiveActivityIntent {}
 extension ResumeAllTransfersIntent: LiveActivityIntent {}
 extension PauseTransferIntent: LiveActivityIntent {}
 extension ResumeTransferIntent: LiveActivityIntent {}
+extension SetAlternativeSpeedsIntent: LiveActivityIntent {}
 
 /// Opens Swirl with whatever link is on the clipboard, for Control Center and the Action button.
 struct AddFromClipboardIntent: AppIntent {

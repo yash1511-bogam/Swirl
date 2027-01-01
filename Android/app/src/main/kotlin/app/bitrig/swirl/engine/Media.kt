@@ -114,6 +114,8 @@ data class MediaItem(
   /** The finished file on this device. */
   val file: String? = null,
   val cloud: CloudLocation? = null,
+  /** When it was added, in seconds since 1970. */
+  val addedAt: Double = 0.0,
   /** What went wrong: words, or the engine's own description of it. */
   val error: JsonElement? = null,
   val errorMessage: String? = null,

@@ -1,4 +1,5 @@
 import SwiftUI
+import TorrentEngine
 
 /// The filters that have something in them, one tap away. Everything else is in the sheet at the end.
 struct FilterBar: View {
@@ -9,6 +10,8 @@ struct FilterBar: View {
 
   private var shown: [SidebarItem] {
     var items: [SidebarItem] = TransferFilter.allCases.filter { $0 == .all || (store.filterCounts[$0] ?? 0) > 0 }.map(SidebarItem.filter)
+    // Categories that have transfers, next to the filters, as the Mac's sidebar has them.
+    items += store.shownCategories.categories.filter { (store.shownCategories.counts[$0.id] ?? 0) > 0 }.map { SidebarItem.category($0.id) }
     if let current = store.sidebarSelection, current.isTransferList, !items.contains(current) { items.insert(current, at: 1) }
     return items
   }
@@ -55,6 +58,7 @@ struct FilterBar: View {
     case .filter(.all): String(localized: "All")
     case .filter(let filter): filter.title
     case .label(let name): name
+    case .category(let id): store.shownCategories.category(id)?.name ?? ""
     case .tracker(let host): host
     default: ""
     }
@@ -64,6 +68,7 @@ struct FilterBar: View {
     switch item {
     case .filter(let filter): filter.systemImage
     case .label: "tag"
+    case .category: "folder"
     default: "antenna.radiowaves.left.and.right"
     }
   }
@@ -72,6 +77,7 @@ struct FilterBar: View {
     switch item {
     case .filter(let filter): store.filterCounts[filter]
     case .label(let name): store.labels.first { $0.name == name }?.count
+    case .category(let id): store.shownCategories.counts[id] ?? 0
     case .tracker(let host): store.trackers.first { $0.host == host }?.count
     default: nil
     }
@@ -88,6 +94,11 @@ struct FilterSheet: View {
       List {
         Section("Transfers") {
           ForEach(TransferFilter.allCases) { row($0.title, $0.systemImage, store.filterCounts[$0] ?? 0, .filter($0)) }
+        }
+        if !store.shownCategories.categories.isEmpty {
+          Section("Categories") {
+            ForEach(store.shownCategories.categories) { row($0.name, "folder", store.shownCategories.counts[$0.id] ?? 0, .category($0.id)) }
+          }
         }
         if !store.labels.isEmpty {
           Section("Labels") {

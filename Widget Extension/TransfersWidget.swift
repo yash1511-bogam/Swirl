@@ -5,30 +5,38 @@ import WidgetKit
 struct TransfersEntry: TimelineEntry {
   var date: Date
   var state: SharedTransferState?
+  /// This Mac, or the paired server it shows (ServerIntents.swift).
+  var place = WidgetPlace()
+  /// The server it was set to show isn't paired any more.
+  var isGone = false
 }
 
-/// Reads the snapshot the app shares. The widget never runs the torrent engine.
-struct TransfersProvider: TimelineProvider {
+/// Reads the snapshot the app shares: this Mac's, or a paired server's as the app last knew it. The widget never runs the
+/// torrent engine, and never connects to a server.
+struct TransfersProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> TransfersEntry {
     WidgetProcess.endIfReplaced()
     return TransfersEntry(date: .now, state: .preview)
   }
 
-  func getSnapshot(in context: Context, completion: @escaping (TransfersEntry) -> Void) {
+  func snapshot(for configuration: TransfersSourceIntent, in context: Context) async -> TransfersEntry {
     WidgetProcess.endIfReplaced()
-    let state = SharedTransferState.snapshot(of: SharedTransferState.read()?.current(), isPreview: context.isPreview)
-    completion(TransfersEntry(date: .now, state: state))
+    let source = WidgetSource(configuration.source)
+    let state = SharedTransferState.snapshot(of: source.state?.current(), isPreview: context.isPreview)
+    return TransfersEntry(date: .now, state: state, place: source.place, isGone: source.isGone && !context.isPreview)
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
+  func timeline(for configuration: TransfersSourceIntent, in context: Context) async -> Timeline<TransfersEntry> {
     WidgetProcess.endIfReplaced()
-    let states = SharedTransferState.read()?.timeline() ?? []
+    let source = WidgetSource(configuration.source)
+    let states = source.state?.timeline() ?? []
     let state = states.first?.state
     // The app reloads timelines when transfers change; this is only a fallback refresh.
     let active = (state?.activeCount ?? 0) > 0 && state?.appIsRunning == true
     let next = Date.now.addingTimeInterval(active ? 10 * 60 : 30 * 60)
-    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state) }
-    completion(Timeline(entries: entries.isEmpty ? [TransfersEntry(date: .now)] : entries, policy: .after(next)))
+    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state, place: source.place) }
+    let empty = TransfersEntry(date: .now, place: source.place, isGone: source.isGone)
+    return Timeline(entries: entries.isEmpty ? [empty] : entries, policy: .after(next))
   }
 }
 
@@ -36,10 +44,11 @@ struct TransfersWidget: Widget {
   let kind = "TransfersWidget"
 
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: kind, provider: TransfersProvider()) { entry in
+    AppIntentConfiguration(kind: kind, intent: TransfersSourceIntent.self, provider: TransfersProvider()) { entry in
       TransfersWidgetView(entry: entry)
+        .environment(\.widgetPlace, entry.place)
         .containerBackground(.background, for: .widget)
-        .widgetURL(URL(string: "swirl://open"))
+        .widgetURL(entry.place.url("swirl://open"))
     }
     .configurationDisplayName("Transfers")
     .description("Speeds, progress and quick controls for Swirl.")
@@ -52,7 +61,9 @@ struct TransfersWidgetView: View {
   let entry: TransfersEntry
 
   var body: some View {
-    if let state = entry.state {
+    if entry.isGone {
+      GoneServerView()
+    } else if let state = entry.state {
       switch family {
       case .systemSmall: SmallTransfersView(state: state)
       case .systemMedium: MediumTransfersView(state: state)
@@ -97,15 +108,26 @@ private struct WidgetSpeed: View {
   }
 }
 
+/// Swirl, or the name of the server whose transfers these are.
 private struct WidgetHeader: View {
   let state: SharedTransferState
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     HStack(spacing: 5) {
-      LayeredArrow(size: 16)
-        .widgetAccentable()
-      Text("Swirl")
-        .fontWeight(.semibold)
+      if let server = place.server {
+        Image(systemName: "server.rack")
+          .widgetAccentable()
+          .accessibilityHidden(true)
+        Text(verbatim: server.name)
+          .fontWeight(.semibold)
+          .lineLimit(1)
+      } else {
+        LayeredArrow(size: 16)
+          .widgetAccentable()
+        Text("Swirl")
+          .fontWeight(.semibold)
+      }
       Spacer(minLength: 0)
       if state.alternativeSpeeds {
         Image(systemName: "tortoise.fill")
@@ -117,9 +139,34 @@ private struct WidgetHeader: View {
   }
 }
 
+/// Below the speeds: how many there are, or for a server's summary that isn't current, when it was.
+private struct WidgetFooter: View {
+  let state: SharedTransferState
+  var isShort = false
+  @Environment(\.widgetPlace) private var place
+
+  var body: some View {
+    Group {
+      if place.server != nil, !state.appIsRunning {
+        Text("As of \(PlaceLine.time(state.asOf ?? state.updated))")
+      } else if !state.appIsRunning {
+        Text("Not running")
+      } else if isShort {
+        Text("\(state.activeCount) active")
+      } else {
+        Text("\(state.activeCount) active · \(state.completedCount) done")
+      }
+    }
+    .font(.caption2)
+    .foregroundStyle(.secondary)
+    .lineLimit(1)
+  }
+}
+
 private struct WidgetTransferRow: View {
   let transfer: SharedTransferState.Transfer
   var showsControls = true
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     HStack(spacing: 8) {
@@ -140,14 +187,15 @@ private struct WidgetTransferRow: View {
           .tint(transfer.isPaused ? .secondary : transfer.isComplete ? .green : .accentColor)
           .widgetAccentable()
       }
-      if showsControls, !transfer.isComplete {
+      // A server that only lets this Mac look gets nothing that would change it.
+      if showsControls, !transfer.isComplete, place.mayControl {
         if transfer.isPaused {
-          Button(intent: ResumeTransferIntent(transferID: transfer.id)) {
+          Button(intent: ResumeTransferIntent(transferID: transfer.id, source: place.entity)) {
             Image(systemName: "play.fill")
           }
           .accessibilityLabel("Resume \(transfer.name)")
         } else {
-          Button(intent: PauseTransferIntent(transferID: transfer.id)) {
+          Button(intent: PauseTransferIntent(transferID: transfer.id, source: place.entity)) {
             Image(systemName: "pause.fill")
           }
           .accessibilityLabel("Pause \(transfer.name)")
@@ -187,9 +235,7 @@ struct SmallTransfersView: View {
           .tint(.accentColor)
           .widgetAccentable()
       }
-      Text(state.appIsRunning ? "\(state.activeCount) active · \(state.completedCount) done" : "Not running")
-        .font(.caption2)
-        .foregroundStyle(.secondary)
+      WidgetFooter(state: state)
     }
   }
 }
@@ -205,9 +251,7 @@ struct MediumTransfersView: View {
         WidgetSpeed(symbol: "arrow.down", rate: state.downloadRate)
         WidgetSpeed(symbol: "arrow.up", rate: state.uploadRate, font: .callout)
         Spacer(minLength: 0)
-        Text("\(state.activeCount) active")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
+        WidgetFooter(state: state, isShort: true)
       }
       .frame(width: 120, alignment: .leading)
 
@@ -230,6 +274,7 @@ struct MediumTransfersView: View {
 
 struct LargeTransfersView: View {
   let state: SharedTransferState
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     let transfers = state.transfers.filter { !$0.isComplete || $0.uploadRate >= 1 }
@@ -256,9 +301,20 @@ struct LargeTransfersView: View {
         list(transfers.prefix(2), completed: 0)
       }
       .frame(maxHeight: .infinity, alignment: .top)
-      ViewThatFits(in: .horizontal) {
-        controls.labelStyle(.titleAndIcon)
-        controls.labelStyle(.iconOnly)
+      if place.mayControl || place.mayManage {
+        ViewThatFits(in: .horizontal) {
+          controls.labelStyle(.titleAndIcon)
+          controls.labelStyle(.iconOnly)
+        }
+      } else {
+        // Only looking: when what's shown was known is all there is below. Or the app that does what's asked isn't open.
+        HStack {
+          WidgetFooter(state: state)
+          Spacer(minLength: 0)
+          if let server = place.server, server.mayControl {
+            Text("Open Swirl to control this server").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+          }
+        }
       }
     }
   }
@@ -288,16 +344,24 @@ struct LargeTransfersView: View {
 
   private var controls: some View {
     HStack {
-      Button(intent: PauseAllTransfersIntent()) { Label("Pause All", systemImage: "pause.fill") }
-      Button(intent: ResumeAllTransfersIntent()) { Label("Resume All", systemImage: "play.fill") }
-      Spacer(minLength: 0)
-      // Only the tortoise, as in the app's toolbar; its name is too long for the space that's left.
-      Button(intent: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds)) {
-        // As tall as the words beside it.
-        Text(verbatim: " ").hidden().overlay { Image(systemName: state.alternativeSpeeds ? "tortoise.fill" : "tortoise") }.frame(minWidth: 20)
+      if place.mayControl {
+        Button(intent: PauseAllTransfersIntent(source: place.entity)) { Label("Pause All", systemImage: "pause.fill") }
+        Button(intent: ResumeAllTransfersIntent(source: place.entity)) { Label("Resume All", systemImage: "play.fill") }
       }
-      .accessibilityLabel("Alternative Speeds")
-      .accessibilityAddTraits(state.alternativeSpeeds ? .isSelected : [])
+      Spacer(minLength: 0)
+      if place.server != nil, !state.appIsRunning {
+        WidgetFooter(state: state)
+      }
+      // A server's speed limits are its settings, which only a device that manages it may change. Only the tortoise, as in the
+      // app's toolbar; its name is too long for the space that's left.
+      if place.mayManage {
+        Button(intent: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds, source: place.entity)) {
+          // As tall as the words beside it.
+          Text(verbatim: " ").hidden().overlay { Image(systemName: state.alternativeSpeeds ? "tortoise.fill" : "tortoise") }.frame(minWidth: 20)
+        }
+        .accessibilityLabel("Alternative Speeds")
+        .accessibilityAddTraits(state.alternativeSpeeds ? .isSelected : [])
+      }
     }
     .font(.caption)
     .lineLimit(1)

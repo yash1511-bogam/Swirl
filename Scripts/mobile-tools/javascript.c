@@ -1,7 +1,8 @@
 // Stands in for QuickJS, which yt-dlp uses to run scripts from sites such as YouTube. The app runs them in Android's
 // own JavaScript sandbox, which is far faster and can't reach the network or any files. It listens on a socket that
 // only this app can use, named in SWIRL_SCRIPTS.
-// Usage: libqjs.so --script <file>
+// Usage: libqjs.so --script <file>. Inside yt-dlp's own isolated process, where SWIRL_BROKER names its channel, it hands the
+// script to ytdlp-sandbox.c instead, which runs this again with the app's rights (brokered.h).
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,8 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#include "brokered.h"
 
 static int all(int fd, void *bytes, size_t count, int writing) {
   for (size_t done = 0; done < count;) {
@@ -25,6 +28,7 @@ int main(int argc, char **argv) {
     puts("QuickJS-ng version 0.19.0");
     return 1;
   }
+  if (getenv("SWIRL_BROKER")) return brokered_run('j', argc, argv);
   const char *name = getenv("SWIRL_SCRIPTS");
   FILE *file = fopen(argv[2], "rb");
   if (!name || !file) return 1;

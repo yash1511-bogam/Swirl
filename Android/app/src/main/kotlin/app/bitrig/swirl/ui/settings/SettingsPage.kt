@@ -33,6 +33,10 @@ import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Updates
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.backup.BackupPage
+import app.bitrig.swirl.ui.categories.CategoriesPage
+import app.bitrig.swirl.ui.categories.CategoryEditor
+import app.bitrig.swirl.ui.categories.RuleEditor
 import app.bitrig.swirl.ui.parts.Button
 import app.bitrig.swirl.ui.parts.Card
 import app.bitrig.swirl.ui.parts.Group
@@ -40,6 +44,7 @@ import app.bitrig.swirl.ui.parts.ListPage
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.Sign
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.remote.RemotePage
 import app.bitrig.swirl.ui.shell.StorageRow
 import app.bitrig.swirl.ui.theme.Hue
 import app.bitrig.swirl.ui.theme.LocalStatusColors
@@ -55,12 +60,15 @@ enum class Pane(val title: Int, val icon: Int, val hue: Hue) {
   notifications(R.string.notifications, R.drawable.ic_sign_notifications, Hue.Coral),
   widgets(R.string.widgets, R.drawable.ic_sign_widgets, Hue.Teal),
   downloads(R.string.downloads, R.drawable.ic_sign_downloads, Hue.Blue),
+  categories(R.string.categories, R.drawable.ic_sign_folder, Hue.Orange),
   queue(R.string.queue, R.drawable.ic_sign_queue, Hue.Teal),
   bandwidth(R.string.bandwidth, R.drawable.ic_sign_bandwidth, Hue.Sky),
+  backup(R.string.backup_moving, R.drawable.ic_sign_drive, Hue.Green),
   battery(R.string.network_battery, R.drawable.ic_sign_battery, Hue.Green),
   connection(R.string.connection, R.drawable.ic_sign_connection, Hue.Sky),
   privacy(R.string.privacy, R.drawable.ic_sign_privacy, Hue.Blue),
   advanced(R.string.advanced, R.drawable.ic_sign_advanced, Hue.Graphite),
+  remote(R.string.remote_control, R.drawable.ic_sign_network, Hue.Sky),
   help(R.string.swirl_help, R.drawable.ic_sign_help, Hue.Amber),
   openSource(R.string.open_source, R.drawable.ic_sign_source, Hue.Rose),
   terms(R.string.terms, R.drawable.ic_sign_terms, Hue.Graphite),
@@ -83,8 +91,8 @@ fun SettingsPage(app: AppModel, beside: String?) {
     } } }
     if (!isMaterial) item("swirl") { About(app) }
     item("app") { Panes(app, beside, R.string.app_section, listOfNotNull(Pane.general, Pane.appearance, Pane.touch, Pane.haptics.takeIf { hasMotor }, Pane.notifications, Pane.widgets)) }
-    item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.queue, Pane.bandwidth)) }
-    item("network") { Panes(app, beside, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.advanced)) }
+    item("transfers") { Panes(app, beside, R.string.transfers, listOf(Pane.downloads, Pane.categories, Pane.queue, Pane.bandwidth, Pane.backup)) }
+    item("network") { Panes(app, beside, R.string.network_section, listOf(Pane.battery, Pane.connection, Pane.privacy, Pane.remote, Pane.advanced)) }
     item("about") { Panes(app, beside, R.string.about_section, listOf(Pane.help, Pane.openSource)) }
     item("legal") { Panes(app, beside, R.string.legal_section, listOf(Pane.terms, Pane.policy)) }
     item("storage") { StorageRow(app, if (isMaterial) Modifier.readable().padding(horizontal = 16.dp, vertical = 8.dp) else Modifier.readable()) }
@@ -134,6 +142,9 @@ private fun About(app: AppModel) {
 
 @Composable
 fun SettingsSection(app: AppModel, name: String, back: (() -> Unit)?) {
+  // Pages that open from a pane always have a way back, also beside the list.
+  if (name.startsWith("category/")) return CategoryEditor(app, name.substringAfter('/'), back ?: app::back)
+  if (name.startsWith("rule/")) return RuleEditor(app, name.substringAfter('/'), back ?: app::back)
   when (Pane.entries.firstOrNull { it.name == name }) {
     Pane.general -> GeneralSettings(app, back)
     Pane.appearance -> AppearanceSettings(app, back)
@@ -142,13 +153,16 @@ fun SettingsSection(app: AppModel, name: String, back: (() -> Unit)?) {
     Pane.notifications -> NotificationSettings(app, back)
     Pane.widgets -> WidgetSettings(app, back)
     Pane.downloads -> DownloadSettings(app, back)
+    Pane.categories -> CategoriesPage(app, back)
+    Pane.backup -> BackupPage(app, back)
     Pane.queue -> QueueSettings(app, back)
     Pane.bandwidth -> BandwidthSettings(app, back)
     Pane.battery -> BatterySettings(app, back)
     Pane.connection -> ConnectionSettings(app, back)
     Pane.privacy -> PrivacySettings(app, back)
     Pane.advanced -> AdvancedSettings(app, back)
-    Pane.help -> HelpPage(back)
+    Pane.remote -> RemotePage(app, "", back ?: app::back)
+    Pane.help -> HelpPage(back, app)
     Pane.openSource -> OpenSourcePage(back)
     Pane.terms -> TermsPage(back)
     Pane.policy -> PolicyPage(back)

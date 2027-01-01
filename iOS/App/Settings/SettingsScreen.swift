@@ -5,7 +5,7 @@ import UserNotifications
 /// The pages in Settings: the Mac's panes, and two for what only a phone has.
 enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
   case general, appearance, touch, haptics, notifications, widgets
-  case downloads, queue, bandwidth, power
+  case downloads, categories, queue, bandwidth, power, statistics, backup
   case connection, privacy, advanced
   case help, openSource
   case terms, policy
@@ -13,7 +13,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
   var id: String { rawValue }
   @MainActor static let app: [SettingsPage] =
     [.general, .appearance, .touch] + (Haptics.isAvailable ? [.haptics] : []) + [.notifications, .widgets]
-  static let transfers: [SettingsPage] = [.downloads, .queue, .bandwidth, .power]
+  static let transfers: [SettingsPage] = [.downloads, .categories, .queue, .bandwidth, .power, .statistics, .backup]
   static let network: [SettingsPage] = [.connection, .privacy, .advanced]
   static let about: [SettingsPage] = [.help, .openSource]
   static let legal: [SettingsPage] = [.terms, .policy]
@@ -27,9 +27,12 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .notifications: String(localized: "Notifications")
     case .widgets: String(localized: "Widgets")
     case .downloads: String(localized: "Downloads")
+    case .categories: String(localized: "Categories")
     case .queue: String(localized: "Queue")
     case .bandwidth: String(localized: "Bandwidth")
     case .power: String(localized: "Background and Battery")
+    case .statistics: String(localized: "Statistics")
+    case .backup: String(localized: "Backup & Moving")
     case .connection: String(localized: "Connection")
     case .privacy: String(localized: "Privacy")
     case .advanced: String(localized: "Advanced")
@@ -49,9 +52,12 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .notifications: "bell"
     case .widgets: "square.grid.2x2"
     case .downloads: "arrow.down.to.line"
+    case .categories: "folder"
     case .queue: "list.number"
     case .bandwidth: "gauge.with.dots.needle.67percent"
     case .power: "battery.75percent"
+    case .statistics: "chart.bar.xaxis"
+    case .backup: "externaldrive.badge.timemachine"
     case .connection: "network"
     case .privacy: "hand.raised"
     case .advanced: "slider.horizontal.3"
@@ -68,11 +74,14 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case .appearance, .help: .amber
     case .touch, .openSource: .rose
     case .haptics: .orange
+    case .categories: .amber
     case .notifications: .coral
     case .widgets, .queue: .teal
     case .downloads, .privacy: .blue
     case .bandwidth, .connection: .sky
     case .power, .policy: .green
+    case .backup: .coral
+    case .statistics: .rose
     }
   }
 }
@@ -194,13 +203,16 @@ struct SettingsDetail: View {
       case .haptics: HapticSettings()
       case .notifications: NotificationSettings()
       case .widgets: WidgetSettings()
-      case .downloads: DownloadSettings()
-      case .queue: QueueSettings()
-      case .bandwidth: BandwidthSettings()
+      case .downloads: DownloadSettings().serverSettings()
+      case .categories: CategoriesPage().serverCategoriesNote()
+      case .queue: QueueSettings().serverSettings()
+      case .bandwidth: BandwidthSettings().serverSettings()
       case .power: PowerSettings()
-      case .connection: ConnectionSettings()
-      case .privacy: PrivacySettings()
-      case .advanced: AdvancedSettings()
+      case .statistics: StatisticsPage()
+      case .backup: BackupPage().serverBackups()
+      case .connection: ConnectionSettings().serverSettings()
+      case .privacy: PrivacySettings().serverSettings()
+      case .advanced: AdvancedSettings().serverSettings()
       case .help: HelpPage()
       case .openSource: OpenSourcePage()
       case .terms: LegalText(kind: .terms, card: Color.cardFill, margin: Metrics.margin).softBottomEdge().onCanvas()

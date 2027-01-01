@@ -17,7 +17,7 @@ struct TransferActivityWidget: Widget {
           FillingAppIcon(progress: state.progress, size: 46).padding(.leading, 4).padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          PauseButton(isPaused: state.isPaused, size: 46).padding(.trailing, 4).padding(.top, 2)
+          PauseButton(isPaused: state.isPaused, server: state.server, size: 46).padding(.trailing, 4).padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.center) {
           VStack(spacing: 2) {
@@ -106,18 +106,25 @@ struct RoundStatus: View {
 
 private struct PauseButton: View {
   let isPaused: Bool
+  /// The paired server it follows, where its buttons act.
+  var server: TransferActivityAttributes.ContentState.Server?
   var size: CGFloat = 44
   var ground = 0.18
 
   var body: some View {
-    Group {
-      if isPaused {
-        Button(intent: ResumeAllFromActivityIntent()) { label("Resume All", "play.fill") }
-      } else {
-        Button(intent: PauseAllFromActivityIntent()) { label("Pause All", "pause.fill") }
+    // A server that only lets this device look, or that isn't followed any more, gets nothing that would change it.
+    if let server, !server.mayControl || server.isLost {
+      EmptyView()
+    } else {
+      Group {
+        if isPaused {
+          Button(intent: ResumeAllFromActivityIntent(server: server?.id)) { label("Resume All", "play.fill") }
+        } else {
+          Button(intent: PauseAllFromActivityIntent(server: server?.id)) { label("Pause All", "pause.fill") }
+        }
       }
+      .buttonStyle(.plain)
     }
-    .buttonStyle(.plain)
   }
 
   private func label(_ title: LocalizedStringKey, _ symbol: String) -> some View {
@@ -178,7 +185,7 @@ struct LockScreenActivity: View {
           Text(ActivityWords.subtitle(state, isStale: isStale)).font(.subheadline).foregroundStyle(.white.opacity(0.65)).monospacedDigit().lineLimit(1)
         }
         Spacer(minLength: 0)
-        PauseButton(isPaused: state.isPaused)
+        PauseButton(isPaused: state.isPaused, server: state.server)
       }
       ActivityBody(state: state)
     }
@@ -220,7 +227,7 @@ struct StandByActivity: View {
           Text(caption).font(.title3.weight(.medium)).foregroundStyle(quiet).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         Spacer(minLength: 0)
-        PauseButton(isPaused: state.isPaused, size: 60, ground: isDark ? 0.08 : 0.13)
+        PauseButton(isPaused: state.isPaused, server: state.server, size: 60, ground: isDark ? 0.08 : 0.13)
       }
       LevelLine(value: state.isUploading ? 1 : state.progress ?? 0, isUpload: state.isUploading, height: 11, tint: Night.glow).opacity(isDark ? 0.55 : 0.9)
       HStack(spacing: 18) {
@@ -349,7 +356,14 @@ private struct LevelLine: View {
 }
 
 private enum ActivityWords {
+  /// With the server's name while they're a server's transfers, and only that it isn't followed any more once the app can't.
   static func subtitle(_ state: TransferActivityAttributes.ContentState, isStale: Bool) -> String {
+    guard let server = state.server else { return words(state, isStale: isStale) }
+    if server.isLost { return String(localized: "Open Swirl to follow “\(server.name)” again") }
+    return "\(server.name) · \(words(state, isStale: isStale))"
+  }
+
+  private static func words(_ state: TransferActivityAttributes.ContentState, isStale: Bool) -> String {
     if state.isPaused { return String(localized: "Paused") }
     if isStale { return String(localized: "Open Swirl to update") }
     var parts: [String] = []

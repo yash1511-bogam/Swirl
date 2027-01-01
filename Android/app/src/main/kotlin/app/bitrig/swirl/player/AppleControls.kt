@@ -456,6 +456,17 @@ private fun Options(player: Player?, state: Playback, fills: Boolean, fill: (Boo
             }
           }
         }
+        R.string.quality -> {
+          // What the server that's shown converts to (ServerConversion.kt).
+          val conversion = LocalConversion.current
+          MenuTitle(stringResource(R.string.quality))
+          if (conversion != null) (listOf<String?>(null) + conversion.qualities).forEach { quality ->
+            MenuItem(null, qualityName(quality), quality == conversion.playing) {
+              if (quality != conversion.playing) conversion.choose(quality)
+              close()
+            }
+          }
+        }
         R.string.subtitles -> {
           MenuTitle(stringResource(R.string.subtitles))
           (listOf(null) + subtitles).forEachIndexed { index, group ->
@@ -469,6 +480,9 @@ private fun Options(player: Player?, state: Playback, fills: Boolean, fill: (Boo
           MenuItem(R.drawable.ic_speed, stringResource(R.string.speed) + "  ${Format.number(speed)}×") { part = R.string.speed }
           if (languages.size > 1) MenuItem(R.drawable.ic_language, stringResource(R.string.language)) { part = R.string.language }
           if (subtitles.isNotEmpty()) MenuItem(R.drawable.ic_subtitles, stringResource(R.string.subtitles)) { part = R.string.subtitles }
+          LocalConversion.current?.takeIf { it.qualities.isNotEmpty() }?.let {
+            MenuItem(R.drawable.ic_settings, stringResource(R.string.quality) + "  " + qualityName(it.playing)) { part = R.string.quality }
+          }
           MenuLine()
           if (!state.isAudio) MenuItem(R.drawable.ic_fit, stringResource(if (fills) R.string.fit_screen else R.string.fill_screen)) {
             fill(!fills)

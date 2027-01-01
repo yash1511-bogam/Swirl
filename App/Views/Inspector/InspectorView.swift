@@ -60,7 +60,13 @@ struct InspectorPanel: View {
             case .general: GeneralTab(torrent: torrent, details: details)
             case .files: FilesTab(torrent: torrent, files: details.files)
             case .peers: PeersTab(torrent: torrent, peers: details.peers)
-            case .trackers: TrackersTab(torrent: torrent, trackers: details.trackers)
+            case .trackers:
+              VStack(spacing: 0) {
+                TrackersTab(torrent: torrent, trackers: details.trackers)
+                Divider()
+                // Web servers with the torrent's files: WebSeedsSection.swift.
+                WebSeedsSection(torrent: torrent, seeds: details.webSeeds, isOff: details.webSeedsAreOff)
+              }
             case .pieces: PiecesTab(pieces: details.pieces, torrent: torrent)
             case .activity: ActivityTab(details: details)
             }
@@ -224,7 +230,7 @@ private struct InspectorHeader: View {
           InspectorStat(title: "Upload", value: Format.rate(torrent.uploadRate, idle: "—"), symbol: "arrow.up", tint: Color.upload)
         }
         GridRow {
-          InspectorStat(title: torrent.isComplete ? "Seeding Time" : "Remaining", value: torrent.isComplete ? "—" : Format.eta(torrent.eta))
+          InspectorStat(title: torrent.isComplete ? "Uploaded" : "Remaining", value: torrent.isComplete ? Format.bytes(torrent.uploadedTotal) : Format.eta(torrent.eta))
           InspectorStat(title: "Ratio", value: Format.ratio(torrent.ratio))
         }
         GridRow {
@@ -283,6 +289,8 @@ private struct InspectorActions: View {
 
   var body: some View {
     let inactive = [.paused, .stopped, .error].contains(torrent.activity)
+    // A server's transfers that this device may only look at get no buttons that change them.
+    let canControl = store.canControlShown
     GlassEffectContainer(spacing: 8) {
       HStack(spacing: 8) {
         Button {
@@ -292,14 +300,23 @@ private struct InspectorActions: View {
             .frame(maxWidth: .infinity, minHeight: EvenIcon.size)
         }
         .buttonStyle(.glassProminent)
+        .disabled(!canControl)
         Group {
           RevealButton(ids: [torrent.id])
           if torrent.destination == nil {
             Button("Verify Local Data", systemImage: "checkmark.circle") { store.recheck([torrent.id]) }
               .help("Verify local data")
+              .disabled(!canControl)
+            CheckButtons(ids: [torrent.id])
+              .disabled(!canControl)
+          } else {
+            Button("Check Files in the Cloud", systemImage: "checkmark.icloud") { store.recheck([torrent.id]) }
+              .help("Check files in the cloud")
+              .disabled(!canControl)
           }
           Button("Remove", systemImage: "trash", role: .destructive) { store.requestRemoval([torrent.id], deleteData: false) }
             .help("Remove transfer")
+            .disabled(!canControl)
         }
         .labelStyle(EvenIcon())
         .buttonStyle(.glass)
@@ -363,6 +380,8 @@ private struct MultipleSelectionSummary: View {
         }
         .buttonStyle(.glass)
         .controlSize(.large)
+        // A server's transfers that this device may only look at get no buttons that change them.
+        .disabled(!store.canControlShown)
       }
     }
     .padding(18)
@@ -380,6 +399,10 @@ struct GeneralTab: View {
   @State private var limitUpload = false
   @State private var downloadKB = 1_000
   @State private var uploadKB = 100
+  @State private var stopsAtRatio = false
+  @State private var ratio = 2.0
+  @State private var stopsAfterTime = false
+  @State private var hours = 24
 
   var body: some View {
     Form {
@@ -391,6 +414,10 @@ struct GeneralTab: View {
         LabeledContent("Downloaded", value: Format.bytes(torrent.downloadedTotal))
         LabeledContent("Uploaded", value: Format.bytes(torrent.uploadedTotal))
         LabeledContent("Availability", value: torrent.availability.formatted(.number.precision(.fractionLength(2))))
+        // The upload half of a transfer to the cloud.
+        if let sending = torrent.sending { LabeledContent("Upload to the cloud") { SendingLine(sending: sending) } }
+        // What it shares, from this device and from the cloud.
+        if let seeding = torrent.cloudSeeding { LabeledContent("Shared with others", value: CloudSeedingLine.details(seeding)) }
         if details.wastedBytes > 0 {
           LabeledContent("Wasted", value: String(localized: "\(Format.bytes(details.wastedBytes)) (\(details.hashFailures) failed pieces)"))
         }
@@ -406,7 +433,11 @@ struct GeneralTab: View {
               .truncationMode(.middle)
           }
           .buttonStyle(.link)
-          .help(torrent.destination == nil ? "Show in Finder" : "Show in Cloud Storage")
+          // A server's files are on the server, where this Mac's Finder can't show them.
+          .disabled(store.remote != nil)
+          .help(
+            store.remote.map { String(localized: "The files are on “\($0.name)”.") }
+              ?? (torrent.destination == nil ? String(localized: "Show in Finder") : String(localized: "Show in Cloud Storage")))
         }
         LabeledContent("Added", value: torrent.addedDate.formatted(date: .abbreviated, time: .shortened))
         if let completed = torrent.completedDate {
@@ -415,6 +446,8 @@ struct GeneralTab: View {
       }
 
       Section("Options") {
+        // Its category, and what that does once it's finished: InspectorCategoryRows.swift.
+        InspectorCategoryRows(torrent: torrent)
         Picker("Priority", selection: Binding(get: { torrent.priority }, set: { store.setPriority([torrent.id], $0) })) {
           ForEach(TransferPriority.ordered) { Text($0.title).tag($0) }
         }
@@ -431,11 +464,35 @@ struct GeneralTab: View {
             .textFieldStyle(.roundedBorder)
             .overlay(alignment: .trailing) { Text("KB/s").foregroundStyle(.secondary).padding(.trailing, 6) }
         }
+        Toggle("Stop Seeding at Ratio", isOn: $stopsAtRatio)
+        if stopsAtRatio {
+          LabeledContent("Ratio") {
+            TextField("Ratio", value: Binding(get: { ratio }, set: { ratio = min(max($0, 0.1), 1_000) }), format: .number.precision(.fractionLength(1...2)))
+              .labelsHidden()
+              .multilineTextAlignment(.trailing)
+              .frame(width: 70)
+          }
+        }
+        Toggle("Stop Seeding After a Time", isOn: $stopsAfterTime)
+        if stopsAfterTime {
+          Stepper(value: $hours, in: 1...Self.mostHours) {
+            HStack {
+              Text("Seeding Time")
+              Spacer()
+              Text("\(hours) hours").foregroundStyle(.secondary).monospacedDigit()
+            }
+          }
+        }
       }
-      .onAppear(perform: loadLimits)
-      .onChange(of: torrent.id) { loadLimits() }
+      // A server's transfers that this device may only look at get no controls that change them.
+      .disabled(!store.canControlShown)
+      .onAppear(perform: load)
+      .onChange(of: torrent.id) { load() }
       .onChange(of: [limitDownload, limitUpload]) { applyLimits() }
       .onChange(of: [downloadKB, uploadKB]) { applyLimits() }
+      .onChange(of: [stopsAtRatio, stopsAfterTime]) { applyGoals() }
+      .onChange(of: ratio) { applyGoals() }
+      .onChange(of: hours) { applyGoals() }
 
       Section("Identity") {
         if let v1 = torrent.infoHashV1 { HashRow(title: "Info Hash v1", value: v1) }
@@ -458,20 +515,40 @@ struct GeneralTab: View {
     .scrollContentBackground(.hidden)
   }
 
-  private func loadLimits() {
+  private func load() {
     limitDownload = torrent.downloadLimit != nil
     limitUpload = torrent.uploadLimit != nil
     downloadKB = (torrent.downloadLimit ?? 1_024_000) / 1024
     uploadKB = (torrent.uploadLimit ?? 102_400) / 1024
+    stopsAtRatio = torrent.ratioLimit != nil
+    ratio = torrent.ratioLimit ?? 2
+    stopsAfterTime = torrent.seedTimeLimitMinutes != nil
+    hours = Self.wholeHours(torrent.seedTimeLimitMinutes ?? 24 * 60)
   }
 
+  /// A year, as when many transfers are edited at once.
+  private static let mostHours = 24 * 365
+
+  private static func wholeHours(_ minutes: Int) -> Int { min(max(minutes / 60, 1), mostHours) }
+
+  /// What a person may type, about a terabyte a second, so that the bytes can't overflow.
+  private static let largestLimitKB = 1_000_000_000
+
   private func applyLimits() {
-    let down = limitDownload ? max(downloadKB, 1) * 1024 : nil
-    let up = limitUpload ? max(uploadKB, 1) * 1024 : nil
+    guard store.canControlShown else { return }
+    let down = limitDownload ? min(max(downloadKB, 1), Self.largestLimitKB) * 1024 : nil
+    let up = limitUpload ? min(max(uploadKB, 1), Self.largestLimitKB) * 1024 : nil
     guard down != torrent.downloadLimit || up != torrent.uploadLimit else { return }
-    let session = store.session
-    let id = torrent.id
-    Task { await session.setLimits(id, download: down, upload: up) }
+    store.setLimits(torrent.id, download: down, upload: up)
+  }
+
+  private func applyGoals() {
+    guard store.canControlShown else { return }
+    // A goal that isn't a whole number of hours stays as it is until the hours are changed.
+    let kept = torrent.seedTimeLimitMinutes.flatMap { Self.wholeHours($0) == hours ? $0 : nil }
+    let ratio = stopsAtRatio ? ratio : nil, minutes = stopsAfterTime ? kept ?? hours * 60 : nil
+    guard ratio != torrent.ratioLimit || minutes != torrent.seedTimeLimitMinutes else { return }
+    store.setSeedingGoals(torrent.id, ratio: ratio, minutes: minutes)
   }
 }
 

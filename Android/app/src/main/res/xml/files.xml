@@ -5,4 +5,6 @@
   <root-path name="cards" path="storage/"/>
   <files-path name="files" path="Downloads/"/>
   <cache-path name="update" path="update/"/>
+  <cache-path name="history" path="engine/history/"/>
+  <cache-path name="exports" path="exports/"/>
 </paths>

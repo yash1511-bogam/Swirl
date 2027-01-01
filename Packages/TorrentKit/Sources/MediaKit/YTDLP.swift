@@ -322,6 +322,11 @@ enum Encoders {
   static let hevc = "-c:v hevc_mediacodec -b:v 8M -tag:v hvc1 -c:a aac -b:a 256k"
   static let flash = "-c:v h264_mediacodec -b:v 8M -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 -b:a 192k"
   static let aac = "aac"
+  #elseif os(Linux)
+  // Servers seldom have encoders of their own, so FFmpeg's do it, a little slower.
+  static let hevc = "-c:v libx265 -crf 24 -preset fast -tag:v hvc1 -c:a aac -b:a 256k"
+  static let flash = "-c:v libx264 -crf 21 -preset fast -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 -b:a 192k"
+  static let aac = "aac"
   #else
   static let hevc = "-c:v hevc_videotoolbox -q:v 62 -tag:v hvc1 -c:a aac_at -b:a 256k"
   static let flash = "-c:v h264_videotoolbox -q:v 65 -pix_fmt yuv420p -c:a aac_at -ar 44100 -ac 2 -b:a 192k"

@@ -7,16 +7,16 @@ import WidgetKit
 /// The panes in Settings, grouped the way they appear in its sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
   case general, appearance, notifications, widgets
-  case downloads, queue, bandwidth
-  case connection, privacy
+  case downloads, categories, queue, bandwidth, backup
+  case connection, privacy, remote
   case advanced
   case openSource
   case terms, policy
 
   static let storageKey = "settingsTab"
   static let app: [SettingsPane] = [.general, .appearance, .notifications, .widgets]
-  static let transfers: [SettingsPane] = [.downloads, .queue, .bandwidth]
-  static let network: [SettingsPane] = [.connection, .privacy, .advanced]
+  static let transfers: [SettingsPane] = [.downloads, .categories, .queue, .bandwidth, .backup]
+  static let network: [SettingsPane] = [.connection, .privacy, .remote, .advanced]
   static let about: [SettingsPane] = [.openSource]
   static let legal: [SettingsPane] = [.terms, .policy]
 
@@ -28,10 +28,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .notifications: String(localized: "Notifications")
     case .widgets: String(localized: "Widgets")
     case .downloads: String(localized: "Downloads")
+    case .categories: String(localized: "Categories")
     case .queue: String(localized: "Queue")
     case .bandwidth: String(localized: "Bandwidth")
+    case .backup: String(localized: "Backup & Moving")
     case .connection: String(localized: "Connection")
     case .privacy: String(localized: "Privacy")
+    case .remote: String(localized: "Remote Control")
     case .advanced: String(localized: "Advanced")
     case .openSource: String(localized: "Open Source")
     case .terms: Legal.current.terms.title
@@ -46,10 +49,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .notifications: "bell"
     case .widgets: "square.grid.2x2"
     case .downloads: "arrow.down.to.line"
+    case .categories: "rectangle.stack"
     case .queue: "list.number"
     case .bandwidth: "gauge.with.dots.needle.67percent"
+    case .backup: "clock.arrow.circlepath"
     case .connection: "network"
     case .privacy: "hand.raised"
+    case .remote: "iphone.radiowaves.left.and.right"
     case .advanced: "slider.horizontal.3"
     case .openSource: "heart"
     case .terms: "doc.text"
@@ -65,16 +71,17 @@ extension SettingsPane {
     case .general, .advanced, .terms: .graphite
     case .appearance: .amber
     case .notifications: .coral
-    case .widgets, .queue: .teal
+    case .widgets, .queue, .remote: .teal
     case .downloads, .privacy: .blue
     case .bandwidth, .connection: .sky
     case .openSource: .rose
-    case .policy: .green
+    case .policy, .backup: .green
+    case .categories: .orange
     }
   }
 }
 
-/// Settings, laid out like the main window: a floating Liquid Glass sidebar on the same canvas.
+/// Settings, laid out like the main window, with a floating sidebar, on a window of Liquid Glass.
 struct SettingsView: View {
   let notifier: CompletionNotifier
   let router: WindowRouter
@@ -90,27 +97,30 @@ struct SettingsView: View {
       case .appearance: AppearanceSettings()
       case .notifications: NotificationSettings(notifier: notifier)
       case .widgets: WidgetSettings()
-      case .downloads: DownloadSettings()
-      case .queue: QueueSettings()
-      case .bandwidth: BandwidthSettings()
-      case .connection: ConnectionSettings()
-      case .privacy: PrivacySettings()
-      case .advanced: AdvancedSettings()
+      case .downloads: DownloadSettings().serverSettings()
+      case .categories: CategoriesSettings().serverCategoriesNote()
+      case .queue: QueueSettings().serverSettings()
+      case .bandwidth: BandwidthSettings().serverSettings()
+      case .backup: BackupSettings().serverBackups()
+      case .connection: ConnectionSettings().serverSettings()
+      case .privacy: PrivacySettings().serverSettings()
+      case .remote: RemoteControlSettings()
+      case .advanced: AdvancedSettings().serverSettings()
       case .openSource: OpenSourceSettings()
-      case .terms: LegalText(kind: .terms, card: Color(nsColor: .controlBackgroundColor), margin: 20)
-      case .policy: LegalText(kind: .privacy, card: Color(nsColor: .controlBackgroundColor), margin: 20)
+      case .terms: LegalText(kind: .terms, card: Color(nsColor: .quaternarySystemFill), margin: 20)
+      case .policy: LegalText(kind: .privacy, card: Color(nsColor: .quaternarySystemFill), margin: 20)
       }
     }
+    .belowTitleBar()
     .frame(width: Self.formWidth)
     .frame(minHeight: 480, idealHeight: 680, maxHeight: .infinity)
     .safeAreaInset(edge: .leading, spacing: 0) {
       SettingsSidebar(pane: $pane, notifier: notifier)
         .frame(width: Self.sidebarWidth)
-        .panelMargins([.leading, .bottom, .top])
+        .padding([.leading, .bottom, .top], PanelMetrics.margin)
         .ignoresSafeArea(.container, edges: .top)
     }
-    .containerBackground(Color.canvas, for: .window)
-    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    .glassWindow()
     .navigationTitle(pane.title)
     .toolbar {
       // Pushes the pane's title past the sidebar panel, as in the main window.
@@ -140,6 +150,7 @@ private struct SettingsSidebar: View {
           Section("Legal") { rows(SettingsPane.legal) }
         }
         .panelSidebarList()
+        .padding(.top, PanelMetrics.sidebarToolbarZone)
       }
     }
     .task { hasNotifications = await notifier.authorizationStatus == .authorized }
@@ -158,7 +169,7 @@ private struct SettingsSidebar: View {
   }
 }
 
-private struct SettingsForm<Content: View>: View {
+struct SettingsForm<Content: View>: View {
   @ViewBuilder var content: Content
   var body: some View {
     Form { content }
@@ -175,7 +186,7 @@ private struct KilobyteField: View {
   var body: some View {
     LabeledContent(title) {
       HStack(spacing: 4) {
-        TextField(title, value: Binding(get: { value }, set: { value = max($0, 0) }), format: .number)
+        TextField(title, value: Binding(get: { value }, set: { value = min(max($0, 0), 10_000_000) }), format: .number)
           .labelsHidden()
           .multilineTextAlignment(.trailing)
           .frame(width: 90)
@@ -207,6 +218,8 @@ private struct GeneralSettings: View {
         Toggle("Show options when adding transfers", isOn: $settings.showAddOptions)
         Toggle("Ask before removing transfers", isOn: $settings.confirmRemoval)
       }
+      BackgroundWorkSection()
+      KeepAwakeSection()
       SoftwareUpdateSection()
       CardSection {
         LabeledContent("Swirl Help") {
@@ -292,7 +305,9 @@ private struct SoftwareUpdateSection: View {
     } header: {
       Text("Software Update")
     } footer: {
-      if !updates.installsUpdates {
+      if let heldBack = updates.heldBack {
+        Text(heldBack).foregroundStyle(.secondary)
+      } else if !updates.installsUpdates {
         Text("New versions are downloaded from Swirl’s page on GitHub.").foregroundStyle(.secondary)
       } else {
         Text("Swirl asks before it installs an update. If you wait, it’s installed when you quit.").foregroundStyle(.secondary)
@@ -307,6 +322,7 @@ extension Bundle {
 
 private struct DownloadSettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
@@ -329,13 +345,17 @@ private struct DownloadSettings: View {
       CardSection {
         Toggle("Start transfers automatically", isOn: $settings.startAutomatically)
       }
+      DiskSettingsSection()
+      // A shown server's folders are its own, which it watches itself.
+      if let mirror = store.shownMirror { ServerWatchedFoldersSection(mirror: mirror) } else { WatchedFoldersSection() }
+      CloudTransferSection()
+      CloudSeedingSection()
     }
   }
 }
 
 private struct ConnectionSettings: View {
   @Environment(AppSettings.self) private var settings
-  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
@@ -350,24 +370,20 @@ private struct ConnectionSettings: View {
           }
         }
         Toggle("Pick a random port at launch", isOn: $settings.randomizePort)
-        LabeledContent("Status") {
-          Label(
-            store.statistics.isListening ? "Accepting connections on \(store.statistics.listenPort.formatted(.number.grouping(.never)))" : "Not listening",
-            systemImage: store.statistics.isListening ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-          .foregroundStyle(store.statistics.isListening ? .green : .orange)
-        }
       }
+      ReachabilitySection()
+      PortMappingSection()
       CardSection("Connections") {
         Stepper("Maximum connections: \(settings.maxConnections)", value: $settings.maxConnections, in: 20...2000, step: 20)
         Stepper("Per transfer: \(settings.maxConnectionsPerTorrent)", value: $settings.maxConnectionsPerTorrent, in: 5...500, step: 5)
-        Stepper("Upload slots per transfer: \(settings.uploadSlots)", value: $settings.uploadSlots, in: 1...50)
       }
+      UploadSlotsSection()
       CardSection {
         Picker("Encryption", selection: $settings.encryption) {
           ForEach([EncryptionMode.prefer, .require, .disabled], id: \.self) { Text($0.title).tag($0) }
         }
       } footer: {
-        Text("Encrypted connections obscure BitTorrent traffic from network middleboxes. Requiring encryption may reduce available peers.")
+        Text("Encryption hides BitTorrent traffic from simple filters on the network. It doesn’t make you anonymous, and it doesn’t prove who’s on the other end. Requiring it can mean fewer peers.")
           .foregroundStyle(.secondary)
       }
     }
@@ -376,8 +392,6 @@ private struct ConnectionSettings: View {
 
 private struct BandwidthSettings: View {
   @Environment(AppSettings.self) private var settings
-
-  private let weekdays = Calendar.current.shortWeekdaySymbols
 
   var body: some View {
     @Bindable var settings = settings
@@ -397,46 +411,23 @@ private struct BandwidthSettings: View {
       } footer: {
         Group {
           if settings.alternativeSpeedsFromSchedule {
-            Text("On now because of the schedule below.")
+            Text("On now because of a time plan below.")
           } else {
             Text("Turn these on from the toolbar, the menu bar, Control Center or a widget.")
           }
         }
         .foregroundStyle(.secondary)
       }
-      CardSection("Schedule") {
-        Toggle("Use alternative limits on a schedule", isOn: $settings.scheduleEnabled)
-        if settings.scheduleEnabled {
-          DatePicker("From", selection: minutesBinding(\.scheduleStart), displayedComponents: .hourAndMinute)
-          DatePicker("To", selection: minutesBinding(\.scheduleEnd), displayedComponents: .hourAndMinute)
-          LabeledContent("Days") {
-            HStack(spacing: 4) {
-              ForEach(1...7, id: \.self) { day in
-                Toggle(weekdays[day - 1], isOn: Binding(
-                  get: { settings.scheduleDays.contains(day) },
-                  set: { if $0 { settings.scheduleDays.insert(day) } else { settings.scheduleDays.remove(day) } }))
-                .toggleStyle(.button)
-                .controlSize(.small)
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  private func minutesBinding(_ keyPath: ReferenceWritableKeyPath<AppSettings, Int>) -> Binding<Date> {
-    Binding {
-      Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(settings[keyPath: keyPath] * 60))
-    } set: { date in
-      let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-      settings[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+      // In place of the one schedule, which is the first plan now: TimePlansSection.swift.
+      TimePlansSection()
+      UploadSpeedSection()
     }
   }
 }
 
 private struct QueueSettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
@@ -450,11 +441,13 @@ private struct QueueSettings: View {
       } footer: {
         Text("Transfers beyond these limits wait in the queue. Force Start bypasses the queue.").foregroundStyle(.secondary)
       }
+      // Slow transfers, the order of seeds, the conditions and what happens when everything is done: QueueSections.swift.
+      SlowTransfersSection()
       CardSection("Seeding Goals") {
         Toggle("Stop seeding at ratio", isOn: $settings.ratioLimitEnabled)
         if settings.ratioLimitEnabled {
           LabeledContent("Ratio") {
-            TextField("Ratio", value: $settings.ratioLimit, format: .number.precision(.fractionLength(1...2)))
+            TextField("Ratio", value: Binding(get: { settings.ratioLimit }, set: { settings.ratioLimit = min(max($0, 0.1), 1_000) }), format: .number.precision(.fractionLength(1...2)))
               .labelsHidden()
               .frame(width: 70)
           }
@@ -464,16 +457,25 @@ private struct QueueSettings: View {
           Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes, in: 60...(24 * 60 * 30), step: 60)
         }
       }
+      SeedingOrderSection()
+      SuperSeedingSection()
+      // A shown server's conditions are about the server, which measures itself.
+      if let mirror = store.shownMirror { ServerConditionsSections(mirror: mirror) } else { RunConditionsSections() }
+      WhenDoneSection()
     }
   }
 }
 
 private struct PrivacySettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
+    // A server's own switch asks nothing of this Mac's local network.
+    let isServers = store.remote != nil
     SettingsForm {
+      if let mirror = store.shownMirror { ServerRouteSections(mirror: mirror) } else { RouteSections() }
       CardSection {
         Toggle("Distributed Hash Table (DHT)", isOn: $settings.dhtEnabled)
         Toggle("Peer Exchange (PEX)", isOn: $settings.pexEnabled)
@@ -481,20 +483,22 @@ private struct PrivacySettings: View {
         Toggle(
           "Local Peer Discovery",
           isOn: Binding {
-            settings.lpdEnabled && settings.localNetworkRequested
+            settings.lpdEnabled && (isServers || settings.localNetworkRequested)
           } set: { enabled in
             settings.lpdEnabled = enabled
-            if enabled { settings.localNetworkRequested = true }
+            if enabled, !isServers { settings.localNetworkRequested = true }
           })
       } header: {
         Text("Peer Discovery")
       } footer: {
         Text("These find peers without trackers. They’re always off for private torrents.").foregroundStyle(.secondary)
       }
+      BlocklistSections()
+      AppLockSection()
       CardSection {
         LabeledContent("Peer encryption", value: settings.encryption.title)
       } footer: {
-        Text("Your IP address is visible to peers in the swarm and to trackers. Swirl doesn’t collect analytics or send data anywhere else.")
+        Text("Peer encryption hides BitTorrent traffic from simple filters, but it doesn’t make you anonymous or prove who’s on the other end. Your IP address is visible to peers in the swarm and to trackers. Swirl doesn’t collect analytics or send data anywhere else.")
           .foregroundStyle(.secondary)
       }
     }
@@ -606,17 +610,36 @@ private struct AdvancedSettings: View {
       CardSection {
         Toggle("Announce to every tracker tier", isOn: $settings.announceToAllTiers)
       }
+      TrackerSettingsSection()
+      CheckingSection()
+      PeerConnectionsSection()
       CardSection("Statistics") {
+        // The store holds the shown server's numbers while one is shown.
+        if let remote = store.remote { ServerOnlyNote(text: String(localized: "These numbers are of “\(remote.name)”, not of this Mac.")) }
         LabeledContent("Downloaded (all time)", value: Format.bytes(store.statistics.allTimeDownloaded))
         LabeledContent("Uploaded (all time)", value: Format.bytes(store.statistics.allTimeUploaded))
         LabeledContent("DHT nodes", value: store.statistics.dhtNodes.formatted())
+        LabeledContent("IPv4 and IPv6 nodes", value: "\(store.statistics.dhtNodesIPv4.formatted()) · \(store.statistics.dhtNodesIPv6.formatted())")
         LabeledContent("Connected peers", value: store.statistics.connectedPeers.formatted())
-      }
-      CardSection {
-        Button("Show Library in Finder") {
-          NSWorkspace.shared.activateFileViewerSelecting([AppFolder.library])
+        if store.statistics.dhtReadOnly {
+          Text("On mobile data or while saving power, the DHT only asks and answers no one.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
       }
+      // What moved by day, category and tracker, with a chart, export and deleting: TransferHistorySection.swift.
+      TransferHistorySection()
+      CardSection {
+        // The library is a folder of this Mac, and the server's isn't opened from here.
+        if let remote = store.remote {
+          ServerOnlyNote(text: String(localized: "The library is on “\(remote.name)”, not on this Mac."))
+        } else {
+          Button("Show Library in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([AppFolder.library])
+          }
+        }
+      }
+      DiagnosticsSection()
     }
   }
 }

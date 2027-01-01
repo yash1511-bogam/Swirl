@@ -36,7 +36,7 @@ struct RootView: View {
       Tab(AppTab.transfers.title, systemImage: AppTab.transfers.symbol, value: Place.tab(.transfers)) { TransfersScreen() }
       if hasLists { lists }
       Tab(AppTab.media.title, systemImage: AppTab.media.symbol, value: Place.tab(.media)) { MediaScreen() }
-        .badge(media.items.count { $0.isActive })
+        .badge(media.items.count { $0.isActive } + (store.servers?.mirror?.web ?? app.web).downloads.count { $0.isActive })
       Tab(AppTab.cloud.title, systemImage: AppTab.cloud.symbol, value: Place.tab(.cloud)) { CloudScreen() }
       Tab(AppTab.feeds.title, systemImage: AppTab.feeds.symbol, value: Place.tab(.feeds)) { FeedsScreen() }
         .badge(feeds.unreadCount)
@@ -49,11 +49,15 @@ struct RootView: View {
     .modifier(BottomCapsule(app: app, isShown: showsCapsule && !hasRow, isSystem: !hasRow, glass: glass))
     .environment(\.overviewZoom, glass)
     .tabViewSidebarFooter { StorageBar().shares(app) }
+    // This iPad or a paired server, whose transfers the lists show: Remote/ServerScreens.swift.
+    .tabViewSidebarHeader { SourceMenu().shares(app) }
     .overlay(alignment: .top) { ToastView(navigator: navigator).besideTheFold(.top, alignment: .top) }
     .fullScreenCover(isPresented: $navigator.showsOverview) {
       SessionOverview().navigationTransition(.zoom(sourceID: overviewSource, in: glass))
     }
     .modifier(Sheets())
+    // A page's files are chosen in Downloads, wherever the page was opened (Media/WebLinkCard.swift).
+    .showsPageOffers()
     .dropDestination(for: URL.self) { urls, _ in
       Haptics.play(.land)
       store.open(urls)
@@ -133,6 +137,11 @@ struct RootView: View {
   }
 
   @TabContentBuilder<Place> private var others: some TabContent<Place> {
+    TabSection("Categories") {
+      ForEach(store.shownCategories.categories, id: \.id) { list($0.name, "folder", store.shownCategories.counts[$0.id] ?? 0, .category($0.id)) }
+    }
+    .hidden(store.shownCategories.categories.isEmpty)
+    .tabPlacement(.sidebarOnly)
     TabSection("Labels") {
       ForEach(store.labels, id: \.name) { list($0.name, "tag", $0.count, .label($0.name)) }
     }
@@ -233,7 +242,7 @@ private struct ToastLabel: View {
   @State private var width: CGFloat = 300
 
   var body: some View {
-    Label(toast.text, systemImage: toast.symbol)
+    words
       .font(.subheadline.weight(.semibold))
       .padding(.horizontal, 16)
       .frame(minHeight: 44)
@@ -250,6 +259,24 @@ private struct ToastLabel: View {
       .accessibilityIdentifier("toast")
       .padding(.top, 8)
       .padding(.horizontal, 24)
+  }
+
+  private var words: some View {
+    HStack(spacing: 12) {
+      Label(toast.text, systemImage: toast.symbol).contentTransition(.numericText())
+      // Such as Undo, which also answers ⌘Z on a keyboard.
+      if let action = toast.action {
+        Button(action.title) {
+          navigator.dismissToast()
+          action.run()
+        }
+        .fontWeight(.bold)
+        .foregroundStyle(.tint)
+        .keyboardShortcut(action.key)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+      }
+    }
   }
 
   private var drag: some Gesture {
@@ -296,9 +323,16 @@ private struct Sheets: ViewModifier {
     @Bindable var navigator = navigator
     content
       .sheet(item: Binding(get: { store.pendingTorrents.first }, set: { if $0 == nil, !store.pendingTorrents.isEmpty { store.pendingTorrents.removeFirst() } })) {
-        AddTorrentSheet(pending: $0)
+        // On this device or on a paired server: ServerScreens.swift.
+        PendingTorrentScreen(pending: $0)
       }
-      .sheet(isPresented: $store.isAddingMagnet) { AddMagnetSheet() }
+      .sheet(isPresented: $store.isAddingMagnet) { MagnetLinkScreen() }
+      // Pairing with a server, and naming a folder there.
+      .remoteScreens()
+      // Edit Transfers, for many at once.
+      .transferEditSheets()
+      // What SSH servers ask while signing in, such as a code. A connection form shows them over itself.
+      .shellQuestions()
       .sheet(isPresented: $store.isCreatingTorrent) { CreateTorrentSheet() }
       .sheet(isPresented: $navigator.showsFilters) { FilterSheet() }
       .sheet(isPresented: $navigator.showsHelp) { NavigationStack { HelpPage(isSheet: true).navigationTitle("Swirl Help").navigationBarTitleDisplayMode(.inline) } }
@@ -316,7 +350,7 @@ private struct Sheets: ViewModifier {
           .fileImporter(
             isPresented: Binding(get: { store.moveTarget != nil }, set: { if !$0 { store.moveTarget = nil } }), allowedContentTypes: [.folder]
           ) { [target = store.moveTarget] result in
-            if case .success(let url) = result, let target { store.move(target, to: url) }
+            if case .success(let url) = result, let target { CategoryMoves.moveFiles(target, to: url, store: store, navigator: navigator) }
           }
       }
       // An alert rather than a confirmation dialog, which would point at whatever happens to be in the middle.
@@ -324,9 +358,13 @@ private struct Sheets: ViewModifier {
         removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
         presenting: store.removalRequest
       ) { request in
+        // Deleting a server's data needs the right to manage it, and a server's transfers need the right to control them.
+        let mayDelete = store.canDeleteShownData
         // An unfinished file in the cloud goes either way: nothing could continue it.
-        if !request.deleteData { Button("Remove", role: .destructive) { remove(request.ids, deleteData: store.isInCloud(request.ids)) } }
-        Button("Remove and Delete Data", role: .destructive) { remove(request.ids, withFiles: true) }
+        if !request.deleteData, store.canControlShown {
+          Button("Remove", role: .destructive) { remove(request.ids, deleteData: store.isInCloud(request.ids) && mayDelete) }
+        }
+        if mayDelete { Button("Remove and Delete Data", role: .destructive) { remove(request.ids, withFiles: true) } }
         Button("Cancel", role: .cancel) {}
       } message: { request in
         Text(removalDetail(request))
@@ -365,6 +403,10 @@ private struct Sheets: ViewModifier {
   }
 
   private func removalDetail(_ request: RemovalRequest) -> LocalizedStringKey {
+    if let remote = store.remote {
+      return request.deleteData
+        ? "The files are deleted on “\(remote.name)”. You can’t undo this." : "Downloaded files stay on “\(remote.name)”. You can add the torrent again later."
+    }
     if store.isInCloud(request.ids) {
       return request.deleteData
         ? "The files are deleted from your cloud storage right away. You can’t undo this."
@@ -383,10 +425,10 @@ private struct Sheets: ViewModifier {
   }
 
   private func rename(_ id: TorrentID) {
-    let name = newName.trimmingCharacters(in: .whitespaces), session = store.session
+    let name = newName.trimmingCharacters(in: .whitespaces)
     guard !name.isEmpty else { return }
     Task {
-      do { try await session.rename(id, to: name) } catch {
+      do { try await store.rename(id, to: name) } catch {
         store.presentedError = PresentedError(title: String(localized: "Couldn’t Rename the File"), message: error.localizedDescription)
       }
     }

@@ -6,6 +6,16 @@
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
+	<!-- Only asked for when the conditions name Wi-Fi networks: macOS tells an app the Wi-Fi's name only with the location. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<!-- When everything is done, the loginwindow puts the Mac to sleep or shuts it down, as the Apple menu does. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.security.temporary-exception.apple-events</key>
+	<array>
+		<string>com.apple.loginwindow</string>
+	</array>
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>

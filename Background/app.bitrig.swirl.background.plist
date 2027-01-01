@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- "Keep working in the background": the launchd agent that SMAppService registers from Contents/Library/LaunchAgents.
+     Its program is Swirl's own, so that it's the same app to the sandbox: the same container, settings, keychain items and
+     folder permissions (App/Integration/Background/BackgroundWork.swift). The names are written out, because the build
+     copies this file as it is: if the app's bundle identifier changes, change AssociatedBundleIdentifiers too. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>app.bitrig.swirl.background</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/Swirl</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>Swirl</string>
+		<string>--background</string>
+	</array>
+	<!-- Login Items shows Swirl's name and icon for it. -->
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>app.bitrig.new.4a9493cd-a8ca-4a1b-bc9c-1b0f0facd177</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<!-- Started again whenever it ends: after giving the library to the app it waits for the app to quit, and after a
+	     crash it goes on. launchd waits at least ten seconds between starts. -->
+	<key>KeepAlive</key>
+	<true/>
+	<!-- The person's own downloads, so neither throttled nor raised. -->
+	<key>ProcessType</key>
+	<string>Standard</string>
+</dict>
+</plist>

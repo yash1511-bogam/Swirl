@@ -1,4 +1,9 @@
+#if os(Android)
 import Android
+#else
+import CLinux
+import Glibc
+#endif
 import Dispatch
 import Foundation
 import Synchronization
@@ -44,7 +49,7 @@ public final class NWListener: @unchecked Sendable {
     source.setEventHandler { [weak self] in
       while let self {
         var address = SocketAddress()
-        let client = address.fill { accept4(fd, $0, $1, Int32(SOCK_NONBLOCK) | Int32(SOCK_CLOEXEC)) }
+        let client = address.fill { acceptConnection(fd, $0, $1, Int32(SOCK_NONBLOCK) | Int32(SOCK_CLOEXEC)) }
         guard client >= 0 else {
           // Out of files: waits a little instead of being asked again at once.
           if errno == EMFILE || errno == ENFILE { usleep(50_000) }
@@ -95,6 +100,15 @@ public final class NWListener: @unchecked Sendable {
         failure = errno
         continue
       }
+      // Bound to one network if it has to be, before anyone can connect: otherwise it doesn't listen at all.
+      if let interface = parameters.requiredInterface {
+        let code = interface.bind(socket: fd)
+        guard code == 0 else {
+          failure = code
+          close(fd)
+          continue
+        }
+      }
       var yes: Int32 = 1, no: Int32 = 0
       let size = socklen_t(MemoryLayout<Int32>.size)
       setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, size)
@@ -105,4 +119,13 @@ public final class NWListener: @unchecked Sendable {
     }
     throw NWError.posix(failure)
   }
+}
+
+/// `accept4`, which glibc only declares for programs that ask for GNU's additions.
+private func acceptConnection(_ fd: Int32, _ address: UnsafeMutablePointer<sockaddr>, _ length: UnsafeMutablePointer<socklen_t>, _ flags: Int32) -> Int32 {
+  #if os(Android)
+  return accept4(fd, address, length, flags)
+  #else
+  return swirl_accept4(fd, address, length, flags)
+  #endif
 }

@@ -20,6 +20,8 @@ mkdir -p "$output"
 
 echo "▸ Preparing Python, yt-dlp and FFmpeg…"
 "$root/Scripts/mobile-tools/prepare.sh" ios
+# FTP links it: see Package.swift. Nothing happens while it's ready.
+"$root/Scripts/build-curl.sh"
 
 echo "▸ Building (Release, for devices)…"
 xcodebuild build \
@@ -41,9 +43,11 @@ app="$work/staging/Payload/Swirl.app"
 mkdir -p "$work/staging/Payload"
 ditto "$work/derived/Build/Products/Release-iphoneos/Swirl.app" "$app"
 for framework in "$app"/Frameworks/*.framework; do codesign --force --sign - --timestamp=none "$framework"; done
-for item in "$app"/PlugIns/*.appex "$app"; do
+for item in "$app"/PlugIns/*.appex; do
   codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$root/iOS/Swirl.entitlements" "$item"
 done
+# Only the app reads the Wi-Fi's name, so only it has that entitlement.
+codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$root/iOS/SwirlApp.entitlements" "$app"
 
 echo "▸ Checking…"
 codesign --verify --deep --strict "$app"
@@ -65,7 +69,12 @@ private=$HOME
 if grep -rlaF "$private" "$app"; then echo "✗ These files contain $private." >&2; exit 1; fi
 
 echo "▸ Creating ${name}…"
-(cd "$work/staging" && zip -qry -9 "$output/$name" Payload)
+# The same app gives the same file, so that others can build it again and compare (Docs/RELEASE.md, "Building it again"): every entry
+# has the commit's date, they come in the same order, nobody else may write them, and the zip leaves out this Mac's users and times (-X).
+epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2> /dev/null || echo 315532800)}
+moment=$(TZ=UTC date -r "$epoch" +%Y%m%d%H%M.%S)
+(cd "$work/staging" && chmod -R go-w Payload && find Payload -exec env TZ=UTC touch -h -t "$moment" {} + \
+  && find Payload | LC_ALL=C sort | TZ=UTC zip -qXy -9 -@ "$output/$name")
 (cd "$output" && shasum -a 256 "$name" > "$name.sha256")
 echo "$version" > "$output/version"
 echo "✓ $output/$name ($(du -h "$output/$name" | cut -f1 | tr -d ' '))"

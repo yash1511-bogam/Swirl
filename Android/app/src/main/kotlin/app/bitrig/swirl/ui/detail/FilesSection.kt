@@ -54,8 +54,10 @@ import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.cloud.checkTitle
 import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.card
@@ -77,6 +79,8 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
   val shown = files.map { file -> changed[file.index]?.let { file.copy(priority = it) } ?: file }
   val priorities = shown.associate { it.index to it.priority }
   val rows = FileNode.tree(shown).rows(open)
+  // A server's files only change, and play, for a device that may control the transfer there.
+  val canControl = LocalMayChange.current
 
   fun set(indices: List<Int>, priority: FilePriority) {
     changed = changed + indices.associateWith { priority.raw }
@@ -94,8 +98,8 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
     }
     item {
       FlowRow(Modifier.readable(), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton({ set(files.map { it.index }, FilePriority.normal) }) { Text(stringResource(R.string.download_all)) }
-        FilledTonalButton({ set(files.map { it.index }, FilePriority.skip) }) { Text(stringResource(R.string.skip_all)) }
+        FilledTonalButton({ set(files.map { it.index }, FilePriority.normal) }, enabled = canControl) { Text(stringResource(R.string.download_all)) }
+        FilledTonalButton({ set(files.map { it.index }, FilePriority.skip) }, enabled = canControl) { Text(stringResource(R.string.skip_all)) }
         Text(
           pluralStringResource(R.plurals.files_of, files.size, priorities.values.count { it != 0 }, files.size), Modifier.padding(horizontal = 8.dp),
           MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -109,11 +113,12 @@ fun FilesSection(app: AppModel, torrent: Torrent, files: List<TorrentFile>) {
           open = {
             val file = node.file
             if (node.isFolder) open = if (node.id in open) open - node.id else open + node.id
-            else if (file != null) openFile(app, torrent, file, context)
+            else if (file != null) openFile(app, torrent, file, context, canPlay = canControl)
           },
-          play = node.file?.takeIf { isPlayable(it.name) && torrent.destination == null }?.let { file -> { PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name)) } },
+          // Also while it's on its way to the cloud, and from there once it arrived.
+          play = node.file?.takeIf { isPlayable(it.name) && canControl }?.let { file -> { PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name)) } },
           finished = node.file?.takeIf { it.progress >= 1 && torrent.destination == null }?.let { file -> { use -> app.findFile(torrent.id, file.path, use) } },
-          rename = node.file?.let { file -> { renaming = file } }, reveal = { app.reveal(torrent.id) })
+          rename = node.file?.takeIf { canControl }?.let { file -> { renaming = file } }, reveal = { app.reveal(torrent.id) })
       }
     }
   }
@@ -132,9 +137,10 @@ private fun Modifier.offsetUp(index: Int) = if (index == 0) this else layout { m
   layout(placeable.width, (placeable.height - less).coerceAtLeast(0)) { placeable.place(0, -less) }
 }
 
-internal fun openFile(app: AppModel, torrent: Torrent, file: TorrentFile, context: android.content.Context) {
+/** Opens a file: in the cloud browser, in the player, or with another app once it's there. Without `canPlay`, it isn't played. */
+internal fun openFile(app: AppModel, torrent: Torrent, file: TorrentFile, context: android.content.Context, canPlay: Boolean = true) {
   if (torrent.destination != null) return app.reveal(torrent.id)
-  if (isPlayable(file.name)) return PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name))
+  if (canPlay && isPlayable(file.name)) return PlayerActivity.open(context, PlayRequest.torrent(torrent.id, file.index, file.name))
   if (file.progress >= 1) app.findFile(torrent.id, file.path) { if (!Folders.open(context, it)) Folders.openWith(context, it) }
 }
 
@@ -148,6 +154,7 @@ private fun FileRow(
   val states = node.indices.mapNotNull { priorities[it] }.toSet()
   val isWanted = states.any { it != 0 }
   var hasMenu by remember { mutableStateOf(false) }
+  val mayChange = LocalMayChange.current
   val turn by animateFloatAsState(if (isOpen) 90f else 0f, Springs.light(), label = "open")
   Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 60.dp).padding(start = 4.dp + 16.dp * depth, top = 4.dp, bottom = 4.dp),
@@ -168,7 +175,8 @@ private fun FileRow(
         maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
       val parts = listOfNotNull(
         Format.bytes(node.length), Format.percent(node.progress).takeIf { isWanted },
-        states.singleOrNull()?.let(FilePriority::of)?.takeIf { it != FilePriority.normal }?.let { stringResource(it.title) })
+        states.singleOrNull()?.let(FilePriority::of)?.takeIf { it != FilePriority.normal }?.let { stringResource(it.title) },
+        checkTitle(node.file?.check)?.let { stringResource(it) })
       Text(parts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (isWanted && node.progress < 1) Ring(node.progress, LocalStatusColors.current.download, 24.dp)
@@ -185,13 +193,15 @@ private fun FileRow(
           }, leadingIcon = { Icon(painterResource(icon), null) },
           trailingIcon = { if (isChosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.on), tint = MaterialTheme.colorScheme.primary) })
         if (play != null) item(R.drawable.ic_play, stringResource(R.string.play), act = play)
-        FilePriority.entries.forEach { priority ->
-          item(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), states.singleOrNull() == priority.raw) {
-            haptics.select()
-            set(priority)
+        if (mayChange) {
+          FilePriority.entries.forEach { priority ->
+            item(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), states.singleOrNull() == priority.raw) {
+              haptics.select()
+              set(priority)
+            }
           }
+          HorizontalDivider()
         }
-        HorizontalDivider()
         if (finished != null) {
           item(R.drawable.ic_open_in_new, stringResource(R.string.open_with)) { finished { Folders.openWith(context, it) } }
           item(R.drawable.ic_share, stringResource(R.string.share)) { finished { Folders.share(context, listOf(it)) } }

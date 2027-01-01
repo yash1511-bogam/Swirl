@@ -1,0 +1,95 @@
+# Measures Swirl's engine every night, and when asked, on a Mac that does nothing else, and fails if something got more than
+# 5 % slower, needs more than 10 % more memory than the baseline of that Mac, stopped working, or missed a target of the
+# roadmap: uTP's share of TCP's speed, a web download beside aria2 and through a change of network, and a blocklist of a
+# million entries (Docs/PERFORMANCE.md, Targets). A shared runner varies too
+# much for that, so this only runs on the self-hosted runner with the label "swirl-benchmarks", which the owner sets up
+#. Until there is one, its runs wait in the queue and measure nothing.
+#
+# Nothing here reaches the public network: every peer, tracker and destination is simulated on that Mac, on its loopback
+# interface. It only runs for main and for people who may start workflows, never for pull requests, so no stranger's code
+# reaches the machine.
+#
+# A baseline is a results file that the owner keeps: run Packages/TorrentKit/Benchmarks/run.sh --record on the machine, or
+# take results.json from this workflow's artifact, and commit it as Packages/TorrentKit/Benchmarks/Baselines/<machine>.json.
+# See Docs/PERFORMANCE.md.
+name: Benchmarks
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      size:
+        description: "full, or quick for a shorter run"
+        type: choice
+        options: [full, quick]
+        default: full
+      others:
+        description: "Also measure qbittorrent,transmission (empty for none)"
+        type: string
+        default: "qbittorrent,transmission"
+      check_data:
+        description: "What the check of 100 GB reads: sparse, or random (needs 120 GB free)"
+        type: choice
+        options: [sparse, random]
+        default: sparse
+
+# A measurement that's cut short is worth nothing, and two at once disturb each other: the next one waits instead.
+concurrency:
+  group: benchmarks
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure
+    runs-on: [self-hosted, macOS, ARM64, swirl-benchmarks]
+    timeout-minutes: 300
+    env:
+      SIZE: ${{ inputs.size || 'full' }}
+      OTHERS: ${{ github.event_name == 'schedule' && 'qbittorrent,transmission' || inputs.others }}
+      CHECK_DATA: ${{ inputs.check_data || 'sparse' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without sudo, which a machine of one's own needn't give a runner.
+      - name: Choose the newest Xcode
+        run: |
+          test "$(uname -m)" = arm64
+          xcode=$(printf '%s\n' /Applications/Xcode_27.*.app /Applications/Xcode.app | grep -E '/Xcode(_27\.[0-9]+)?\.app$' | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
+
+      - name: Show the machine
+        run: |
+          sysctl -n hw.model machdep.cpu.brand_string hw.memsize
+          sw_vers
+          pmset -g batt | head -2
+          uptime
+          # The web download is compared with aria2, which the machine has to have: brew install aria2.
+          if command -v aria2c >/dev/null; then aria2c --version | head -1; else echo "aria2 isn't installed: the web download has nothing to compare with"; fi
+
+      - name: Measure and compare with the baseline
+        run: |
+          set -o pipefail
+          extra=()
+          if [ -n "$OTHERS" ]; then extra+=(--others "$OTHERS"); fi
+          Packages/TorrentKit/Benchmarks/run.sh --size "$SIZE" --compare --check-data "$CHECK_DATA" \
+            --output "$RUNNER_TEMP/benchmarks" ${extra[@]+"${extra[@]}"} 2>&1 | tee "$RUNNER_TEMP/benchmarks.log"
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/benchmarks/results.md" ]; then cat "$RUNNER_TEMP/benchmarks/results.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: benchmarks-${{ github.run_number }}
+          path: ${{ runner.temp }}/benchmarks
+          if-no-files-found: warn

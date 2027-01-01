@@ -1,5 +1,8 @@
 #if os(Android)
 import Android
+#elseif os(Linux)
+import CLinux
+import Glibc
 #endif
 import Foundation
 import Synchronization
@@ -53,6 +56,15 @@ final class ProcessChild: Sendable {
       posix_spawn_file_actions_destroy(actions.pointer())
       posix_spawnattr_destroy(attributes.pointer())
     }
+    #elseif os(Linux)
+    var actions = posix_spawn_file_actions_t()
+    var attributes = posix_spawnattr_t()
+    posix_spawn_file_actions_init(&actions)
+    posix_spawnattr_init(&attributes)
+    defer {
+      posix_spawn_file_actions_destroy(&actions)
+      posix_spawnattr_destroy(&attributes)
+    }
     #else
     var actions: posix_spawn_file_actions_t?
     var attributes: posix_spawnattr_t?
@@ -64,7 +76,12 @@ final class ProcessChild: Sendable {
     }
     #endif
     // Everything else this app has open stays closed to it.
+    #if os(Linux)
+    // glibc has no flag for that: what's open is closed by an action instead (below).
+    let flags = Int16(POSIX_SPAWN_SETSIGDEF)
+    #else
     let flags = Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF)
+    #endif
     var signals = sigset_t()
     sigfillset(&signals)
     // Out of the way first, so none of the numbers below is still in use.
@@ -77,6 +94,15 @@ final class ProcessChild: Sendable {
     posix_spawnattr_setsigdefault(attributes.pointer(), &signals)
     posix_spawn_file_actions_addopen(actions.pointer(), 0, "/dev/null", O_RDONLY, 0)
     for (copy, number) in zip(copies, numbers) { posix_spawn_file_actions_adddup2(actions.pointer(), copy, number) }
+    #elseif os(Linux)
+    posix_spawnattr_setflags(&attributes, flags)
+    posix_spawnattr_setsigdefault(&attributes, &signals)
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+    for (copy, number) in zip(copies, numbers) { posix_spawn_file_actions_adddup2(&actions, copy, number) }
+    let moved = swirl_spawn_change_folder(&actions, folder.path)
+    guard moved == 0 else { throw MediaError.other(String(cString: strerror(moved))) }
+    // Older C libraries can't, and then what Swirl opened with O_CLOEXEC, which is everything, still closes.
+    _ = swirl_spawn_close_from(&actions, Int32(3 + inputs.count))
     #else
     posix_spawnattr_setflags(&attributes, flags)
     posix_spawnattr_setsigdefault(&attributes, &signals)

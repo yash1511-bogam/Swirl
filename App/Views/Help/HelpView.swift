@@ -8,8 +8,19 @@ struct HelpView: View {
         HelpTopic("Torrent files", "Choose File › Open Torrent File, or drag files into the window.")
         HelpTopic("Magnet links", "Choose File › Add Magnet Link, or paste a link into the transfer list.")
         HelpTopic("RSS feeds", "Choose File › Add RSS Feed to follow new torrents as they’re published.")
-        HelpTopic("Video and audio", "Choose Video & Audio in the sidebar, paste a link, then choose a format and quality.")
-        HelpTopic("From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Video & Audio, where you choose the format.")
+        HelpTopic("Video and audio", "Choose Downloads in the sidebar, paste a link, then choose a format and quality.")
+        HelpTopic("Files from the web", "Paste links to files in Downloads, also lists and numbered series like file[001-100].zip. A page’s files can be chosen by kind.")
+        HelpTopic("From other apps", "Choose Share in any app, and then Swirl. Videos, songs and links go to Downloads, where you choose what to do with them.")
+      }
+      CardSection("Categories") {
+        HelpTopic(
+          "Where transfers go",
+          "A category keeps a place, limits, seeding goals and what happens once a transfer is finished. Set them up in Settings › Categories, with rules that choose one for what you add.")
+        HelpTopic("Many at once", "Select transfers and choose Transfers › Category › Move to Category or Edit Transfers. Edit › Undo puts them back.")
+      }
+      CardSection("Backups") {
+        HelpTopic("Back up", "Choose File › Back Up Now. With a password, the backup also keeps your cloud connections and passwords.")
+        HelpTopic("Restore or move in", "Choose File › Restore from Backup, or File › Move In from Another App for qBittorrent, Transmission, Deluge and µTorrent.")
       }
       CardSection("Menu Bar") {
         HelpTopic("Click the icon", "See speeds and active transfers, and pause or resume everything.")
@@ -33,12 +44,16 @@ struct HelpView: View {
         LabeledContent("Show or hide sidebar", value: "⌃⌘S")
         LabeledContent("Show or hide inspector", value: "⌥⌘I")
         LabeledContent("Remove selected", value: "⌘⌫")
+        LabeledContent("Move to category", value: "⌃⌘M")
+        LabeledContent("Edit selected transfers", value: "⌥⌘E")
       }
+      DiagnosticsHelpSection()
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .cardSections()
-    .containerBackground(Color.canvas, for: .window)
+    .belowTitleBar()
+    .glassWindow()
     .frame(minWidth: 420, idealWidth: 480, minHeight: 400, idealHeight: 640)
   }
 }

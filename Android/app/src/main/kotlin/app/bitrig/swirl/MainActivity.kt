@@ -2,6 +2,7 @@ package app.bitrig.swirl
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -15,16 +16,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.bitrig.swirl.feel.LocalOrigins
 import app.bitrig.swirl.feel.Origins
 import app.bitrig.swirl.store.Swirl
+import app.bitrig.swirl.system.AppLock
+import app.bitrig.swirl.system.DeviceKeys
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.ui.Actions
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.cloud.ShellQuestionDialog
+import app.bitrig.swirl.ui.settings.LockCover
 import app.bitrig.swirl.ui.shell.Shell
 import app.bitrig.swirl.ui.theme.LocalIsDark
 import app.bitrig.swirl.ui.theme.SwirlTheme
@@ -60,10 +66,20 @@ class MainActivity : ComponentActivity() {
           enableEdgeToEdge(style, style)
         }
         CompositionLocalProvider(LocalOrigins provides remember { Origins() }) {
+          val isLocked by AppLock.isLocked.collectAsStateWithLifecycle()
+          val isCovered = settings.locksApp && isLocked
+          // The phone's list of recent apps shows nothing of Swirl while its lock is on.
+          LaunchedEffect(settings.locksApp) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!settings.locksApp) }
           Box(Modifier.fillMaxSize()) {
-            if (prefs.hasFinishedSetup) Box(Modifier.fillMaxSize().then(app.logoFilm.behind)) { Shell(app) }
-            Welcome(app)
-            LogoFilmPage(app.logoFilm)
+            // While it's covered, TalkBack can't read what's behind the cover either.
+            Box(Modifier.fillMaxSize().then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier)) {
+              if (prefs.hasFinishedSetup) Box(Modifier.fillMaxSize().then(app.logoFilm.behind)) { Shell(app) }
+              Welcome(app)
+              LogoFilmPage(app.logoFilm)
+              // What an SSH server asks while signing in, over whatever is shown.
+              ShellQuestionDialog(swirl)
+            }
+            if (isCovered) LockCover { AppLock.unlock(this@MainActivity) }
           }
         }
       }
@@ -75,6 +91,19 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     receive(intent)
+  }
+
+  override fun onStart() {
+    super.onStart()
+    AppLock.cameBack(this, Swirl.get(this).settings.values.locksApp)
+    // Keys in the Keystore that want the person ask over this screen.
+    DeviceKeys.front = java.lang.ref.WeakReference(this)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    AppLock.wentAway(Swirl.get(this).settings.values.locksApp)
+    if (DeviceKeys.front?.get() === this) DeviceKeys.front = null
   }
 
   private fun receive(intent: Intent) {

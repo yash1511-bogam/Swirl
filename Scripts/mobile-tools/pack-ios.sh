@@ -30,7 +30,8 @@ framework() { # binary name
 framework "$python/$slice/Python.framework/Python" Python
 for file in "$python/$slice"/lib-arm64/"$version"/lib-dynload/*.so; do
   name=$(basename "$file" | cut -d. -f1)
-  case $name in _test*|xx*|_ctypes_test|_sqlite3|_lsprof|_remote_debugging|syslog|resource) continue ;; esac
+  # Tests, and what only Python's own tools for people use: the terminal, its databases, subinterpreters and statistics.
+  case $name in _test*|xx*|_ctypes_test|_sqlite3|_lsprof|_remote_debugging|syslog|resource|_curses*|readline|_dbm|_gdbm|_interp*|_statistics|cmath) continue ;; esac
   framework "$file" "py-$name"
 done
 cp -R "$vendor/$platform/FFmpeg.framework" "$out/Frameworks/"

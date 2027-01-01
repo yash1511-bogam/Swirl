@@ -26,6 +26,8 @@ final class LiveActivityController {
   /// How long a paused activity waits for the person to come back to it.
   private static let pausedInterval: Duration = .seconds(15 * 60)
   private static let visibleItems = 3
+  /// How long one that can't follow its server any more stays, saying so.
+  private static let lostTime: TimeInterval = 5 * 60
 
   private var activity: TransferActivity?
   /// It was started since the app was opened, and isn't one from before.
@@ -47,12 +49,28 @@ final class LiveActivityController {
 
   var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
-  func update(_ active: ActiveTransfers, uploadRate: Double, isEnabled: Bool, wasPaused: Bool) {
+  /// - Parameter server: The paired server that's shown. Its transfers take the place of this device's own while the app's
+  ///   connection to it is current.
+  func update(_ active: ActiveTransfers, uploadRate: Double, isEnabled: Bool, wasPaused: Bool, following server: ServerWidgets.Followed? = nil) {
     guard isEnabled else { return end() }
+    if let server, server.isCurrent, !server.active.isEmpty {
+      return show(server.active, uploadRate: server.uploadRate, server: State.Server(id: server.server, name: server.name, mayControl: server.mayControl))
+    }
+    if let followed = lastState?.server {
+      let isSame = server?.server == followed.id
+      // iOS ends the connection while Swirl isn't on screen, and a server may not be reachable. Then what it showed can't be
+      // followed: it says so and goes, unless this device's own transfers take its place.
+      if isSame, server?.isCurrent == false, active.isEmpty { return lost(followed) }
+      if active.isEmpty { return isSame ? finish() : end() }
+    }
     if active.isEmpty {
       if wasPaused { rest() } else { finish() }
       return
     }
+    show(active, uploadRate: uploadRate, server: nil)
+  }
+
+  private func show(_ active: ActiveTransfers, uploadRate: Double, server: State.Server?) {
     goodbye?.cancel()
     goodbye = nil
     if let activity, activity.activityState == .dismissed || activity.activityState == .ended {
@@ -65,7 +83,8 @@ final class LiveActivityController {
     }
     guard !isSuppressed else { return }
 
-    let state = Self.state(for: active, uploadRate: uploadRate)
+    var state = Self.state(for: active, uploadRate: uploadRate)
+    state.server = server
     let isInFront = UIApplication.shared.applicationState == .active
     // The system can list one from before the app was stopped although it doesn't show it anymore. A new one takes its place as soon as
     // that's allowed, which is while the app is in front and nobody can see it change.
@@ -84,7 +103,7 @@ final class LiveActivityController {
         Self.logger.notice("Live Activity \(new.id, privacy: .public) started, \(String(describing: new.activityState), privacy: .public)")
       } catch {
         asksAgain = .now + 30
-        Self.logger.error("Couldn’t start the Live Activity: \(error, privacy: .public)")
+        Self.logger.error("Couldn’t start the Live Activity: \(error.kindForLog, privacy: .public)")
       }
     }
   }
@@ -120,6 +139,24 @@ final class LiveActivityController {
     self.activity = nil
     lastState = nil
     Task { await Self.end([id], with: last, after: .after(.now + (last.isUploading ? 2 : 20))) }
+  }
+
+  /// What it followed of a server can't be followed any more. It stays a while without numbers that nobody updates, and says so.
+  private func lost(_ server: State.Server) {
+    isSuppressed = false
+    goodbye?.cancel()
+    guard let activity else { return }
+    var state = lastState ?? activity.content.state
+    state.server = State.Server(id: server.id, name: server.name, mayControl: false, isLost: true)
+    state.isPaused = false
+    state.downloadRate = 0
+    state.uploadRate = 0
+    state.eta = nil
+    for index in state.items.indices { state.items[index].rate = 0 }
+    let id = activity.id, last = state
+    self.activity = nil
+    lastState = nil
+    Task { await Self.end([id], with: last, after: .after(.now + Self.lostTime)) }
   }
 
   func end() {

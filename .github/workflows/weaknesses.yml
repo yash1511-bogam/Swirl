@@ -1,0 +1,46 @@
+# Every day, compares the list of what Swirl is made of (Scripts/make-sbom.py) with OSV, the open database of known weaknesses: the
+# parts of main as they are now, and those of the latest release, which is what people have. A weakness that isn't accepted in
+# Scripts/accepted-weaknesses.txt makes the run fail, and GitHub tells the owner. The run's summary says which part, which weakness and
+# which version fixes it. It only reads: it opens no issue and changes nothing.
+name: Weaknesses
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weaknesses
+  cancel-in-progress: true
+
+jobs:
+  osv:
+    name: Known weaknesses
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without a build, everything Gradle loads is in it, the tools that build the app as well.
+      - name: List what main is made of
+        run: python3 Scripts/make-sbom.py --output "$RUNNER_TEMP/main.cdx.json"
+
+      # Releases before the lists came with them have none, and then only main is checked.
+      - name: Get the latest release's list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-sbom.cdx.json' --dir "$RUNNER_TEMP/release" \
+            || echo "The latest release has no list of its parts."
+
+      - name: Compare with OSV
+        run: |
+          shopt -s nullglob
+          lists=("$RUNNER_TEMP/main.cdx.json" "$RUNNER_TEMP"/release/*.cdx.json)
+          python3 Scripts/check-sbom.py "${lists[@]}" --accept Scripts/accepted-weaknesses.txt --summary "$GITHUB_STEP_SUMMARY"

@@ -8,34 +8,43 @@ struct TransfersEntry: TimelineEntry {
   var state: SharedTransferState?
   /// While something is on its way, a stack of widgets brings this one to the front, in StandBy as well.
   var relevance: TimelineEntryRelevance?
+  /// This device, or the paired server it shows (ServerIntents.swift).
+  var place = WidgetPlace()
+  /// The server it was set to show isn't paired any more.
+  var isGone = false
 }
 
-/// Reads the summary that the app shares. Widgets never run the torrent engine.
-struct TransfersProvider: TimelineProvider {
+/// Reads the summary that the app shares: this device's, or a paired server's as the app last knew it. Widgets never run the
+/// torrent engine, and never connect to a server.
+struct TransfersProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> TransfersEntry { TransfersEntry(date: .now, state: .preview) }
 
-  func getSnapshot(in context: Context, completion: @escaping (TransfersEntry) -> Void) {
-    let state = SharedTransferState.snapshot(of: SharedTransferState.read()?.current(), isPreview: context.isPreview)
-    completion(TransfersEntry(date: .now, state: state))
+  func snapshot(for configuration: TransfersSourceIntent, in context: Context) async -> TransfersEntry {
+    let source = WidgetSource(configuration.source)
+    let state = SharedTransferState.snapshot(of: source.state?.current(), isPreview: context.isPreview)
+    return TransfersEntry(date: .now, state: state, place: source.place, isGone: source.isGone && !context.isPreview)
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<TransfersEntry>) -> Void) {
-    let states = SharedTransferState.read()?.timeline() ?? []
+  func timeline(for configuration: TransfersSourceIntent, in context: Context) async -> Timeline<TransfersEntry> {
+    let source = WidgetSource(configuration.source)
+    let states = source.state?.timeline() ?? []
     let state = states.first?.state
     // The app reloads timelines when transfers change; this is only for when it can't.
     let isActive = state.map { $0.appIsRunning && ($0.activeCount > 0 || $0.downloadRate >= 1) } ?? false
     let relevance = TimelineEntryRelevance(score: isActive ? 100 : 0, duration: isActive ? 10 * 60 : 0)
-    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state, relevance: relevance) }
-    completion(Timeline(entries: entries.isEmpty ? [TransfersEntry(date: .now)] : entries, policy: .after(.now + (isActive ? 10 * 60 : 30 * 60))))
+    let entries = states.map { TransfersEntry(date: $0.date, state: $0.state, relevance: relevance, place: source.place) }
+    let empty = TransfersEntry(date: .now, place: source.place, isGone: source.isGone)
+    return Timeline(entries: entries.isEmpty ? [empty] : entries, policy: .after(.now + (isActive ? 10 * 60 : 30 * 60)))
   }
 }
 
 struct TransfersWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "TransfersWidget", provider: TransfersProvider()) { entry in
+    AppIntentConfiguration(kind: "TransfersWidget", intent: TransfersSourceIntent.self, provider: TransfersProvider()) { entry in
       TransfersWidgetView(entry: entry)
+        .environment(\.widgetPlace, entry.place)
         .containerBackground(for: .widget) { WidgetGround() }
-        .widgetURL(URL(string: "swirl://open"))
+        .widgetURL(entry.place.url("swirl://open"))
     }
     .configurationDisplayName("Transfers")
     .description("Speeds, progress and quick controls for Swirl.")
@@ -46,10 +55,11 @@ struct TransfersWidget: Widget {
 /// For the Lock Screen, where there's only room for one thing.
 struct SpeedWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "SpeedWidget", provider: TransfersProvider()) { entry in
+    AppIntentConfiguration(kind: "SpeedWidget", intent: TransfersSourceIntent.self, provider: TransfersProvider()) { entry in
       AccessoryView(state: entry.state)
+        .environment(\.widgetPlace, entry.place)
         .containerBackground(.clear, for: .widget)
-        .widgetURL(URL(string: "swirl://overview"))
+        .widgetURL(entry.place.url("swirl://overview"))
     }
     .configurationDisplayName("Progress")
     .description("How far everything is, at a glance.")
@@ -86,7 +96,9 @@ struct TransfersWidgetView: View {
 
   var body: some View {
     let isInStandBy = !hasGround && shownFamily == nil && family != .accessoryRectangular
-    if let state = entry.state, isInStandBy {
+    if entry.isGone, family != .accessoryRectangular {
+      GoneServerView()
+    } else if let state = entry.state, isInStandBy {
       StandByWidget(state: state, family: family)
     } else if let state = entry.state {
       switch family {
@@ -204,10 +216,11 @@ private struct Row: View {
   let transfer: SharedTransferState.Transfer
   /// Beside the speeds there's only room for the name and one number.
   var isNarrow = false
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     HStack(spacing: 8) {
-      Link(destination: transfer.link) {
+      Link(destination: transfer.link(on: place.server?.id)) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(transfer.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
@@ -217,11 +230,12 @@ private struct Row: View {
           Line(value: transfer.progress, isPaused: transfer.isPaused, isUpload: transfer.isComplete)
         }
       }
-      if !transfer.isComplete {
+      // A device that may only look at a server gets nothing that would change it.
+      if !transfer.isComplete, place.mayControl {
         if transfer.isPaused {
-          RoundButton(title: "Resume \(transfer.name)", symbol: "play.fill", size: 28, action: ResumeTransferIntent(transferID: transfer.id))
+          RoundButton(title: "Resume \(transfer.name)", symbol: "play.fill", size: 28, action: ResumeTransferIntent(transferID: transfer.id, source: place.entity))
         } else {
-          RoundButton(title: "Pause \(transfer.name)", symbol: "pause.fill", size: 28, action: PauseTransferIntent(transferID: transfer.id))
+          RoundButton(title: "Pause \(transfer.name)", symbol: "pause.fill", size: 28, action: PauseTransferIntent(transferID: transfer.id, source: place.entity))
         }
       }
     }
@@ -241,14 +255,20 @@ private struct Row: View {
 private struct AllButtons: View {
   let state: SharedTransferState
   var size: CGFloat = 34
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     HStack(spacing: 8) {
-      RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent())
-      RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent())
-      RoundButton(
-        title: "Alternative Speeds", symbol: state.alternativeSpeeds ? "tortoise.fill" : "tortoise", size: size, isOn: state.alternativeSpeeds,
-        action: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds))
+      if place.mayControl {
+        RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent(source: place.entity))
+        RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent(source: place.entity))
+      }
+      // A server's speed limits are its settings.
+      if place.mayManage {
+        RoundButton(
+          title: "Alternative Speeds", symbol: state.alternativeSpeeds ? "tortoise.fill" : "tortoise", size: size, isOn: state.alternativeSpeeds,
+          action: SetAlternativeSpeedsIntent(value: !state.alternativeSpeeds, source: place.entity))
+      }
     }
   }
 }
@@ -260,9 +280,13 @@ struct StandByWidget: View {
   let state: SharedTransferState
   let family: WidgetFamily
   @Environment(\.isLuminanceReduced) private var isDark
+  @Environment(\.widgetPlace) private var place
 
-  /// iOS puts the app to sleep after a while. What it had reached by then stays, and a touch of the button goes on with it.
-  private var isPaused: Bool { (!state.appIsRunning && !isIdle) || (state.downloadingCount == 0 && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount > 0) }
+  /// iOS puts the app to sleep after a while. What it had reached by then stays, and a touch of the button goes on with it. A server
+  /// goes on by itself meanwhile, so what's known of it is only old, which `PlaceLine` says.
+  private var isPaused: Bool {
+    (!state.appIsRunning && !isIdle && place.server == nil) || (state.downloadingCount == 0 && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount > 0)
+  }
   private var isIdle: Bool { state.overallProgress == nil && state.downloadRate < 1 && state.uploadRate < 1 && state.pausedCount == 0 }
   private var headline: String { state.overallProgress.map { Format.percent($0) } ?? Format.rate(state.downloadRate, idle: Format.zeroRate) }
   private var remaining: String? {
@@ -272,12 +296,15 @@ struct StandByWidget: View {
   }
 
   var body: some View {
-    Group {
-      switch family {
-      case .systemSmall: small
-      case .systemMedium: medium
-      default: if family.isTall { tall } else { large }
+    VStack(alignment: .leading, spacing: 6) {
+      Group {
+        switch family {
+        case .systemSmall: small
+        case .systemMedium: medium
+        default: if family.isTall { tall } else { large }
+        }
       }
+      PlaceLine(state: state)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .foregroundStyle(Night.words)
@@ -357,7 +384,7 @@ struct StandByWidget: View {
   private func rows(_ transfers: ArraySlice<SharedTransferState.Transfer>) -> some View {
     VStack(spacing: 14) {
       ForEach(transfers) { transfer in
-        Link(destination: transfer.link) {
+        Link(destination: transfer.link(on: place.server?.id)) {
           VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
               Text(transfer.name).lineLimit(1)
@@ -426,12 +453,12 @@ struct StandByWidget: View {
   }
 
   @ViewBuilder private func button(_ size: CGFloat) -> some View {
-    if isIdle {
+    if isIdle || !place.mayControl {
       EmptyView()
     } else if isPaused {
-      RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent())
+      RoundButton(title: "Resume All", symbol: "play.fill", size: size, action: ResumeAllTransfersIntent(source: place.entity))
     } else {
-      RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent())
+      RoundButton(title: "Pause All", symbol: "pause.fill", size: size, action: PauseAllTransfersIntent(source: place.entity))
     }
   }
 }
@@ -440,6 +467,7 @@ struct StandByWidget: View {
 
 private struct SmallView: View {
   let state: SharedTransferState
+  @Environment(\.widgetPlace) private var place
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -447,10 +475,12 @@ private struct SmallView: View {
         Mark(progress: state.overallProgress, size: 44)
         Spacer(minLength: 0)
         // A video that's being downloaded isn't in the count.
-        if state.downloadingCount > 0 || state.downloadRate >= 1 || state.pausedCount == 0 {
-          RoundButton(title: "Pause All", symbol: "pause.fill", action: PauseAllTransfersIntent())
+        if !place.mayControl {
+          EmptyView()
+        } else if state.downloadingCount > 0 || state.downloadRate >= 1 || state.pausedCount == 0 {
+          RoundButton(title: "Pause All", symbol: "pause.fill", action: PauseAllTransfersIntent(source: place.entity))
         } else {
-          RoundButton(title: "Resume All", symbol: "play.fill", action: ResumeAllTransfersIntent())
+          RoundButton(title: "Resume All", symbol: "play.fill", action: ResumeAllTransfersIntent(source: place.entity))
         }
       }
       Spacer(minLength: 4)
@@ -461,8 +491,11 @@ private struct SmallView: View {
       } else {
         Speed(isUpload: false, rate: state.downloadRate)
         Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
-        Text("\(state.activeCount) active · \(state.completedCount) done").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+        if place.server == nil {
+          Text("\(state.activeCount) active · \(state.completedCount) done").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+        }
       }
+      PlaceLine(state: state).padding(.top, 2)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
   }
@@ -479,6 +512,7 @@ private struct MediumView: View {
         Spacer(minLength: 0)
         Speed(isUpload: false, rate: state.downloadRate, font: .headline)
         Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
+        PlaceLine(state: state)
       }
       .fixedSize(horizontal: true, vertical: false)
       VStack(alignment: .leading, spacing: 0) {
@@ -506,6 +540,7 @@ private struct LargeView: View {
         VStack(alignment: .leading, spacing: 2) {
           Speed(isUpload: false, rate: state.downloadRate, font: .headline)
           Speed(isUpload: true, rate: state.uploadRate, font: .subheadline)
+          PlaceLine(state: state)
         }
         Spacer(minLength: 0)
         AllButtons(state: state)
@@ -560,6 +595,7 @@ private struct ExtraLargeView: View {
         }
         Speed(isUpload: false, rate: state.downloadRate)
         Speed(isUpload: true, rate: state.uploadRate)
+        PlaceLine(state: state)
         Spacer(minLength: 0)
         AllButtons(state: state, size: 44)
       }

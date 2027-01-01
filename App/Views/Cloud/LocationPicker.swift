@@ -8,19 +8,36 @@ struct LocationMenu<Label: View>: View {
   @Binding var location: SaveLocation
   @ViewBuilder var label: Label
   @State private var choosing: CloudAccount?
+  /// Set while the place is a paired server's (ServerFolders.swift).
+  @Environment(\.serverFolders) private var serverFolders
 
   var body: some View {
     Menu {
-      Section("On This Mac") {
-        Button(FileManager.default.displayName(atPath: settings.downloadFolder.path), systemImage: "folder") { location = .folder(settings.downloadFolder) }
-        Button("Choose Folder…", systemImage: "folder.badge.questionmark") {
-          let start = if case .folder(let url) = location { url } else { settings.downloadFolder }
-          if let url = FolderAccess.choose(startingAt: start) { location = .folder(url) }
+      if let serverFolders {
+        // The server's own folders, which this Mac can't browse.
+        Section("On “\(serverFolders.name)”") {
+          Button(URL(filePath: serverFolders.suggestion).lastPathComponent, systemImage: "folder") {
+            location = .folder(URL(filePath: serverFolders.suggestion, directoryHint: .isDirectory))
+          }
+          Button("Type a Folder…", systemImage: "folder.badge.questionmark") {
+            let start = if case .folder(let url) = location { url.path } else { serverFolders.suggestion }
+            if let path = ServerFolderPrompt.ask(serverFolders, message: String(localized: "Where its files go."), start: start) {
+              location = .folder(URL(filePath: path, directoryHint: .isDirectory))
+            }
+          }
+        }
+      } else {
+        Section("On This Mac") {
+          Button(FileManager.default.displayName(atPath: settings.downloadFolder.path), systemImage: "folder") { location = .folder(settings.downloadFolder) }
+          Button("Choose Folder…", systemImage: "folder.badge.questionmark") {
+            let start = if case .folder(let url) = location { url } else { settings.downloadFolder }
+            if let url = FolderAccess.choose(startingAt: start) { location = .folder(url) }
+          }
         }
       }
-      if !cloud.accounts.isEmpty {
+      if cloud.canChooseFolders, !cloud.places.isEmpty {
         Section("In the Cloud") {
-          ForEach(cloud.accounts) { account in
+          ForEach(cloud.places) { account in
             Button { choosing = account } label: { SwiftUI.Label { Text("\(account.name)…") } icon: { account.provider.logo } }
           }
         }
@@ -28,7 +45,7 @@ struct LocationMenu<Label: View>: View {
     } label: {
       label
     }
-    .sheet(item: $choosing) { account in
+    .appSheet(item: $choosing) { account in
       CloudFolderPicker(account: account, start: location.cloud?.account == account.id ? location.cloud?.path ?? "" : "") {
         location = .cloud(CloudLocation(account: account.id, path: $0))
       }
@@ -69,10 +86,12 @@ struct DestinationPicker: View {
       if cloud.account(place.account) == nil {
         ProblemLabel(text: String(localized: "This cloud connection was removed. Choose another place."))
       } else {
-        Text("Files go straight there without being saved on this Mac, so torrents can’t be shared with others afterwards.")
+        Text("Files go straight there without being saved on this Mac. Once they’ve arrived, torrents are shared from there only with seeding from the cloud.")
           .font(.callout)
           .foregroundStyle(.secondary)
       }
+    } else if let note = cloud.folderNote {
+      Text(note).font(.callout).foregroundStyle(.secondary)
     }
   }
 
@@ -90,6 +109,10 @@ struct CloudFolderPicker: View {
   @Environment(\.dismiss) private var dismiss
   let account: CloudAccount
   let start: String
+  /// What the button says, such as "Move Here".
+  var action: LocalizedStringKey = "Save Here"
+  /// The connection to browse where it isn't one of the cloud that's shown, such as a paired server's that isn't shown.
+  var drive: (any CloudDrive)? = nil
   let choose: (String) -> Void
   @State private var folder = CloudFolder()
   @State private var isNaming = false
@@ -148,7 +171,7 @@ struct CloudFolderPicker: View {
       HStack {
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Save Here") {
+        Button(action) {
           choose(folder.path)
           dismiss()
         }
@@ -158,7 +181,6 @@ struct CloudFolderPicker: View {
       .padding(14)
     }
     .frame(width: 480, height: 420)
-    .background(Color.canvas)
     .onAppear { show(start) }
     .alert("New Folder", isPresented: $isNaming) {
       TextField("Name", text: $name)
@@ -169,7 +191,7 @@ struct CloudFolderPicker: View {
 
   private func show(_ path: String) {
     problem = nil
-    folder.show(path, on: cloud.drive(account.id))
+    folder.show(path, on: drive ?? cloud.drive(account.id))
   }
 
   private func create() {
@@ -178,7 +200,7 @@ struct CloudFolderPicker: View {
     Task {
       do {
         guard CloudPath.isValidName(name) else { throw CloudError.invalidName }
-        guard let drive = cloud.drive(account.id) else { throw CloudError.connectionRemoved }
+        guard let drive = self.drive ?? cloud.drive(account.id) else { throw CloudError.connectionRemoved }
         try await drive.createFolder(path)
         show(path)
       } catch {

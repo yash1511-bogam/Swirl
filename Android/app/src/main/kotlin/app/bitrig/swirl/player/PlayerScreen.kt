@@ -68,7 +68,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -149,6 +151,12 @@ fun PlayerScreen(player: Player?, name: String, problem: PlayProblem?, address: 
       }
     }
     if (isSmall) return@Box
+    // While the server that's shown begins to convert (ServerConversion.kt).
+    if (LocalConversion.current?.isStarting == true) {
+      Text(
+        stringResource(R.string.converting), Modifier.align(Alignment.BottomCenter).belowFold(table).padding(bottom = 140.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Color.White, style = MaterialTheme.typography.titleMedium)
+    }
     if (!isMaterial) return@Box AppleControls(
       player, state, name, problem, address, touch, hasControls || table != null, isLocked, fills, table,
       toggle = {
@@ -373,6 +381,7 @@ private fun TopBar(name: String, player: Player?, fills: Boolean, fill: () -> Un
       Text(if (isWide) name else "", Modifier.weight(1f).padding(horizontal = 8.dp), Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Row(Modifier.glass(null, filmGlass, hasShadow = false), verticalAlignment = Alignment.CenterVertically) {
         Small(R.drawable.ic_speed, stringResource(R.string.playback_speed)) { hasSpeeds = true }
+        QualityMenu { label, open -> Small(R.drawable.ic_settings, label, act = open) }
         Box {
           DropdownMenu(hasSpeeds, { hasSpeeds = false }, shape = MaterialTheme.shapes.large) {
             listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
@@ -486,7 +495,9 @@ private fun Problem(problem: PlayProblem, address: PlayAddress?, retry: () -> Un
 @Composable
 internal fun ProblemActions(problem: PlayProblem, address: PlayAddress?, retry: () -> Unit, button: @Composable (text: String, act: () -> Unit) -> Unit) {
   val context = LocalContext.current
-  if (problem.isFormat && address != null) {
+  val conversion = LocalConversion.current
+  if (problem.canConvert && conversion != null && conversion.qualities.isNotEmpty()) ConvertActions(conversion, button)
+  else if (problem.isFormat && address != null) {
     button(stringResource(R.string.play_elsewhere)) {
       if (address.url.startsWith("/")) Folders.openWith(context, File(address.url))
       else Folders.start(context, Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(address.url.toUri(), address.type ?: "video/*"), null))

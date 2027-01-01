@@ -47,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,6 +69,7 @@ import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TorrentFile
 import app.bitrig.swirl.engine.Tracker
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.WebSeed
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.player.PlayRequest
@@ -76,14 +78,20 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.Line
+import app.bitrig.swirl.ui.categories.AfterwardsCard
+import app.bitrig.swirl.ui.categories.CategoryMenuLine
+import app.bitrig.swirl.ui.categories.moveFiles
 import app.bitrig.swirl.ui.add.MenuItem
 import app.bitrig.swirl.ui.add.MenuLine
 import app.bitrig.swirl.ui.add.MenuRow
+import app.bitrig.swirl.ui.add.Note
 import app.bitrig.swirl.ui.add.captionStyle
+import app.bitrig.swirl.ui.cloud.checkTitle
 import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.Empty
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.TriStateCheckbox
 import app.bitrig.swirl.ui.parts.card
@@ -92,6 +100,7 @@ import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.parts.paper
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.settings.WaitingCard
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import app.bitrig.swirl.ui.theme.LocalStatusColors
@@ -99,8 +108,10 @@ import app.bitrig.swirl.ui.transfers.LabelChoices
 import app.bitrig.swirl.ui.transfers.MenuBack
 import app.bitrig.swirl.ui.transfers.MenuFolder
 import app.bitrig.swirl.ui.transfers.NewLabelDialog
+import app.bitrig.swirl.ui.transfers.SendingLine
 import app.bitrig.swirl.ui.transfers.Speed
 import app.bitrig.swirl.ui.transfers.SpeedLines
+import app.bitrig.swirl.ui.transfers.cloudSeedingDetails
 import app.bitrig.swirl.ui.transfers.followFinger
 import java.io.File
 import kotlin.math.max
@@ -118,10 +129,14 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
   val ids = setOf(torrent.id)
   val store = app.transfers
   var isNaming by remember { mutableStateOf(false) }
-  val pickFolder = rememberFolderPicker(app) { path -> if (path != null) store.move(ids, path) }
+  val pickFolder = rememberFolderPicker(app, server = true) { path -> if (path != null) app.moveFiles(ids, path) }
   val accent = MaterialTheme.colorScheme.primary
+  val rights = transferRights(app)
+  val lookOnly = lookOnlyWords(app, rights)
 
   PartList(24.dp) {
+    lookOnly?.let { words -> item("look only") { Note(words, Modifier.readable()) } }
+    torrent.waitReason?.let { reason -> item("why it waits") { WaitingCard(app, reason) } }
     item {
       InfoCard(stringResource(R.string.transfer)) {
         row { Fact(stringResource(R.string.size), if (torrent.hasMetadata) Format.bytes(torrent.wantedSize) else stringResource(R.string.unknown)) }
@@ -130,6 +145,15 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
         row { Fact(stringResource(R.string.uploaded), Format.bytes(torrent.uploadedTotal)) }
         row { Fact(stringResource(R.string.ratio), Format.ratio(torrent.ratio)) }
         row { Fact(stringResource(R.string.availability), Format.ratio(torrent.availability)) }
+        // The upload half of a transfer to the cloud.
+        torrent.sending?.let { sending ->
+          row {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+              Text(stringResource(R.string.upload_to_cloud), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
+              SendingLine(sending)
+            }
+          }
+        }
         if (details.wastedBytes > 0) row { Fact(stringResource(R.string.wasted), pluralStringResource(R.plurals.wasted_detail, details.hashFailures, Format.bytes(details.wastedBytes), details.hashFailures)) }
       }
     }
@@ -162,6 +186,7 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
             }
           }
         }
+        row { CategoryMenuLine(app, torrent) }
         row { SwitchLine(stringResource(R.string.sequential), torrent.isSequential) { store.setSequential(ids, it) } }
         val down = torrent.downloadLimit
         val up = torrent.uploadLimit
@@ -190,6 +215,7 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
         }
       }
     }
+    if (torrent.afterwards != null) item { AfterwardsCard(app, torrent) }
     item {
       InfoCard(stringResource(R.string.location)) {
         row {
@@ -201,7 +227,7 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
             Icon(painterResource(R.drawable.ic_open_in_new), null, Modifier.size(18.dp), accent)
           }
         }
-        if (torrent.destination == null) row { ActLine(stringResource(R.string.move_files), accent, pickFolder) }
+        if (torrent.destination == null && rights.controls) row { ActLine(stringResource(R.string.move_files), accent, pickFolder) }
         row { Fact(stringResource(R.string.sort_added), Format.moment(torrent.addedDate)) }
         torrent.completedDate?.let { row { Fact(stringResource(R.string.completed), Format.moment(it)) } }
       }
@@ -215,6 +241,8 @@ internal fun GeneralPart(app: AppModel, torrent: Torrent, details: Details) {
         val length = details.pieceLength
         if (pieces != null && length != null) row { Fact(stringResource(R.string.pieces), "${Format.number(pieces.pieceCount)} × ${Format.bytes(length)}") }
         row { Fact(stringResource(R.string.privacy), stringResource(if (torrent.isPrivate) R.string.private_word else R.string.public_word)) }
+        // What it shares, from this device and from the cloud.
+        torrent.cloudSeeding?.let { seeding -> row { Fact(stringResource(R.string.shared_with_others), cloudSeedingDetails(seeding)) } }
         details.comment?.takeIf { it.isNotEmpty() }?.let { row { Fact(stringResource(R.string.comment), it) } }
         details.createdBy?.let { row { Fact(stringResource(R.string.created_by), it) } }
         details.creationDate?.let { row { Fact(stringResource(R.string.created), Format.day(it)) } }
@@ -247,6 +275,8 @@ internal fun FilesPart(app: AppModel, torrent: Torrent, files: List<TorrentFile>
   val priorities = shown.associate { it.index to it.priority }
   val rows = FileNode.tree(shown).rowsWithout(closed)
   val above = LocalPartFrame.current.header
+  // Playing reads the file through the server, which takes that from a device that may control it.
+  val canControl = LocalMayChange.current
 
   fun set(indices: List<Int>, priority: FilePriority) {
     changed = changed + indices.associateWith { priority.raw }
@@ -271,7 +301,7 @@ internal fun FilesPart(app: AppModel, torrent: Torrent, files: List<TorrentFile>
           style = MaterialTheme.typography.bodyMedium)
         var isOpen by remember { mutableStateOf(false) }
         Box {
-          PartAct(stringResource(R.string.choose_some)) { isOpen = true }
+          PartAct(stringResource(R.string.choose_some), isEnabled = LocalMayChange.current) { isOpen = true }
           DropdownMenu(isOpen, { isOpen = false }) {
             MenuItem(R.drawable.ic_line_check_circle, stringResource(R.string.download_all)) {
               isOpen = false
@@ -293,7 +323,7 @@ internal fun FilesPart(app: AppModel, torrent: Torrent, files: List<TorrentFile>
           app, torrent, node, depth, node.indices.mapNotNull { priorities[it] }.toSet(), node.id !in closed, index < rows.lastIndex, { set(node.indices, it) }, { renaming = node.file }) {
           val file = node.file
           if (node.isFolder) closed = if (node.id in closed) closed - node.id else closed + node.id
-          else if (file != null) openFile(app, torrent, file, context)
+          else if (file != null) openFile(app, torrent, file, context, canPlay = canControl)
         }
       }
     }
@@ -321,7 +351,9 @@ private fun FileLine(
   val isWanted = states.any { it != 0 }
   val file = node.file
   val isHere = torrent.destination == null
-  val canPlay = file != null && isPlayable(file.name) && isHere
+  // Also while it's on its way to the cloud, and from there once it arrived. A server's only for a device that may control it.
+  val mayChange = LocalMayChange.current
+  val canPlay = file != null && isPlayable(file.name) && mayChange
   var hasMenu by remember { mutableStateOf(false) }
   var isRanking by remember { mutableStateOf(false) }
   val turn by animateFloatAsState(if (isOpen) 90f else 0f, Springs.light(), label = "open")
@@ -351,7 +383,8 @@ private fun FileLine(
           overflow = TextOverflow.Ellipsis)
         val parts = listOfNotNull(
           Format.bytes(node.length), Format.percent(node.progress).takeIf { isWanted && node.progress < 1 },
-          states.singleOrNull()?.let(FilePriority::of)?.takeIf { it != FilePriority.normal }?.let { stringResource(it.title) })
+          states.singleOrNull()?.let(FilePriority::of)?.takeIf { it != FilePriority.normal }?.let { stringResource(it.title) },
+          checkTitle(file?.check)?.let { stringResource(it) })
         Text(parts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
       }
       if (node.isFolder) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp).rotate(turn), MaterialTheme.colorScheme.outline)
@@ -383,9 +416,9 @@ private fun FileLine(
           Act(R.drawable.ic_visibility, stringResource(R.string.open_with)) { use { Folders.openWith(context, it) } }
           Act(R.drawable.ic_line_share, stringResource(R.string.share)) { use { Folders.share(context, listOf(it)) } }
         }
-        MenuFolder(R.drawable.ic_double_up, stringResource(R.string.priority)) { isRanking = true }
+        if (mayChange) MenuFolder(R.drawable.ic_double_up, stringResource(R.string.priority)) { isRanking = true }
         if (file != null) {
-          Act(R.drawable.ic_rename, stringResource(R.string.rename_dots), rename)
+          if (mayChange) Act(R.drawable.ic_rename, stringResource(R.string.rename_dots), rename)
           Act(if (isHere) R.drawable.ic_line_folder else R.drawable.ic_cloud, stringResource(if (isHere) R.string.show_in_files else R.string.show_in_cloud)) { app.reveal(torrent.id) }
         }
       }
@@ -405,13 +438,23 @@ internal fun PeersPart(app: AppModel, torrent: Torrent, peers: List<Peer>) {
         Text(
           peers.count { it.isSeed }.let { pluralStringResource(R.plurals.connected_seeds, it, peers.size, it) }, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium)
-        PartAct(stringResource(R.string.add_peer_dots), isEnabled = torrent.activity.isActive) { isAdding = true }
+        PartAct(stringResource(R.string.add_peer_dots), isEnabled = torrent.activity.isActive && LocalMayChange.current) { isAdding = true }
+      }
+    }
+    // Partial seeds (BEP 21) and super seeding (BEP 16): SeedingNote.kt.
+    if (hasSeedingNote(torrent, peers)) item { SeedingNote(torrent, peers, Modifier.readable().padding(horizontal = 4.dp)) }
+    // Counted by the DHT (BEP 33), only while the trackers don't count the swarm.
+    torrent.swarmEstimate?.let { estimate ->
+      item {
+        Text(
+          stringResource(R.string.dht_estimate, estimate.seeds, estimate.peers), Modifier.readable().padding(horizontal = 4.dp).padding(bottom = 8.dp),
+          MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
       }
     }
     if (peers.isEmpty()) item {
       Centered(above) { Empty(stringResource(R.string.no_peers), stringResource(if (torrent.activity.isActive) R.string.looking_for_peers else R.string.peers_when_active), icon = R.drawable.ic_line_people) }
     } else {
-      item { InfoCard { peers.forEach { peer -> row { PeerLine(peer) } } } }
+      item { InfoCard { peers.forEach { peer -> row { PeerBanBox(app, torrent.id, peer) { PeerLine(peer) } } } } }
       item {
         Text(stringResource(R.string.flags_help), Modifier.readable().padding(horizontal = 4.dp).padding(top = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = captionStyle)
       }
@@ -438,6 +481,8 @@ private fun PeerLine(peer: Peer) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(peer.place, Modifier.weight(1f, fill = false), quiet, style = captionStyle, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+      // Protocol names, the same in every language.
+      Text(if (peer.isUTP) "uTP" else "TCP", color = quiet, style = captionStyle, fontFamily = FontFamily.Monospace, maxLines = 1)
       Text(peer.flags, color = MaterialTheme.colorScheme.outline, style = captionStyle, fontFamily = FontFamily.Monospace, maxLines = 1)
       Spacer(Modifier.weight(0.01f))
       Text(Format.percent(peer.progress), color = quiet, style = captionStyle, fontFamily = FontFamily.Monospace, maxLines = 1)
@@ -447,16 +492,19 @@ private fun PeerLine(peer: Peer) {
 }
 
 @Composable
-internal fun TrackersPart(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
+internal fun TrackersPart(app: AppModel, torrent: Torrent, trackers: List<Tracker>, webSeeds: List<WebSeed> = emptyList(), webSeedsAreOff: Boolean = false) {
   val haptics = LocalHaptics.current
   var isAdding by remember { mutableStateOf(false) }
+  // The tracker whose address is being changed in every transfer.
+  var changing by remember { mutableStateOf<Tracker?>(null) }
   val above = LocalPartFrame.current.header + 32.dp
+  val rights = transferRights(app)
   PartList {
     item {
       PartTitle {
-        PartAct(stringResource(R.string.add_tracker), R.drawable.ic_add) { isAdding = true }
+        PartAct(stringResource(R.string.add_tracker), R.drawable.ic_add, rights.controls) { isAdding = true }
         Spacer(Modifier.weight(1f))
-        PartAct(stringResource(R.string.reannounce), R.drawable.ic_refresh, torrent.activity.isActive) {
+        PartAct(stringResource(R.string.reannounce), R.drawable.ic_refresh, torrent.activity.isActive && rights.controls) {
           haptics.select()
           app.transfers.reannounce(setOf(torrent.id))
         }
@@ -467,12 +515,18 @@ internal fun TrackersPart(app: AppModel, torrent: Torrent, trackers: List<Tracke
     } else item {
       Column(Modifier.readable().paper(RoundedCornerShape(20.dp))) {
         trackers.forEachIndexed { index, tracker ->
-          TrackerLine(tracker, { app.copy(tracker.url) }) { app.transfers.removeTracker(torrent.id, tracker.url) }
+          // Changing an address everywhere acts on every transfer of the device that's shown: on a server, with the right to manage it.
+          TrackerLine(
+            tracker, { app.copy(tracker.url) }, change = if (rights.manages) { { changing = tracker } } else null,
+            remove = if (rights.controls) { { app.transfers.removeTracker(torrent.id, tracker.url) } } else null)
           if (index < trackers.lastIndex) Line(38.dp)
         }
       }
     }
+    // Web servers with the torrent's files: WebSeeds.kt.
+    webSeedItems(app, torrent, webSeeds, webSeedsAreOff)
   }
+  changing?.let { tracker -> TrackerAddressDialog(app, tracker) { changing = null } }
   if (isAdding) TextDialog(
     stringResource(R.string.add_tracker), "", stringResource(R.string.add_tracker), stringResource(R.string.add), { isAdding = false }, hint = "udp://tracker.example.org:1337/announce",
     isValid = { trackerAddress.matches(it.trim()) }) {
@@ -482,9 +536,9 @@ internal fun TrackersPart(app: AppModel, torrent: Torrent, trackers: List<Tracke
   }
 }
 
-/** Touching it opens what can be done with it. */
+/** Touching it opens what can be done with it. Without `change` or `remove`, it isn't offered. */
 @Composable
-private fun TrackerLine(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
+private fun TrackerLine(tracker: Tracker, copy: () -> Unit, change: (() -> Unit)?, remove: (() -> Unit)?) {
   var hasMenu by remember { mutableStateOf(false) }
   val status = LocalStatusColors.current
   Box {
@@ -503,10 +557,11 @@ private fun TrackerLine(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) 
           Text(
             tracker.url.substringAfter("://").substringBefore('/').substringBeforeLast(':'), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = 1,
             overflow = TextOverflow.Ellipsis)
+          if (tracker.hasLogin) LoginMark()
           Text(stringResource(R.string.tier, tracker.tier + 1), color = MaterialTheme.colorScheme.outline, style = captionStyle)
         }
         Text(
-          summary(tracker), color = if (tracker.state == Tracker.State.failed) status.error else MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          summary(tracker), color = if (tracker.state == Tracker.State.failed) status.error else MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle, maxLines = 6, overflow = TextOverflow.Ellipsis)
       }
     }
     DropdownMenu(hasMenu, { hasMenu = false }) {
@@ -514,7 +569,11 @@ private fun TrackerLine(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) 
         hasMenu = false
         copy()
       }
-      MenuItem(R.drawable.ic_line_trash, stringResource(R.string.remove_tracker), isDangerous = true) {
+      if (change != null) MenuItem(R.drawable.ic_edit, stringResource(R.string.change_tracker_address_dots)) {
+        hasMenu = false
+        change()
+      }
+      if (remove != null) MenuItem(R.drawable.ic_line_trash, stringResource(R.string.remove_tracker), isDangerous = true) {
         hasMenu = false
         remove()
       }

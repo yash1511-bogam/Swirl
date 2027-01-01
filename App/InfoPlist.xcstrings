@@ -215,6 +215,109 @@
         }
       }
     },
+    "NSAppleEventsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl asks macOS to put the Mac to sleep or shut it down when everything is done, if you chose that."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl bittet macOS, den Mac in den Ruhezustand zu versetzen oder auszuschalten, wenn alles fertig ist – sofern du das gewählt hast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl pide a macOS que ponga el Mac en reposo o lo apague cuando todo haya terminado, si así lo elegiste."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl demande à macOS de suspendre ou d’éteindre le Mac une fois tout terminé, si vous l’avez choisi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर आपने चुना है, तो सब कुछ पूरा होने पर Swirl macOS से Mac को स्लीप करने या बंद करने के लिए कहता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl chiede a macOS di mettere in stop o spegnere il Mac quando tutto è finito, se l’hai scelto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択した場合、Swirlはすべてが完了したときにMacをスリープまたはシステム終了するようmacOSに依頼します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 경우, Swirl은 모든 작업이 끝나면 macOS에 Mac을 잠자기 상태로 전환하거나 종료하도록 요청합니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Swirl pede ao macOS para colocar o Mac em repouso ou desligá-lo quando tudo terminar, se você escolheu isso."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl просит macOS перевести Mac в режим сна или выключить его, когда всё будет готово, если вы это выбрали."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你选择了此项，Swirl 会在一切完成后请求 macOS 让 Mac 进入睡眠或关机。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Swirl reads the QR code of a Swirl server that you pair with. Nothing is recorded." } },
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Swirl liest den QR-Code eines Swirl-Servers, mit dem du dich koppelst. Es wird nichts aufgezeichnet." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Swirl lee el código QR del servidor de Swirl con el que te vinculas. No se graba nada." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Swirl lit le code QR du serveur Swirl que vous associez. Rien n’est enregistré." } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "Swirl उस Swirl सर्वर का QR कोड पढ़ता है जिससे आप पेयर करते हैं। कुछ भी रिकॉर्ड नहीं होता।" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Swirl legge il codice QR del server Swirl che abbini. Non viene registrato nulla." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Swirlは、ペアリングするSwirlサーバのQRコードを読み取ります。何も記録されません。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "Swirl은 페어링할 Swirl 서버의 QR 코드를 읽습니다. 아무것도 기록되지 않습니다." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "O Swirl lê o código QR do servidor Swirl que você emparelha. Nada é gravado." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Swirl считывает QR-код сервера Swirl, с которым вы создаёте пару. Ничего не записывается." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Swirl 会读取你要配对的 Swirl 服务器的二维码，不会录制任何内容。" } }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Swirl asks for Face ID before it shows anything, because you turned on its lock." } },
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Swirl fragt nach Face ID, bevor es etwas zeigt, weil du seine Sperre eingeschaltet hast." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Swirl pide Face ID antes de mostrar nada, porque activaste su bloqueo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Swirl demande Face ID avant d’afficher quoi que ce soit, car vous avez activé son verrouillage." } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "Swirl कुछ भी दिखाने से पहले Face ID माँगता है, क्योंकि आपने इसका लॉक चालू किया है।" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Swirl chiede Face ID prima di mostrare qualsiasi cosa, perché hai attivato il suo blocco." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ロックをオンにしているため、Swirlは何かを表示する前にFace IDを求めます。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "잠금을 켰기 때문에 Swirl은 무엇이든 보여 주기 전에 Face ID를 요청합니다." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "O Swirl pede o Face ID antes de mostrar qualquer coisa, porque você ativou o bloqueio dele." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Swirl запрашивает Face ID, прежде чем что-либо показать, потому что вы включили его блокировку." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "由于你开启了 Swirl 的锁定，它在显示任何内容之前会要求验证面容 ID。" } }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -284,6 +387,164 @@
             "value" : "Swirl 会在你的本地网络上发现用户并与之交换数据，以加快传输速度。"
           }
         }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl uses the name of your Wi-Fi network to decide whether transfers may run on it. Your location isn’t used for anything else."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl verwendet den Namen deines WLANs, um zu entscheiden, ob Übertragungen darin laufen dürfen. Dein Standort wird für nichts anderes verwendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl usa el nombre de tu red Wi-Fi para decidir si las transferencias pueden funcionar en ella. Tu ubicación no se usa para nada más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl utilise le nom de votre réseau Wi-Fi pour décider si les transferts peuvent s’y effectuer. Votre position n’est utilisée pour rien d’autre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl आपके वाई-फ़ाई नेटवर्क के नाम से तय करता है कि उस पर ट्रांसफ़र चल सकते हैं या नहीं। आपकी लोकेशन का किसी और काम में उपयोग नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl usa il nome della tua rete Wi-Fi per decidere se i trasferimenti possono avvenire su di essa. La tua posizione non viene usata per nient’altro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirlは、Wi-Fiネットワークの名前を使って、そのネットワークで転送を行ってよいかを判断します。位置情報がほかの目的に使われることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl은 Wi-Fi 네트워크 이름을 사용해 그 네트워크에서 전송을 실행해도 되는지 판단합니다. 위치 정보는 다른 용도로 사용되지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Swirl usa o nome da sua rede Wi-Fi para decidir se as transferências podem acontecer nela. Sua localização não é usada para mais nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl использует название вашей сети Wi-Fi, чтобы решить, можно ли в ней выполнять передачи. Ваше местоположение больше ни для чего не используется."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl 会根据你的 Wi-Fi 网络名称判断是否可以在该网络上进行传输。你的位置不会用于其他任何用途。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl uses the name of your Wi-Fi network to decide whether transfers may run on it. Your location isn’t used for anything else."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl verwendet den Namen deines WLANs, um zu entscheiden, ob Übertragungen darin laufen dürfen. Dein Standort wird für nichts anderes verwendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl usa el nombre de tu red Wi-Fi para decidir si las transferencias pueden funcionar en ella. Tu ubicación no se usa para nada más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl utilise le nom de votre réseau Wi-Fi pour décider si les transferts peuvent s’y effectuer. Votre position n’est utilisée pour rien d’autre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl आपके वाई-फ़ाई नेटवर्क के नाम से तय करता है कि उस पर ट्रांसफ़र चल सकते हैं या नहीं। आपकी लोकेशन का किसी और काम में उपयोग नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl usa il nome della tua rete Wi-Fi per decidere se i trasferimenti possono avvenire su di essa. La tua posizione non viene usata per nient’altro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirlは、Wi-Fiネットワークの名前を使って、そのネットワークで転送を行ってよいかを判断します。位置情報がほかの目的に使われることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl은 Wi-Fi 네트워크 이름을 사용해 그 네트워크에서 전송을 실행해도 되는지 판단합니다. 위치 정보는 다른 용도로 사용되지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Swirl usa o nome da sua rede Wi-Fi para decidir se as transferências podem acontecer nela. Sua localização não é usada para mais nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl использует название вашей сети Wi-Fi, чтобы решить, можно ли в ней выполнять передачи. Ваше местоположение больше ни для чего не используется."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swirl 会根据你的 Wi-Fi 网络名称判断是否可以在该网络上进行传输。你的位置不会用于其他任何用途。"
+          }
+        }
+      }
+    },
+    "Video or Audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Video or Audio" } },
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Video oder Audio" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Vídeo o audio" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vidéo ou audio" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "वीडियो या ऑडियो" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Video o audio" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ビデオまたはオーディオ" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "비디오 또는 오디오" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Vídeo ou áudio" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Видео или аудио" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "视频或音频" } }
       }
     }
   },

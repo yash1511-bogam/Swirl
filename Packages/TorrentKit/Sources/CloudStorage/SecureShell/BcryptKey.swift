@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import Crypto
 #else
 import CryptoKit
@@ -9,7 +9,8 @@ import Foundation
 /// Blowfish, so guessing takes long.
 enum BcryptKey {
   static func derive(passphrase: Data, salt: Data, rounds: Int, count: Int) -> Data {
-    let password = Data(SHA512.hash(data: passphrase))
+    var password = Data(SHA512.hash(data: passphrase))
+    defer { password.wipe() }
     let stride = (count + 31) / 32
     var key = Data(count: count)
     for block in 1...stride {
@@ -17,6 +18,7 @@ enum BcryptKey {
       var output = hash(password, salted), sum = output
       for _ in 1..<max(rounds, 1) {
         salted = Data(SHA512.hash(data: output))
+        output.wipe()
         output = hash(password, salted)
         for index in sum.indices { sum[index] ^= output[index] }
       }
@@ -25,30 +27,41 @@ enum BcryptKey {
         let position = index * stride + block - 1
         if position < count { key[position] = sum[index] }
       }
+      salted.wipe()
+      output.wipe()
+      sum.wipe()
     }
     return key
   }
 
   private static func hash(_ password: Data, _ salt: Data) -> Data {
     var cipher = Blowfish()
+    defer { cipher.wipe() }
     cipher.expand(key: password, salt: salt)
     for _ in 0..<64 {
       cipher.expand(key: salt)
       cipher.expand(key: password)
     }
     var words = Blowfish.words(Data("OxychromaticBlowfishSwatDynamite".utf8))
+    defer { words.withUnsafeMutableBytes { Secrets.wipe($0) } }
     for _ in 0..<64 {
       for pair in stride(from: 0, to: 8, by: 2) { (words[pair], words[pair + 1]) = cipher.encrypt(words[pair], words[pair + 1]) }
     }
-    return words.reduce(into: Data()) { data, word in withUnsafeBytes(of: word.littleEndian) { data.append(contentsOf: $0) } }
+    var result = Data(capacity: 32)
+    for word in words { withUnsafeBytes(of: word.littleEndian) { result.append(contentsOf: $0) } }
+    return result
   }
 }
 
-private struct Blowfish {
+/// Blowfish, whose tables bcrypt changes with the passphrase. Not private, so its test values can be checked.
+struct Blowfish {
   private var state: [UInt32]
 
   /// Starts with the digits of pi: 18 words for the rounds, then four tables of 256.
   init() { state = Self.pi }
+
+  /// The tables depend on the passphrase, so they don't stay in memory.
+  mutating func wipe() { state.withUnsafeMutableBytes { Secrets.wipe($0) } }
 
   static func words(_ data: Data) -> [UInt32] {
     stride(from: 0, to: data.count, by: 4).map { start in data[start..<start + 4].reduce(0) { $0 << 8 | UInt32($1) } }

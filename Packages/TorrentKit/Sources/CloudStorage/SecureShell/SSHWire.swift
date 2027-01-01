@@ -1,16 +1,24 @@
 import Foundation
 
-/// Reads the pieces an SSH message is made of (RFC 4251).
+/// Reads the pieces an SSH message is made of (RFC 4251). It keeps the message as it came and a place in it, so reading
+/// copies only the pieces that are taken.
 struct SSHReader {
-  private(set) var rest: Data
-  init(_ data: Data) { rest = Data(data) }
+  private let data: Data
+  private var offset: Int
 
-  var isAtEnd: Bool { rest.isEmpty }
+  init(_ data: Data) {
+    self.data = data
+    offset = data.startIndex
+  }
+
+  /// Everything that's left.
+  var rest: Data { Data(data[offset...]) }
+  var isAtEnd: Bool { offset >= data.endIndex }
 
   mutating func take(_ count: Int) throws -> Data {
-    guard count >= 0, rest.count >= count else { throw CloudError.offline }
-    defer { rest = Data(rest.dropFirst(count)) }
-    return Data(rest.prefix(count))
+    guard count >= 0, data.endIndex - offset >= count else { throw CloudError.offline }
+    defer { offset += count }
+    return Data(data[offset..<offset + count])
   }
   mutating func byte() throws -> UInt8 { try take(1)[0] }
   mutating func integer() throws -> UInt32 { try take(4).reduce(0) { $0 << 8 | UInt32($1) } }
@@ -22,7 +30,12 @@ struct SSHReader {
 /// Writes them.
 struct SSHWriter {
   var data = Data()
-  init(_ message: UInt8? = nil) { if let message { data.append(message) } }
+  /// - Parameter capacity: How much it will hold. A message with a secret in it gets enough, so the secret isn't copied
+  ///   while the buffer grows.
+  init(_ message: UInt8? = nil, capacity: Int = 0) {
+    if capacity > 0 { data.reserveCapacity(capacity) }
+    if let message { data.append(message) }
+  }
 
   mutating func byte(_ value: UInt8) { data.append(value) }
   mutating func flag(_ value: Bool) { data.append(value ? 1 : 0) }
@@ -33,11 +46,18 @@ struct SSHWriter {
   }
   mutating func string(_ value: String) { string(Data(value.utf8)) }
   mutating func names(_ values: [String]) { string(values.joined(separator: ",")) }
-  /// A positive number, without zeros in front but with one if it would look negative.
-  mutating func number(_ value: Data) {
-    let digits = Data(value.drop { $0 == 0 })
-    string(digits.first.map { $0 >= 0x80 } == true ? Data([0]) + digits : digits)
+  /// A positive number, without zeros in front but with one if it would look negative. It's written straight from `value`,
+  /// which can be a secret's own bytes.
+  mutating func number(_ value: some DataProtocol) {
+    let digits = value.drop { $0 == 0 }
+    let isNegative = digits.first.map { $0 >= 0x80 } == true
+    integer(UInt32(digits.count + (isNegative ? 1 : 0)))
+    if isNegative { data.append(0) }
+    data.append(contentsOf: digits)
   }
+
+  /// Overwrites what it holds, for messages with a secret in them.
+  mutating func wipe() { data.wipe() }
 }
 
 /// The few parts of DER that keys need.

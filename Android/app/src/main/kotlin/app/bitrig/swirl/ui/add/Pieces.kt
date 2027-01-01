@@ -95,6 +95,8 @@ import app.bitrig.swirl.ui.parts.HeaderButtons
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
+import app.bitrig.swirl.ui.parts.LocalMayChange
+import app.bitrig.swirl.ui.parts.Row as SwirlRow
 import app.bitrig.swirl.ui.parts.accentFill
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.floats
@@ -139,7 +141,8 @@ internal fun roomAround(padding: PaddingValues, top: Dp = padding.calculateTopPa
 
 /** Pulling down looks for what's new. The list makes room for the spinner instead of having it on top. */
 @Composable
-internal fun Refreshable(isRefreshing: Boolean, refresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Refreshable(isRefreshing: Boolean, refresh: () -> Unit, modifier: Modifier = Modifier, isEnabled: Boolean = true, content: @Composable () -> Unit) {
+  if (!isEnabled) return Box(modifier) { content() }
   val pull = rememberPullToRefreshState()
   val isPulled by remember(pull) { derivedStateOf { pull.distanceFraction > 0f } }
   PullToRefreshBox(
@@ -292,7 +295,8 @@ internal fun MenuRow(
     }
   }
   Box(modifier) {
-    val row = Modifier.fillMaxWidth().clickable(isEnabled, role = Role.DropdownList) { isOpen = true }.heightIn(min = 54.dp).alpha(if (isEnabled) 1f else 0.45f).padding(horizontal = sides, vertical = 8.dp)
+    val mayChange = isEnabled && LocalMayChange.current
+    val row = Modifier.fillMaxWidth().clickable(mayChange, role = Role.DropdownList) { isOpen = true }.heightIn(min = 54.dp).alpha(if (mayChange) 1f else 0.45f).padding(horizontal = sides, vertical = 8.dp)
     if (hasLargeText) Column(row, Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
       Text(title, style = MaterialTheme.typography.bodyLarge)
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = shown)
@@ -307,7 +311,7 @@ internal fun MenuRow(
 /** Something to do, as a row of a form. */
 @Composable
 internal fun ActRow(title: String, @DrawableRes icon: Int, act: () -> Unit) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-  app.bitrig.swirl.ui.parts.Row(title, Modifier.clickable(role = Role.Button, onClick = act), icon = icon)
+  SwirlRow(title, Modifier.clickable(role = Role.Button, onClick = act), icon = icon)
 }
 
 /** Takes what was copied. */

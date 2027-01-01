@@ -1,0 +1,278 @@
+# Every night the engine's long run goes for hours: adding, removing, pausing, restarts, network changes and peers that come
+# and go, chosen at random from that night's seed, and it fails if memory, open files or threads grow. Each night's
+# summary joins those of the six before it, which the job's summary shows as a table, so that a failure that happens only
+# sometimes stands out. The same night runs on Linux too, with the engine for Swirl Server and a history of its own. Once a
+# week, a runner of its own goes on for three days, if one is registered. It only reads the repository and publishes nothing;
+# the crashes on purpose and the broken surroundings run with every other test run.
+name: Reliability
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+    # Friday night into Monday, for the three days.
+    - cron: "0 20 * * 5"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds of the long run
+        default: "14400"
+      seed:
+        description: The seed of a night to repeat, or empty for a new one
+        default: ""
+
+permissions:
+  contents: read
+  # Only to read last night's history.
+  actions: read
+
+# A night that runs long isn't cut short by the next one.
+concurrency:
+  group: reliability-${{ github.event.schedule == '0 20 * * 5' && 'days' || 'night' }}
+  cancel-in-progress: false
+
+jobs:
+  night:
+    name: Long run (hours)
+    if: github.event.schedule != '0 20 * * 5'
+    runs-on: xcode-27
+    timeout-minutes: 330
+    env:
+      SECONDS_TO_RUN: ${{ inputs.seconds || '14400' }}
+      SEED: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Run
+        working-directory: Packages/TorrentKit
+        run: |
+          seed="${SEED:-$(date -u +%Y%m%d)}"
+          case "$seed" in *[!0-9]*) echo "The seed is a number" >&2; exit 1 ;; esac
+          case "$SECONDS_TO_RUN" in *[!0-9]*) echo "Seconds are a number" >&2; exit 1 ;; esac
+          echo "Seed $seed, $SECONDS_TO_RUN seconds"
+          mkdir -p ../../build/reliability
+          TEST_RUNNER_SWIRL_LONG_RUN="$SECONDS_TO_RUN" TEST_RUNNER_SWIRL_LONG_RUN_SEED="$seed" \
+          TEST_RUNNER_SWIRL_LONG_RUN_REPORT="$PWD/../../build/reliability/long-run.json" \
+            xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+              -only-testing:TorrentEngineTests/LongRunTests -derivedDataPath ../../build/reliability/derived LM_SKIP_METADATA_EXTRACTION=YES
+
+      - name: Add tonight to the week's history
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p build/reliability/history
+          previous=$(gh run list --repo "$REPOSITORY" --workflow reliability.yml --status completed --limit 10 --json databaseId,event \
+            --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].databaseId // empty' || true)
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --repo "$REPOSITORY" --name reliability-history --dir build/reliability/history || echo "No history from before"
+          fi
+          python3 Scripts/long-run-history.py build/reliability "The last nights"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reliability-history
+          path: |
+            build/reliability/history/history.jsonl
+            build/reliability/history/history.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-run
+          path: build/reliability/long-run.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # The process's real memory against the memory budget: ten transfers at once that move data from a seed to a
+  # destination like the cloud, for every piece size from 16 KB to 256 MB, with the memory the system counts read twenty
+  # times a second. It moves about 10 GB of zeros, which take no room on the disk, so it runs here and not with every test
+  # run. Each piece size adds a line to the summary.
+  memory:
+    name: Memory against the budget
+    if: github.event.schedule != '0 20 * * 5'
+    runs-on: xcode-27
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Run
+        working-directory: Packages/TorrentKit
+        run: |
+          mkdir -p ../../build/memory
+          TEST_RUNNER_SWIRL_MEMORY_RUN=1 TEST_RUNNER_SWIRL_MEMORY_RUN_REPORT="$PWD/../../build/memory/memory-run.jsonl" \
+            xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+              -only-testing:TorrentEngineTests/MemoryRunTests -derivedDataPath ../../build/memory/derived LM_SKIP_METADATA_EXTRACTION=YES
+
+      - name: Summary
+        if: always()
+        run: |
+          python3 - build/memory/memory-run.jsonl >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          print("| Piece size | Transfers | Moved | Seconds | Memory before | Most | Allowed | Budget counted |")
+          print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+          try:
+              lines = open(sys.argv[1]).read().splitlines()
+          except OSError:
+              lines = []
+          mb = lambda value: f"{value / 1048576:.0f} MB"
+          for line in lines:
+              run = json.loads(line)
+              size = run["pieceLength"]
+              shown = f"{size // 1048576} MB" if size >= 1048576 else f"{size // 1024} KB"
+              print(f"| {shown} | {run['transfers']} | {mb(run['bytes'])} | {run['seconds']:.0f} | {mb(run['baseline'])} | {mb(run['peak'])} "
+                    f"| {mb(run['allowed'])} | {mb(run['budgetPeak'])} of {mb(run['budget'])} |")
+          EOF
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: memory-run
+          path: build/memory/memory-run.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Holepunching from start to end: three sessions on a line that runs in real time, where the third passes one on to
+  # the other by peer exchange after about half a minute, and a connection waits nine seconds for an answer that never comes.
+  # It goes by the protocol's own clocks for a minute or two, so it runs here and not with every test run.
+  real-time:
+    name: Holepunching in real time
+    if: github.event.schedule != '0 20 * * 5'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Run
+        working-directory: Packages/TorrentKit
+        run: |
+          TEST_RUNNER_SWIRL_REAL_TIME=1 xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+            -only-testing:TorrentEngineTests/HolepunchJourneyTests -derivedDataPath ../../build/real-time/derived LM_SKIP_METADATA_EXTRACTION=YES
+
+  # The same night with the engine for Linux (Swirl Server), in check.yml's toolchain image on one of GitHub's Linux
+  # machines, with a week's history of its own. Linux counts memory, threads and open files in /proc (ProcessResources).
+  linux:
+    name: Long run on Linux (hours)
+    if: github.event.schedule != '0 20 * * 5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      SECONDS_TO_RUN: ${{ inputs.seconds || '14400' }}
+      SEED: ${{ inputs.seed }}
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchain's image with OpenSSL's headers, which remote control's TLS on Linux needs (Linux/COpenSSL), as check.yml
+      # installs them. The runs below use it as this machine's user, who can't install anything.
+      - name: Add OpenSSL's headers to the toolchain
+        run: |
+          printf 'FROM %s\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libssl-dev && rm -rf /var/lib/apt/lists/*\n' \
+            "$SWIFT_IMAGE" | docker build --tag swirl-toolchain:local -
+
+      # The workspace has the same path inside the container, so the report lands where the next steps look.
+      - name: Build the engine's tests
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD/Packages/TorrentKit" \
+            swirl-toolchain:local swift build --build-tests
+
+      - name: Run
+        run: |
+          seed="${SEED:-$(date -u +%Y%m%d)}"
+          case "$seed" in *[!0-9]*) echo "The seed is a number" >&2; exit 1 ;; esac
+          case "$SECONDS_TO_RUN" in *[!0-9]*) echo "Seconds are a number" >&2; exit 1 ;; esac
+          echo "Seed $seed, $SECONDS_TO_RUN seconds"
+          mkdir -p build/reliability-linux
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD/Packages/TorrentKit" \
+            --env SWIRL_LONG_RUN="$SECONDS_TO_RUN" --env SWIRL_LONG_RUN_SEED="$seed" \
+            --env SWIRL_LONG_RUN_REPORT="$PWD/build/reliability-linux/long-run.json" \
+            swirl-toolchain:local swift test --skip-build --filter LongRunTests
+
+      - name: Add tonight to the week's history
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p build/reliability-linux/history
+          previous=$(gh run list --repo "$REPOSITORY" --workflow reliability.yml --status completed --limit 10 --json databaseId,event \
+            --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].databaseId // empty' || true)
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --repo "$REPOSITORY" --name reliability-history-linux --dir build/reliability-linux/history \
+              || echo "No history from before"
+          fi
+          python3 Scripts/long-run-history.py build/reliability-linux "The last nights on Linux"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reliability-history-linux
+          path: |
+            build/reliability-linux/history/history.jsonl
+            build/reliability-linux/history/history.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-run-linux
+          path: build/reliability-linux/long-run.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  days:
+    name: Long run (three days)
+    # Only where a machine of its own is registered for it (repository variable SWIRL_LONG_RUNNER), because a hosted one
+    # stops after hours.
+    if: github.event.schedule == '0 20 * * 5' && vars.SWIRL_LONG_RUNNER == 'yes'
+    runs-on: [self-hosted, macOS, swirl-long-run]
+    timeout-minutes: 4500
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run for three days
+        working-directory: Packages/TorrentKit
+        run: |
+          seed="$(date -u +%Y%m%d)"
+          mkdir -p ../../build/reliability
+          TEST_RUNNER_SWIRL_LONG_RUN=259200 TEST_RUNNER_SWIRL_LONG_RUN_SEED="$seed" \
+          TEST_RUNNER_SWIRL_LONG_RUN_REPORT="$PWD/../../build/reliability/long-run.json" \
+            xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+              -only-testing:TorrentEngineTests/LongRunTests -derivedDataPath ../../build/reliability/derived LM_SKIP_METADATA_EXTRACTION=YES
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-run-days
+          path: build/reliability/long-run.json
+          if-no-files-found: ignore
+          retention-days: 90

@@ -13,47 +13,73 @@ struct TransferMenu: View {
 
   var body: some View {
     let isInCloud = store.isInCloud(ids)
+    // A server's transfers that this device may only look at get no buttons that change them.
+    let canControl = store.canControlShown
     if !isOnDetailPage {
-      ControlGroup {
-        if chosen.contains(where: \.canResume) {
-          Button("Resume", systemImage: "play.fill") { store.resume(ids) }
-        } else {
-          Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
+      if canControl {
+        ControlGroup {
+          if chosen.contains(where: \.canResume) {
+            Button("Resume", systemImage: "play.fill") { store.resume(ids) }
+          } else {
+            Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
+          }
+          Button("Force Start", systemImage: "forward.end.fill") { store.forceStart(ids) }
+          Button("Stop", systemImage: "stop.fill") { store.stop(ids) }
         }
-        Button("Force Start", systemImage: "forward.end.fill") { store.forceStart(ids) }
-        Button("Stop", systemImage: "stop.fill") { store.stop(ids) }
       }
       if ids.count == 1, let id = ids.first {
         Button("Select", systemImage: "checkmark.circle") { app.navigator.startSelecting(with: id) }
       }
-    } else {
+    } else if canControl {
       Button("Force Start", systemImage: "forward.end.fill") { store.forceStart(ids) }
       Button("Stop", systemImage: "stop.fill") { store.stop(ids) }
     }
 
-    Section { OrganizationItems(ids: ids) }
+    if canControl {
+      Section { OrganizationItems(ids: ids) }
 
-    Section {
-      if ids.count == 1, let torrent = chosen.first {
-        if torrent.hasMetadata, !isInCloud { Button("Play", systemImage: "play.rectangle") { app.play(torrent.id) } }
-        Button("Rename…", systemImage: "pencil") { store.renameTarget = torrent }
+      Section {
+        if ids.count == 1, let torrent = chosen.first {
+          // Also while it's on its way to the cloud, and from there once it arrived. A server's files play through the connection.
+          if torrent.hasMetadata { Button("Play", systemImage: "play.rectangle") { app.play(torrent.id) } }
+          Button("Rename…", systemImage: "pencil") { store.renameTarget = torrent }
+        }
+        if !isInCloud {
+          Button("Verify Local Data", systemImage: "checkmark.arrow.trianglehead.counterclockwise") { store.recheck(ids) }
+        } else {
+          Button("Check Files in the Cloud", systemImage: "checkmark.icloud") { store.recheck(ids) }
+        }
+        CheckButtons(ids: Array(ids))
+        SuperSeedingToggle(ids: ids)
+        Button("Ask Trackers for More Peers", systemImage: "antenna.radiowaves.left.and.right") { store.reannounce(ids) }
+        if !isInCloud { Button("Move Files To…", systemImage: "folder.badge.gearshape") { store.chooseDestination(for: ids) } }
       }
-      if !isInCloud { Button("Verify Local Data", systemImage: "checkmark.arrow.trianglehead.counterclockwise") { store.recheck(ids) } }
-      Button("Ask Trackers for More Peers", systemImage: "antenna.radiowaves.left.and.right") { store.reannounce(ids) }
-      if !isInCloud { Button("Move Files To…", systemImage: "folder.badge.gearshape") { store.chooseDestination(for: ids) } }
     }
 
     Section {
       Button("Copy Magnet Link", systemImage: "link") { copyLinks() }
       Button("Share…", systemImage: "square.and.arrow.up") { share() }
-      Button(isInCloud ? "Show in Cloud Storage" : "Show in Files", systemImage: isInCloud ? "externaldrive.badge.icloud" : "folder") {
-        store.revealInFinder(ids)
+      if let remote = store.remote {
+        // Its files are on the server, where this device's Files app can't show them.
+        Button("Files Are on “\(remote.name)”", systemImage: "server.rack") {}
+          .disabled(true)
+      } else {
+        Button(isInCloud ? "Show in Cloud Storage" : "Show in Files", systemImage: isInCloud ? "externaldrive.badge.icloud" : "folder") {
+          store.revealInFinder(ids)
+        }
       }
+      // To another of the person's Swirls: ServerScreens.swift.
+      SendToMenu(ids: Array(ids))
     }
 
-    Section {
-      Button("Remove…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
-      Button("Remove and Delete Data…", systemImage: "trash.fill", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
+    if canControl {
+      Section {
+        Button("Remove…", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
+        // Deleting a server's data needs the right to manage it.
+        if store.canDeleteShownData {
+          Button("Remove and Delete Data…", systemImage: "trash.fill", role: .destructive) { store.requestRemoval(ids, deleteData: true) }
+        }
+      }
     }
   }
 
@@ -111,6 +137,9 @@ struct OrganizationItems: View {
       Divider()
       Button("New Label…", systemImage: "plus") { store.labelEditorTarget = ids }
     }
+    CategoryMenu(ids: ids)
+    // Category, labels, priority, limits, goals and folder together, with a preview, progress and Undo: EditTransfers.swift.
+    Button("Edit Transfers…", systemImage: "slider.horizontal.3") { store.categorySheet = .change(ids) }
     Menu("Queue", systemImage: "list.number") {
       Button("Move to Top", systemImage: "arrow.up.to.line") { store.moveInQueue(ids, to: 0) }
       Button("Move to Bottom", systemImage: "arrow.down.to.line") { store.moveInQueue(ids, to: Int.max) }

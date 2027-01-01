@@ -23,10 +23,19 @@ struct CloudView: View {
             rows(cloud.accounts) { ConnectionRow(account: $0) }
           }
         }
-        section("Add Storage") {
-          rows(CloudProvider.allCases) { ProviderRow(provider: $0) }
+        if let server = cloud.server, !server.canChangeConnections {
+          ServerOnlyNote(
+            text: String(localized: "Connections of “\(server.link.name)”. This Mac may only look at them: adding and changing them needs the right to manage on the server."))
+        } else {
+          section("Add Storage") {
+            rows(CloudProvider.allCases) { ProviderRow(provider: $0) }
+          }
         }
-        Label("Your keys are saved on this Mac only, protected by post-quantum encryption and its Secure Enclave.", systemImage: "lock.shield")
+        CloudWorkNote()
+        // A server's connections are the server's: it keeps their keys, which never come back.
+        Label(
+          cloud.server.map { String(localized: "“\($0.link.name)” keeps the keys of its connections in its own encrypted store. They go there over the encrypted connection, and never come back.") }
+            ?? String(localized: "Your keys are saved on this Mac only, protected by post-quantum encryption and its Secure Enclave."), systemImage: "lock.shield")
           .font(.callout)
           .foregroundStyle(.secondary)
           .padding(.horizontal, 10)
@@ -161,20 +170,38 @@ private struct ConnectionRow: View {
   let account: CloudAccount
 
   var body: some View {
-    let active = store.unfinished(in: account.id).count + (store.media?.unfinished(in: account.id).count ?? 0)
-    ExpandingRow(id: account.id.uuidString, provider: account.provider, action: Text("Edit \(account.name)")) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(account.name).fontWeight(.medium)
-        Text(active > 0 ? String(localized: "\(active) downloads on their way") : account.detail)
-          .font(.callout)
-          .foregroundStyle(.secondary)
+    if let retired = account.retired {
+      // Nothing opens: it says why, and can only be removed.
+      HStack(spacing: 12) {
+        HStack(spacing: 14) {
+          CloudIcon(provider: account.provider)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(account.name).fontWeight(.medium).lineLimit(1)
+            Text(retired.problem).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        ConnectionMenu(account: account)
       }
-      .lineLimit(1)
-    } accessory: {
-      Button("Browse") { store.sidebarSelection = .cloudAccount(account.id) }.buttonStyle(.bordered)
-      ConnectionMenu(account: account)
-    } content: {
-      ConnectionForm(changing: account) { _ in cloud.openForms.remove(account.id.uuidString) }
+      .padding(.vertical, 12)
+      .padding(.horizontal, 12)
+    } else {
+      let active = store.unfinished(in: account.id).count + (store.media?.unfinished(in: account.id).count ?? 0)
+      ExpandingRow(id: account.id.uuidString, provider: account.provider, action: Text("Edit \(account.name)")) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(account.name).fontWeight(.medium)
+          Text(active > 0 ? String(localized: "\(active) downloads on their way") : account.detail)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+      } accessory: {
+        Button("Browse") { store.sidebarSelection = .cloudAccount(account.id) }.buttonStyle(.bordered)
+        ConnectionMenu(account: account)
+      } content: {
+        ConnectionForm(changing: account) { _ in cloud.openForms.remove(account.id.uuidString) }
+      }
     }
   }
 }
@@ -182,6 +209,7 @@ private struct ConnectionRow: View {
 extension CloudAccount {
   /// Which part of the service it is, without anything secret.
   var detail: String {
+    if let retired { return retired.name }
     let place = [CloudField.bucket, .host].map { self[$0] }.first { !$0.isEmpty }
     return [name == provider.title ? nil : provider.title, place].compactMap { $0 }.joined(separator: " · ")
   }
@@ -199,9 +227,19 @@ struct ConnectionMenu: View {
   var body: some View {
     let active = store.unfinished(in: account.id).count + (store.media?.unfinished(in: account.id).count ?? 0)
     Menu("More", systemImage: "ellipsis.circle") {
-      Button("Edit Connection…", systemImage: "pencil") { store.editConnection(account.id) }
-      Divider()
-      Button("Remove Connection…", systemImage: "trash", role: .destructive) { isRemoving = true }
+      // One of a service Swirl no longer works with can only be removed.
+      if account.retired == nil { Button("Edit Connection…", systemImage: "pencil") { store.editConnection(account.id) } }
+      if cloud.unfinished.canTidy(account.id) {
+        Button("Unfinished Uploads…", systemImage: "icloud.and.arrow.up") {
+          store.sidebarSelection = .cloudAccount(account.id)
+          cloud.unfinished.review(account.id)
+        }
+      }
+      // On a server, only with the right to manage it.
+      if cloud.server?.canChangeConnections ?? true {
+        Divider()
+        Button("Remove Connection…", systemImage: "trash", role: .destructive) { isRemoving = true }
+      }
     }
     .labelStyle(.iconOnly)
     .menuStyle(.borderlessButton)
@@ -213,6 +251,9 @@ struct ConnectionMenu: View {
     } message: {
       if active > 0 {
         Text("\(active) downloads are still being saved there. They’ll stop, and unfinished files can’t be continued. Finished files stay in your storage.")
+      } else if let server = cloud.server {
+        // A shown server's connection, whose keys are there.
+        Text("Its keys are deleted from “\(server.link.name)”. Your files stay in your storage.")
       } else {
         Text("Its keys are deleted from this Mac. Your files stay in your storage.")
       }

@@ -93,6 +93,7 @@ import app.bitrig.swirl.glass.rememberBackdrop
 import app.bitrig.swirl.store.Tab
 import app.bitrig.swirl.store.Transfers
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.categories.BatchNews
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.PageContent
 import app.bitrig.swirl.ui.SheetContent
@@ -149,19 +150,23 @@ fun Shell(app: AppModel) {
     // Many providers don't know the type of torrent files, so anything can be picked.
     pickTorrent.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*"))
   }
-  // Open pages and the sections keep everything they have when the look is changed, which is done on one of them.
-  val open = remember(app) { OpenPages(app) }
-  val tabs = remember(app) { movableContentOf { around: Around -> TabPages(app, around) } }
-  val stack = remember(app) {
-    movableContentOf { pages: List<String>, elsewhere: String?, top: Dp, below: @Composable () -> Unit ->
-      PageStack(pages, elsewhere, app::back, below = below) { page -> Box(Modifier.fillMaxSize().background(canvas).padding(top = if (page.startsWith(TRANSFER)) 0.dp else top)) { open[page](false) } }
-    }
-  }
   val isFoldable = isFoldable
   BoxWithConstraints(Modifier.fillMaxSize().background(canvas)) {
     // Android's own design has a rail on a tablet, or a sidebar. Everything else is where it is in Swirl's own look.
     val isTablet = isMaterial && !isFoldable && maxWidth >= 600.dp && maxHeight >= 500.dp
-    if (isTablet) MaterialTablet(app, stack, tabs, maxWidth, pick) else FullShell(app, stack, tabs, open, maxWidth, maxHeight, pick)
+    // Open pages and the sections keep everything they have when the device is folded, or the look is changed on a phone. The two
+    // looks of a tablet are laid out too differently for that: pages that moved from one to the other while others were still
+    // opening or closing ended the app, so each has its own.
+    key(isTablet) {
+      val open = remember(app) { OpenPages(app) }
+      val tabs = remember(app) { movableContentOf { around: Around -> TabPages(app, around) } }
+      val stack = remember(app) {
+        movableContentOf { pages: List<String>, elsewhere: String?, top: Dp, below: @Composable () -> Unit ->
+          PageStack(pages, elsewhere, app::back, below = below) { page -> Box(Modifier.fillMaxSize().background(canvas).padding(top = if (page.startsWith(TRANSFER)) 0.dp else top)) { open[page](false) } }
+        }
+      }
+      if (isTablet) MaterialTablet(app, stack, tabs, maxWidth, pick) else FullShell(app, stack, tabs, open, maxWidth, maxHeight, pick)
+    }
     Dialogs(app)
   }
 }
@@ -229,6 +234,7 @@ private fun TabletSections(app: AppModel, tabs: TabContent, pick: () -> Unit) {
     }
     val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
     Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp)) { SnackbarHost(snackbar) { Words(it) } }
+    BatchNews(app, Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = if (isTyping) 0.dp else end + if (floating > 0.dp) rowHeight else 0.dp))
     // The page is as wide as is good to read, and the row begins where the page does.
     val room = (maxWidth - pageMargin * 2).coerceAtMost(readableWidth)
     if (!isTyping) Box(Modifier.align(Alignment.BottomCenter).then(sides).padding(bottom = end).width(room)) {
@@ -354,7 +360,7 @@ private fun FullSections(
   // On an iPhone it's only where something can be added, and not where the page itself is about that.
   val hasAddButton = pages.isEmpty() && !isShared && when (app.tab) {
     Tab.transfers -> state.torrents.isNotEmpty() && !app.isSelecting && !mode.isReordering
-    Tab.media -> composer.links.isEmpty()
+    Tab.media -> !composer.isComposing
     Tab.feeds -> feeds.feeds.isNotEmpty()
     else -> false
   }
@@ -464,6 +470,10 @@ private fun FullSections(
     val aside = if (sides?.isHalfOpen == true && sides.isUpright) Modifier.padding(start = sides.first + sides.hinge) else Modifier
     if (isMaterial) MaterialNews(app, Modifier.align(Alignment.BottomCenter).then(across).then(aside).padding(bottom = if (isTyping) 0.dp else reach))
     else News(app, Modifier.align(Alignment.TopCenter).then(across).then(aside).padding(top = topInset + 8.dp))
+    // Changes to many transfers, with Undo, where the other news are.
+    BatchNews(
+      app, if (isMaterial) Modifier.align(Alignment.BottomCenter).then(across).then(aside).padding(bottom = if (isTyping) 0.dp else reach)
+      else Modifier.align(Alignment.TopCenter).then(across).then(aside).padding(top = topInset + 8.dp))
   }
 }
 
@@ -620,7 +630,7 @@ private fun ways(app: AppModel, pick: () -> Unit) = listOf(
   PlusChoice(R.drawable.ic_note_add, stringResource(R.string.open_torrent), pick),
   PlusChoice(R.drawable.ic_add_link, stringResource(R.string.add_magnet_dots)) { app.sheet = SheetContent.Magnet() },
   PlusChoice(R.drawable.ic_paste, stringResource(R.string.paste_link)) { app.paste() },
-  PlusChoice(R.drawable.ic_video_library, stringResource(R.string.download_media_dots)) { app.downloadMedia() },
+  PlusChoice(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_from_link)) { app.downloadMedia() },
   PlusChoice(R.drawable.ic_rss, stringResource(R.string.add_feed_dots)) {
     app.show(Tab.feeds)
     app.sheet = SheetContent.Feed()
@@ -632,7 +642,7 @@ private fun ways(app: AppModel, pick: () -> Unit) = listOf(
 private fun choices(app: AppModel, pick: () -> Unit) = listOf(
   PlusChoice(R.drawable.ic_note_add, stringResource(R.string.open_torrent), pick),
   PlusChoice(R.drawable.ic_add_link, stringResource(R.string.add_magnet_dots)) { app.sheet = SheetContent.Magnet() },
-  PlusChoice(R.drawable.ic_video_library, stringResource(R.string.download_media_dots)) { app.downloadMedia() },
+  PlusChoice(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_from_link)) { app.downloadMedia() },
   PlusChoice(R.drawable.ic_rss, stringResource(R.string.add_feed_dots)) { app.sheet = SheetContent.Feed() },
   PlusChoice(R.drawable.ic_upload, stringResource(R.string.create_torrent_dots)) { app.sheet = SheetContent.Create },
   PlusChoice(R.drawable.ic_paste, stringResource(R.string.paste_link)) { app.paste() },

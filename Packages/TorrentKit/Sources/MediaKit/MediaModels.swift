@@ -116,6 +116,9 @@ public struct MediaJob: Codable, Sendable {
   public var bytesPerSecond: Int?
   /// See `MediaInfo.lookup`.
   public var lookup: String?
+  /// A paired device that doesn't manage this one added it from afar: the tools may only reach the internet for it
+  /// (`MediaWay.current(keepingToTheInternet:)`). Nil for no.
+  public var keepsToTheInternet: Bool?
 
   public init(
     id: String, url: String, options: MediaOptions, isCompatible: Bool, bytesPerSecond: Int? = nil, lookup: String? = nil
@@ -160,4 +163,16 @@ public enum MediaError: Error, Codable, Sendable, Equatable {
   case notStreamable
   case cancelled
   case other(String)
+  /// The privacy settings don't let the tools go out now, in their words: what they need, such as the VPN, isn't there,
+  /// or they turn it off. Nothing went another way. One that `waits` goes on by itself once the way is there.
+  case route(String, waits: Bool)
+
+  /// It passes by itself, such as a lost connection or a VPN that isn't back yet, so it's worth trying again later.
+  public var isTemporary: Bool {
+    switch self {
+    case .network: true
+    case .route(_, let waits): waits
+    default: false
+    }
+  }
 }

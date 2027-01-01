@@ -237,7 +237,7 @@ final class FoldTests: XCTestCase {
     // Every measure that's off, rather than the first.
     continueAfterFailure = true
     var lowest: [Pose: CGFloat] = [:]
-    let titles = ["transfers": "Transfers", "media": "Video & Audio", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
+    let titles = ["transfers": "Transfers", "media": "Downloads", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
     // TEST_RUNNER_SWIRL_ROWS="transfers media" takes only those.
     let wanted = ProcessInfo.processInfo.environment["SWIRL_ROWS"].map { Set($0.split(separator: " ").map(String.init)) }
     for look in [["-screen", "transfers"], ["-tab", "media"], ["-tab", "cloud"], ["-tab", "feeds"], ["-tab", "settings"]] where wanted?.contains(look[1]) ?? true {

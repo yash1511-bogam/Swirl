@@ -1,0 +1,7 @@
+# Making a passkey and signing in: attestation objects, flags and the hints of transports.
+"\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData\x59"
+"\x63fmt\x66packed"
+"internal,hybrid,usb,nfc,ble"
+"\x45"
+"\x05"
+"\x30\x45\x02\x21\x00"

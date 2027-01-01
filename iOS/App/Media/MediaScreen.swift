@@ -1,10 +1,12 @@
 import MediaKit
 import SwiftUI
 
-/// Videos and music from web pages: a place to paste links, and everything downloaded so far.
+/// Downloads from the web: a place to paste links, and everything downloaded so far, videos and songs and files together.
 struct MediaScreen: View {
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
   @Environment(Navigator.self) private var navigator
+  @AppStorage("downloadsFilter") private var filter: DownloadsFilter = .all
   @State private var lookup = LinkLookup()
   @State private var search = ""
   @State private var openRow: String?
@@ -16,35 +18,36 @@ struct MediaScreen: View {
   @Environment(\.hasRow) private var hasRow
 
   /// While there are choices to make, everything else is out of the way.
-  private var isComposing: Bool { !lookup.links.isEmpty }
+  private var isComposing: Bool { lookup.isComposing }
+  private var isEmpty: Bool { media.items.isEmpty && files.isEmpty }
+  /// While a paired server is shown, its videos, songs and files (ServerMirror.swift).
+  private var files: [WebDownload] { web.downloads }
 
   var body: some View {
     // Where the display is wide and folds, the links are on one side and what came of them is on the other.
-    let halves = (search.isEmpty || isComposing) && !media.items.isEmpty ? wide : nil
+    let halves = (search.isEmpty || isComposing) && !isEmpty ? wide : nil
     let sides = halves.map { AnyLayout(HStackLayout(alignment: .top, spacing: $0.gap)) } ?? AnyLayout(VStackLayout(spacing: Metrics.cardSpacing))
     // What's found takes both sides.
     let found = search.isEmpty ? nil : wide?.columns()
-    let items = media.items.filter {
-      search.isEmpty || $0.title.localizedStandardContains(search) || $0.author?.localizedStandardContains(search) == true
-    }
+    let entries = DownloadEntry.list(media: media.items, web: files, filter: filter, search: search)
     NavigationStack {
       Group {
-        if isStacked, search.isEmpty, !media.items.isEmpty {
+        if isStacked, search.isEmpty, !isEmpty {
           AboveAndBelow {
-            MediaComposer(isWelcoming: false, lookup: lookup)
+            composer(isWelcoming: false)
           } below: {
-            downloads(items, found: nil, isBesideLinks: false)
+            downloads(entries, found: nil, isBesideLinks: false)
           }
         } else {
           ScrollView {
             sides {
-              if search.isEmpty { MediaComposer(isWelcoming: media.items.isEmpty, lookup: lookup).frame(width: halves?.leading) }
-              if !media.items.isEmpty { downloads(items, found: found, isBesideLinks: halves != nil).frame(maxWidth: .infinity) }
+              if search.isEmpty { composer(isWelcoming: isEmpty).frame(width: halves?.leading) }
+              if !isEmpty { downloads(entries, found: found, isBesideLinks: halves != nil).frame(maxWidth: .infinity) }
             }
             .padding(.horizontal, Metrics.margin)
             .endOfList(adds: !isComposing)
             .frame(maxWidth: .infinity)
-            .moves(with: items.map(\.id))
+            .moves(with: entries.map(\.id))
           }
           .softBottomEdge()
         }
@@ -52,6 +55,11 @@ struct MediaScreen: View {
       .scrollDismissesKeyboard(.interactively)
       .onScrollPhaseChange { _, phase in if phase == .interacting { openRow = nil } }
       .onCanvas()
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if media.server != nil, let name = media.server?.link.name {
+          ServerOnlyNote(text: String(localized: "Videos, songs and files go to “\(name)”, and download there."))
+        }
+      }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if isComposing, !hasRow {
           DownloadBar(lookup: lookup).padding(.horizontal, Metrics.margin).padding(.vertical, Metrics.gap).background { BarBackdrop() }
@@ -59,7 +67,7 @@ struct MediaScreen: View {
       }
       .floatingAdd(!isComposing)
       .tabTitle(AppTab.media.title)
-      .searchField($search, prompt: "Search", isShown: !media.items.isEmpty && !isComposing)
+      .searchField($search, prompt: "Search", isShown: !isEmpty && !isComposing)
     }
     .bottomRow(adds: !isComposing, halves: $wide, bar: isComposing ? DownloadBar(lookup: lookup) : nil)
     .asColumn()
@@ -68,13 +76,27 @@ struct MediaScreen: View {
     .onDisappear { navigator.isComposing = false }
   }
 
-  private func downloads(_ items: [MediaItem], found: [GridItem]?, isBesideLinks: Bool) -> some View {
+  /// The field for links, with a page whose files wait to be chosen above it.
+  private func composer(isWelcoming: Bool) -> some View {
+    VStack(spacing: Metrics.cardSpacing) {
+      if let offer = web.pageOffer { PageOfferCard(offer: offer).id(offer.id) }
+      MediaComposer(isWelcoming: isWelcoming && web.pageOffer == nil, lookup: lookup)
+    }
+  }
+
+  private func downloads(_ entries: [DownloadEntry], found: [GridItem]?, isBesideLinks: Bool) -> some View {
     VStack(spacing: Metrics.cardSpacing) {
       SideBySide(spacing: 4) {
-        GroupTitle("Downloads")
-        if media.items.contains(where: { $0.state == .finished }) {
+        Picker("Show", selection: $filter) {
+          ForEach(DownloadsFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        // Narrower where the words and "Clear Finished" don't fit beside each other, as on a small phone or in German.
+        .frame(maxWidth: 440)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if hasFinished {
           Button {
-            Motion.run { media.removeFinished() }
+            Motion.run { clearFinished() }
           } label: {
             Text("Clear Finished").fingerSized()
           }
@@ -85,18 +107,98 @@ struct MediaScreen: View {
       .padding(.trailing, hasRow ? 0 : 4)
       // On a line with the field for links, where that's beside it.
       .frame(minHeight: isBesideLinks ? 60 : 32)
-      if items.isEmpty { ContentUnavailableView.search(text: search) }
+      if entries.isEmpty {
+        if search.isEmpty {
+          ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Nothing of this kind has been downloaded yet."))
+        } else {
+          ContentUnavailableView.search(text: search)
+        }
+      }
       let column = found.map { _ in min(wide?.leading ?? 0, wide?.trailing ?? 0) } ?? GridItem.column(in: room, minimum: 320)
-      let lines = TextRoom(typeSize: typeSize, style: .subheadline).lines(for: items.map(\.title.keepingUnits), width: column - MediaRow.besideTitle, most: typeSize.isAccessibilitySize ? 4 : 2)
+      let lines = TextRoom(typeSize: typeSize, style: .subheadline).lines(
+        for: entries.map(\.title.keepingUnits), width: column - MediaRow.besideTitle, most: typeSize.isAccessibilitySize ? 4 : 2)
       // As many beside each other as fit: one on a phone, two or three on an iPad.
       LazyVGrid(columns: found ?? [GridItem(.adaptive(minimum: 320), spacing: Metrics.cardSpacing, alignment: .top)], spacing: Metrics.cardSpacing) {
-        ForEach(items) { item in
-          MediaRow(item: item, openRow: $openRow, lines: lines)
-            .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+        ForEach(entries) { entry in
+          Group {
+            switch entry {
+            case .media(let item): MediaRow(item: item, openRow: $openRow, lines: lines)
+            case .file(let download): WebDownloadCard(download: download, openRow: $openRow, lines: lines)
+            }
+          }
+          .transition(Motion.isReduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
         }
       }
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
     }
+  }
+
+  private var hasFinished: Bool {
+    filter != .files && media.items.contains { $0.state == .finished } || filter != .media && web.downloads.contains { $0.state == .done }
+  }
+
+  private func clearFinished() {
+    if filter != .files { media.removeFinished() }
+    if filter != .media { web.removeFinished() }
+  }
+}
+
+/// Which downloads the list shows.
+enum DownloadsFilter: String, CaseIterable {
+  case all, media, files
+
+  var title: String {
+    switch self {
+    case .all: String(localized: "All")
+    case .media: String(localized: "Video & Audio")
+    case .files: String(localized: "Files")
+    }
+  }
+}
+
+/// A download of either kind, for one list: the newest first, and what was added together in the order of the queue.
+enum DownloadEntry: Identifiable {
+  case media(MediaItem)
+  case file(WebDownload)
+
+  var id: String {
+    switch self {
+    case .media(let item): "media-" + item.id
+    case .file(let download): "web-" + download.id
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .media(let item): item.title
+    case .file(let download): download.name
+    }
+  }
+
+  var added: Date {
+    switch self {
+    case .media(let item): item.added
+    case .file(let download): download.status.added
+    }
+  }
+
+  static func list(media: [MediaItem], web: [WebDownload], filter: DownloadsFilter, search: String) -> [DownloadEntry] {
+    var all: [DownloadEntry] = []
+    if filter != .files {
+      all += media.filter { search.isEmpty || $0.title.localizedStandardContains(search) || $0.author?.localizedStandardContains(search) == true }.map(Self.media)
+    }
+    if filter != .media {
+      all += web.filter { download in
+        search.isEmpty || download.name.localizedStandardContains(search) || download.status.url.host(percentEncoded: false)?.localizedStandardContains(search) == true
+      }
+      .map(Self.file)
+    }
+    // A series added at once keeps its order, instead of showing its last file first.
+    return all.enumerated().sorted { first, second in
+      let a = first.element.added.timeIntervalSince1970.rounded(.down), b = second.element.added.timeIntervalSince1970.rounded(.down)
+      return a != b ? a > b : first.offset < second.offset
+    }
+    .map(\.element)
   }
 }
 
@@ -224,7 +326,7 @@ private struct MediaRow: View {
   }
 
   private func play() {
-    navigator.player = StreamRequest(media: item)
+    navigator.player = StreamRequest(media: item, fromServer: media.server != nil)
   }
 
   private func resume() {

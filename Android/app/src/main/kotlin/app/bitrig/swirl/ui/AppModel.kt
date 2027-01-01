@@ -23,8 +23,12 @@ import app.bitrig.swirl.engine.EngineException
 import app.bitrig.swirl.engine.FeedItem
 import app.bitrig.swirl.engine.InspectedTorrent
 import app.bitrig.swirl.engine.MediaItem
+import app.bitrig.swirl.engine.SpaceAnswer
+import app.bitrig.swirl.engine.TemporarySpace
 import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.engine.TransferCategory
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.service.Background
 import app.bitrig.swirl.store.Problem
@@ -38,9 +42,11 @@ import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.system.LocalMedia
 import app.bitrig.swirl.system.PastedLinks
 import app.bitrig.swirl.system.readUpTo
+import app.bitrig.swirl.ui.remote.PendingPairing
 import app.bitrig.swirl.ui.welcome.LogoFilm
 import app.bitrig.swirl.widget.Widgets
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -60,9 +66,28 @@ sealed interface SheetContent {
   /** Everything that can be done with these transfers. */
   data class Actions(val ids: Set<String>) : SheetContent
   data class Labels(val ids: Set<String>) : SheetContent
+  /** Moves these transfers into a category, or out of theirs. */
+  data class Category(val ids: Set<String>) : SheetContent
+  /** Changes these transfers' category, labels, priority, limits, goals and folder at once. */
+  data class EditTransfers(val ids: Set<String>) : SheetContent
 }
 
 data class RemovalRequest(val ids: Set<String>, val deleteData: Boolean)
+
+/**
+ * What removing transfers can do with the right this device has where they are, so that a server is asked nothing it would refuse. This
+ * device's own have every right.
+ * @property canRemove Whether they can be taken off the list.
+ * @property canDeleteData Whether what they downloaded can be deleted, too.
+ * @property takesUnfinished Whether taking them off the list deletes what's unfinished in the cloud, too: nothing could continue it. A
+ * device that only controls the server leaves it there.
+ */
+data class RemovalRights(val canRemove: Boolean, val canDeleteData: Boolean, val takesUnfinished: Boolean) {
+  companion object {
+    fun of(right: RemoteRight, isInCloud: Boolean) =
+      RemovalRights(right >= RemoteRight.control, right >= RemoteRight.manage, isInCloud && right >= RemoteRight.manage)
+  }
+}
 
 /** How to add something. */
 data class AddOptions(
@@ -74,6 +99,14 @@ data class AddOptions(
   /** Of single files, where it isn't the usual one. */
   val filePriorities: Map<Int, Int> = emptyMap(),
   val labels: List<String> = emptyList(),
+  /** More cloud folders that get the files too. */
+  val alsoSendTo: List<CloudLocation> = emptyList(),
+  /** Its files may be in the cloud folder already: they're checked there first. */
+  val usesFilesThere: Boolean = false,
+  /** Its category by ID, "" for none, or null for the rules to choose. */
+  val category: String? = null,
+  /** The person chose the place, which a category's own place doesn't change then. */
+  val placeIsChosen: Boolean = false,
 )
 
 /** What the interface shows: the section, open pages, selection and what's being added. */
@@ -180,11 +213,14 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   var isSearching by mutableStateOf(false)
   var query by mutableStateOf("")
 
-  fun shown(all: List<Torrent>, sort: SortKey, isReversed: Boolean): List<Torrent> {
+  /** @param categories Whose names sorting by category goes by. A screen gives the ones it watches, so that a new name sorts again. */
+  fun shown(
+    all: List<Torrent>, sort: SortKey, isReversed: Boolean, categories: List<TransferCategory> = swirl.categories.state.value.settings.categories,
+  ): List<Torrent> {
     val words = if (isSearching) query.trim() else ""
     return all.filter { torrent ->
       filter.matches(torrent) && (words.isEmpty() || torrent.name.contains(words, true) || torrent.labels.any { it.contains(words, true) } || torrent.id.startsWith(words, true))
-    }.sorted(sort, isReversed)
+    }.sorted(sort, isReversed, categories)
   }
 
   /** The section of the last transfer that was open, which the next one starts with. */
@@ -206,9 +242,15 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   fun requestRemoval(ids: Set<String>, deleteData: Boolean = false) {
     if (ids.isEmpty()) return
     if (settings.values.confirmRemoval || deleteData) removal = RemovalRequest(ids, deleteData)
-    // An unfinished file in the cloud goes either way: nothing could continue it.
-    else remove(ids, isInCloud(ids))
+    else {
+      val rights = RemovalRights.of(shownRight, isInCloud(ids))
+      if (rights.canRemove) remove(ids, rights.takesUnfinished)
+    }
   }
+
+  /** What this device may do with what the screens show, as `shownRight` in ServerSwitch.kt, for what isn't drawn. */
+  private val shownRight: RemoteRight
+    get() = if (swirl.remote.chosen.value == null) RemoteRight.manage else swirl.remote.chosenServer?.rights ?: RemoteRight.look
 
   /** @param withFiles Everything they downloaded goes, too, wherever it is. */
   fun remove(ids: Set<String>, deleteData: Boolean, withFiles: Boolean = false) {
@@ -223,7 +265,9 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   var mediaRemoval by mutableStateOf<MediaItem?>(null)
 
   fun requestRemoval(item: MediaItem) {
-    if (item.state == MediaItem.State.finished && item.cloud != null) mediaRemoval = item else swirl.media.remove(item.id)
+    // Without the right to delete the file there, there's nothing to ask.
+    val canDelete = RemovalRights.of(shownRight, true).canDeleteData
+    if (item.state == MediaItem.State.finished && item.cloud != null && canDelete) mediaRemoval = item else swirl.media.remove(item.id)
   }
 
   /** Whether files of any of these are in the cloud. */
@@ -237,7 +281,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   // Adding
 
-  /** A link waiting to be looked up in Video & Audio. */
+  /** A link waiting to be looked up in Downloads, which was found to be video or audio. */
   var mediaDraft by mutableStateOf("")
   /** Films and songs from another app, waiting for the same. */
   var mediaFiles by mutableStateOf(emptyList<Uri>())
@@ -257,6 +301,18 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     show(Tab.media)
   }
 
+  /** Links waiting in Downloads to be asked about first: files, pages, torrents, video or audio. */
+  var linksDraft by mutableStateOf("")
+
+  /** Shows Downloads with links that it finds out about first, to offer the choices for what they are. */
+  fun downloadLinks(text: String) {
+    swirl.web.showsOffers = true
+    linksDraft = text
+    asksForLink = false
+    mediaRequest++
+    show(Tab.media)
+  }
+
   /** What another app or a notification asked for. */
   fun handle(intent: Intent) {
     // Only the engine knows where downloads go. Before it has run for the first time, that isn't known.
@@ -269,6 +325,12 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   }
 
   private fun act(intent: Intent) {
+    // Only places that are there: this phone, or a server that's paired. Anything else changes nothing.
+    when (val place = intent.getStringExtra(Actions.SERVER)) {
+      null -> Unit
+      "device" -> swirl.remote.choose(null)
+      else -> if (swirl.remote.server(place) != null) swirl.remote.choose(place)
+    }
     when (intent.action) {
       Intent.ACTION_VIEW -> intent.data?.let(::open)
       Intent.ACTION_SEND -> {
@@ -289,6 +351,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
   fun open(uri: Uri) {
     when (uri.scheme?.lowercase()) {
       "magnet" -> openMagnets(listOf(uri.toString()))
+      // A Swirl server's pairing code, which the camera read.
+      "swirl" -> PendingPairing.receive(this, uri.toString())
       "http", "https" -> openWeb(uri.toString())
       "content", "file" -> viewModelScope.launch {
         val name = name(uri)
@@ -354,7 +418,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     if (found.magnets.isNotEmpty()) openMagnets(found.magnets, asks)
     when {
       found.links.size == 1 && found.magnets.isEmpty() -> openWeb(found.links[0])
-      found.links.isNotEmpty() && found.magnets.isEmpty() -> downloadMedia(found.links.joinToString("\n"))
+      found.links.isNotEmpty() && found.magnets.isEmpty() -> openLinks(found.links)
     }
     return found.magnets.isNotEmpty() || found.links.isNotEmpty()
   }
@@ -364,23 +428,79 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     else place(null) { place -> addMagnets(links, AddOptions(place, settings.values.startAutomatically)) }
   }
 
+  /** Several links, shared or pasted together: the first says what they all are, as on every device. Files become web downloads. */
+  private fun openLinks(links: List<String>) {
+    viewModelScope.launch {
+      val facts = try {
+        swirl.web.inspect(links.first())
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        null
+      }
+      if (facts?.handler != "webDownloads") return@launch downloadMedia(links.joinToString("\n"))
+      try {
+        swirl.web.add(links)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        report(R.string.couldnt_add_download, e)
+      }
+    }
+  }
+
   private fun openWeb(link: String) {
     val isTorrent = link.toUri().path.orEmpty().endsWith(".torrent", true)
     viewModelScope.launch {
       // So that it's seen that something is going on.
       if (!isTorrent) show(Tab.media)
-      try {
-        when (val answer = withContext(Dispatchers.IO) { Links.fetch(link) }) {
-          is Links.Answer.Page -> downloadMedia(link)
-          is Links.Answer.Torrent -> {
-            if (!isTorrent) show(Tab.transfers)
-            if (answer.name == "magnet") openMagnets(listOf(answer.data.decodeToString())) else enqueue(answer.data)
-          }
-        }
+      // The engine's one place for it says what the link is, the same on every device. A file becomes a web download.
+      val facts = try {
+        swirl.web.inspect(link)
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
-        // Many sites turn away whoever they don't know. The downloader does know them, and can say what's wrong.
-        if (isTorrent) report(R.string.couldnt_download_torrent, e) else downloadMedia(link)
+        null
       }
+      when {
+        facts != null && facts.kind == "magnet" -> openMagnets(listOf(facts.url))
+        facts != null && facts.handler == "webDownloads" -> try {
+          if (facts.kind == "metalink") swirl.web.addMetalink(link) else swirl.web.add(listOf(link))
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          report(R.string.couldnt_add_download, e)
+        }
+        // The files a page links to wait to be chosen by kind, where a screen shows that.
+        facts != null && facts.handler == "pageFiles" && swirl.web.showsOffers -> if (!offerPage(facts.url.ifEmpty { link })) fetchWeb(link, false)
+        else -> fetchWeb(link, isTorrent || facts?.handler == "torrents")
+      }
+    }
+  }
+
+  /** @return Whether the page's files wait to be chosen now. */
+  private suspend fun offerPage(link: String): Boolean = try {
+    swirl.web.offerPage(link)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    false
+  }
+
+  private suspend fun fetchWeb(link: String, isTorrent: Boolean) {
+    try {
+      when (val answer = withContext(Dispatchers.IO) { Links.fetch(context, link) }) {
+        is Links.Answer.Page -> downloadMedia(link)
+        is Links.Answer.Torrent -> {
+          show(Tab.transfers)
+          if (answer.name == "magnet") openMagnets(listOf(answer.data.decodeToString())) else enqueue(answer.data)
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // Many sites turn away whoever they don't know. The downloader does know them, and can say what's wrong.
+      if (isTorrent) report(R.string.couldnt_download_torrent, e) else downloadMedia(link)
     }
   }
 
@@ -401,17 +521,39 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
    */
   fun place(picked: SaveLocation?, use: (SaveLocation) -> Unit) {
     val usual = settings.downloadLocation
+    // A server's folders can't be picked on this phone: the place chosen for it, or its own, is taken there.
+    if (swirl.remote.chosen.value != null) return use(picked ?: usual)
     if (picked != null && picked != usual) return use(picked)
     if (!settings.values.asksWhereToSave || usual is SaveLocation.Cloud) return use(usual)
     folderRequest = { path -> if (path != null) use(SaveLocation.Folder(path)) }
   }
 
-  fun add(torrent: InspectedTorrent, options: AddOptions) {
+  /** What a torrent's pieces need on this device on their way to the cloud, for the files that are chosen. */
+  suspend fun temporarySpace(torrent: InspectedTorrent, skipped: Set<Int>): TemporarySpace? =
+    try {
+      swirl.call(SpaceAnswer.serializer(), "torrent.space", "token" to torrent.token, "skipped" to skipped.toList()).temporarySpace
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      torrent.temporarySpace
+    }
+
+  /** @param isHere Adds it to this phone's own transfers, also while a server is shown, for files of this phone. Its engine looked at it, too. */
+  fun add(torrent: InspectedTorrent, options: AddOptions, space: TemporarySpace? = torrent.temporarySpace, isHere: Boolean = false) {
+    // Its pieces can't wait on this device on their way to the cloud: there isn't room for them.
+    val problem = space?.problem
+    if (options.place is SaveLocation.Cloud && problem != null) {
+      news.tryEmit(problem)
+      return
+    }
     viewModelScope.launch {
       try {
-        swirl.call(
-          "torrent.add", "token" to torrent.token, "save" to options.place.toJson(), "paused" to !options.startNow, "sequential" to options.sequential,
-          "priority" to options.priority.raw, "labels" to options.labels, "filePriorities" to options.filePriorities + options.skipped.associateWith { 0 })
+        val arguments = arrayOf<Pair<String, Any?>>(
+          "token" to torrent.token, "save" to options.place.toJson(), "paused" to !options.startNow, "sequential" to options.sequential,
+          "priority" to options.priority.raw, "labels" to options.labels, "filePriorities" to options.filePriorities + options.skipped.associateWith { 0 },
+          "alsoSendTo" to options.alsoSendTo.map { it.text }, "usesFilesThere" to (options.usesFilesThere && options.place is SaveLocation.Cloud),
+          "category" to options.category, "placeIsChosen" to options.placeIsChosen)
+        if (isHere) swirl.callHere("torrent.add", *arguments) else swirl.call("torrent.add", *arguments)
         added(1, torrent.name)
       } catch (e: Exception) {
         report(R.string.couldnt_add_torrent, e)
@@ -426,7 +568,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
         try {
           swirl.call(
             "torrent.addMagnet", "uri" to link.trim(), "save" to options.place.toJson(), "paused" to !options.startNow, "sequential" to options.sequential,
-            "priority" to options.priority.raw, "labels" to options.labels)
+            "priority" to options.priority.raw, "labels" to options.labels, "alsoSendTo" to options.alsoSendTo.map { it.text },
+            "usesFilesThere" to (options.usesFilesThere && options.place is SaveLocation.Cloud), "category" to options.category, "placeIsChosen" to options.placeIsChosen)
           count++
         } catch (e: Exception) {
           report(R.string.couldnt_add_magnet, e)
@@ -456,10 +599,11 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     return File(path)
   }
 
-  /** Shows the files in the phone's Files app, or in the cloud if that's where they are. */
+  /** Shows the files in the phone's Files app, or in the cloud if that's where they are. A server's own files are on the server. */
   fun reveal(id: String) {
     val torrent = transfers.find(id) ?: return
     torrent.cloud?.let { return show(it) }
+    if (swirl.remote.chosen.value != null) return onServer()
     viewModelScope.launch {
       val file = content(id) ?: File(torrent.savePath)
       reveal(file)
@@ -501,8 +645,17 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
 
   fun reveal(item: MediaItem) {
     val cloud = item.cloud
-    if (cloud != null) show(if (item.state == MediaItem.State.finished) cloud.copy(path = cloud.path.substringBeforeLast('/', "")) else cloud)
-    else reveal(File(item.file ?: item.folder))
+    when {
+      cloud != null -> show(if (item.state == MediaItem.State.finished) cloud.copy(path = cloud.path.substringBeforeLast('/', "")) else cloud)
+      swirl.remote.chosen.value != null -> onServer()
+      else -> reveal(File(item.file ?: item.folder))
+    }
+  }
+
+  /** A file of the server that's shown is there, and only the server's own screen can show it, which this says plainly instead. */
+  private fun onServer() {
+    felt.tryEmit(Haptic.Failure)
+    swirl.stores.report(Problem(R.string.show_in_files, context.getString(R.string.remote_file_on_server)))
   }
 }
 
@@ -514,4 +667,6 @@ object Actions {
   const val ADD_MAGNET = "app.bitrig.swirl.ADD_MAGNET"
   const val ADD_MEDIA = "app.bitrig.swirl.ADD_MEDIA"
   const val ID = "id"
+  /** The place a widget or shortcut showed: "device", or a paired server's ID, which the screens show first. */
+  const val SERVER = "server"
 }

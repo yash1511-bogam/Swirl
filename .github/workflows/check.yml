@@ -1,4 +1,5 @@
-# Tests every pull request before it's merged. It has no signing keys and publishes nothing: build.yml does that for main.
+# Tests every pull request before it's merged, and builds the three apps as build.yml releases them, so that a mistake only
+# the whole build has shows before it's published. It has no signing keys and publishes nothing: build.yml does that for main.
 name: Check
 
 on:
@@ -28,14 +29,301 @@ jobs:
           sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
           xcodebuild -version
 
+      # Remote control's tests over real TLS 1.3 (TLSTests) make their keys in the keychain, which a test process can only use when
+      # one is open without asking: one of this run's own, unlocked and the default, which goes again at the end.
+      - name: Open a keychain for the tests
+        run: |
+          keychain="$RUNNER_TEMP/swirl-tests.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -d user -s "$keychain"
+          echo "TEST_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
       - name: Test the engine
         working-directory: Packages/TorrentKit
+        env:
+          TEST_RUNNER_SWIRL_REMOTE_TLS: "1"
+          # Whole sessions talk to each other in these tests. All at once, they take each other's time (Docs/BUILDING.md).
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
         run: |
           xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
             -derivedDataPath ../../build/tests LM_SKIP_METADATA_EXTRACTION=YES
 
       - name: Test the iPhone app's own code
         run: Scripts/test-ios-ci.sh
+
+      - name: Close the keychain
+        if: always() && env.TEST_KEYCHAIN != ''
+        run: |
+          security default-keychain -d user -s login.keychain-db || true
+          security delete-keychain "$TEST_KEYCHAIN" || true
+
+  # The benchmarks are a package of their own on top of the engine, so a change to the engine could break them unnoticed.
+  # They're built here as run.sh builds them, and their own tests run; benchmarks.yml measures on a machine of its own.
+  benchmarks:
+    name: Benchmarks, built
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Build the benchmarks and their tests
+        run: |
+          xcrun swift build --package-path Packages/TorrentKit/Benchmarks --build-tests
+          # Also in release, as run.sh builds what it measures, so that a mistake only that build has shows here first.
+          xcrun swift build -c release --package-path Packages/TorrentKit/Benchmarks --product swirl-bench
+          xcrun swift build -c release --package-path Packages/TorrentKit/Benchmarks --build-path Packages/TorrentKit/Benchmarks/.build/internals \
+            -Xswiftc -enable-testing -Xswiftc -DSWIRL_INTERNALS --product swirl-internals
+
+      # The measuring's own tests, from the build above: the simulated peers and tracker, results, the alarm, and the engine
+      # against those peers, over loopback only. They measure nothing, so a shared machine is enough.
+      - name: Test the measuring itself
+        run: xcrun swift test --package-path Packages/TorrentKit/Benchmarks --skip-build
+
+  # What's only compiled for iPhones, such as FTP with libcurl and OpenSSL, has to compile before it reaches main.
+  iphone:
+    name: Engine for iPhone
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
+      - name: Choose the newest Xcode that has its iOS
+        id: xcode
+        run: |
+          xcode=
+          for each in $(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -rV); do
+            sdk=$(DEVELOPER_DIR=$each xcrun --sdk iphonesimulator --show-sdk-version)
+            runtimes=$(xcrun simctl list runtimes)
+            if grep -q "^iOS $sdk " <<< "$runtimes"; then xcode=$each; break; fi
+            echo "$each has no iOS $sdk"
+          done
+          sudo xcode-select --switch "${xcode:?No Xcode has its iOS}"
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+
+      # The same as build.yml's, kept by its script's checksum.
+      - name: Restore curl
+        id: curl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: curl-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-curl.sh') }}
+
+      - name: Build curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        run: Scripts/build-curl.sh
+
+      - name: Save curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: ${{ steps.curl.outputs.cache-primary-key }}
+
+      - name: Build the engine for iPhones
+        working-directory: Packages/TorrentKit
+        run: |
+          xcodebuild build -scheme TorrentKit-Package -destination generic/platform=iOS -derivedDataPath ../../build/ios-engine \
+            CODE_SIGNING_ALLOWED=NO LM_SKIP_METADATA_EXTRACTION=YES -quiet
+
+  # The Mac app as build.yml releases it: built, with the command line inside, signed ad hoc, checked and packed into its disk
+  # image, only without the update feed's key. It starts from build.yml's caches, which a pull request reads and doesn't change.
+  mac-app:
+    name: Mac app
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Date the build by its commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Choose the newest Xcode
+        id: xcode
+        run: |
+          test "$(uname -m)" = arm64
+          xcode=$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)
+          sudo xcode-select --switch "$xcode"
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+
+      # The same keys as build.yml's.
+      - name: Restore FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/FFmpeg
+          key: ffmpeg-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt') }}
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: Scripts/build-ffmpeg.sh
+
+      - name: Restore the media tools
+        id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/MediaTools
+          key: tools-${{ hashFiles('Scripts/fetch-media-tools.sh', 'Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/thin-arm64.sh', 'Scripts/media-tools/*') }}
+
+      - name: Prepare the media tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: Scripts/fetch-media-tools.sh
+
+      - name: Restore packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/packages
+          key: packages-${{ github.event.repository.name }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('Swirl.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      # The newest of main's, so that only what the pull request changed is compiled again.
+      - name: Restore compiled code
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/cache
+          key: compiled-${{ steps.xcode.outputs.build }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compiled-${{ steps.xcode.outputs.build }}-
+
+      - name: Build, sign ad hoc and package
+        run: Scripts/package-ci.sh "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release"
+
+  # The whole iPhone and iPad app, with its extensions and both kinds of tests, for the simulator, as integration.yml runs the
+  # screens' tests every night. Without Video & Audio's tools, which build.yml's iOS job puts in for devices.
+  iphone-app:
+    name: iPhone app, for the simulator
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
+      - name: Choose the newest Xcode that has its iOS
+        id: xcode
+        run: |
+          xcode=
+          for each in $(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -rV); do
+            sdk=$(DEVELOPER_DIR=$each xcrun --sdk iphonesimulator --show-sdk-version)
+            runtimes=$(xcrun simctl list runtimes)
+            if grep -q "^iOS $sdk " <<< "$runtimes"; then xcode=$each; break; fi
+            echo "$each has no iOS $sdk"
+          done
+          sudo xcode-select --switch "${xcode:?No Xcode has its iOS}"
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+
+      # The same as build.yml's, kept by its script's checksum. FTP links it, so it has to be there before the package is opened.
+      - name: Restore curl
+        id: curl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: curl-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-curl.sh') }}
+
+      - name: Build curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        run: Scripts/build-curl.sh
+
+      - name: Save curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: ${{ steps.curl.outputs.cache-primary-key }}
+
+      - name: Build the app and its tests
+        run: |
+          xcodebuild build-for-testing -project iOS/Swirl.xcodeproj -scheme Swirl -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-simulator \
+            CODE_SIGNING_ALLOWED=NO SWIRL_VIDEO_TOOLS=NO LM_SKIP_METADATA_EXTRACTION=YES -quiet
+
+  # Android's engine as build.yml builds it for the app, with the Swift SDK for Android: the bridge and everything under it, which
+  # the other Android job leaves out. build.yml keeps main's by what it's made of, so with the same sources there's nothing new.
+  android-engine:
+    name: Engine for Android
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      # The machine's own settings are for an older one.
+      ANDROID_NDK_HOME: /Users/runner/Library/Android/ndk/android-ndk-r30
+      ANDROID_NDK_ROOT: /Users/runner/Library/Android/ndk/android-ndk-r30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same key as build.yml's: change both together.
+      - name: Look for main's engine of the same sources
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Android/app/src/main/jniLibs
+          key: native-android-${{ hashFiles('Android/Bridge/**', 'App/Model/**', 'App/Integration/Cloud/CloudPump.swift', 'Packages/TorrentKit/Package.*', 'Packages/TorrentKit/Sources/**', 'Packages/TorrentKit/Android/**', 'Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/fetch-media-tools.sh', 'Scripts/mobile-tools/**', 'Scripts/setup-android-build.sh') }}
+          lookup-only: true
+
+      - name: Choose the newest Xcode
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Install the Swift SDK for Android and the NDK
+        if: steps.native.outputs.cache-hit != 'true'
+        run: Scripts/setup-android-build.sh
+
+      - name: Build the engine
+        if: steps.native.outputs.cache-hit != 'true'
+        run: Android/Bridge/build.sh release
+
+  fuzz:
+    name: Attack tests, briefly
+    runs-on: xcode-27
+    # The engine's and Swirl Server's, each a build of its own with sanitizers.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      # Every entrance's seeds and regressions, and 2000 changed inputs for each parser from a fixed seed. fuzz.yml goes on
+      # for hours every night.
+      - name: Fuzz briefly
+        run: Packages/TorrentKit/Fuzz/run.sh check 2000
+
+      # Swirl Server's own entrances, the same way, in a package of their own.
+      - name: Fuzz the server briefly
+        run: Server/ServerFuzz/run.sh check 2000
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-findings
+          path: |
+            build/fuzz/findings
+            build/fuzz-server/findings
+          if-no-files-found: ignore
 
   android:
     name: Android
@@ -55,3 +343,61 @@ jobs:
       - name: Test and check
         working-directory: Android
         run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease
+
+  # The engine, the shared model and the bridge's calls as Swirl Server will run them: Linux with glibc, on both kinds of
+  # processor, in Swift's own image of the version build.sh uses for Android. Package.swift picks its Linux part by itself.
+  linux:
+    name: Engine on Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Pinned by its digest, as in fuzz.yml, reliability.yml and the closed test network (Interop/Network/images/swirl/Dockerfile).
+    container: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # OpenSSL's headers, for remote control's TLS on Linux (Linux/COpenSSL).
+      - name: Install OpenSSL's headers
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libssl-dev
+
+      - name: Build the engine and its tests
+        run: swift build --package-path Packages/TorrentKit --build-tests
+
+      - name: Test the engine
+        run: swift test --package-path Packages/TorrentKit --skip-build
+
+      # App/Model and the bridge's methods, without JNI: what the server hosts with EngineHost.
+      - name: Build the shared model and the bridge
+        run: swift build --package-path Android/Bridge
+
+      # Swirl Server itself, with the tests of its settings file, numbers, stopping and keys (Server/Tests).
+      - name: Build and test the server
+        run: |
+          swift build --package-path Server --build-tests
+          swift test --package-path Server --skip-build
+
+  web:
+    # Swirl Server's web page has no build step: its words must all be translated, and its own parts tested with Node's runner.
+    name: Web page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the words of every language
+        run: python3 Scripts/web-strings.py --check
+
+      # The files themselves: from Node 21 on, --test takes patterns of test files, and tries to run a folder as if it were one.
+      - name: Test the page's own parts
+        run: node --test Server/Web/tests/*.test.js

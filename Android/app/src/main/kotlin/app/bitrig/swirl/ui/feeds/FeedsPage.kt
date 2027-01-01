@@ -3,7 +3,6 @@ package app.bitrig.swirl.ui.feeds
 import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,18 +21,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,11 +43,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -69,10 +61,7 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
-import app.bitrig.swirl.ui.add.Chevron
-import app.bitrig.swirl.ui.add.FilterField
 import app.bitrig.swirl.ui.add.FindField
-import app.bitrig.swirl.ui.add.MainButton
 import app.bitrig.swirl.ui.add.MenuItem
 import app.bitrig.swirl.ui.add.Refreshable
 import app.bitrig.swirl.ui.add.WidePage
@@ -83,20 +72,16 @@ import app.bitrig.swirl.ui.add.touchCard
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.AlertDialog
 import app.bitrig.swirl.ui.parts.Button
+import app.bitrig.swirl.ui.parts.OutlinedButton
 import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.FilledTonalIconButton
 import app.bitrig.swirl.ui.parts.FilterChip
-import app.bitrig.swirl.ui.parts.Group
-import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
-import app.bitrig.swirl.ui.parts.OutlinedTextField
 import app.bitrig.swirl.ui.parts.PageFrame
-import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SearchField
-import app.bitrig.swirl.ui.parts.Sheet
 import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.hasLargeText
@@ -116,6 +101,11 @@ fun FeedsPage(app: AppModel) {
   val store = app.swirl.feeds
   var chosen by rememberSaveable { mutableStateOf<String?>(null) }
   var query by rememberSaveable { mutableStateOf<String?>(null) }
+  var part by rememberSaveable { mutableStateOf(FeedPart.Items) }
+  val files = rememberFeedFiles(app)
+  val rights = feedRights(app)
+  val lookOnly = lookOnlyFeedWords(app, rights)
+  if (part != FeedPart.Items) return FeedPartsPage(app, part) { part = it }
   val feed = state.feeds.firstOrNull { it.id == chosen }
   val items = (feed?.let { state.items[it.id].orEmpty() } ?: state.items.values.flatten())
     .filter { it.title.contains(query.orEmpty().trim(), true) }.sortedByDescending { it.published ?: 0.0 }
@@ -125,18 +115,21 @@ fun FeedsPage(app: AppModel) {
   // On both sides of a fold, the second half is on the other one, and so is what there is to say where there's nothing.
   val fold = LocalSides.current
   val half = if (fold == null) items.size else items.size / 2
-  if (!isMaterial) return AppleFeedsPage(app, state, feed, items, half, list, second, query.orEmpty(), { query = it }) { chosen = it }
+  if (!isMaterial) return AppleFeedsPage(app, state, feed, items, half, list, second, query.orEmpty(), { query = it }, { part = it }, files, rights, lookOnly) { chosen = it }
 
   val beginning = @Composable { place: Modifier ->
-    Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), place, R.drawable.ic_rss) { Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) } }
+    Empty(stringResource(R.string.no_feeds), lookOnly ?: stringResource(R.string.no_feeds_detail), place, R.drawable.ic_rss) {
+      Button({ app.sheet = SheetContent.Feed() }, enabled = rights.changes) { Text(stringResource(R.string.add_feed)) }
+      OutlinedButton(files.importFeeds, enabled = rights.changes) { Text(stringResource(R.string.feeds_import_feeds)) }
+    }
   }
   val nothing = @Composable { Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_inbox) }
   val card = @Composable { item: FeedItem, place: Modifier ->
     val colors = MaterialTheme.colorScheme
     SwipeRow(
-      if (item.isDownloaded) null else SwipeOption(R.drawable.ic_download, colors.primary, colors.onPrimary) { app.download(item) },
-      SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read, colors.tertiary, colors.onTertiary) { store.mark(item, !item.isRead) },
-      MaterialTheme.shapes.largeIncreased, place) { ItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty().takeIf { feed == null }) }
+      if (item.isDownloaded || !rights.downloads) null else SwipeOption(R.drawable.ic_download, colors.primary, colors.onPrimary) { app.download(item) },
+      if (!rights.marks) null else SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read, colors.tertiary, colors.onTertiary) { store.mark(item, !item.isRead) },
+      MaterialTheme.shapes.largeIncreased, place) { ItemCard(app, item, rights, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty().takeIf { feed == null }) }
   }
 
   Split({
@@ -152,27 +145,32 @@ fun FeedsPage(app: AppModel) {
     actions = {
       if (state.feeds.isNotEmpty()) {
         ActionIcon(R.drawable.ic_search, stringResource(R.string.search_feeds)) { query = if (query == null) "" else null }
-        ActionIcon(R.drawable.ic_done_all, stringResource(R.string.mark_all_read), isEnabled = state.unread > 0) { store.markAllRead(feed?.id) }
+        ActionIcon(R.drawable.ic_done_all, stringResource(R.string.mark_all_read), isEnabled = state.unread > 0 && rights.marks) { store.markAllRead(feed?.id) }
       }
-      ActionIcon(R.drawable.ic_add, stringResource(R.string.add_feed)) { app.sheet = SheetContent.Feed() }
+      ActionIcon(R.drawable.ic_add, stringResource(R.string.add_feed), isEnabled = rights.changes) { app.sheet = SheetContent.Feed() }
     },
   ) { padding ->
     if (state.feeds.isEmpty()) return@PageFrame Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { if (fold == null) beginning(Modifier.padding(bottom = 80.dp)) }
-    PullToRefreshBox(
-      state.isRefreshing, { store.refreshAll() }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(), pull,
-      indicator = { PullToRefreshDefaults.LoadingIndicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter)) },
-    ) {
+    val whole = Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()
+    val page = @Composable {
       LazyColumn(
         Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
       ) {
+        item("parts") { FeedPartPicker(FeedPart.Items, Modifier.readable()) { part = it } }
+        lookOnlyFeedNote(lookOnly, Modifier.readable())
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search_feeds), Modifier.readable()) { query = null } } }
         item("feeds") { FeedChips(state.feeds, chosen, { state.unread(it) }, state.unread, Modifier.readable(), choose = { chosen = it }) }
-        if (feed != null) item("rule") { FeedRule(app, feed) { chosen = null } }
+        if (feed != null) item("rule") { FeedRuleBar(app, feed, Modifier.readable().animateItem()) { part = FeedPart.Rules } }
         if (items.isEmpty() && fold == null) item("empty") { Centered(if (feed == null) 0.dp else 160.dp) { nothing() } }
         items(items.take(half), { it.feedID + it.id }) { item -> card(item, Modifier.readable().animateItem()) }
       }
     }
+    // Without the right to have them looked at now, there's nothing to pull for: the server looks at them by itself.
+    if (rights.marks) PullToRefreshBox(
+      state.isRefreshing, { store.refreshAll() }, whole, pull,
+      indicator = { PullToRefreshDefaults.LoadingIndicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter)) },
+    ) { page() } else Box(whole) { page() }
   } }
 }
 
@@ -182,19 +180,24 @@ fun FeedsPage(app: AppModel) {
  */
 @Composable
 private fun AppleFeedsPage(
-  app: AppModel, state: FeedState, feed: Feed?, items: List<FeedItem>, half: Int, list: LazyListState, second: LazyListState, query: String, search: (String) -> Unit, choose: (String?) -> Unit,
+  app: AppModel, state: FeedState, feed: Feed?, items: List<FeedItem>, half: Int, list: LazyListState, second: LazyListState, query: String, search: (String) -> Unit,
+  pick: (FeedPart) -> Unit, files: FeedFiles, rights: FeedRights, lookOnly: String?, choose: (String?) -> Unit,
 ) {
   val store = app.swirl.feeds
   val haptics = LocalHaptics.current
-  var editing by remember { mutableStateOf<Feed?>(null) }
   var leaving by remember { mutableStateOf<Feed?>(null) }
   val fold = LocalSides.current
-  val beginning = @Composable { Empty(stringResource(R.string.no_feeds), stringResource(R.string.no_feeds_detail), icon = R.drawable.ic_rss) { Button({ app.sheet = SheetContent.Feed() }) { Text(stringResource(R.string.add_feed)) } } }
+  val beginning = @Composable {
+    Empty(stringResource(R.string.no_feeds), lookOnly ?: stringResource(R.string.no_feeds_detail), icon = R.drawable.ic_rss) {
+      Button({ app.sheet = SheetContent.Feed() }, enabled = rights.changes) { Text(stringResource(R.string.add_feed)) }
+      OutlinedButton(files.importFeeds, enabled = rights.changes) { Text(stringResource(R.string.feeds_import_feeds)) }
+    }
+  }
   val nothing = @Composable {
     if (query.isBlank()) Empty(stringResource(R.string.no_items), stringResource(R.string.no_items_detail), icon = R.drawable.ic_line_tray)
     else Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search)
   }
-  val card = @Composable { item: FeedItem, place: Modifier -> AppleItemCard(app, item, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty(), place) }
+  val card = @Composable { item: FeedItem, place: Modifier -> AppleItemCard(app, item, rights, state.feeds.firstOrNull { it.id == item.feedID }?.title.orEmpty(), place) }
   Split({
     SidePage { padding ->
       LazyColumn(Modifier.fillMaxSize(), second, roomAround(padding, padding.calculateTopPadding() + sideTop), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -207,28 +210,31 @@ private fun AppleFeedsPage(
     stringResource(R.string.feeds),
     actions = {
       // As far from the edge as the cards.
-      if (state.feeds.isNotEmpty()) ActionIcon(R.drawable.ic_check, stringResource(R.string.mark_all_read), Modifier.padding(end = 10.dp), items.any { !it.isRead }) {
+      if (state.feeds.isNotEmpty()) ActionIcon(R.drawable.ic_check, stringResource(R.string.mark_all_read), Modifier.padding(end = 10.dp), rights.marks && items.any { !it.isRead }) {
         haptics.select()
         store.markAllRead(feed?.id)
       }
     },
   ) { padding ->
     if (state.feeds.isEmpty()) return@WidePage Box(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingSpace.current).verticalScroll(rememberScrollState()), Alignment.Center) { if (fold == null) beginning() }
-    Refreshable(state.isRefreshing, { store.refreshAll() }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+    // Without the right to have them looked at now, there's nothing to pull for: the server looks at them by itself.
+    Refreshable(state.isRefreshing, { store.refreshAll() }, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(), isEnabled = rights.marks) {
       LazyColumn(Modifier.fillMaxSize(), list, contentPadding = roomAround(padding, 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("parts") { FeedPartPicker(FeedPart.Items, Modifier.fillMaxWidth(), choose = pick) }
+        lookOnlyFeedNote(lookOnly, Modifier.fillMaxWidth())
         item("search") { FindField(query, search, stringResource(R.string.search_feeds)) }
         item("feeds") { FeedChips(state.feeds, feed?.id, { state.unread(it) }, state.unread, Modifier.fillMaxWidth().acrossPage().takes(44.dp), choose) { feed, close ->
-          MenuItem(R.drawable.ic_bolt, stringResource(R.string.auto_downloads)) { close(); editing = feed }
-          MenuItem(R.drawable.ic_check, stringResource(R.string.mark_all_read), isEnabled = state.unread(feed.id) > 0) { close(); store.markAllRead(feed.id) }
-          MenuItem(R.drawable.ic_delete, stringResource(R.string.unsubscribe), isDangerous = true) { close(); leaving = feed }
+          MenuItem(R.drawable.ic_settings, stringResource(R.string.feed_settings_dots)) { close(); app.open("feeds/feed/${feed.id}") }
+          MenuItem(R.drawable.ic_bolt, stringResource(R.string.new_rule_dots), isEnabled = rights.changes) { close(); app.open("feeds/rule/new/${feed.id}") }
+          MenuItem(R.drawable.ic_check, stringResource(R.string.mark_all_read), isEnabled = state.unread(feed.id) > 0 && rights.marks) { close(); store.markAllRead(feed.id) }
+          MenuItem(R.drawable.ic_delete, stringResource(R.string.unsubscribe), isDangerous = true, isEnabled = rights.changes) { close(); leaving = feed }
         } }
-        if (feed != null) item("rule") { RuleRow(feed, Modifier.animateItem()) { editing = feed } }
+        if (feed != null) item("rule") { FeedRuleBar(app, feed, Modifier.animateItem()) { pick(FeedPart.Rules) } }
         if (items.isEmpty() && fold == null) item("empty") { Centered(120.dp) { nothing() } }
         items(items.take(half), { it.feedID + it.id }) { item -> card(item, Modifier.animateItem()) }
       }
     }
   } }
-  editing?.let { chosen -> FeedSheet(app, chosen, { editing = null }) { choose(null) } }
   leaving?.let { chosen ->
     LeaveDialog(chosen, { leaving = null }) {
       leaving = null
@@ -246,46 +252,8 @@ private fun Modifier.acrossPage() = layout { measurable, constraints ->
   layout(constraints.maxWidth, placeable.height) { placeable.place(-side, 0) }
 }
 
-/** What the chosen feed downloads by itself. */
 @Composable
-private fun RuleRow(feed: Feed, modifier: Modifier, edit: () -> Unit) = Row(
-  modifier.touchCard(RoundedCornerShape(18.dp), act = edit).fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-) {
-  Icon(painterResource(R.drawable.ic_bolt), null, Modifier.size(22.dp), MaterialTheme.colorScheme.primary)
-  Text(
-    if (feed.autoDownloadFilter.isEmpty()) stringResource(R.string.feed_rule_none) else stringResource(R.string.feed_rule, feed.autoDownloadFilter), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-  Chevron()
-}
-
-/** Changes what a feed downloads by itself, or leaves it. */
-@Composable
-private fun FeedSheet(app: AppModel, feed: Feed, close: () -> Unit, gone: () -> Unit) {
-  var filter by rememberSaveable { mutableStateOf(feed.autoDownloadFilter) }
-  var isLeaving by remember { mutableStateOf(false) }
-  val haptics = LocalHaptics.current
-  fun save() {
-    haptics.success()
-    app.swirl.feeds.setFilter(feed.id, filter.trim())
-    close()
-  }
-  Sheet(feed.title, close, bottom = { MainButton(stringResource(R.string.save), R.drawable.ic_check, act = ::save) }) {
-    FilterField(filter, { filter = it }, ::save)
-    Group {
-      row {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error) { Row(stringResource(R.string.unsubscribe), Modifier.clickable(role = Role.Button) { isLeaving = true }) }
-      }
-    }
-  }
-  if (isLeaving) LeaveDialog(feed, { isLeaving = false }) {
-    isLeaving = false
-    app.swirl.feeds.remove(feed.id)
-    gone()
-    close()
-  }
-}
-
-@Composable
-private fun AppleItemCard(app: AppModel, item: FeedItem, feedTitle: String, modifier: Modifier) {
+private fun AppleItemCard(app: AppModel, item: FeedItem, rights: FeedRights, feedTitle: String, modifier: Modifier) {
   val context = LocalContext.current
   val haptics = LocalHaptics.current
   val colors = MaterialTheme.colorScheme
@@ -293,15 +261,15 @@ private fun AppleItemCard(app: AppModel, item: FeedItem, feedTitle: String, modi
   var hasMenu by remember { mutableStateOf(false) }
   val dot by animateColorAsState(if (item.isRead) Color.Transparent else colors.primary, label = "unread")
   val unread = stringResource(R.string.unread)
-  val canDownload = !item.isDownloaded && (item.torrentURL != null || item.link != null)
+  val canDownload = !item.isDownloaded && (item.torrentURL != null || item.link != null) && rights.downloads
   SwipeRow(
     if (canDownload) SwipeOption(R.drawable.ic_arrow_down, colors.primary, colors.onPrimary) { app.download(item) } else null,
-    SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_check, if (LocalIsDark.current) Color(0xFF6D7CFF) else Color(0xFF6155F5), Color.White) { app.swirl.feeds.mark(item, !item.isRead) }, shape, modifier,
+    if (!rights.marks) null else SwipeOption(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_check, if (LocalIsDark.current) Color(0xFF6D7CFF) else Color(0xFF6155F5), Color.White) { app.swirl.feeds.mark(item, !item.isRead) }, shape, modifier,
   ) {
     Row(
-      Modifier.touchCard(shape, stringResource(R.string.mark_read), stringResource(R.string.more), { hasMenu = true }) {
+      Modifier.touchCard(shape, stringResource(if (rights.marks) R.string.mark_read else R.string.more), stringResource(R.string.more), { hasMenu = true }) {
         if (!item.isRead) haptics.select()
-        app.swirl.feeds.mark(item, true)
+        if (rights.marks) app.swirl.feeds.mark(item, true) else hasMenu = true
       }.fillMaxWidth().semantics { if (!item.isRead) stateDescription = unread }.padding(16.dp),
       Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
@@ -318,12 +286,13 @@ private fun AppleItemCard(app: AppModel, item: FeedItem, feedTitle: String, modi
         else FilledTonalIconButton({ app.download(item) }, enabled = canDownload) { Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.download_action), Modifier.size(22.dp)) }
         DropdownMenu(hasMenu, { hasMenu = false }) {
           @Composable
-          fun act(icon: Int, title: String, run: () -> Unit) = MenuItem(icon, title) {
+          fun act(icon: Int, title: String, isEnabled: Boolean = true, run: () -> Unit) = MenuItem(icon, title, isEnabled = isEnabled) {
             hasMenu = false
             run()
           }
           if (canDownload) act(R.drawable.ic_arrow_down, stringResource(R.string.download_action)) { app.download(item) }
-          act(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_check, stringResource(if (item.isRead) R.string.mark_unread else R.string.mark_read)) { app.swirl.feeds.mark(item, !item.isRead) }
+          act(R.drawable.ic_bolt, stringResource(R.string.feedrule_from_item), rights.changes) { app.open("feeds/rule/item/${item.feedID}/${item.id}") }
+          act(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_check, stringResource(if (item.isRead) R.string.mark_unread else R.string.mark_read), rights.marks) { app.swirl.feeds.mark(item, !item.isRead) }
           item.webPage?.let { link -> act(R.drawable.ic_web, stringResource(R.string.open_in_browser)) { Folders.start(context, Intent(Intent.ACTION_VIEW, link.toUri())) } }
         }
       }
@@ -371,35 +340,6 @@ private fun FeedChips(feeds: List<Feed>, chosen: String?, unread: (String) -> In
   }
 }
 
-/** What a feed downloads by itself. */
-@Composable
-private fun FeedRule(app: AppModel, feed: Feed, gone: () -> Unit) {
-  var filter by remember(feed.id) { mutableStateOf(feed.autoDownloadFilter) }
-  val haptics = LocalHaptics.current
-  var isLeaving by remember { mutableStateOf(false) }
-  fun save() {
-    haptics.success()
-    app.swirl.feeds.setFilter(feed.id, filter.trim())
-  }
-  Column(Modifier.readable().clip(MaterialTheme.shapes.extraLarge).background(card).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-    OutlinedTextField(
-      filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.auto_download)) }, placeholder = { Text(stringResource(R.string.optional_keywords)) },
-      supportingText = { Text(stringResource(R.string.auto_download_rule)) }, singleLine = true, shape = MaterialTheme.shapes.large, leadingIcon = { Icon(painterResource(R.drawable.ic_bolt), null) },
-      trailingIcon = { if (filter.trim() != feed.autoDownloadFilter) IconButton(::save) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.save), tint = MaterialTheme.colorScheme.primary) } },
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(feed.lastRefreshed?.let { Format.ago(it) }.orEmpty(), Modifier.weight(1f).padding(start = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-      TextButton({ app.swirl.feeds.refresh(feed.id) }) { Text(stringResource(R.string.refresh)) }
-      TextButton({ isLeaving = true }) { Text(stringResource(R.string.unsubscribe), color = MaterialTheme.colorScheme.error) }
-    }
-  }
-  if (isLeaving) LeaveDialog(feed, { isLeaving = false }) {
-    isLeaving = false
-    app.swirl.feeds.remove(feed.id)
-    gone()
-  }
-}
-
 @Composable
 private fun LeaveDialog(feed: Feed, close: () -> Unit, leave: () -> Unit) {
   val haptics = LocalHaptics.current
@@ -410,7 +350,7 @@ private fun LeaveDialog(feed: Feed, close: () -> Unit, leave: () -> Unit) {
 }
 
 @Composable
-private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
+private fun ItemCard(app: AppModel, item: FeedItem, rights: FeedRights, feedTitle: String?) {
   val context = LocalContext.current
   var hasMenu by remember { mutableStateOf(false) }
   val dot by animateColorAsState(if (item.isRead) Color.Transparent else MaterialTheme.colorScheme.primary, label = "unread")
@@ -418,7 +358,7 @@ private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
   Row(
     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased).background(card)
       .combinedClickable(onLongClick = { hasMenu = true }) {
-        app.swirl.feeds.mark(item, true)
+        if (rights.marks) app.swirl.feeds.mark(item, true)
         hasMenu = true
       }
       .semantics { if (!item.isRead) stateDescription = unread }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
@@ -430,19 +370,22 @@ private fun ItemCard(app: AppModel, item: FeedItem, feedTitle: String?) {
       Text(listOfNotNull(feedTitle, item.published?.let(Format::ago), item.size?.let(Format::bytes)).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (item.isDownloaded) Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.in_your_list), Modifier.padding(12.dp), LocalStatusColors.current.upload)
-    else FilledTonalIconButton({ app.download(item) }, enabled = item.torrentURL != null || item.link != null) {
+    else FilledTonalIconButton({ app.download(item) }, enabled = rights.downloads && (item.torrentURL != null || item.link != null)) {
       Icon(painterResource(R.drawable.ic_download), stringResource(R.string.download_action))
     }
     Box {
       DropdownMenu(hasMenu, { hasMenu = false }, shape = MaterialTheme.shapes.large) {
         DropdownMenuItem(
           { Text(stringResource(if (item.isRead) R.string.mark_unread else R.string.mark_read)) }, { hasMenu = false; app.swirl.feeds.mark(item, !item.isRead) },
-          leadingIcon = { Icon(painterResource(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read), null) })
+          leadingIcon = { Icon(painterResource(if (item.isRead) R.drawable.ic_unread else R.drawable.ic_read), null) }, enabled = rights.marks)
         item.webPage?.let { link ->
           DropdownMenuItem(
             { Text(stringResource(R.string.open_in_browser)) }, { hasMenu = false; Folders.start(context, Intent(Intent.ACTION_VIEW, link.toUri())) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_web), null) })
         }
+        DropdownMenuItem(
+          { Text(stringResource(R.string.feedrule_from_item)) }, { hasMenu = false; app.open("feeds/rule/item/${item.feedID}/${item.id}") },
+          leadingIcon = { Icon(painterResource(R.drawable.ic_bolt), null) }, enabled = rights.changes)
       }
     }
   }

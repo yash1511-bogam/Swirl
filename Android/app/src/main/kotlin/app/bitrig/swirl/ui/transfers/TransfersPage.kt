@@ -1,6 +1,7 @@
 package app.bitrig.swirl.ui.transfers
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -45,6 +47,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.SwipeOption
 import app.bitrig.swirl.feel.SwipeRow
@@ -54,6 +57,7 @@ import app.bitrig.swirl.feel.rememberPullState
 import app.bitrig.swirl.feel.rememberReorderState
 import app.bitrig.swirl.feel.reorderable
 import app.bitrig.swirl.feel.selectsWithTwoFingers
+import app.bitrig.swirl.service.Background
 import app.bitrig.swirl.store.SortKey
 import app.bitrig.swirl.store.SwipeAction
 import app.bitrig.swirl.store.Swirl
@@ -63,6 +67,10 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.add.roomAround
+import app.bitrig.swirl.ui.categories.CategoryChip
+import app.bitrig.swirl.ui.categories.categoriesOf
+import app.bitrig.swirl.ui.categories.categoryFilters
+import app.bitrig.swirl.ui.categories.categoryName
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.FilledTonalButton
@@ -76,6 +84,9 @@ import app.bitrig.swirl.ui.parts.greeting
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.plus
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.remote.RemoteBanner
+import app.bitrig.swirl.ui.remote.ServerSwitchButton
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.shell.LocalSides
 import app.bitrig.swirl.ui.shell.SidePage
 import app.bitrig.swirl.ui.shell.Split
@@ -94,13 +105,17 @@ fun TransfersPage(app: AppModel, hasPanes: Boolean, openSidebar: (() -> Unit)?, 
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val prefs by app.swirl.prefs.state.collectAsStateWithLifecycle()
   val settings by app.settings.state.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val waiting by remember(context) { Background.conditions(context).waiting }.collectAsStateWithLifecycle()
+  // The list is fully drawn once the engine's transfers are in it, or it says there are none: what a cold start waits for.
+  ReportDrawnWhen { state.hasLoaded }
   val haptics = LocalHaptics.current
   val list = rememberLazyListState()
   // On both sides of a fold, the cards go on on the other one.
   val fold = LocalSides.current
   val second = rememberLazyListState()
   val pull = rememberPullState { app.isSearching = true }
-  val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed)
+  val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed, categoriesOf(app))
 
   ListBackHandlers(app, app.pages.none { !hasPanes || !it.startsWith("transfer/") })
 
@@ -161,6 +176,7 @@ fun TransfersPage(app: AppModel, hasPanes: Boolean, openSidebar: (() -> Unit)?, 
       ActionIcon(R.drawable.ic_search, stringResource(R.string.search_transfers)) { app.isSearching = !app.isSearching }
       ActionIcon(R.drawable.ic_sort, stringResource(R.string.sort_by)) { app.sheet = SheetContent.Sort }
       ActionIcon(R.drawable.ic_filter, stringResource(R.string.filters), color = if (app.filter == Filter.Kind.All) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) { app.sheet = SheetContent.Filters }
+      ServerSwitchButton(app)
     },
   ) { padding ->
     Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
@@ -170,6 +186,7 @@ fun TransfersPage(app: AppModel, hasPanes: Boolean, openSidebar: (() -> Unit)?, 
           app.query = ""
         }
       }
+      RemoteBanner(app, Modifier.align(Alignment.CenterHorizontally).readable().padding(horizontal = 16.dp, vertical = 4.dp))
       if (state.torrents.isNotEmpty()) FilterChips(app, state)
       Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         if (pull.offset > 0 && !app.isSearching) {
@@ -191,6 +208,8 @@ fun TransfersPage(app: AppModel, hasPanes: Boolean, openSidebar: (() -> Unit)?, 
           list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current),
           verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+          // It scrolls away with the cards, which a phone on its side has little room for.
+          waiting?.reason?.let { reason -> item("notice") { WaitingNotice(app, reason, Modifier.readable().animateItem()) } }
           if (state.hasLoaded && shown.isEmpty() && fold == null) item("empty") { NoTransfers(app, state, pickTorrent, Modifier.fillParentMaxSize()) }
           items(shown.take(half), { it.id }, { "transfer" }) { torrent ->
             // Where the cards go on beside these, the order is changed while a transfer is open there.
@@ -224,6 +243,7 @@ private fun subtitle(app: AppModel, state: Transfers): String {
   return when {
     app.filter is Filter.Label -> (app.filter as Filter.Label).name
     app.filter is Filter.Tracker -> (app.filter as Filter.Tracker).host
+    app.filter is Filter.Category -> categoryName((app.filter as Filter.Category).id)
     app.filter is Filter.Kind && app.filter != Filter.Kind.All -> stringResource((app.filter as Filter.Kind).title)
     away > 0 -> resources.getQuantityString(R.plurals.finished_while_away, away, away)
     state.torrents.isEmpty() -> hello
@@ -238,13 +258,15 @@ internal fun option(action: SwipeAction, torrent: Torrent, app: AppModel): Swipe
   val status = LocalStatusColors.current
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
+  // What the server that's shown would refuse isn't offered there.
+  val controls = shownRight(app) >= RemoteRight.control
   return when (action) {
     SwipeAction.none -> null
     // The iPhone has green for going on, and orange for a break.
-    SwipeAction.pauseOrResume -> SwipeOption(
+    SwipeAction.pauseOrResume -> if (!controls) null else SwipeOption(
       if (isResting) R.drawable.ic_play else R.drawable.ic_pause, if (isMaterial) colors.primary else if (isResting) status.upload else status.warning, colors.onPrimary) { app.transfers.togglePause(ids) }
-    SwipeAction.remove -> SwipeOption(action.icon, colors.error, colors.onError) { app.requestRemoval(ids) }
-    SwipeAction.priority -> SwipeOption(action.icon, colors.tertiary, colors.onTertiary) { app.transfers.setPriority(ids, TransferPriority.highest) }
+    SwipeAction.remove -> if (!controls) null else SwipeOption(action.icon, colors.error, colors.onError) { app.requestRemoval(ids) }
+    SwipeAction.priority -> if (!controls) null else SwipeOption(action.icon, colors.tertiary, colors.onTertiary) { app.transfers.setPriority(ids, TransferPriority.highest) }
     SwipeAction.select -> SwipeOption(action.icon, colors.secondary, colors.onSecondary) { app.toggle(torrent.id) }
     SwipeAction.share -> SwipeOption(action.icon, if (isMaterial) status.upload else colors.primary, if (isMaterial) colors.surface else colors.onPrimary) { app.shareMagnets(ids) }
   }
@@ -255,6 +277,7 @@ internal fun option(action: SwipeAction, torrent: Torrent, app: AppModel): Swipe
 private fun FilterChips(app: AppModel, state: Transfers) {
   val haptics = LocalHaptics.current
   val shown = Filter.Kind.entries.map { kind -> kind to state.torrents.count(kind::matches) }.filter { (kind, count) -> kind == Filter.Kind.All || count > 0 || app.filter == kind }
+  val categories = categoryFilters(app, state.torrents)
   val list = rememberLazyListState()
   LaunchedEffect(app.filter) { list.animateScrollToItem(shown.indexOfFirst { it.first == app.filter }.coerceAtLeast(0), -48) }
   LazyRow(Modifier.fillMaxWidth(), list, PaddingValues(horizontal = 16.dp + LocalPageSide.current), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,6 +298,7 @@ private fun FilterChips(app: AppModel, state: Transfers) {
         { Text("${stringResource(kind.title)}  ${Format.number(count)}") }, Modifier.animateItem(), shape = MaterialTheme.shapes.large,
         leadingIcon = { Icon(painterResource(kind.icon), null, Modifier.size(18.dp)) })
     }
+    items(categories, { "category " + it.first.id }) { (category, count) -> CategoryChip(app, category, count, Modifier.animateItem()) }
   }
 }
 
@@ -287,7 +311,7 @@ private fun NoTransfers(app: AppModel, state: Transfers, pickTorrent: () -> Unit
         picture = { LayeredArrow(76.dp, Modifier.padding(bottom = 8.dp).opensInto("film")) }) {
         FilledTonalButton(pickTorrent) { IconAndText(R.drawable.ic_note_add, stringResource(R.string.open_torrent)) }
         FilledTonalButton({ app.sheet = SheetContent.Magnet() }) { IconAndText(R.drawable.ic_add_link, stringResource(R.string.add_magnet_dots)) }
-        FilledTonalButton({ app.downloadMedia() }) { IconAndText(R.drawable.ic_video_library, stringResource(R.string.download_media_dots)) }
+        FilledTonalButton({ app.downloadMedia() }) { IconAndText(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_from_link)) }
       }
     } else if (app.isSearching && app.query.isNotBlank()) {
       Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, app.query.trim()), icon = R.drawable.ic_search)
@@ -296,6 +320,7 @@ private fun NoTransfers(app: AppModel, state: Transfers, pickTorrent: () -> Unit
         is Filter.Kind -> stringResource(filter.title)
         is Filter.Label -> filter.name
         is Filter.Tracker -> filter.host
+        is Filter.Category -> categoryName(filter.id)
       }
       Empty(stringResource(R.string.no_filter, name), stringResource(R.string.no_filter_detail), icon = R.drawable.ic_inbox)
     }

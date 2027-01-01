@@ -1,4 +1,8 @@
 import XCTest
+// The app gets the release from the engine. Scripts/test-ios-ci.sh compiles the engine's file into the app's module instead.
+#if canImport(TorrentEngine)
+import TorrentEngine
+#endif
 @testable import Swirl
 
 final class ReleaseTests: XCTestCase {
@@ -7,8 +11,8 @@ final class ReleaseTests: XCTestCase {
     return #"{"tag_name":"\#(tag)","body":\#(notes.map { "\"\($0)\"" } ?? "null"),"html_url":"https://example.org/\#(tag)","draft":\#(isDraft),"prerelease":false,"assets":[\#(assets)]}"#
   }
 
-  private func newest(_ releases: String..., file: String) throws -> AppRelease? {
-    try ReleaseChecker.newest(from: Data("[\(releases.joined(separator: ","))]".utf8), file: file)
+  private func newest(_ releases: String..., file: String) throws -> SwirlRelease? {
+    try SwirlRelease.newest(from: Data("[\(releases.joined(separator: ","))]".utf8), file: file)
   }
 
   /// A release for one kind of device isn't an update for the others.
@@ -69,7 +73,7 @@ final class ReleaseTests: XCTestCase {
 
   func testEveryNewerVersionIsListedTheNewestFirst() throws {
     let list = [release("v0.23", "Swirl.ipa", notes: "<!-- build 23 -->"), release("v0.25", "Swirl.ipa", notes: "<!-- build 25 -->"), release("v0.23.1", "Swirl.ipa", notes: "<!-- build 24 -->")]
-    let all = try ReleaseChecker.all(from: Data("[\(list.joined(separator: ","))]".utf8), file: ".ipa")
+    let all = try SwirlRelease.all(from: Data("[\(list.joined(separator: ","))]".utf8), file: ".ipa")
     XCTAssertEqual(all.map(\.version), ["0.25", "0.23.1", "0.23"])
     XCTAssertEqual(all.filter { $0.isNewer(than: "0.23", build: 23) }.count, 2)
   }

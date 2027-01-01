@@ -20,7 +20,7 @@ mkdir -p "$output"
 
 # The pipeline makes these on their own, or has them from an earlier run.
 if [ "${NATIVE_IS_READY:-}" = true ]; then
-  for part in libSwirlBridge libffmpeg libytdlp libmodules; do test -s "$root/Android/app/src/main/jniLibs/arm64-v8a/$part.so"; done
+  for part in libSwirlBridge libffmpeg libffmpegsandbox libtoolsandbox libytdlp libmodules; do test -s "$root/Android/app/src/main/jniLibs/arm64-v8a/$part.so"; done
 else
   echo "▸ Preparing Python, yt-dlp and FFmpeg…"
   "$root/Scripts/mobile-tools/prepare.sh" android
@@ -30,7 +30,7 @@ else
 fi
 
 echo "▸ Testing, checking and building the app…"
-(cd "$root/Android" && ./gradlew --no-daemon --console=plain --quiet --warning-mode=fail \
+(cd "$root/Android" && ./gradlew --no-daemon --console=plain --quiet --stacktrace --warning-mode=fail \
   -Pswirl.build="$number" -Pswirl.version="$version" :app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
 cp "$root/Android/app/build/outputs/apk/release/app-release.apk" "$output/$name"
 
@@ -42,7 +42,7 @@ grep -q "native-code: 'arm64-v8a'" <<< "$about"
 "$tools/zipalign" -c -P 16 4 "$output/$name"
 "$tools/apksigner" verify "$output/$name"
 contents=$(unzip -Z1 "$output/$name")
-for part in libSwirlBridge libytdlp libffmpeg libqjs libmodules; do grep -q "lib/arm64-v8a/$part.so" <<< "$contents"; done
+for part in libSwirlBridge libytdlp libffmpeg libffmpegsandbox libtoolsandbox libqjs libmodules; do grep -q "lib/arm64-v8a/$part.so" <<< "$contents"; done
 
 (cd "$output" && shasum -a 256 "$name" > "$name.sha256")
 echo "$version" > "$output/version"

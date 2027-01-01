@@ -5,6 +5,8 @@ import AVFoundation
 public enum MediaFile {
   /// Nil for a file it can't read, which doesn't have to mean that nobody can.
   public static func info(of file: URL) async -> MediaInfo? {
+    // The system would load an address from the web itself, without the route.
+    guard file.isFileURL else { return nil }
     let asset = AVURLAsset(url: file)
     guard let tracks = try? await asset.load(.tracks) else { return nil }
     let pictures = tracks.filter { $0.mediaType == .video }

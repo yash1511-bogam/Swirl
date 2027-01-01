@@ -20,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.WaitReason
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.Format
@@ -30,6 +32,7 @@ import app.bitrig.swirl.ui.parts.OutlinedButton
 import app.bitrig.swirl.ui.parts.greeting
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.paper
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import java.util.Calendar
 
@@ -59,17 +62,27 @@ private fun news(moving: Moving, finished: Int): String {
   }
 }
 
-/** Why transfers wait, when that's because of the phone, and a way to go on anyway. */
+/**
+ * Why transfers wait, when that's because of the phone or a time plan, in the engine's words, and a way to go on anyway where that's safe.
+ * @param isHere It's about this phone's own transfers, also while a server is shown, as on the page of its network and battery: "Continue"
+ * changes this phone's conditions then. Otherwise it's about what the screens show, whose conditions only a device that manages it changes.
+ */
 @Composable
-fun WaitingNotice(app: AppModel, reason: Int, modifier: Modifier = Modifier) {
+fun WaitingNotice(app: AppModel, reason: WaitReason, modifier: Modifier = Modifier, isHere: Boolean = false) {
   val haptics = LocalHaptics.current
-  val isWifi = reason == R.string.waiting_wifi
+  val mayChange = isHere || shownRight(app) >= RemoteRight.manage
+  val icon = when (reason.kind) {
+    "lowBattery", "notCharging" -> R.drawable.ic_battery
+    "timePlan", "queue" -> R.drawable.ic_schedule
+    "heat", "inUse" -> R.drawable.ic_warning
+    else -> R.drawable.ic_wifi
+  }
   Row(modifier.fillMaxWidth().paper(RoundedCornerShape(20.dp)).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    Icon(painterResource(if (isWifi) R.drawable.ic_wifi else R.drawable.ic_battery), null, Modifier.size(26.dp), LocalStatusColors.current.warning)
-    Text(stringResource(if (isWifi) R.string.waits_for_wifi else R.string.waits_for_battery), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    OutlinedButton({
+    Icon(painterResource(icon), null, Modifier.size(26.dp), LocalStatusColors.current.warning)
+    Text(reason.message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    if (mayChange && app.swirl.queue.canAllowAnyway(reason)) OutlinedButton({
       haptics.select()
-      app.swirl.prefs.update { if (isWifi) copy(onlyWifi = false) else copy(pausesOnLowBattery = false) }
+      if (isHere) app.swirl.queue.allowAnywayHere(reason) else app.swirl.queue.allowAnyway(reason)
     }) { Text(stringResource(R.string.continue_button), color = MaterialTheme.colorScheme.primary) }
   }
 }

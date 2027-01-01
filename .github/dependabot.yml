@@ -1,0 +1,30 @@
+# Newer versions of the actions and of what Gradle loads for Android come as pull requests, once a week and grouped, so that a
+# known weakness doesn't wait for someone to notice. They go through check.yml like any other, and only the owner merges them.
+# Before merging one for Gradle, write the new checksums (Docs/RELEASE.md, "What goes into a release"), which Dependabot can't, and
+# give the commit a message for the people who use Swirl: it becomes What's New.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Actions"
+
+  - package-ecosystem: gradle
+    directory: /Android
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      android:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Android"

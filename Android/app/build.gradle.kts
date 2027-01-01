@@ -17,6 +17,10 @@ val releaseVersion = providers.gradleProperty("swirl.version").orNull
 // Swirl downloads its own new versions. Stores don't allow that and do it themselves: -Pswirl.store=true makes a version for one.
 val isForStore = providers.gradleProperty("swirl.store").map { it != "false" }.getOrElse(false)
 val updateFeed = providers.gradleProperty("swirl.feed").getOrElse("https://api.github.com/repos/$updateRepository/releases?per_page=20")
+// The connection check's service (Docs/ARCHITECTURE.md), the same as the Mac project's CONNECTION_CHECK_SERVICE, or
+// -Pswirl.connectionCheck=http://…. Empty leaves "Check from Outside" out. Only what addresses are made of goes into BuildConfig.
+val connectionCheck = providers.gradleProperty("swirl.connectionCheck").getOrElse(macSetting("CONNECTION_CHECK_SERVICE"))
+  .trim().filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "-._~:/[]%" }
 
 android {
   namespace = "app.bitrig.swirl"
@@ -30,8 +34,13 @@ android {
     versionName = releaseVersion ?: macSetting("MARKETING_VERSION").ifEmpty { "0.0" }
     buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
     buildConfigField("boolean", "UPDATES_ITSELF", "${!isForStore}")
+    // Notifications from servers while the app is closed need the owner's push service: off until there is one.
+    buildConfigField("boolean", "REMOTE_PUSH", "${providers.gradleProperty("swirl.remotePush").orNull == "true"}")
+    buildConfigField("String", "CONNECTION_CHECK", "\"$connectionCheck\"")
     // The torrent engine is built for 64-bit ARM, which every phone since 2019 has.
     ndk { abiFilters += "arm64-v8a" }
+    // Shows on a device that FFmpeg's isolated process can't reach the app's files, keys or network: see MediaSandboxTest.
+    testInstrumentationRunner = "app.bitrig.swirl.SandboxTestRunner"
   }
 
   buildTypes {
@@ -127,4 +136,5 @@ dependencies {
   // For the bridge, which runs the scripts that some sites need.
   implementation(libs.javascript)
   testImplementation(libs.junit)
+  androidTestImplementation(libs.junit)
 }

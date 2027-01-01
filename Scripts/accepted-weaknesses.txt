@@ -1,0 +1,3 @@
+# Known weaknesses that were looked at and don't apply to Swirl, which Scripts/check-sbom.py then doesn't count. One per line: OSV's
+# identifier (or one of its aliases, such as a CVE), a space, and why it doesn't apply, such as "only in a part that Swirl doesn't use".
+# Take a line out once the part is updated.

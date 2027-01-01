@@ -1,0 +1,2 @@
+# The user Swirl Server runs as (sysusers.d(5)): no password, no shell, and its home is where its data is.
+u swirl - "Swirl Server" /var/lib/swirl

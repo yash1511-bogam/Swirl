@@ -55,6 +55,17 @@ xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_dir" \
   -exportOptionsPlist "$build/ExportOptions.plist"
 app="$export_dir/Swirl.app"
 
+echo "▸ Adding the command line…"
+"$root/Scripts/build-command-line.sh" "$app"
+# With the identity Xcode signed the app with, the hardened runtime and a timestamp, which notarization needs. Then the app
+# again around it, with what its signature had, so that its seal covers the command line too.
+about=$(codesign -dvv "$app" 2>&1)
+identity=$(awk '/^Authority=Developer ID Application: /{ sub(/^Authority=/, ""); print; exit }' <<< "$about")
+[[ -n "$identity" ]] || { echo "error: the exported app isn't signed with a Developer ID" >&2; exit 1; }
+codesign --force --sign "$identity" --options runtime --timestamp --identifier app.bitrig.swirl.command-line "$app/Contents/Helpers/swirl"
+codesign --force --sign "$identity" --options runtime --timestamp --preserve-metadata=entitlements,requirements,flags "$app"
+codesign --verify --deep --strict "$app"
+
 echo "▸ Verifying architecture…"
 "$root/Scripts/verify-arm64.sh" "$app"
 

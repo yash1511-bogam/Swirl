@@ -7,14 +7,15 @@ import Foundation
 /// which isn't, runs them. It never touches the person's folders: a finished
 /// file is handed over as an open file, and the app saves it with its own access.
 @objc public protocol MediaServiceProtocol {
-  /// Replies with an encoded `MediaInfo`, or an encoded `MediaError`.
-  func info(for link: String, reply: @escaping @Sendable (Data?, Data?) -> Void)
+  /// Replies with an encoded `MediaInfo`, or an encoded `MediaError`. `way` is an encoded `MediaWay`: the service has no
+  /// route of its own, so the tools go out through the app's relay, which applies the app's.
+  func info(for link: String, way: Data, reply: @escaping @Sendable (Data?, Data?) -> Void)
   func cancelLookups()
-  /// Takes an encoded `MediaJob`. Replies with the file and its name, or an encoded `MediaError`.
-  func download(_ job: Data, reply: @escaping @Sendable (FileHandle?, String?, Data?) -> Void)
+  /// Takes an encoded `MediaJob` and `MediaWay`. Replies with the file and its name, or an encoded `MediaError`.
+  func download(_ job: Data, way: Data, reply: @escaping @Sendable (FileHandle?, String?, Data?) -> Void)
   /// Like `download`, but the file is read while it's made and never saved. Replies with it, its name and
   /// its size in bytes, or -1 if that isn't known.
-  func stream(_ job: Data, reply: @escaping @Sendable (FileHandle?, String?, Int64, Data?) -> Void)
+  func stream(_ job: Data, way: Data, reply: @escaping @Sendable (FileHandle?, String?, Int64, Data?) -> Void)
   /// Once a stream has ended, replies with nil if it was the whole file, or an encoded `MediaError`.
   func finishStream(_ id: String, reply: @escaping @Sendable (Data?) -> Void)
   func cancel(_ id: String)
@@ -24,8 +25,8 @@ import Foundation
   func discard(_ id: String)
   /// Deletes the files of all jobs but these, such as ones that were removed just before the app was closed.
   func keepOnly(_ ids: [String])
-  /// Replies with an encoded `MediaShape` of a file the app serves on this Mac, or an encoded `MediaError`.
-  func look(at address: String, reply: @escaping @Sendable (Data?, Data?) -> Void)
+  /// Replies with an encoded `MediaShape` of a file the app serves on this Mac, or an encoded `MediaError`. `cancel(id)` stops it.
+  func look(at address: String, id: String, reply: @escaping @Sendable (Data?, Data?) -> Void)
   /// Takes an encoded `PlaybackJob`. Replies with what the player gets, which is made while it's read, or an encoded `MediaError`.
   func play(_ job: Data, reply: @escaping @Sendable (FileHandle?, Data?) -> Void)
   func stopPlaying(_ id: String)
@@ -88,10 +89,10 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
     return try? JSONEncoder().encode(known)
   }
 
-  func info(for link: String, reply: @escaping @Sendable (Data?, Data?) -> Void) {
+  func info(for link: String, way: Data, reply: @escaping @Sendable (Data?, Data?) -> Void) {
     Task {
       do {
-        let info = try await runner.info(for: link)
+        let info = try await runner.info(for: link, through: try JSONDecoder().decode(MediaWay.self, from: way))
         reply(try JSONEncoder().encode(info), nil)
       } catch {
         reply(nil, Self.encode(error))
@@ -101,11 +102,11 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
 
   func cancelLookups() { Task { await runner.cancelLookups() } }
 
-  func download(_ job: Data, reply: @escaping @Sendable (FileHandle?, String?, Data?) -> Void) {
+  func download(_ job: Data, way: Data, reply: @escaping @Sendable (FileHandle?, String?, Data?) -> Void) {
     Task {
       do {
-        let job = try JSONDecoder().decode(MediaJob.self, from: job)
-        let file = try await runner.download(job) { self.send($0) }
+        let job = try JSONDecoder().decode(MediaJob.self, from: job), way = try JSONDecoder().decode(MediaWay.self, from: way)
+        let file = try await runner.download(job, through: way) { self.send($0) }
         reply(try FileHandle(forReadingFrom: file), file.lastPathComponent, nil)
       } catch {
         reply(nil, nil, Self.encode(error))
@@ -121,10 +122,11 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
     }
   }
 
-  func stream(_ job: Data, reply: @escaping @Sendable (FileHandle?, String?, Int64, Data?) -> Void) {
+  func stream(_ job: Data, way: Data, reply: @escaping @Sendable (FileHandle?, String?, Int64, Data?) -> Void) {
     Task {
       do {
-        let result = try await runner.stream(try JSONDecoder().decode(MediaJob.self, from: job)) { self.send($0) }
+        let job = try JSONDecoder().decode(MediaJob.self, from: job), way = try JSONDecoder().decode(MediaWay.self, from: way)
+        let result = try await runner.stream(job, through: way) { self.send($0) }
         reply(result.file, result.name, result.size ?? -1, nil)
         // The app has its own copy now. Keeping this one open would hide that the app stopped reading.
         try? result.file.close()
@@ -145,9 +147,9 @@ private final class MediaServiceSession: NSObject, MediaServiceProtocol, @unchec
     }
   }
 
-  func look(at address: String, reply: @escaping @Sendable (Data?, Data?) -> Void) {
+  func look(at address: String, id: String, reply: @escaping @Sendable (Data?, Data?) -> Void) {
     Task {
-      do { reply(try JSONEncoder().encode(try await runner.look(at: address)), nil) } catch { reply(nil, Self.encode(error)) }
+      do { reply(try JSONEncoder().encode(try await runner.look(at: address, id: id)), nil) } catch { reply(nil, Self.encode(error)) }
     }
   }
 

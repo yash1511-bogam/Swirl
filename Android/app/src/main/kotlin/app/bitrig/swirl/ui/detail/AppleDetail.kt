@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +106,7 @@ import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.HeaderButtons
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.color
@@ -208,6 +210,7 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
   val isStill = LocalReduceMotion.current
   val backdrop = rememberBackdrop()
   val color = canvas
+  val rights = transferRights(app)
 
   Box(
     Modifier.fillMaxSize().background(color).windowInsetsPadding(WindowInsets.safeDrawing.only(if (isBeside && !seat.isBelow) WindowInsetsSides.End else WindowInsetsSides.Horizontal)), Alignment.TopCenter,
@@ -215,7 +218,8 @@ internal fun AppleDetail(app: AppModel, torrent: Torrent, details: Details?, isB
     Box(Modifier.fillMaxSize().backdropSource(backdrop, color), Alignment.TopCenter) {
       HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0) { index ->
         val frame = PartFrame(lists[index], top + barRoom, with(density) { header.toDp() }, end + tall + 24.dp)
-        CompositionLocalProvider(LocalPartFrame provides frame) { Part(app, torrent, details, Section.entries[index]) }
+        // A server's transfer only takes changes from a device that may control it there.
+        CompositionLocalProvider(LocalPartFrame provides frame, LocalMayChange provides rights.controls) { Part(app, torrent, details, Section.entries[index]) }
       }
       // What scrolls past the top fades under the buttons and the clock.
       Box(Modifier.fillMaxWidth().height(top + 12.dp).background(Brush.verticalGradient(0f to color, top / (top + 12.dp) to color.copy(alpha = 0.9f), 1f to color.copy(alpha = 0f))))
@@ -246,7 +250,7 @@ private fun Part(app: AppModel, torrent: Torrent, details: Details?, section: Se
     Section.General -> Unit
     Section.Files -> FilesPart(app, torrent, details.files)
     Section.Peers -> PeersPart(app, torrent, details.peers)
-    Section.Trackers -> TrackersPart(app, torrent, details.trackers)
+    Section.Trackers -> TrackersPart(app, torrent, details.trackers, details.webSeeds, details.webSeedsAreOff)
     Section.Pieces -> PiecesPart(torrent, details.pieces)
     Section.Activity -> ActivityPart(details)
   }
@@ -412,6 +416,8 @@ private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifie
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
   val isInCloud = torrent.destination != null
+  // A server's transfer gets only what its rights allow.
+  val controls = transferRights(app).controls
   val density = LocalDensity.current
   // The bar has one height, so its words don't follow the largest text sizes.
   CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
@@ -419,8 +425,8 @@ private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifie
     val words = listOf(stringResource(R.string.pause), stringResource(R.string.resume))
     val main = @Composable { place: Modifier, hasWord: Boolean ->
       Box(
-        place.height(rowHeight).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
-          .clickable(interaction, null, role = Role.Button) {
+        place.height(rowHeight).alpha(if (controls) 1f else 0.45f).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
+          .clickable(interaction, null, controls, role = Role.Button) {
             haptics.switched(isResting)
             app.transfers.togglePause(ids)
           }.padding(horizontal = 12.dp), Alignment.Center,
@@ -437,11 +443,13 @@ private fun Actions(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifie
     }
     val rounds = listOfNotNull<@Composable () -> Unit>(
       { RoundAction(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files), backdrop) { app.reveal(torrent.id) } },
-      if (isInCloud) null else { { RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
+      if (!controls) null
+      else if (isInCloud) { { RoundAction(R.drawable.ic_cloud, stringResource(R.string.check_cloud_files), backdrop) { app.transfers.recheck(ids) } } }
+      else { { RoundAction(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
       { RoundAction(R.drawable.ic_line_share, stringResource(R.string.share), backdrop) { share(app, ids) } },
-      { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
-    // Checking again is in the menu, too.
-    ActionRow(rounds, 1, modifier) { place, wide -> main(place, wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)) }
+      if (!controls) null else { { RoundAction(R.drawable.ic_line_trash, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } } })
+    // Checking again is in the menu, too, and so is showing the files.
+    ActionRow(rounds, if (controls) 1 else 0, modifier) { place, wide -> main(place, wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)) }
   }
 }
 

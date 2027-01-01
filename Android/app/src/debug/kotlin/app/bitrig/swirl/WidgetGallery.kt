@@ -10,7 +10,9 @@ import android.util.SizeF
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import app.bitrig.swirl.widget.RemainingWidgetReceiver
 import app.bitrig.swirl.widget.SlowWidgetReceiver
+import app.bitrig.swirl.widget.SpeedsWidgetReceiver
 import app.bitrig.swirl.widget.TransfersWidgetReceiver
 import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.MainScope
@@ -36,6 +38,7 @@ class WidgetGallery : Activity() {
     when (page) {
       0 -> column.fill(listOf(170 to 110, 80 to 90), listOf(170 to 160), listOf(360 to 110), listOf(360 to 200))
       1 -> column.fill(listOf(360 to 250), listOf(360 to 330))
+      3 -> column.fill(listOf(SpeedsWidgetReceiver::class.java, RemainingWidgetReceiver::class.java))
       // For Google Play: all of them once, below each other on a phone and in two columns on a tablet, which they fill as far as it goes.
       else -> {
         val room = resources.configuration.smallestScreenWidthDp
@@ -63,15 +66,22 @@ class WidgetGallery : Activity() {
     line.forEach { (width, height) -> row.addView(widget(width, height), dp(width) to dp(height)) }
   }
 
+  /** The two small ones about one thing each, as large as two by two cells. */
+  private fun LinearLayout.fill(receivers: List<Class<*>>) {
+    val row = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    addView(row)
+    receivers.forEach { row.addView(widget(160, 150, it), dp(160) to dp(150)) }
+  }
+
   private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
   private fun LinearLayout.addView(view: android.view.View, size: Pair<Int, Int>) =
     addView(view, LinearLayout.LayoutParams(size.first, size.second).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
 
-  private fun widget(width: Int, height: Int): android.view.View {
+  private fun widget(width: Int, height: Int, receiver: Class<*> = if (width < 170) SlowWidgetReceiver::class.java else TransfersWidgetReceiver::class.java): android.view.View {
     val manager = AppWidgetManager.getInstance(this)
     val id = host.allocateAppWidgetId()
-    val provider = ComponentName(this, if (width < 170) SlowWidgetReceiver::class.java else TransfersWidgetReceiver::class.java)
+    val provider = ComponentName(this, receiver)
     if (!manager.bindAppWidgetIdIfAllowed(id, provider)) return FrameLayout(this)
     return host.createView(applicationContext, id, manager.getAppWidgetInfo(id)).apply {
       setPadding(0, 0, 0, 0)

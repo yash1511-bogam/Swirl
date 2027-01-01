@@ -2,7 +2,6 @@ package app.bitrig.swirl.ui.add
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +71,10 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Links
 import app.bitrig.swirl.ui.AddOptions
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.feeds.feedRights
+import app.bitrig.swirl.ui.feeds.lookOnlyFeedWords
+import app.bitrig.swirl.ui.media.WebLinksNotice
+import app.bitrig.swirl.ui.categories.categoriesOf
 import app.bitrig.swirl.ui.detail.FileNode
 import app.bitrig.swirl.ui.detail.priorityIcon
 import app.bitrig.swirl.ui.detail.rows
@@ -97,14 +100,18 @@ import app.bitrig.swirl.ui.transfers.PriorityPicker
 
 /** The options that every new transfer has. */
 @Composable
-private fun ColumnScope.OptionRows(app: AppModel, options: AddOptions, change: (AddOptions) -> Unit) {
-  if (!isMaterial) return AppleOptions(app, options, change)
+private fun ColumnScope.OptionRows(app: AppModel, options: AddOptions, isPrivate: Boolean = false, adding: Adding? = null, change: (AddOptions) -> Unit) {
+  if (!isMaterial) return AppleOptions(app, options, isPrivate, adding, change)
+  val hasCategories = categoriesOf(app).isNotEmpty()
   Group {
-    row { PlaceRow(app, options.place) { change(options.copy(place = it)) } }
+    row { PlaceRow(app, options.place, server = true) { change(options.copy(place = it, placeIsChosen = true)) } }
+    if (hasCategories) row { CategoryRow(app, options, adding, change) }
     row { SwitchRow(stringResource(R.string.start_now), options.startNow, icon = R.drawable.ic_play) { change(options.copy(startNow = it)) } }
     row { SwitchRow(stringResource(R.string.sequential_option), options.sequential, icon = R.drawable.ic_queue) { change(options.copy(sequential = it)) } }
   }
   if (options.place is SaveLocation.Cloud) Note(stringResource(R.string.cloud_note))
+  AlsoSendTo(app, options, change)
+  CloudAddRows(app, options, isPrivate, change)
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SectionTitle(stringResource(R.string.priority))
     PriorityPicker(options.priority) { change(options.copy(priority = it)) }
@@ -116,12 +123,14 @@ private fun ColumnScope.OptionRows(app: AppModel, options: AddOptions, change: (
 
 /** The same on one card, with the labels there are to choose from. */
 @Composable
-private fun AppleOptions(app: AppModel, options: AddOptions, change: (AddOptions) -> Unit) {
+private fun AppleOptions(app: AppModel, options: AddOptions, isPrivate: Boolean, adding: Adding?, change: (AddOptions) -> Unit) {
   val state by app.transfers.state.collectAsStateWithLifecycle()
   val haptics = LocalHaptics.current
   var isNaming by remember { mutableStateOf(false) }
+  val hasCategories = categoriesOf(app).isNotEmpty()
   Group {
-    row { PlaceRow(app, options.place, hasNote = true) { change(options.copy(place = it)) } }
+    row { PlaceRow(app, options.place, hasNote = true, server = true) { change(options.copy(place = it, placeIsChosen = true)) } }
+    if (hasCategories) row { CategoryRow(app, options, adding, change) }
     row {
       MenuRow(stringResource(R.string.priority), {
         Icon(painterResource(options.priority.icon), null, Modifier.size(20.dp))
@@ -156,6 +165,8 @@ private fun AppleOptions(app: AppModel, options: AddOptions, change: (AddOptions
       }
     }
   }
+  AlsoSendTo(app, options, change)
+  CloudAddRows(app, options, isPrivate, change)
   if (isNaming) TextDialog(stringResource(R.string.new_label), "", stringResource(R.string.label_name), stringResource(R.string.add), { isNaming = false }) { name ->
     isNaming = false
     haptics.select()
@@ -215,7 +226,9 @@ fun AddMagnetSheet(app: AppModel, draft: String, close: () -> Unit) {
         else TextButton({ text = "" }) { Text(stringResource(R.string.clear)) }
       },
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-    OptionRows(app, options) { options = it }
+    // Links to the web go to Downloads, which finds out what they are (ui/media/WebParts.kt).
+    WebLinksNotice(app, text, close)
+    OptionRows(app, options, adding = Adding.of(links)) { options = it }
   }
 }
 
@@ -253,29 +266,37 @@ internal val codeStyle: TextStyle
 fun AddTorrentSheet(app: AppModel, torrent: InspectedTorrent, close: () -> Unit) {
   var options by remember(torrent) { mutableStateOf(AddOptions(app.settings.downloadLocation, app.settings.values.startAutomatically)) }
   val chosen = torrent.files.filter { it.index !in options.skipped }.sumOf { it.length }
+  // What its pieces need on this device for the files that are chosen. Fewer files never need more.
+  var needed by remember(torrent) { mutableStateOf(torrent.temporarySpace) }
+  LaunchedEffect(torrent, options.skipped) { if (torrent.temporarySpace != null) needed = app.temporarySpace(torrent, options.skipped) }
+  // Its pieces wait on this device on their way to the cloud, and there has to be room for them.
+  val space = needed?.takeIf { options.place is SaveLocation.Cloud }
+  val adding = remember(torrent) { Adding.of(torrent) }
   Sheet(
     stringResource(R.string.add_torrent), close,
     bottom = {
       val summary = stringResource(R.string.will_download, Format.bytes(chosen))
       if (isMaterial) Text(summary, Modifier.align(Alignment.CenterHorizontally), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-      MainButton(stringResource(R.string.add), R.drawable.ic_add, chosen > 0 || torrent.files.all { it.length == 0L }, R.drawable.ic_arrow_down, summary) {
+      MainButton(stringResource(R.string.add), R.drawable.ic_add, (chosen > 0 || torrent.files.all { it.length == 0L }) && (space?.missing ?: 0L) == 0L, R.drawable.ic_arrow_down, summary) {
         app.place(options.place) {
-          app.add(torrent, options.cleaned().copy(place = it))
+          app.add(torrent, options.cleaned().copy(place = it), needed)
           close()
         }
       }
     },
   ) {
+    fun rank(files: List<Int>, priority: FilePriority) {
+      options = if (priority == FilePriority.skip) options.copy(skipped = options.skipped + files)
+      else options.copy(skipped = options.skipped - files.toSet(), filePriorities = options.filePriorities - files.toSet() + if (priority == FilePriority.normal) emptyMap() else files.associateWith { priority.raw })
+    }
     val facts = listOfNotNull(
       Format.bytes(torrent.totalSize), pluralStringResource(R.plurals.file_count, torrent.files.size, torrent.files.size),
       torrent.version?.let { if (it == "hybrid") stringResource(R.string.hybrid) else it.uppercase() }, if (torrent.isPrivate) stringResource(R.string.private_word) else null).joinToString(" · ")
     if (!isMaterial) {
       TorrentCard(torrent, facts)
-      OptionRows(app, options) { options = it }
-      if (torrent.files.size > 1) FileCard(torrent, options.skipped, options.filePriorities, { options = options.copy(skipped = it) }) { files, priority ->
-        options = if (priority == FilePriority.skip) options.copy(skipped = options.skipped + files)
-        else options.copy(skipped = options.skipped - files.toSet(), filePriorities = options.filePriorities - files.toSet() + if (priority == FilePriority.normal) emptyMap() else files.associateWith { priority.raw })
-      }
+      OptionRows(app, options, torrent.isPrivate, adding) { options = it }
+      space?.let { TemporarySpaceNote(it) }
+      if (torrent.files.size > 1) FileCard(torrent, options.skipped, options.filePriorities, { options = options.copy(skipped = it) }, ::rank)
       return@Sheet
     }
     Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -293,9 +314,11 @@ fun AddTorrentSheet(app: AppModel, torrent: InspectedTorrent, close: () -> Unit)
         TextButton({ options = options.copy(skipped = emptySet()) }) { Text(stringResource(R.string.select_all)) }
         TextButton({ options = options.copy(skipped = torrent.files.map { it.index }.toSet()) }) { Text(stringResource(R.string.select_none)) }
       }
-      FilePicker(torrent, options.skipped) { options = options.copy(skipped = it) }
+      FilePicker(torrent, options.skipped, options.filePriorities, { options = options.copy(skipped = it) }, ::rank)
+      Text(stringResource(R.string.file_priority_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
-    OptionRows(app, options) { options = it }
+    OptionRows(app, options, torrent.isPrivate, adding) { options = it }
+    space?.let { TemporarySpaceNote(it) }
   }
 }
 
@@ -314,6 +337,31 @@ private fun TorrentCard(torrent: InspectedTorrent, facts: String) = Card {
 
 private fun List<FileNode>.folders(): List<String> = flatMap { node -> if (node.isFolder) listOf(node.id) + node.children.orEmpty().folders() else emptyList() }
 
+/** The priority of a file, or of everything in a folder where that's the same. */
+private fun FileNode.level(skipped: Set<Int>, priorities: Map<Int, Int>): FilePriority? =
+  indices.map { if (it in skipped) FilePriority.skip else FilePriority.of(priorities[it] ?: FilePriority.normal.raw) }.distinct().singleOrNull()
+
+/** Its size, and its priority where that isn't the usual one. */
+@Composable
+private fun sizeAndLevel(node: FileNode, level: FilePriority?): String =
+  listOfNotNull(Format.bytes(node.length), level?.takeIf { it != FilePriority.normal && it != FilePriority.skip }?.let { stringResource(it.title) }).joinToString(" · ")
+
+/** The priorities a file or folder can have, which holding it opens. */
+@Composable
+private fun LevelMenu(isOpen: Boolean, level: FilePriority?, close: () -> Unit, rank: (FilePriority) -> Unit) {
+  val haptics = LocalHaptics.current
+  DropdownMenu(isOpen, close) {
+    FilePriority.entries.forEach { priority ->
+      if (priority == FilePriority.skip) MenuLine()
+      MenuItem(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), level == priority) {
+        close()
+        haptics.select()
+        rank(priority)
+      }
+    }
+  }
+}
+
 /** The files on a card of their own, with all folders open. */
 @Composable
 private fun FileCard(torrent: InspectedTorrent, skipped: Set<Int>, priorities: Map<Int, Int>, change: (Set<Int>) -> Unit, rank: (List<Int>, FilePriority) -> Unit) {
@@ -330,7 +378,7 @@ private fun FileCard(torrent: InspectedTorrent, skipped: Set<Int>, priorities: M
     val left = node.indices.count { it in skipped }
     val state = if (left == 0) ToggleableState.On else if (left == node.indices.size) ToggleableState.Off else ToggleableState.Indeterminate
     var hasMenu by remember { mutableStateOf(false) }
-    val level = node.indices.map { if (it in skipped) FilePriority.skip else FilePriority.of(priorities[it] ?: FilePriority.normal.raw) }.distinct().singleOrNull()
+    val level = node.level(skipped, priorities)
     val hold = stringResource(R.string.priority)
     Row(Modifier.fillMaxWidth().padding(start = inset), verticalAlignment = Alignment.CenterVertically) {
       Row(
@@ -346,19 +394,9 @@ private fun FileCard(torrent: InspectedTorrent, skipped: Set<Int>, priorities: M
         Icon(painterResource(if (node.isFolder) R.drawable.ic_folder else fileIcon(node.name)), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
           Text(node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          val shown = level?.takeIf { it != FilePriority.normal && it != FilePriority.skip }?.let { stringResource(it.title) }
-          Text(listOfNotNull(Format.bytes(node.length), shown).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
+          Text(sizeAndLevel(node, level), color = MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
         }
-        DropdownMenu(hasMenu, { hasMenu = false }) {
-          FilePriority.entries.forEach { priority ->
-            if (priority == FilePriority.skip) MenuLine()
-            MenuItem(if (priority == FilePriority.skip) R.drawable.ic_close else priorityIcon(priority), stringResource(priority.title), level == priority) {
-              hasMenu = false
-              haptics.select()
-              rank(node.indices, priority)
-            }
-          }
-        }
+        LevelMenu(hasMenu, level, { hasMenu = false }) { rank(node.indices, it) }
       }
       if (node.isFolder) {
         val isOpen = node.id !in closed
@@ -385,9 +423,9 @@ private fun FileCard(torrent: InspectedTorrent, skipped: Set<Int>, priorities: M
   }
 }
 
-/** The files as a tree with a check mark for each file and folder. */
+/** The files as a tree with a check mark for each file and folder. Holding one chooses its priority. */
 @Composable
-private fun FilePicker(torrent: InspectedTorrent, skipped: Set<Int>, change: (Set<Int>) -> Unit) {
+private fun FilePicker(torrent: InspectedTorrent, skipped: Set<Int>, priorities: Map<Int, Int>, change: (Set<Int>) -> Unit, rank: (List<Int>, FilePriority) -> Unit) {
   val haptics = LocalHaptics.current
   var open by remember { mutableStateOf(emptySet<String>()) }
   val tree = remember(torrent) { FileNode.tree(torrent.files) }
@@ -401,8 +439,13 @@ private fun FilePicker(torrent: InspectedTorrent, skipped: Set<Int>, change: (Se
         haptics.switched(state == ToggleableState.Off)
         change(if (state == ToggleableState.Off) skipped - node.indices.toSet() else skipped + node.indices)
       }
+      var hasMenu by remember { mutableStateOf(false) }
+      val level = node.level(skipped, priorities)
       Row(
-        Modifier.animateItem().fillMaxWidth().clickable(role = Role.Checkbox) { if (node.isFolder) open = if (node.id in open) open - node.id else open + node.id else toggle() }
+        Modifier.animateItem().fillMaxWidth().combinedClickable(role = Role.Checkbox, onLongClickLabel = stringResource(R.string.priority), onLongClick = {
+          haptics.lift()
+          hasMenu = true
+        }) { if (node.isFolder) open = if (node.id in open) open - node.id else open + node.id else toggle() }
           .heightIn(min = 52.dp).padding(start = 4.dp + 16.dp * depth, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -411,7 +454,8 @@ private fun FilePicker(torrent: InspectedTorrent, skipped: Set<Int>, change: (Se
           painterResource(if (node.isFolder) (if (node.id in open) R.drawable.ic_folder_open else R.drawable.ic_folder) else fileIcon(node.name)), null, Modifier.size(22.dp),
           if (node.isFolder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         Text(node.name, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-        Text(Format.bytes(node.length), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(sizeAndLevel(node, level), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        LevelMenu(hasMenu, level, { hasMenu = false }) { rank(node.indices, it) }
         if (node.isFolder) Icon(painterResource(if (node.id in open) R.drawable.ic_expand_less else R.drawable.ic_expand_more), null, Modifier.padding(start = 4.dp).size(20.dp), MaterialTheme.colorScheme.outline)
       }
     }
@@ -423,13 +467,17 @@ fun AddFeedSheet(app: AppModel, draft: String, close: () -> Unit) {
   var address by rememberSaveable { mutableStateOf(draft) }
   var filter by rememberSaveable { mutableStateOf("") }
   val isValid = Regex("^https?://[^\\s/]+.*", RegexOption.IGNORE_CASE).matches(address.trim())
+  // Which feeds a server follows is the server's setting.
+  val rights = feedRights(app)
+  val lookOnly = lookOnlyFeedWords(app, rights)
   fun add() {
-    if (!isValid) return
+    if (!isValid || !rights.changes) return
     app.swirl.feeds.add(address.trim(), filter.trim()) { app.felt.tryEmit(Haptic.Success) }
     app.show(Tab.feeds)
     close()
   }
-  Sheet(stringResource(R.string.add_feed), close, bottom = { MainButton(stringResource(R.string.subscribe), R.drawable.ic_rss, isValid, act = ::add) }) {
+  Sheet(stringResource(R.string.add_feed), close, bottom = { MainButton(stringResource(R.string.subscribe), R.drawable.ic_rss, isValid && rights.changes, act = ::add) }) {
+    lookOnly?.let { Note(it) }
     if (!isMaterial) return@Sheet FeedFields(address, { address = it }, filter, { filter = it }, ::add)
     OutlinedTextField(
       address, { address = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.feed_url)) }, placeholder = { Text("https://example.org/rss") }, singleLine = true,

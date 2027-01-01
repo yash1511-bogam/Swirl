@@ -94,6 +94,9 @@ import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.add.roomAround
 import app.bitrig.swirl.ui.add.takes
 import app.bitrig.swirl.ui.add.touchCard
+import app.bitrig.swirl.ui.categories.categoriesOf
+import app.bitrig.swirl.ui.categories.categoryFilters
+import app.bitrig.swirl.ui.categories.categoryName
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.DropdownMenu
@@ -105,6 +108,9 @@ import app.bitrig.swirl.ui.parts.LayeredArrow
 import app.bitrig.swirl.ui.parts.LocalFloatingSpace
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.floats
+import app.bitrig.swirl.ui.remote.RemoteBanner
+import app.bitrig.swirl.ui.remote.ServerSwitchButton
+import app.bitrig.swirl.ui.settings.isServerShown
 import app.bitrig.swirl.ui.shell.LocalSides
 import app.bitrig.swirl.ui.shell.SidePage
 import app.bitrig.swirl.ui.shell.Split
@@ -144,6 +150,7 @@ fun name(filter: Filter): String = when (filter) {
   is Filter.Kind -> stringResource(filter.title)
   is Filter.Label -> filter.name
   is Filter.Tracker -> filter.host
+  is Filter.Category -> categoryName(filter.id)
 }
 
 /**
@@ -160,6 +167,7 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
   val settings by app.settings.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val waiting by remember(context) { Background.conditions(context).waiting }.collectAsStateWithLifecycle()
+  val isServer = isServerShown(app)
   val haptics = LocalHaptics.current
   val focus = LocalFocusManager.current
   val list = rememberLazyListState()
@@ -179,7 +187,7 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
   }
   val moving = remember(state, media) { Moving.of(state, media) }
   var finished by rememberSaveable { mutableIntStateOf(app.swirl.finishedWhileAway()) }
-  val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed)
+  val rows = app.shown(state.torrents, prefs.sort, prefs.isSortReversed, categoriesOf(app))
 
   ListBackHandlers(app, app.pages.none { !hasPanes || !it.startsWith("transfer/") })
   BackHandler(mode.isReordering) { mode.isReordering = false }
@@ -262,12 +270,16 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
     val direction = LocalLayoutDirection.current
     val sides = Modifier.padding(start = 16.dp + padding.calculateLeftPadding(direction), end = 16.dp + padding.calculateRightPadding(direction))
     val content = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = 16.dp + padding.calculateBottomPadding() + LocalFloatingSpace.current)
-    if (isEmpty && fold != null) return@WidePage
-    if (isEmpty) return@WidePage LazyColumn(Modifier.fillMaxSize(), contentPadding = content) { item { Box(Modifier.fillParentMaxSize().then(sides), Alignment.Center) { Beginnings(app, pickTorrent) } } }
+    if (isEmpty) return@WidePage LazyColumn(Modifier.fillMaxSize(), contentPadding = content) {
+      // A server that was never reached has no transfers to show either, and this says why.
+      if (isServer) item("server") { RemoteBanner(app, sides) }
+      if (fold == null) item("beginnings") { Box(Modifier.fillParentMaxSize(if (isServer) 0.8f else 1f).then(sides), Alignment.Center) { Beginnings(app, pickTorrent) } }
+    }
     LazyColumn(
       Modifier.fillMaxSize().then(if (mode.isReordering) Modifier else Modifier.nestedScroll(pull).graphicsLayer { translationY = pull.offset }.then(selects(list))),
       list, contentPadding = content, verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
     ) {
+      if (isServer && !mode.isReordering) item("server") { RemoteBanner(app, sides.animateItem()) }
       // There's nothing to look for or filter until the engine has said what there is.
       if (!state.hasLoaded) return@LazyColumn
       if (mode.isReordering) item("hint") {
@@ -279,7 +291,7 @@ fun AppleTransfers(app: AppModel, mode: ListMode, isWide: Boolean, hasPanes: Boo
             app.isSearching = it.isNotEmpty()
           }, stringResource(R.string.search_transfers), sides.focusRequester(search))
         }
-        waiting?.takeIf { it != R.string.no_connection }?.let { reason -> item("notice") { WaitingNotice(app, reason, sides.animateItem()) } }
+        waiting?.reason?.let { reason -> item("notice") { WaitingNotice(app, reason, sides.animateItem()) } }
         if (!isTiny && !app.isSearching && !app.isSelecting && app.filter == Filter.Kind.All) item("greeting") { Greeting(moving, finished, sides.animateItem()) { finished = 0 } }
         // An iPad has them all in its sidebar.
         if (!isWide) item("filters") { FilterBar(app, state, padding.calculateLeftPadding(direction), Modifier.animateItem()) }
@@ -312,6 +324,7 @@ private fun HeaderActions(app: AppModel, state: Transfers, rows: List<Torrent>, 
   val haptics = LocalHaptics.current
   // As far from the edge as the cards.
   Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    if (!app.isSelecting) ServerSwitchButton(app)
     if (app.isSelecting) {
       val all = rows.map { it.id }.toSet()
       val hasAll = app.chosen == all
@@ -430,7 +443,8 @@ private fun More(app: AppModel, state: Transfers, mode: ListMode) {
 @Composable
 private fun FilterBar(app: AppModel, state: Transfers, inset: Dp, modifier: Modifier) {
   val haptics = LocalHaptics.current
-  val kinds: List<Filter> = Filter.Kind.entries.filter { it == Filter.Kind.All || state.torrents.any(it::matches) }
+  val kinds: List<Filter> = Filter.Kind.entries.filter { it == Filter.Kind.All || state.torrents.any(it::matches) } +
+    categoryFilters(app, state.torrents).map { Filter.Category(it.first.id) }
   val shown = if (app.filter in kinds) kinds else kinds.take(1) + app.filter + kinds.drop(1)
   val list = rememberLazyListState()
   LaunchedEffect(app.filter) { list.animateScrollToItem(shown.indexOf(app.filter).coerceAtLeast(0), -96) }
@@ -468,6 +482,7 @@ private fun sign(filter: Filter) = when (filter) {
   is Filter.Kind -> filter.sign
   is Filter.Label -> R.drawable.ic_line_tag
   is Filter.Tracker -> R.drawable.ic_tracker
+  is Filter.Category -> R.drawable.ic_line_folder
 }
 
 // Instead of cards
@@ -490,7 +505,7 @@ private fun Beginnings(app: AppModel, pickTorrent: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Way(R.drawable.ic_note_add, stringResource(R.string.open_torrent), pickTorrent)
       Way(R.drawable.ic_add_link, stringResource(R.string.add_magnet_dots)) { app.sheet = SheetContent.Magnet() }
-      Way(R.drawable.ic_video_library, stringResource(R.string.download_media_dots)) { app.downloadMedia() }
+      Way(R.drawable.ic_arrow_circle_down, stringResource(R.string.download_from_link)) { app.downloadMedia() }
     }
   }
 }

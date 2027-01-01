@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -74,6 +76,9 @@ class TransferStore(private val context: StoreContext) {
   fun stop(ids: Collection<String>) = simple("stop", ids)
   fun forceStart(ids: Collection<String>) = simple("forceStart", ids)
   fun recheck(ids: Collection<String>) = simple("recheck", ids)
+  /** Pauses checks of local data, which go on from where they got to, also after a restart. */
+  fun pauseCheck(ids: Collection<String>) = context.perform { call("check.pause", "ids" to ids) }
+  fun resumeCheck(ids: Collection<String>) = context.perform { call("check.resume", "ids" to ids) }
   fun reannounce(ids: Collection<String>) = simple("reannounce", ids)
   fun resumeAll() = context.perform { call("torrent.resumeAll") }
   fun pauseAll() = context.perform { call("torrent.pauseAll") }
@@ -88,6 +93,7 @@ class TransferStore(private val context: StoreContext) {
   fun removeWithFiles(ids: Collection<String>) = context.perform(R.string.couldnt_delete_everything) { call("torrent.remove", "ids" to ids, "deleteFiles" to true) }
   fun setPriority(ids: Collection<String>, priority: TransferPriority) = context.perform { call("torrent.setPriority", "ids" to ids, "priority" to priority.raw) }
   fun setSequential(ids: Collection<String>, on: Boolean) = context.perform { call("torrent.setSequential", "ids" to ids, "on" to on) }
+  fun setSuperSeeding(ids: Collection<String>, on: Boolean) = context.perform { call("torrent.setSuperSeeding", "ids" to ids, "on" to on) }
   fun setLimits(id: String, download: Int?, upload: Int?) = context.perform { call("torrent.setLimits", "id" to id, "download" to download, "upload" to upload) }
   fun setSeedingGoals(id: String, ratio: Double?, minutes: Int?) = context.perform { call("torrent.setSeedingGoals", "id" to id, "ratio" to ratio, "minutes" to minutes) }
   fun rename(id: String, name: String) = context.perform { call("torrent.rename", "id" to id, "name" to name) }
@@ -96,8 +102,12 @@ class TransferStore(private val context: StoreContext) {
     context.perform { call("torrent.setFilePriorities", "id" to id, "priorities" to indices.associateWith { priority.raw }) }
   fun addTracker(id: String, url: String) = context.perform { call("torrent.addTracker", "id" to id, "url" to url) }
   fun removeTracker(id: String, url: String) = context.perform { call("torrent.removeTracker", "id" to id, "url" to url) }
+  /** Web seeds of one transfer: a web server with its files, which a private torrent doesn't take. */
+  fun addWebSeed(id: String, url: String) = context.perform { call("torrent.addWebSeed", "id" to id, "url" to url) }
+  fun removeWebSeed(id: String, url: String) = context.perform { call("torrent.removeWebSeed", "id" to id, "url" to url) }
+  fun setWebSeedEnabled(id: String, url: String, on: Boolean) = context.perform { call("torrent.setWebSeedEnabled", "id" to id, "url" to url, "on" to on) }
+  fun setWebSeedsEnabled(id: String, on: Boolean) = context.perform { call("torrent.setWebSeedsEnabled", "id" to id, "on" to on) }
   fun addPeer(id: String, host: String, port: Int) = context.perform { call("torrent.addPeer", "id" to id, "host" to host, "port" to port) }
-  fun move(ids: Collection<String>, folder: String) = context.perform(R.string.couldnt_move) { ids.forEach { call("torrent.move", "id" to it, "folder" to folder) } }
 
   fun setLabels(ids: Collection<String>, adding: String? = null, removing: String? = null) = context.perform {
     for (torrent in current.value.torrents.filter { it.id in ids }) {
@@ -152,6 +162,17 @@ class SettingsStore(private val context: StoreContext, private val prefs: Prefs)
     get() = values.downloadCloud?.let { SaveLocation.Cloud(it) } ?: SaveLocation.Folder(values.downloadFolderPath)
 
   fun toggleAlternativeSpeeds() = set(EngineSettings::alternativeSpeedsEnabled, !values.alternativeSpeedsEnabled)
+
+  fun setDisk(disk: DiskSettings) = set("disk" to EngineClient.json.encodeToJsonElement(DiskSettings.serializer(), disk))
+
+  fun setCloudTransfers(settings: CloudTransferSettings) =
+    set("cloudTransfers" to EngineClient.json.encodeToJsonElement(CloudTransferSettings.serializer(), settings))
+
+  fun setCloudSeeding(settings: CloudSeedingSettings) =
+    set("cloudSeeding" to EngineClient.json.encodeToJsonElement(CloudSeedingSettings.serializer(), settings))
+
+  /** What seeding from the cloud would read from the services now, for the page that turns it on. */
+  suspend fun cloudSeedingEstimate(): CloudSeedingEstimate = context.client.call(CloudSeedingEstimate.serializer(), "cloudSeeding.estimate")
 }
 
 /** Where a download goes: a folder on this device, or straight to the cloud. */
@@ -230,11 +251,15 @@ class CloudStore(private val context: StoreContext) {
   /**
    * Checks a connection by really saving something there. Its keys go straight to the engine and nowhere else.
    * @param trusts The fingerprint of the server's key, if the person said that it's the right one. "" asks for its new one.
+   * @param encryption Encrypting its files before they're uploaded, as EncryptionDraft makes it. Null keeps what it has.
    */
-  suspend fun connect(id: String?, provider: CloudProvider, name: String, values: Map<CloudField, String>, trusts: String? = null): CloudAccount =
+  suspend fun connect(
+    id: String?, provider: CloudProvider, name: String, values: Map<CloudField, String>, trusts: String? = null,
+    encryption: Map<String, Any?>? = null, ssh: Map<String, Any?>? = null,
+  ): CloudAccount =
     context.client.call(
       CloudAccount.serializer(), "cloud.connect", "id" to id, "provider" to provider.name, "name" to name,
-      "values" to values.mapKeys { it.key.name }, "trusts" to trusts)
+      "values" to values.mapKeys { it.key.name }, "trusts" to trusts, "encryption" to encryption, "ssh" to ssh)
 
   suspend fun refresh() {
     val accounts = context.client.call(ListSerializer(CloudAccount.serializer()), "cloud.accounts")
@@ -242,7 +267,9 @@ class CloudStore(private val context: StoreContext) {
   }
 
   fun remove(id: String) = context.perform(R.string.couldnt_remove_connection) { call("cloud.remove", "id" to id) }
-  suspend fun list(id: String, path: String): List<CloudItem> = context.client.call(CloudItems.serializer(), "cloud.list", "id" to id, "path" to path).items
+  suspend fun list(id: String, path: String): List<CloudItem> = folder(id, path).items
+  /** The items, and how many there are that an encrypted connection's passwords don't decrypt, which aren't among them. */
+  suspend fun folder(id: String, path: String): CloudItems = context.client.call(CloudItems.serializer(), "cloud.list", "id" to id, "path" to path)
   suspend fun createFolder(id: String, path: String) { context.client.call("cloud.createFolder", "id" to id, "path" to path) }
   suspend fun delete(id: String, path: String) { context.client.call("cloud.delete", "id" to id, "path" to path) }
   suspend fun playUrl(place: CloudLocation): PlayAddress = context.client.call(PlayAddress.serializer(), "cloud.playURL", "id" to place.account, "path" to place.path)
@@ -252,6 +279,10 @@ class CloudStore(private val context: StoreContext) {
   fun upload(id: String, path: String, files: List<String>) = context.perform { call("cloud.upload", "id" to id, "path" to path, "files" to files) }
   fun retryUpload(id: String) = context.perform { call("cloud.retryUpload", "id" to id) }
   fun cancelUpload(id: String) = context.perform { call("cloud.cancelUpload", "id" to id) }
+  /** Reads a file that arrived back from the service, and compares it with what was sent. */
+  fun compareUpload(id: String) = context.perform { call("uploads.compare", "id" to id) }
+  /** Forgets the files that arrived in a connection. They stay where they are. */
+  fun clearUploads(account: String) = context.perform { call("uploads.clear", "id" to account) }
 }
 
 private fun max(a: Int, b: Int) = if (a > b) a else b
@@ -260,16 +291,40 @@ class FeedStore(private val context: StoreContext) {
   private val current = MutableStateFlow(FeedState())
   val state: StateFlow<FeedState> = current
 
-  internal fun apply(state: FeedState) { current.value = state }
+  /** The error in the state that isn't news: the engine leaves the last one there, so it comes again with every change. */
+  private var known: String? = null
+  /** How many states have come, since one that says the same as before is an answer too. */
+  private val arrived = MutableStateFlow(0)
 
-  private fun simple(method: String, id: String) = context.perform(R.string.feed_error) { call("feed.$method", "id" to id) }
-  fun add(url: String, filter: String, added: () -> Unit) = context.perform(R.string.feed_error) {
-    call("feed.add", "url" to url, "filter" to filter)
-    added()
+  internal fun apply(state: FeedState) {
+    current.value = state
+    // Once it's gone from there, the same words are news again.
+    if (state.lastError == null) known = null
+    arrived.value++
   }
-  fun remove(id: String) = simple("remove", id)
-  fun refresh(id: String) = simple("refresh", id)
-  fun refreshAll() = context.perform(R.string.feed_error) { call("feed.refreshAll") }
+
+  /**
+   * Something the person asked of the feeds. What went wrong isn't in the answer but in the state that follows it, and is said once, to
+   * the one who asked: not with every state after it, nor when another place is shown whose last error is an old one.
+   * @param added Called when there's a feed more than before, and nothing went wrong.
+   */
+  private fun ask(added: () -> Unit = {}, work: suspend EngineClient.() -> Unit) = context.perform(R.string.feed_error) {
+    val before = current.value
+    val count = arrived.value
+    known = before.lastError
+    work()
+    // The engine gathers changes for a moment before it sends them. Where nothing changed, nothing comes.
+    withTimeoutOrNull(SETTLING) { arrived.first { it != count && !current.value.isRefreshing } }
+    val after = current.value
+    val problem = after.lastError?.takeIf { it != known }
+    known = after.lastError
+    if (problem != null) context.report(Problem(R.string.feed_error, problem)) else if (after.feeds.size > before.feeds.size) added()
+  }
+
+  fun add(url: String, filter: String, added: () -> Unit) = ask(added) { call("feed.add", "url" to url, "filter" to filter) }
+  fun remove(id: String) = context.perform(R.string.feed_error) { call("feed.remove", "id" to id) }
+  fun refresh(id: String) = ask { call("feed.refresh", "id" to id) }
+  fun refreshAll() = ask { call("feed.refreshAll") }
   /** Every feed's items when `id` is null. */
   fun markAllRead(id: String?) = context.perform { call("feed.markAllRead", "id" to id) }
   fun setFilter(id: String, filter: String) = context.perform { call("feed.setFilter", "id" to id, "filter" to filter) }
@@ -280,6 +335,11 @@ class FeedStore(private val context: StoreContext) {
     val answer = call("feed.download", "feedID" to item.feedID, "itemID" to item.id, "save" to place?.toJson()) as? JsonObject
     val link = (answer?.get("media") as? JsonPrimitive)?.contentOrNull
     if (link != null) media(link) else added()
+  }
+
+  private companion object {
+    /** How long the state after an answer is waited for, in milliseconds. */
+    const val SETTLING = 5_000L
   }
 }
 

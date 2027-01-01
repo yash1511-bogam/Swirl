@@ -2,11 +2,11 @@ import SwiftUI
 import TorrentEngine
 
 /// The Live Activity in the menu bar: a ring that fills up, and how much is there. With the pointer over it the arrow falls through the ring, and
-/// the number rolls over to the time that's left.
+/// the number rolls over to the time that's left. While its card is open, it shows an arrow that closes it again.
 struct LiveActivityPill: View {
   let model: LiveActivityModel
 
-  private var isLit: Bool { model.isPointedAt || model.isOpen }
+  private var isLit: Bool { model.isPointedAt }
 
   var body: some View {
     HStack(spacing: 4.5) {
@@ -25,10 +25,19 @@ struct LiveActivityPill: View {
     }
     .padding(.leading, 4.5)
     .padding(.trailing, 7)
+    .opacity(model.isOpen ? 0 : 1)
+    .scaleEffect(model.isOpen ? 0.9 : 1)
+    // In place of the ring and the number, in the same pill, so that nothing in the menu bar moves.
+    .overlay {
+      Image(systemName: "chevron.up")
+        .font(.system(size: 10.5, weight: .bold))
+        .opacity(model.isOpen ? 1 : 0)
+        .scaleEffect(model.isOpen ? 1 : 0.6)
+    }
     .frame(height: 24)
-    // The same as the system's own activities beside it: as large, the menu bar itself behind it, and one fine line around it.
-    .background(.primary.opacity(isLit ? 0.12 : 0), in: .capsule)
-    .overlay { Capsule().strokeBorder(.primary.opacity(isLit ? 0.18 : 0.1), lineWidth: 1) }
+    // Dark whatever the menu bar looks like, so that the ring's colours and the number always stand out.
+    .modifier(DarkGlass(shape: Capsule(), tone: Color(.sRGB, red: 4 / 255, green: 3 / 255, blue: 41 / 255)))
+    .animation(.smooth(duration: 0.25), value: model.isOpen)
     .animation(.smooth(duration: 0.35), value: isLit)
     .animation(.smooth(duration: 0.5), value: resting)
     .accessibilityHidden(true)
@@ -58,20 +67,20 @@ struct LiveActivityPill: View {
   }
 }
 
-/// Glass that's always dark in Dark Mode and light in Light Mode. By itself, glass takes on the brightness of whatever is behind it.
-private struct ThemedGlass<S: InsettableShape>: ViewModifier {
-  let isDark: Bool
+/// Liquid Glass in one dark tone, in Light Mode too, as the system's own activities are. Just enough of what's behind it comes
+/// through that it's glass, and it still looks black.
+private struct DarkGlass<S: InsettableShape>: ViewModifier {
   let shape: S
+  let tone: Color
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
   func body(content: Content) -> some View {
     content
-      .background {
-        shape.fill(LinearGradient(colors: isDark ? [Color(white: 0.17), Color(white: 0.1)] : [Color(white: 1), Color(white: 0.95)], startPoint: .top, endPoint: .bottom)).opacity(0.84)
-      }
+      .background { shape.fill(tone.opacity(reduceTransparency ? 1 : 0.88)) }
       .glassEffect(.regular, in: shape)
-      // Light catches the upper edge, and a little of it the lower one.
-      .overlay { shape.strokeBorder(LinearGradient(colors: [.primary.opacity(0.18), .primary.opacity(0.07), .primary.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
-      .environment(\.colorScheme, isDark ? .dark : .light)
+      // The glass has a light edge by itself, which gets the same tone as the rest.
+      .overlay { shape.strokeBorder(tone, lineWidth: 1).allowsHitTesting(false) }
+      .environment(\.colorScheme, .dark)
   }
 }
 
@@ -171,6 +180,8 @@ private struct FallingArrow: View {
 struct LiveActivityCard: View {
   static let width: CGFloat = 320
   let model: LiveActivityModel
+  /// Covers it like the windows while Swirl is locked: it shows the transfers' names.
+  let lock: AppLock
   let act: (LiveActivityController.Action) -> Void
   @State private var isPointedAt = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -183,7 +194,8 @@ struct LiveActivityCard: View {
           Text(subtitle).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).contentTransition(.numericText())
         }
         Spacer(minLength: 0)
-        if model.phase != .done { PauseButton(isPaused: model.phase == .paused) { act(model.phase == .paused ? .resumeAll : .pauseAll) } }
+        // A server that only lets this Mac look gets nothing that would change it.
+        if model.phase != .done, model.mayControl { PauseButton(isPaused: model.phase == .paused) { act(model.phase == .paused ? .resumeAll : .pauseAll) } }
       }
       HStack(alignment: .lastTextBaseline) {
         Text(headline)
@@ -211,10 +223,15 @@ struct LiveActivityCard: View {
     .animation(.smooth(duration: 0.4), value: model.phase)
     .padding(18)
     .frame(width: Self.width)
+    // Room for the lock's cover, also over a card of one transfer.
+    .frame(minHeight: lock.isLocked ? 240 : nil)
     .contentShape(.rect(cornerRadius: 26))
     .onTapGesture { act(.open) }
     .onHover { isPointedAt = $0 }
-    .modifier(ThemedGlass(isDark: model.isDark, shape: RoundedRectangle(cornerRadius: 26, style: .continuous)))
+    // Inside the body, as in the menu bar's popover, so that it follows the lock: the card is made outside of any scene.
+    .lockable(lock)
+    .clipShape(.rect(cornerRadius: 26, style: .continuous))
+    .modifier(DarkGlass(shape: RoundedRectangle(cornerRadius: 26, style: .continuous), tone: Color(.sRGB, red: 30 / 255, green: 30 / 255, blue: 30 / 255)))
     .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
     .scaleEffect(model.isOpen || reduceMotion ? 1 : 0.86, anchor: .top)
     .offset(y: model.isOpen || reduceMotion ? 0 : -14)
@@ -249,7 +266,10 @@ struct LiveActivityCard: View {
     return model.progress.map { Format.percent($0) } ?? Format.rate(model.downloadRate, idle: Format.zeroRate)
   }
 
-  private var subtitle: String {
+  /// With the server's name while it's a server's transfers.
+  private var subtitle: String { model.server.map { "\($0) · \(state)" } ?? state }
+
+  private var state: String {
     switch model.phase {
     case .paused: return String(localized: "Paused")
     case .done: return String(localized: "Done")

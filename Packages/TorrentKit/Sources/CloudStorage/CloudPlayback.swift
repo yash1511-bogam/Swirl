@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import NetworkRoute
 import Synchronization
 import UniformTypeIdentifiers
 
@@ -15,7 +16,13 @@ public actor CloudPlayback {
 
   private final class Files: Sendable {
     let readers = Mutex<[String: RangeReader]>([:])
-    func reader(_ key: String) -> RangeReader? { readers.withLock { $0[key] } }
+    /// Playlists and their parts, by their key in the same way (CloudPlayback+Playlists.swift).
+    let playlists = Mutex<[String: PlaylistReader]>([:])
+    let guesses = GuessLimit()
+    /// Compared with each in a time that doesn't depend on where they differ.
+    func reader(_ key: String) -> RangeReader? { readers.withLock { $0.first { LocalSecret.same($0.key, key) }?.value } }
+    func playlist(_ key: String) -> PlaylistReader? { playlists.withLock { $0.first { LocalSecret.same($0.key, key) }?.value } }
+    var isEmpty: Bool { readers.withLock { $0.isEmpty } && playlists.withLock { $0.isEmpty } }
   }
 
   /// An address for a player. It has a random part, so nobody else on this Mac can guess it.
@@ -24,7 +31,7 @@ public actor CloudPlayback {
   public func address(for item: CloudItem, on drive: any CloudDrive, isForPlayer: Bool = true, type: String? = nil) async throws -> URL {
     guard let size = item.size, size > 0 else { throw CloudError.notFound(item.name) }
     try await start()
-    let key = UUID().uuidString, reader = RangeReader(drive, item, size: size, type: type)
+    let key = LocalSecret.random(), reader = RangeReader(drive, item, size: size, type: type)
     if isForPlayer { await reader.findIndex() }
     files.readers.withLock { $0[key] = reader }
     let name = await reader.playlist == nil ? CloudPath.escape(item.name, keepingSlashes: false) : "index.m3u8"
@@ -32,12 +39,26 @@ public actor CloudPlayback {
     return url
   }
 
+  /// An address for a player of a playlist (HLS) and the parts it names next to itself, such as one that a paired server is
+  /// still converting. It has a random part like a file's.
+  public func address(forPlaylist name: String, from source: any PlaylistSource) async throws -> URL {
+    try await start()
+    let key = LocalSecret.random()
+    files.playlists.withLock { $0[key] = PlaylistReader(name: name, source: source) }
+    guard let port, let url = URL(string: "http://127.0.0.1:\(port)/\(key)/\(CloudPath.escape(name, keepingSlashes: false))") else { throw CloudError.busy }
+    return url
+  }
+
   /// Forgets a file once its player is closed.
   public func stop(_ address: URL) {
     let key = address.pathComponents.dropFirst().first ?? ""
     let reader = files.readers.withLock { $0.removeValue(forKey: key) }
-    Task { await reader?.stop() }
-    if files.readers.withLock({ $0.isEmpty }) {
+    let list = files.playlists.withLock { $0.removeValue(forKey: key) }
+    Task {
+      await reader?.stop()
+      await list?.source.close()
+    }
+    if files.isEmpty {
       listener?.cancel()
       listener = nil
       port = nil
@@ -64,7 +85,7 @@ public actor CloudPlayback {
       }
       guard hasRoom else { return connection.cancel() }
       Task.detached(priority: .userInitiated) {
-        await PlaybackConnection(connection).serve { files.reader($0) }
+        await PlaybackConnection(connection).serve(guesses: files.guesses, { files.reader($0) }, playlist: { files.playlist($0) })
         open.withLock { $0 -= 1 }
       }
     }
@@ -184,7 +205,7 @@ private struct PlaybackConnection {
   private let connection: NWConnection
   init(_ connection: NWConnection) { self.connection = connection }
 
-  func serve(_ reader: (String) -> RangeReader?) async {
+  func serve(guesses: GuessLimit, _ reader: (String) -> RangeReader?, playlist: (String) -> PlaylistReader? = { _ in nil }) async {
     connection.start(queue: DispatchQueue(label: "Swirl.cloud-playback.connection"))
     defer { connection.cancel() }
     var received = Data(), isFirst = true
@@ -206,11 +227,23 @@ private struct PlaybackConnection {
       let lines = String(decoding: received[..<head.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
       received = Data(received[head.upperBound...])
       let request = lines[0].split(separator: " ")
-      guard request.count >= 2, let reader = reader(request[1].split(separator: "/").first.map(String.init) ?? "") else {
+      // A web page that calls itself this device still sends its own name along.
+      let host = lines.dropFirst().first { $0.lowercased().hasPrefix("host:") }?.dropFirst(5).trimmingCharacters(in: .whitespaces) ?? ""
+      // Whoever keeps guessing waits.
+      await guesses.pause()
+      let key = request.count >= 2 ? request[1].split(separator: "/").first.map(String.init) ?? "" : ""
+      let opened = request.count >= 2 ? reader(key) : nil
+      let list = opened == nil && request.count >= 2 ? playlist(key) : nil
+      if opened == nil, list == nil { guesses.wrong() }
+      guard host == "127.0.0.1" || host.hasPrefix("127.0.0.1:"), opened != nil || list != nil else {
         _ = await send(Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
         return
       }
-      guard await answer(String(request[0]), lines, reader) else { return }
+      if let list {
+        guard await list.answer(String(request[0]), lines, target: request[1], send: { await send($0) }) else { return }
+        continue
+      }
+      guard let reader = opened, await answer(String(request[0]), lines, reader) else { return }
     }
   }
 

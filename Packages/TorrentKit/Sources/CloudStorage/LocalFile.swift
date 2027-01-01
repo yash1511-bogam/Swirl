@@ -2,6 +2,8 @@
 import Darwin
 #elseif canImport(Android)
 import Android
+#elseif canImport(Glibc)
+import Glibc
 #endif
 import Foundation
 

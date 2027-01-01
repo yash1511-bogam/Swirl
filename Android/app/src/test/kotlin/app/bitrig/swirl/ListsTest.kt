@@ -3,6 +3,7 @@ package app.bitrig.swirl
 import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.TorrentFile
+import app.bitrig.swirl.engine.TransferCategory
 import app.bitrig.swirl.feel.rubber
 import app.bitrig.swirl.store.SortKey
 import app.bitrig.swirl.system.Change
@@ -43,6 +44,16 @@ class ListsTest {
     assertEquals(listOf("b", "c", "a"), all.sorted(SortKey.downloadRate, false).map { it.id })
     assertEquals(listOf("b", "a", "c"), all.sorted(SortKey.title, false).map { it.id })
     assertEquals(listOf("a", "b", "c"), all.sorted(SortKey.queue, true).map { it.id })
+  }
+
+  @Test fun categoriesSortByTheirNamesAndNoneComesLast() {
+    val categories = listOf(TransferCategory("1", "films"), TransferCategory("2", "Books"))
+    val all = listOf(
+      Torrent("a", queuePosition = 0), Torrent("b", category = "1", queuePosition = 3), Torrent("c", category = "2", queuePosition = 2),
+      // One that was removed has no name any more.
+      Torrent("d", category = "gone", queuePosition = 1), Torrent("e", category = "1", queuePosition = 4))
+    assertEquals(listOf("c", "b", "e", "a", "d"), all.sorted(SortKey.category, false, categories).map { it.id })
+    assertEquals(listOf("d", "a", "e", "b", "c"), all.sorted(SortKey.category, true, categories).map { it.id })
   }
 
   @Test fun filters() {

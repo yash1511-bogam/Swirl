@@ -40,7 +40,9 @@ internal object DemoData {
 
   fun torrents(folder: String): List<Torrent> = listOf(
     torrent(0, "Ubuntu 26.04 LTS Desktop (arm64)", Activity.downloading, 0.724, 6_420_000_000, 18_400_000.0, 1_240_000.0, 38, 12, 2_841 to 312, 0.08, listOf("Linux"), folder = folder),
-    torrent(1, "Blender Studio – Open Movie Collection", Activity.downloading, 0.413, 21_800_000_000, 6_300_000.0, 410_000.0, 17, 24, 406 to 189, 0.02, listOf("Video"), listOf("tracker.example.org"), folder = folder),
+    torrent(1, "Blender Studio – Open Movie Collection", Activity.downloading, 0.413, 21_800_000_000, 6_300_000.0, 410_000.0, 17, 24, 406 to 189, 0.02, listOf("Video"), listOf("tracker.example.org"), folder = folder)
+      // A copy goes to the cloud from what's saved here, slower than the download.
+      .let { it.copy(sending = SendingProgress(sentSize = 5_120_000_000, totalSize = it.wantedSize, rate = 1_900_000.0, eta = (it.wantedSize - 5_120_000_000) / 1_900_000.0, keepsCopy = true)) },
     torrent(2, "Fedora Workstation 44 Live", Activity.seeding, 1.0, 2_340_000_000, up = 2_100_000.0, peers = 9, swarm = 1_204 to 87, ratio = 0.62, labels = listOf("Linux"), folder = folder),
     torrent(3, "Big Buck Bunny (4K, 60 fps)", Activity.paused, 0.182, 7_900_000_000, swarm = 88 to 12, labels = listOf("Video"), folder = folder),
     torrent(4, "Debian 13 netinst", Activity.seeding, 1.0, 784_000_000, up = 320_000.0, peers = 3, swarm = 930 to 44, ratio = 4.12, labels = listOf("Linux"), folder = folder),
@@ -91,7 +93,7 @@ internal object DemoData {
         Peer(
           JsonPrimitive("203.0.113.${20 + i * 7}:${51_000 + i * 13}"), clients[i % clients.size], if (i < 3) 1.0 else i / 9.0,
           if (i < 5) torrent.downloadRate / (i + 2) else 0.0, if (i > 2) torrent.uploadRate / (i + 1) else 0.0, i % 3 != 2, i < 3,
-          listOf("DE", "DEIH", "D", "uEX", "UEL", "U", "E", "EX")[i])
+          listOf("DE", "DEIH", "D", "uEX", "UEL", "U", "E", "EX")[i], isUTP = i % 3 != 1)
       },
       trackers = trackers,
       pieces = Pieces(
@@ -111,7 +113,11 @@ internal object DemoData {
   fun trackers(torrent: Torrent) = listOf(
     Tracker(
       "udp://tracker.opentrackr.org:1337/announce", 0, Tracker.State.working, torrent.swarmSeeds, torrent.swarmLeechers, 74, now() - 300,
-      now() + 1_500, 0.084),
+      now() + 1_500, 0.084, downloaded = 1_204,
+      // Announced to over IPv4 and IPv6 each by itself.
+      families = listOf(
+        TrackerFamily("ipv4", Tracker.State.working, torrent.swarmSeeds, torrent.swarmLeechers, 61, now() - 300, now() + 1_500, 0.084),
+        TrackerFamily("ipv6", Tracker.State.working, null, null, 13, now() - 290, now() + 1_510, 0.091))),
     Tracker("https://torrent.example.org/announce", 1, Tracker.State.failed, message = "Connection timed out"))
 
   /** As fast as in the samples of the iPhone and the Mac, so that the totals are the same everywhere. */

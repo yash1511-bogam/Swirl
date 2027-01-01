@@ -28,6 +28,7 @@ struct MissingFilesTests {
     let content = try workspace.makeContent()
     let torrent = try TorrentCreator().create(from: content, options: TorrentCreator.Options())
     var session = await open("seed", workspace.seedDirectory)
+    defer { Task { [session] in await session.shutdown() } }
     let id = try await session.add(torrentFile: torrent)
     try await LoopbackTransferTests.waitForCompletion(session, id: id)
     await session.shutdown()
@@ -52,9 +53,11 @@ struct MissingFilesTests {
     options.pieceLength = 16 * 1024
     let torrent = try TorrentCreator().create(from: content, options: options)
     let seeder = await open("seed", workspace.seedDirectory)
+    defer { Task { await seeder.shutdown() } }
     let id = try await seeder.add(torrentFile: torrent)
     try await LoopbackTransferTests.waitForCompletion(seeder, id: id)
     var leecher = await open("leech", workspace.leechDirectory)
+    defer { Task { [leecher] in await leecher.shutdown() } }
     _ = try await leecher.add(torrentFile: torrent)
     await leecher.setLimits(id, download: 200_000, upload: nil)
     await leecher.addPeer(id, address: PeerAddress(host: "127.0.0.1", port: await seeder.listeningPort))

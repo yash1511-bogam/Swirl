@@ -13,9 +13,19 @@ struct PeersPart: View {
       HStack {
         Text("\(peers.count) connected · \(peers.filter(\.isSeed).count) seeds").foregroundStyle(.secondary)
         Spacer()
-        Button("Add Peer…") { isAdding = true }.disabled(!torrent.activity.isActive)
+        Button("Add Peer…") { isAdding = true }.disabled(!torrent.activity.isActive || !store.canControlShown)
       }
       .partHeader()
+      // Partial seeds (BEP 21) and super seeding (BEP 16): SeedingItems.swift.
+      SeedingNote(torrent: torrent, peers: peers)
+      // Counted by the DHT (BEP 33), only while the trackers don't count the swarm.
+      if let estimate = torrent.swarmEstimate {
+        Text("DHT estimate · Seeds: \(estimate.seeds) · Peers: \(estimate.peers)")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 4)
+      }
       if peers.isEmpty {
         ContentUnavailableView(
           "No Peers", systemImage: "person.2",
@@ -54,6 +64,7 @@ struct PeersPart: View {
       }
       HStack {
         Text(peer.address.description).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        Text(verbatim: peer.transportName)
         Text(peer.flags).foregroundStyle(.tertiary)
         Spacer()
         Text(Format.percent(peer.progress))
@@ -66,14 +77,14 @@ struct PeersPart: View {
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .accessibilityElement(children: .combine)
+    .modifier(PeerBanMenu(address: peer.address.host, torrent: torrent.id))
   }
 
   private func add() {
     let parts = address.trimmingCharacters(in: .whitespaces).split(separator: ":")
     guard parts.count >= 2, let port = UInt16(parts.last!) else { return Haptics.play(.failure) }
     let host = parts.dropLast().joined(separator: ":").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-    let session = store.session, id = torrent.id
-    Task { await session.addPeer(id, address: PeerAddress(host: host, port: port)) }
+    store.addPeer(torrent.id, address: PeerAddress(host: host, port: port))
     Haptics.play(.success)
     address = ""
   }
@@ -86,16 +97,19 @@ struct TrackersPart: View {
   let trackers: [TrackerStatus]
   @State private var isAdding = false
   @State private var address = ""
+  /// The tracker whose address is being changed in every transfer.
+  @State private var changing: TrackerStatus?
 
   var body: some View {
     VStack(spacing: 8) {
       HStack {
         Button("Add Tracker", systemImage: "plus") { isAdding = true }
+          .disabled(!store.canControlShown)
         Spacer()
         Button("Reannounce", systemImage: "arrow.clockwise") {
           store.reannounce([torrent.id])
         }
-        .disabled(!torrent.activity.isActive)
+        .disabled(!torrent.activity.isActive || !store.canControlShown)
       }
       .partHeader()
       if trackers.isEmpty {
@@ -118,6 +132,7 @@ struct TrackersPart: View {
       Button("Add", action: add)
       Button("Cancel", role: .cancel) {}
     }
+    .sheet(item: $changing) { tracker in TrackerAddressSheet(tracker: tracker) }
   }
 
   private func row(_ tracker: TrackerStatus) -> some View {
@@ -126,10 +141,14 @@ struct TrackersPart: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack {
           Text(URL(string: tracker.url)?.host ?? tracker.url).font(.subheadline.weight(.medium)).lineLimit(1)
+          if tracker.hasLogin {
+            Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Has a login")
+          }
           Spacer()
           Text("Tier \(tracker.tier + 1)").font(.caption).foregroundStyle(.tertiary)
         }
-        Text(summary(tracker)).font(.caption).foregroundStyle(tracker.state == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).lineLimit(3)
+        Text(([summary(tracker)] + tracker.familyLines).joined(separator: "\n")).font(.caption)
+          .foregroundStyle(tracker.state == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).lineLimit(5)
       }
     }
     .padding(.horizontal, 16)
@@ -143,9 +162,10 @@ struct TrackersPart: View {
         Haptics.play(.success)
         navigator.say(String(localized: "Copied"), symbol: "document.on.document")
       }
-      Button("Remove Tracker", systemImage: "trash", role: .destructive) {
-        let session = store.session, id = torrent.id
-        Task { await session.removeTracker(id, url: tracker.url) }
+      // It changes every transfer that has it, which on a server needs the right to manage.
+      if store.allowsShown("trackers.replace") { Button("Change Address…", systemImage: "pencil") { changing = tracker } }
+      if store.canControlShown {
+        Button("Remove Tracker", systemImage: "trash", role: .destructive) { store.removeTracker(torrent.id, url: tracker.url) }
       }
     }
   }
@@ -156,8 +176,7 @@ struct TrackersPart: View {
       Haptics.play(.failure)
       return
     }
-    let session = store.session, id = torrent.id
-    Task { await session.addTracker(id, url: url) }
+    store.addTracker(torrent.id, url: url)
     Haptics.play(.success)
     address = ""
   }
@@ -172,18 +191,20 @@ struct TrackersPart: View {
   }
 
   private func summary(_ t: TrackerStatus) -> String {
+    // A paused transfer's trackers were only asked for numbers.
+    if t.hasCountsOnly { return t.countWords.joined(separator: " · ") }
     switch t.state {
     case .notContacted: return String(localized: "Not contacted yet")
     case .updating: return String(localized: "Announcing…")
     case .disabled: return String(localized: "Disabled")
     case .failed: return t.message ?? String(localized: "Couldn’t reach the tracker")
     case .working:
-      var parts: [String] = []
-      if let s = t.seeders { parts.append(String(localized: "\(s) seeds")) }
-      if let l = t.leechers { parts.append(String(localized: "\(l) leechers")) }
+      var parts = t.countWords
       parts.append(String(localized: "\(t.peersReceived) peers received"))
       if let r = t.responseTime { parts.append(String(localized: "\(Int(r * 1000)) ms")) }
       if let next = t.nextAnnounce, next > Date() { parts.append(String(localized: "next \(next.formatted(.relative(presentation: .named)))")) }
+      // What the tracker warns about is its own words.
+      if let warning = t.warning { parts.append(warning) }
       return parts.joined(separator: " · ")
     }
   }

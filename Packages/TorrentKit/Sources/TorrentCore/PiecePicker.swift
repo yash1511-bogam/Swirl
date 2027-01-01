@@ -37,8 +37,9 @@ public enum PieceSelectionMode: String, Sendable, Codable {
 /// Order of preference:
 /// 1. Pieces inside the streaming deadline window, in playback order.
 /// 2. Pieces already in progress, so partially downloaded pieces complete quickly.
-/// 3. New pieces by priority, then rarest-first or sequential order.
-/// 4. In end-game, blocks already requested from slower peers.
+/// 3. Pieces the peer suggested (BEP 6).
+/// 4. New pieces by priority, then rarest-first or sequential order.
+/// 5. In end-game, blocks already requested from slower peers.
 public struct PiecePicker: Sendable {
   public static let blockSize = 16 * 1024
 
@@ -47,24 +48,31 @@ public struct PiecePicker: Sendable {
   public let lastPieceLength: Int
   public private(set) var have: Bitfield
   public private(set) var availability: [UInt16]
-  private var priorities: [UInt8]
-  private var partials: [Int: Partial] = [:]
-  private var verifying: Set<Int> = []
+  var priorities: [UInt8]
+  var partials: [Int: Partial] = [:]
+  var verifying: Set<Int> = []
   public var mode: PieceSelectionMode = .rarestFirst
   /// Pieces needed soon by a streaming reader, fetched first and in order.
   public var deadlineWindow: Range<Int>?
-  /// The only pieces that may be asked for now, in order, when there's room for just a few.
+  /// The only pieces that may be asked for now, in order: for a transfer whose pieces are kept in memory, those that have
+  /// room for all of their blocks. Nothing else is started, so no piece ever arrives without its room.
   public var allowedPieces: [Int]?
   /// Pieces that can't be checked yet, so they aren't asked for: anybody could send anything.
   public var uncheckable: Bitfield?
+  /// Which blocks of pieces that pass on block by block may be asked for: those that have room in memory.
+  public var blockWindows: [Int: BlockWindow] = [:]
+  /// Pieces that failed their check, asked for from one peer at a time, so that the next check tells who sent what.
+  public private(set) var oneSource: Set<Int> = []
+  /// Pieces that nobody is asked for now, such as while a file is copied from another torrent (BEP 38).
+  public var held: Set<Int> = []
 
-  private enum BlockState: Equatable, Sendable {
+  enum BlockState: Equatable, Sendable {
     case missing
     case requested([PeerKey])
     case received
   }
 
-  private struct Partial: Sendable {
+  struct Partial: Sendable {
     var blocks: [BlockState]
     var received = 0
     var contributors: Set<PeerKey> = []
@@ -119,6 +127,9 @@ public struct PiecePicker: Sendable {
 
   public var piecesInProgress: Set<Int> { Set(partials.keys) }
 
+  /// Pieces whose blocks have all arrived and that are being checked now.
+  public var piecesBeingChecked: Set<Int> { verifying }
+
   /// Fraction of each in-progress piece received, for the pieces view.
   public func progress(ofPiece index: Int) -> Double {
     if have[index] { return 1 }
@@ -147,6 +158,12 @@ public struct PiecePicker: Sendable {
     for i in bitfield.setIndices where availability[i] > 0 { availability[i] -= 1 }
   }
 
+  /// A peer no longer has a piece (BEP 54).
+  public mutating func peerLost(piece index: Int) {
+    guard index >= 0, index < pieceCount, availability[index] > 0 else { return }
+    availability[index] -= 1
+  }
+
   /// Distributed copies: how many full copies of the wanted data the connected swarm holds.
   public var distributedCopies: Double {
     guard pieceCount > 0 else { return 0 }
@@ -162,9 +179,21 @@ public struct PiecePicker: Sendable {
 
   // MARK: Picking
 
-  private func isCheckable(_ piece: Int) -> Bool { uncheckable?[piece] != true }
+  func isCheckable(_ piece: Int) -> Bool { uncheckable?[piece] != true && (held.isEmpty || !held.contains(piece)) }
 
-  public mutating func nextRequests(for peer: PeerKey, peerHas: Bitfield, limit: Int) -> [BlockRequest] {
+  /// The blocks of a piece that may be asked for: all of them, or for a piece that passes on block by block, those with room.
+  func askable(_ piece: Int) -> Range<Int> {
+    let all = 0..<blockCount(ofPiece: piece)
+    return blockWindows[piece].map { $0.allowed.clamped(to: all) } ?? all
+  }
+
+  /// - Parameters:
+  ///   - suggested: Pieces the peer suggested (BEP 6), started before others once those in progress have their blocks.
+  ///   - endGame: Whether to ask for blocks that others were asked for already when nothing else is left. The controller
+  ///     says no when it chooses those itself, only the ones that are late (`lateBlocks`).
+  public mutating func nextRequests(for peer: PeerKey, peerHas: Bitfield, limit: Int, suggested: [Int] = [], endGame: Bool = true)
+    -> [BlockRequest]
+  {
     guard limit > 0, peerHas.count == pieceCount else { return [] }
     var result: [BlockRequest] = []
 
@@ -173,7 +202,7 @@ public struct PiecePicker: Sendable {
         guard isWanted(piece), peerHas[piece], !verifying.contains(piece), isCheckable(piece) else { continue }
         take(from: piece, for: peer, limit: limit, into: &result)
       }
-      if result.isEmpty { endGame(for: peer, peerHas: peerHas, limit: limit, into: &result) }
+      if result.isEmpty, endGame { self.endGame(for: peer, peerHas: peerHas, limit: limit, into: &result) }
       return result
     }
 
@@ -200,25 +229,50 @@ public struct PiecePicker: Sendable {
       take(from: piece, for: peer, limit: limit, into: &result)
     }
 
-    // 3. New pieces.
-    while result.count < limit, let piece = chooseNewPiece(peerHas: peerHas) {
-      partials[piece] = Partial(blocks: Array(repeating: .missing, count: blockCount(ofPiece: piece)))
+    // 3. Pieces the peer suggested, which it can send quickly, such as from its cache.
+    for piece in suggested where result.count < limit {
+      guard piece >= 0, piece < pieceCount, isWanted(piece), peerHas[piece], partials[piece] == nil, isCheckable(piece) else { continue }
       take(from: piece, for: peer, limit: limit, into: &result)
     }
 
-    // 4. End-game: everything is requested, so race slow peers for the remaining blocks.
-    if result.isEmpty {
-      endGame(for: peer, peerHas: peerHas, limit: limit, into: &result)
+    // 4. New pieces.
+    // `take` makes the piece's blocks, as a piece that passes on block by block needs them.
+    while result.count < limit, let piece = chooseNewPiece(peerHas: peerHas) {
+      take(from: piece, for: peer, limit: limit, into: &result)
+    }
+
+    // 5. End-game: everything is requested, so race slow peers for the remaining blocks.
+    if result.isEmpty, endGame {
+      self.endGame(for: peer, peerHas: peerHas, limit: limit, into: &result)
     }
     return result
   }
 
+  /// Whether another peer has blocks of a piece that comes from one peer at a time (`askFromOne`) in flight.
+  func isHeldByOther(_ piece: Int, _ peer: PeerKey) -> Bool {
+    guard oneSource.contains(piece), let partial = partials[piece] else { return false }
+    return partial.blocks.contains { state in
+      if case .requested(let owners) = state { return !owners.contains(peer) }
+      return false
+    }
+  }
+
   private mutating func take(from piece: Int, for peer: PeerKey, limit: Int, into result: inout [BlockRequest]) {
+    // Once one peer has it, the others leave it, so that the next check says who sent it.
+    if isHeldByOther(piece, peer) { return }
     if partials[piece] == nil {
-      partials[piece] = Partial(blocks: Array(repeating: .missing, count: blockCount(ofPiece: piece)))
+      var partial = Partial(blocks: Array(repeating: .missing, count: blockCount(ofPiece: piece)))
+      // Blocks that aren't needed count as arrived, so that the piece is complete without them.
+      if let needed = blockWindows[piece]?.needed {
+        for block in partial.blocks.indices where !needed.contains(block) {
+          partial.blocks[block] = .received
+          partial.received += 1
+        }
+      }
+      partials[piece] = partial
     }
     let pieceSize = size(ofPiece: piece)
-    for block in partials[piece]!.blocks.indices where result.count < limit {
+    for block in askable(piece) where result.count < limit {
       guard partials[piece]!.blocks[block] == .missing else { continue }
       partials[piece]!.blocks[block] = .requested([peer])
       let offset = block * Self.blockSize
@@ -260,10 +314,10 @@ public struct PiecePicker: Sendable {
 
   private mutating func endGame(for peer: PeerKey, peerHas: Bitfield, limit: Int, into result: inout [BlockRequest]) {
     // Only enter end-game when no block anywhere is still unrequested.
-    for (_, partial) in partials where partial.blocks.contains(.missing) { return }
+    for (piece, partial) in partials where askable(piece).contains(where: { partial.blocks[$0] == .missing }) { return }
     for piece in partials.keys.sorted() where peerHas[piece] && !verifying.contains(piece) {
       let pieceSize = size(ofPiece: piece)
-      for block in partials[piece]!.blocks.indices where result.count < limit {
+      for block in askable(piece) where result.count < limit {
         guard case .requested(var owners) = partials[piece]!.blocks[block], !owners.contains(peer), owners.count < 3
         else { continue }
         owners.append(peer)
@@ -329,7 +383,51 @@ public struct PiecePicker: Sendable {
   public mutating func markVerified(_ piece: Int) {
     partials[piece] = nil
     verifying.remove(piece)
+    oneSource.remove(piece)
     have[piece] = true
+  }
+
+  /// Asks for a piece from one peer at a time from now on, until it passes its check.
+  public mutating func askFromOne(_ piece: Int) {
+    guard piece >= 0, piece < pieceCount else { return }
+    oneSource.insert(piece)
+  }
+
+  // MARK: End-game
+
+  /// Whether every block that may be asked for now was asked for already, so that the last ones can only come sooner
+  /// from a second peer.
+  public var isInEndGame: Bool {
+    !partials.contains { piece, partial in askable(piece).contains { partial.blocks[$0] == .missing } }
+  }
+
+  /// Blocks that were asked for and haven't arrived, of pieces this peer has, which it wasn't asked for itself and which
+  /// at most one other peer was asked for. These are the ones another request could make arrive sooner.
+  public func outstandingBlocks(peerHas: Bitfield, excluding peer: PeerKey, limit: Int) -> [(request: BlockRequest, owners: [PeerKey])] {
+    guard peerHas.count == pieceCount, limit > 0 else { return [] }
+    var result: [(request: BlockRequest, owners: [PeerKey])] = []
+    for piece in partials.keys.sorted() where peerHas[piece] && !verifying.contains(piece) {
+      let pieceSize = size(ofPiece: piece), blocks = partials[piece]!.blocks
+      for block in askable(piece) {
+        guard case .requested(let owners) = blocks[block], !owners.contains(peer), owners.count < 2 else { continue }
+        let offset = block * Self.blockSize
+        result.append((BlockRequest(piece: piece, offset: offset, length: min(Self.blockSize, pieceSize - offset)), owners))
+        if result.count >= limit { return result }
+      }
+    }
+    return result
+  }
+
+  /// Asks a second peer for a block that's late. False if it arrived or nobody waits for it anymore.
+  public mutating func duplicate(_ request: BlockRequest, for peer: PeerKey) -> Bool {
+    let block = request.offset / Self.blockSize
+    guard var partial = partials[request.piece], partial.blocks.indices.contains(block), !verifying.contains(request.piece),
+      case .requested(var owners) = partial.blocks[block], !owners.contains(peer), owners.count < 3
+    else { return false }
+    owners.append(peer)
+    partial.blocks[block] = .requested(owners)
+    partials[request.piece] = partial
+    return true
   }
 
   /// Resets a piece that failed its hash check and returns the peers that sent it data.
@@ -342,9 +440,19 @@ public struct PiecePicker: Sendable {
     return contributors
   }
 
+  /// Forgets what arrived of a piece that isn't kept any more, such as when memory runs short. It's asked for again from
+  /// scratch, and blocks of it that still arrive count as wasted, so nothing incomplete is ever checked.
+  /// - Returns: False for a piece that's being checked, which stays.
+  @discardableResult
+  public mutating func forget(_ piece: Int) -> Bool {
+    guard !verifying.contains(piece) else { return false }
+    partials[piece] = nil
+    return true
+  }
+
   /// Marks a piece as present without downloading it (resume data or a recheck).
   public mutating func setHave(_ piece: Int, _ value: Bool) {
-    if value { partials[piece] = nil; verifying.remove(piece) }
+    if value { partials[piece] = nil; verifying.remove(piece); oneSource.remove(piece) }
     have[piece] = value
   }
 
@@ -353,5 +461,19 @@ public struct PiecePicker: Sendable {
     have = bitfield
     partials.removeAll()
     verifying.removeAll()
+    oneSource.removeAll()
+  }
+}
+
+/// The blocks of a piece that passes on block by block (BEP 52), by their number within the piece.
+public struct BlockWindow: Sendable, Hashable {
+  /// The ones that are still needed. Those before them were passed on already, and those after them are only padding.
+  public var needed: Range<Int>
+  /// The ones that may be asked for now, because they have room in memory. Within `needed`.
+  public var allowed: Range<Int>
+
+  public init(needed: Range<Int>, allowed: Range<Int>) {
+    self.needed = needed
+    self.allowed = allowed
   }
 }

@@ -1,29 +1,39 @@
 import SwiftUI
 import TorrentEngine
 
-@main
+/// The app's scenes. Its program starts in `SwirlLauncher`, which takes the library first.
 struct SwirlApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
   var body: some Scene {
     Window("Swirl", id: "main") {
       MainWindow()
+        // While a paired server is shown, its feeds, downloads and cloud instead of this Mac's: ServerShown.swift.
+        .serverShown(feeds: appDelegate.feeds, media: appDelegate.media, cloud: appDelegate.cloud, uploads: appDelegate.uploads, sync: appDelegate.sync)
         .environment(appDelegate.store)
         .environment(appDelegate.settings)
         .environment(appDelegate.feeds)
         .environment(appDelegate.media)
+        .environment(appDelegate.web)
         .environment(appDelegate.cloud)
         .environment(appDelegate.uploads)
+        .environment(appDelegate.sync)
         .environment(appDelegate.updates)
         .captureWindowRouter(appDelegate.router)
+        .lockable(appDelegate.lock)
+        // What SSH servers ask while signing in, such as a code.
+        .shellQuestions()
     }
     .defaultSize(width: 1180, height: 700)
     .windowToolbarStyle(.unified)
     .commands {
       TransferCommands(
         store: appDelegate.store, settings: appDelegate.settings, router: appDelegate.router, updates: appDelegate.updates)
+      WhenDoneCommands(whenDone: appDelegate.whenDone)
+      // Feeds and rules from and to files, and the parts of the Feeds view: FeedCommands.swift.
+      FeedCommands(feeds: appDelegate.feeds, store: appDelegate.store, router: appDelegate.router)
       #if DEBUG
-      DeveloperCommands(dockProgress: appDelegate.dockProgress)
+      DeveloperCommands(dockProgress: appDelegate.dockProgress, session: appDelegate.store.session)
       #endif
     }
 
@@ -33,6 +43,7 @@ struct SwirlApp: App {
         .environment(appDelegate.media)
         .environment(appDelegate.cloud)
         .environment(appDelegate.settings)
+        .lockable(appDelegate.lock)
     }
     .windowStyle(.hiddenTitleBar)
     .windowLevel(.floating)
@@ -57,8 +68,10 @@ struct SwirlApp: App {
     WindowGroup("Player", id: "player", for: StreamRequest.self) { $request in
       if let request {
         PlayerView(request: request)
+          .serverShown(feeds: appDelegate.feeds, media: appDelegate.media, cloud: appDelegate.cloud, uploads: appDelegate.uploads)
           .environment(appDelegate.store)
           .environment(appDelegate.media)
+          .lockable(appDelegate.lock)
         .environment(appDelegate.cloud)
       }
     }
@@ -73,6 +86,16 @@ struct SwirlApp: App {
         .environment(appDelegate.updates)
         .environment(appDelegate.settings)
         .environment(appDelegate.cloud)
+        .environment(appDelegate.sleepPrevention)
+        .environment(appDelegate.deviceWatcher)
+        .environment(appDelegate.whenDone)
+        .environment(appDelegate.route)
+        .environment(appDelegate.backups)
+        .environment(appDelegate.watched)
+        // The rules of categories can choose by feed.
+        .environment(appDelegate.feeds)
+        .environment(appDelegate.lock)
+        .lockable(appDelegate.lock)
         .groupedWithMainWindow()
     }
     .windowToolbarStyle(.unified)
@@ -101,62 +124,77 @@ private struct WindowRouterCapture: ViewModifier {
   }
 }
 
-/// Owns the engine and every app-lifetime integration (Dock, menu bar, notifications,
-/// widgets and the command queue used by widgets, controls and Shortcuts).
+/// Owns the windows and every app-lifetime integration (Dock, menu bar, Live Activity, updates). The engine, the stores,
+/// notifications, widgets and the command queue used by widgets, controls and Shortcuts are `SwirlHost`'s, which Swirl's
+/// background part runs the same way while the app is closed.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-  let settings: AppSettings
-  let store: TorrentStore
-  let feeds: FeedStore
-  let media: MediaStore
-  let cloud: CloudStore
-  let uploads: CloudUploads
+  /// The engine and every store (SwirlHost.swift).
+  let host: SwirlHost
+  var settings: AppSettings { host.settings }
+  /// Covers the windows until the person shows it's them, when they turned that on.
+  let lock: AppLock
+  var store: TorrentStore { host.store }
+  var feeds: FeedStore { host.feeds }
+  var media: MediaStore { host.media }
+  /// Ordinary downloads from the web.
+  var web: WebDownloadStore { host.web }
+  var cloud: CloudStore { host.cloud }
+  var uploads: CloudUploads { host.uploads }
+  /// Folders kept in step with cloud folders.
+  var sync: CloudSync { host.sync }
+  /// Backups of the library, automatic copies, moving in from other apps and repairs.
+  var backups: BackupStore { host.backups }
+  /// Folders that Swirl adds torrent files and magnet links from.
+  var watched: WatchedFolderStore { host.watched }
+  /// Which way traffic goes.
+  var route: RouteStore { host.route }
   let router = WindowRouter()
   private let windowGroup = WindowGrouping.shared
   let dockProgress = DockProgressController()
-  let notifier = CompletionNotifier()
+  var notifier: CompletionNotifier { host.notifier }
   let updates = UpdateController()
-  private let widgets = WidgetBridge()
-  /// Every transfer there is, to notice when one was removed.
-  private var known: Set<String> = []
-  private lazy var liveActivity = LiveActivityController { [weak self] action in
+  /// Keeps the Mac awake while something really moves.
+  var sleepPrevention: SleepPrevention { host.sleepPrevention }
+  /// Tells the engine what the conditions ask about: power, heat, the Wi-Fi and the time without use.
+  var deviceWatcher: DeviceWatcher { host.deviceWatcher }
+  /// Quits, sleeps or shuts down once everything is done, if the person chose that this time. It goes by the same list of
+  /// work that keeps the Mac awake.
+  private(set) lazy var whenDone = WhenDone(store: store, work: sleepPrevention.work)
+  private lazy var liveActivity = LiveActivityController(lock: lock) { [weak self] action, server in
+    guard let self else { return }
     switch action {
-    case .pauseAll: self?.pauseEverything()
-    case .resumeAll: self?.resumeEverything()
-    case .open: self?.router.showMainWindow()
+    case .pauseAll, .resumeAll:
+      let pauses = action == .pauseAll
+      // On what the card showed: this Mac's own transfers, also while the window shows a server, or the paired server it followed,
+      // with this Mac's connection there. That's the one the window shows, or was a moment ago.
+      guard let server else { return pauses ? host.pauseEverything() : host.resumeEverything() }
+      Task { @MainActor in
+        do { try await self.serverWidgets.perform(ServerOrder(server: server, command: pauses ? .pauseAll : .resumeAll)) } catch {
+          self.store.servers?.links.first { $0.id == server }?.report(error)
+        }
+      }
+    case .open: router.showMainWindow()
     }
   }
-  /// Videos and music that were paused from the Live Activity, which is what it carries on with.
-  private var pausedMedia: [String] = []
+  /// Widgets, controls, Shortcuts, the Live Activity and the Share menu for paired servers, which only the app reaches: the
+  /// background part answers devices, but isn't one (ServerWidgets.swift).
+  private let serverWidgets = ServerWidgets(device: String(localized: "This Mac"))
   private lazy var statusMenu = StatusItemMenu(store: store, settings: settings, router: router, updates: updates)
   private var statusItem: StatusItemController?
-  private var commands: CommandObserver?
-  private var configurationPush: Task<Void, Never>?
-  private var lastUpdate: SessionUpdate?
-  private var lastUploads: [TorrentID: Date] = [:]
-  private var uploadExpiry: Task<Void, Never>?
-  private static let uploadHold: TimeInterval = 10
   private var isTerminating = false
   #if DEBUG
   private var debugAutomation: DebugAutomation?
   #endif
 
   override init() {
-    FolderAccess.restoreAccess()
-    let settings = AppSettings()
-    let support = AppFolder.library
-    let session = TorrentSession(
-      configuration: settings.sessionConfiguration, databaseURL: support.appending(path: "Library.sqlite"))
-    self.settings = settings
-    store = TorrentStore(session: session, settings: settings)
-    feeds = FeedStore(store: store, storageURL: support.appending(path: "Feeds.json"))
-    cloud = CloudStore(url: support.appending(path: "Cloud.vault"))
-    media = MediaStore(settings: settings, cloud: cloud, storageURL: support.appending(path: "Media.json"))
-    uploads = CloudUploads(cloud: cloud, storageURL: support.appending(path: "Uploads.json"))
+    // The library is this process's already: SwirlLauncher took it.
+    host = SwirlHost(role: .app)
+    lock = AppLock(settings: host.settings)
+    // Paired servers whose transfers the window can show instead of this Mac's (RemoteServers.swift). The store keeps them. Only
+    // the app is a device; the background part only answers devices.
+    _ = RemoteServers(store: host.store, folder: AppFolder.library.appending(path: "Remote Servers", directoryHint: .isDirectory))
     super.init()
-    store.media = media
-    store.cloud = cloud
-    store.uploads = uploads
   }
 
   private var launchedAsLoginItem = false
@@ -174,65 +212,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     settings.applyAppearance()
-    settings.onEngineSettingsChange = { [weak self] in self?.scheduleConfigurationPush() }
-
-    store.onUpdate = { [weak self] update in self?.handle(update) }
-    store.onCompletion = { [weak self] id, name in
-      self?.liveActivity.completed()
-      guard let self, self.settings.notifyOnCompletion else { return }
-      self.notifier.post(
-        title: String(localized: "Download Complete"), body: name, id: id, sound: self.settings.playCompletionSound,
-        category: CompletionNotifier.completedCategory)
+    host.onStatus = { [weak self] update, active in self?.refreshStatus(update, active: active) }
+    host.onFinished = { [weak self] in self?.liveActivity.completed() }
+    host.onShow = { [weak self] showing in self?.show(showing) }
+    host.onOpen = { [weak self] id in
+      if let id { self?.store.select(TorrentID(rawValue: id)) }
+      self?.takeShared()
+      self?.router.showMainWindow()
     }
-    store.onFailure = { [weak self] id, name, message in
-      guard let self, self.settings.notifyOnErrors else { return }
-      self.notifier.post(title: String(localized: "“\(name)” Stopped"), body: message, id: id, sound: false)
+    host.onPaste = { [weak self] in
+      self?.router.showMainWindow()
+      self?.store.paste()
     }
-    media.onChange = { [weak self] in
-      guard let self else { return }
-      self.refreshStatus(self.lastUpdate ?? SessionUpdate(torrents: [], statistics: SessionStatistics()))
+    // Paired devices control what this Mac does, while remote control is on (RemoteControl.swift).
+    host.add(RemoteControl.shared)
+    host.start()
+    // What finishes or stops on a paired server tells here too, while Swirl runs (ServerMirror.swift).
+    store.servers?.onServerEvent = { [weak self] link, event in
+      guard let self, let notice = ServerNotice(event.topic, event.value, server: link.name) else { return }
+      switch notice.kind {
+      case .finished:
+        if settings.notifyOnCompletion { notifier.post(title: String(localized: "Download Complete"), body: notice.name, sound: settings.playCompletionSound) }
+      case .failed:
+        if settings.notifyOnErrors { notifier.post(title: String(localized: "“\(notice.name)” Stopped"), body: notice.reason, sound: false) }
+      case .uploaded(let count):
+        // As for this Mac's own uploads (SwirlHost.swift).
+        if settings.notifyOnCompletion { notifier.post(title: UploadNotice.title(count: count), body: notice.name, sound: settings.playCompletionSound) }
+      }
     }
-    media.onCompletion = { [weak self] item in
-      self?.liveActivity.completed()
-      guard let self, self.settings.notifyOnCompletion else { return }
-      self.notifier.post(
-        title: String(localized: "Download Complete"), body: item.title, mediaID: item.id, sound: self.settings.playCompletionSound)
+    store.servers?.start()
+    if let servers = store.servers {
+      serverWidgets.onOpen = { [weak self] _, id in
+        if let id { self?.store.select(TorrentID(rawValue: id)) }
+        self?.router.showMainWindow()
+      }
+      serverWidgets.onFollow = { [weak self] followed in
+        guard let self else { return }
+        liveActivity.follow(followed, isEnabled: settings.showLiveActivity)
+      }
+      serverWidgets.start(servers)
     }
-    media.onFailure = { [weak self] item, message in
-      guard let self, self.settings.notifyOnErrors else { return }
-      self.notifier.post(title: String(localized: "“\(item.title)” Stopped"), body: message, mediaID: item.id, sound: false)
-    }
-    widgets.appDidLaunch()
-    store.start()
-    feeds.start()
-    media.start()
-    uploads.start()
     updates.start()
-
-    notifier.configure()
-    notifier.onOpen = { [weak self] id in
-      if let id { self?.store.select(id) }
-      self?.router.showMainWindow()
-    }
-    notifier.onReveal = { [weak self] id in self?.store.revealInFinder([id]) }
-    notifier.onOpenMedia = { [weak self] in
-      self?.store.sidebarSelection = .media
-      self?.router.showMainWindow()
-    }
-    notifier.onRevealMedia = { [weak self] id in self?.media.reveal(id: id) }
-    media.onRevealCloud = { [weak self] location in
-      self?.store.show(location)
-      self?.router.showMainWindow()
-    }
+    whenDone.start()
+    // macOS forgets the background part when the app moves; the person's choice stays.
+    BackgroundWork.reconcile(with: settings)
 
     #if DEBUG
     debugAutomation = DebugAutomation(store: store, settings: settings, router: router, feeds: feeds, updates: updates, liveActivity: liveActivity)
     #endif
-    commands = CommandObserver { [weak self] list in self?.execute(list) }
-    commands?.drain()
     updateStatusItem()
     observeMenuBarPreference()
-    observeStatusPreferences()
 
     // Make sure the main window appears on a normal launch. At login, Swirl starts
     // quietly in the menu bar instead.
@@ -247,6 +276,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func application(_ application: NSApplication, open urls: [URL]) {
     FirstLaunchIntro.shared.close()
+    // A widget's link names the place it showed: this Mac, or a paired server.
+    for url in urls { store.servers?.show(forLink: url) }
     takeShared()
     store.open(urls)
     router.showMainWindow()
@@ -269,14 +300,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for window in NSApp.windows where window.isVisible { window.orderOut(nil) }
     statusItem?.remove()
     statusItem = nil
+    // Widgets keep what they showed of servers, as of now, and what's asked of a server waits for the app.
+    serverWidgets.pause()
     liveActivity.remove()
-    widgets.appWillTerminate()
     dockProgress.update(.idle)
-    media.shutdown()
-    let session = store.session
+    whenDone.stop()
+    // With "Keep working in the background" on, the background part takes the library over once this process has ended.
+    let host = self.host
     Task {
-      await uploads.shutdown()
-      await session.shutdown()
+      await host.shutdown()
       NSApp.reply(toApplicationShouldTerminate: true)
     }
     return .terminateLater
@@ -284,142 +316,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: Updates
 
-  private func handle(_ update: SessionUpdate) {
-    // The engine decides when the speed schedule starts and ends; mirror that in the preference.
-    let isScheduleActive = update.statistics.isScheduleActive
-    if isScheduleActive != lastUpdate?.statistics.isScheduleActive ?? false, isScheduleActive || settings.scheduleEnabled {
-      settings.scheduleChangedAlternativeSpeeds(to: isScheduleActive)
-    }
-    lastUpdate = update
-    refreshStatus(update)
-  }
-
-  /// Updates the Dock, menu bar, Live Activity and widgets.
-  private func refreshStatus(_ update: SessionUpdate) {
-    let active = activeTransfers(in: update.torrents)
+  /// The Dock, the menu bar and the Live Activity, after every update. The widgets are the host's.
+  private func refreshStatus(_ update: SessionUpdate, active: ActiveTransfers) {
     dockProgress.update(settings.showDockProgress && !active.isEmpty ? .transferring(fraction: active.progress) : .idle)
-    statusItem?.update(downloadRate: store.downloadRate, uploadRate: update.statistics.uploadRate)
+    let rates = hereRates
+    statusItem?.update(downloadRate: rates.download, uploadRate: rates.upload)
     liveActivity.update(active, uploadRate: update.statistics.uploadRate, isEnabled: settings.showLiveActivity)
-    // What's gone isn't offered to be played or shared any more.
-    let ids = Set(update.torrents.map(\.id.rawValue) + media.items.map(\.id))
-    if ids != known {
-      known = ids
-      notifier.tidy(ids)
-    }
-    widgets.publish(
-      update, media: media.items, active: active, alternativeSpeeds: settings.alternativeSpeedsEnabled, includeCompleted: settings.widgetsIncludeCompleted)
   }
 
-  /// What's transferring now. Uploads come and go as peers ask for pieces, so one that just went
-  /// quiet still counts for a few seconds, which keeps the icons from flickering.
-  private func activeTransfers(in torrents: [TorrentSnapshot]) -> ActiveTransfers {
-    let now = Date.now
-    for torrent in torrents where ActiveTransfers.isUploading(torrent) { lastUploads[torrent.id] = now }
-    lastUploads = lastUploads.filter { now.timeIntervalSince($0.value) < Self.uploadHold }
-    uploadExpiry?.cancel()
-    uploadExpiry = nil
-    if let next = lastUploads.values.min() {
-      // The engine doesn't publish when nothing changes, so look again once the hold has passed.
-      let delay = max(Self.uploadHold - now.timeIntervalSince(next), 0) + 0.1
-      uploadExpiry = Task { [weak self] in
-        try? await Task.sleep(for: .seconds(delay))
-        guard !Task.isCancelled, let self, let update = self.lastUpdate else { return }
-        self.refreshStatus(update)
-      }
-    }
-    return ActiveTransfers(torrents, recentUploads: Set(lastUploads.keys), others: media.activeItems)
+  /// This Mac's own speeds, which the menu bar tells also while a paired server is shown: the store's are then the server's.
+  private var hereRates: (download: Double, upload: Double) {
+    let statistics = store.localUpdate?.statistics ?? store.statistics
+    return (statistics.downloadRate + media.downloadRate + web.downloadRate, statistics.uploadRate)
   }
 
-  /// Coalesces rapid preference changes (typing in a field) into one engine update.
-  private func scheduleConfigurationPush() {
-    configurationPush?.cancel()
-    let session = store.session
-    configurationPush = Task { [settings] in
-      try? await Task.sleep(for: .milliseconds(400))
-      guard !Task.isCancelled else { return }
-      await session.updateConfiguration(settings.sessionConfiguration)
+  /// What a notification asked for, in the main window.
+  private func show(_ showing: SwirlHost.Showing) {
+    switch showing {
+    case .transfer(let id): if let id { store.select(id) }
+    case .media: store.sidebarSelection = .media
+    case .cloud(let location): store.show(location)
     }
+    router.showMainWindow()
   }
 
-  /// What the Share menu left for the app: torrent files, links, films and songs.
+  /// What the Share menu left for the app: torrent files, links, films and songs, each where it was meant to go (ServerWidgets.swift).
   private func takeShared() {
-    var media: [URL] = []
-    for item in SharedInbox.take() {
-      switch item {
-      case .torrent(let data, let name):
-        do { try store.enqueue(data: data, sourceName: name) } catch {
-          store.presentedError = PresentedError(title: String(localized: "Couldn’t Open “\(name)”"), message: error.localizedDescription)
-        }
-      case .link(let link): store.paste(link)
-      case .file(let folder, let name): media.append(SharedInbox.location(folder: folder, name: name))
-      }
-    }
+    let media = store.receive(SharedInbox.take())
     if !media.isEmpty { store.share(media, moving: true) }
-  }
-
-  private func pauseEverything() {
-    store.pauseAll()
-    pausedMedia = media.items.filter(\.isRunning).map(\.id)
-    pausedMedia.forEach(media.pause)
-  }
-
-  private func resumeEverything() {
-    store.resumeAll()
-    pausedMedia.forEach(media.resume)
-    pausedMedia = []
-  }
-
-  private func execute(_ list: [SharedCommand]) {
-    for command in list {
-      switch command {
-      case .pauseAll: store.pauseAll()
-      case .resumeAll: store.resumeAll()
-      case .setAlternativeSpeeds(let enabled): settings.alternativeSpeedsEnabled = enabled
-      case .toggleAlternativeSpeeds: settings.alternativeSpeedsEnabled.toggle()
-      // Videos and music from the web are in the widgets, too.
-      case .pause(let id): if media.items.contains(where: { $0.id == id }) { media.pause(id) } else { store.pause([TorrentID(rawValue: id)]) }
-      case .resume(let id): if media.items.contains(where: { $0.id == id }) { media.resume(id) } else { store.resume([TorrentID(rawValue: id)]) }
-      case .addMagnet(let link):
-        // From Shortcuts, where nobody may be there to answer a question.
-        var options = AddTorrentOptions()
-        options.save(to: settings.downloadLocation)
-        store.addMagnet(link, options: options)
-      case .open(let id):
-        if let id { store.select(TorrentID(rawValue: id)) }
-        takeShared()
-        router.showMainWindow()
-      }
-    }
-  }
-
-  /// Applies these preferences right away; when nothing is transferring, the next engine update
-  /// could be a long time coming.
-  private func observeStatusPreferences() {
-    withObservationTracking {
-      _ = settings.showDockProgress
-      _ = settings.showLiveActivity
-      _ = settings.widgetsIncludeCompleted
-      _ = settings.alternativeSpeedsEnabled
-    } onChange: { [weak self] in
-      Task { @MainActor in
-        guard let self else { return }
-        if let update = self.lastUpdate { self.refreshStatus(update) }
-        self.observeStatusPreferences()
-      }
-    }
   }
 
   // MARK: Menu bar
 
   private func updateStatusItem() {
     if settings.showMenuBarItem, statusItem == nil {
-      let view = MenuBarPopoverView(router: router, close: { [weak self] in self?.statusItem?.closePopover() })
+      let view = MenuBarPopoverView(router: router, lock: lock, close: { [weak self] in self?.statusItem?.closePopover() })
         .environment(store)
         .environment(settings)
         .environment(media)
         .environment(cloud)
       statusItem = StatusItemController(content: view, menu: { [statusMenu] in statusMenu.makeMenu() })
-      statusItem?.update(downloadRate: store.downloadRate, uploadRate: store.statistics.uploadRate)
+      let rates = hereRates
+      statusItem?.update(downloadRate: rates.download, uploadRate: rates.upload)
     } else if !settings.showMenuBarItem, let item = statusItem {
       item.remove()
       statusItem = nil

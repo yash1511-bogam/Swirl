@@ -1,0 +1,1 @@
+../../../../Tests/CompatibilityTests/Fuzz/CompatibilityEntrances.swift

@@ -81,6 +81,8 @@ struct TransferCard: View {
     } else {
       // The dial is a button of its own: tapping it pauses or resumes without opening the card.
       Button {
+        // Not a server's transfer that this device may only look at.
+        guard store.canControlShown else { return Haptics.play(.failure) }
         Haptics.play(.tick)
         store.togglePause([torrent.id])
       } label: {
@@ -164,6 +166,12 @@ struct TransferCard: View {
       .monospacedDigit()
       .lineLimit(1)
       .opacity(isProblem ? 0 : 1)
+      // The upload half of a transfer to the cloud, under the download's.
+      if let sending = torrent.sending, !isProblem { SendingLine(sending: sending) }
+      // Why it shares less than it could from the cloud.
+      if let seeding = torrent.cloudSeeding, seeding.notice != nil, !isProblem { CloudSeedingLine(status: seeding) }
+      // Why it waits, in full: WaitLine.swift.
+      if let reason = torrent.waitReason, !isProblem { WaitLine(reason: reason) }
       if !torrent.labels.isEmpty {
         HStack(spacing: 8) { ForEach(torrent.labels.prefix(3), id: \.self) { Tag(title: $0, symbol: "tag") } }
       } else if room?.labels == true {
@@ -174,6 +182,8 @@ struct TransferCard: View {
 
   /// While it's moving, the line of speeds has no room for the size.
   private func status(_ torrent: TorrentSnapshot) -> String {
+    // The reason it waits has a line of its own below the bar.
+    if torrent.waitReason != nil, !isCompact { return TransferStatusText.title(torrent.activity) }
     let text = TransferStatusText.describe(torrent)
     return isMoving && torrent.hasMetadata && !torrent.isComplete ? "\(text) · \(Format.bytes(torrent.wantedSize))" : text
   }
@@ -187,6 +197,7 @@ struct TransferCard: View {
 
   private var spoken: String {
     var parts = [TransferStatusText.describe(torrent), Format.percent(progress)]
+    if let reason = torrent.waitReason, !parts[0].contains(reason.message) { parts.append(reason.message) }
     if torrent.downloadRate >= 1 { parts.append(String(localized: "Download") + " " + Format.rate(torrent.downloadRate)) }
     if torrent.uploadRate >= 1 { parts.append(String(localized: "Upload") + " " + Format.rate(torrent.uploadRate)) }
     return parts.joined(separator: ", ")

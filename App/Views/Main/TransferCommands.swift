@@ -13,6 +13,9 @@ struct TransferCommands: Commands {
     let selection = Array(store.selection)
     let hasSelection = !selection.isEmpty
     let chosen = store.selectedTorrents
+    // While a server is shown, the transfers and adding go there with the rights this device has. Its own things stay this Mac's.
+    let canControl = store.canControlShown
+    let remote = store.remote
 
     CommandGroup(replacing: .appInfo) {
       // The standard window, without the build number it adds after the version.
@@ -35,28 +38,37 @@ struct TransferCommands: Commands {
         store.isImportingTorrentFile = true
       }
       .keyboardShortcut("o")
+      .disabled(!(remote?.allows("torrent.add") ?? true))
       Button("Add Magnet Link…") {
         router.showMainWindow()
         store.isAddingMagnet = true
       }
       .keyboardShortcut("u")
-      Button("Download Video or Audio…") {
+      .disabled(!(remote?.allows("torrent.addMagnet") ?? true))
+      Button("Download from a Link…") {
         router.showMainWindow()
         store.downloadMedia()
       }
       .keyboardShortcut("d")
+      .disabled(!(remote?.allows("web.add") ?? true))
       Button("Add RSS Feed…") {
         router.showMainWindow()
         store.sidebarSelection = .feeds
         store.isAddingFeed = true
       }
+      .disabled(!(remote?.allows("feed.add") ?? true))
       Divider()
+      // It makes a file from files on this Mac, which a server doesn't have.
       Button("Create Torrent…") {
         router.showMainWindow()
         store.isCreatingTorrent = true
       }
       .keyboardShortcut("n")
+      .disabled(remote != nil)
     }
+
+    // Backups, and moving in and out: BackupSettings.swift.
+    CommandGroup(replacing: .importExport) { BackupCommands() }
 
     CommandGroup(after: .textEditing) {
       Button("Find Transfers") {
@@ -69,43 +81,50 @@ struct TransferCommands: Commands {
     CommandMenu("Transfers") {
       Button("Resume") { store.resume(selection) }
         .keyboardShortcut("r")
-        .disabled(!chosen.contains(where: \.canResume))
+        .disabled(!canControl || !chosen.contains(where: \.canResume))
       Button("Pause") { store.pause(selection) }
         .keyboardShortcut(".")
-        .disabled(!chosen.contains(where: \.canPause))
+        .disabled(!canControl || !chosen.contains(where: \.canPause))
       Button("Force Start") { store.forceStart(selection) }
         .keyboardShortcut("r", modifiers: [.command, .shift, .option])
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
       Button("Stop") { store.stop(selection) }
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
 
       Divider()
 
       Button("Resume All") { store.resumeAll() }
         .keyboardShortcut("r", modifiers: [.command, .option])
-        .disabled(!store.canResumeAny)
+        .disabled(!canControl || !store.canResumeAny)
       Button("Pause All") { store.pauseAll() }
         .keyboardShortcut(".", modifiers: [.command, .option])
-        .disabled(!store.canPauseAny)
+        .disabled(!canControl || !store.canPauseAny)
 
       Divider()
 
       TransferOrganizationItems(ids: selection)
         .environment(store)
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
+      SuperSeedingToggle(ids: selection)
+        .environment(store)
+        .disabled(!canControl)
 
       Divider()
 
       Button("Verify Local Data") { store.recheck(selection) }
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
+      CheckButtons(ids: Array(selection))
+        .environment(store)
+        .disabled(!canControl)
       Button("Ask Trackers for More Peers") { store.reannounce(selection) }
         .keyboardShortcut("a", modifiers: [.command, .shift])
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
       Button("Move Files To…") { store.chooseDestination(for: selection) }
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
+      // A server's files are on the server, where this Mac's Finder can't show them.
       Button("Show in Finder") { store.revealInFinder(selection) }
         .keyboardShortcut("r", modifiers: [.command, .shift])
-        .disabled(!hasSelection)
+        .disabled(remote != nil || !hasSelection)
       Button("Copy Magnet Link") { store.copyMagnetLinks(selection) }
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .disabled(!hasSelection)
@@ -117,13 +136,13 @@ struct TransferCommands: Commands {
         store.requestRemoval(selection, deleteData: false)
       }
         .keyboardShortcut(.delete)
-        .disabled(!hasSelection)
+        .disabled(!canControl || !hasSelection)
       Button("Remove and Delete Data…") {
         router.showMainWindow()
         store.requestRemoval(selection, deleteData: true)
       }
         .keyboardShortcut(.delete, modifiers: [.command, .option])
-        .disabled(!hasSelection)
+        .disabled(!store.canDeleteShownData || !hasSelection)
 
       Divider()
 
@@ -138,7 +157,7 @@ struct TransferCommands: Commands {
         Toggle(filter.title, isOn: sectionBinding(.filter(filter)))
           .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
       }
-      Toggle("Video & Audio", isOn: sectionBinding(.media))
+      Toggle("Downloads", isOn: sectionBinding(.media))
         .keyboardShortcut("0", modifiers: [.command, .option])
       Toggle("Feeds", isOn: sectionBinding(.feeds))
         .keyboardShortcut("0")
@@ -146,7 +165,7 @@ struct TransferCommands: Commands {
     }
 
     CommandGroup(before: .toolbar) {
-      PanelToggleCommands()
+      PanelToggleCommands(store: store)
       Toggle("Compact Transfer List", isOn: Binding(get: { settings.compactRows }, set: { settings.compactRows = $0 }))
       Divider()
     }
@@ -190,6 +209,7 @@ private struct HelpCommands: View {
 
 /// Shows or hides the floating sidebar and inspector panels.
 private struct PanelToggleCommands: View {
+  let store: TorrentStore
   @AppStorage("showsSidebarPanel") private var showsSidebar = true
   @AppStorage(MainWindow.inspectorKey) private var showsInspector = false
   @AppStorage("inspectorTab") private var inspectorTab: InspectorTab = .general
@@ -197,13 +217,16 @@ private struct PanelToggleCommands: View {
   var body: some View {
     Button(showsSidebar ? "Hide Sidebar" : "Show Sidebar") { showsSidebar.toggle() }
       .keyboardShortcut("s", modifiers: [.command, .control])
+    // It shows what's selected, so without a selection there's nothing to open it for.
     Button(showsInspector ? "Hide Inspector" : "Show Inspector") { showsInspector.toggle() }
       .keyboardShortcut("i", modifiers: [.command, .option])
+      .disabled(!showsInspector && store.selection.isEmpty)
     Picker("Inspector Section", selection: Binding(get: { inspectorTab }, set: {
       inspectorTab = $0
       showsInspector = true
     })) {
       ForEach(InspectorTab.allCases) { Text($0.title).tag($0) }
     }
+    .disabled(!showsInspector && store.selection.isEmpty)
   }
 }

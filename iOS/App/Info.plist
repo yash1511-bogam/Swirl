@@ -83,10 +83,24 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- Remote control finds Swirl servers in the home network (Packages/TorrentKit/Sources/RemoteKit, Docs/REMOTE.md). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_swirl._tcp</string>
+	</array>
+	<!-- Only asked when the person scans a server's QR code to pair with it (Remote/ServerScreens.swift). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Swirl reads the QR code of a Swirl server that you pair with. Nothing is recorded.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Swirl. All rights reserved.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Swirl discovers and exchanges data with peers on your local network to speed up transfers.</string>
+	<!-- Only asked when the person turns on the app lock on the Privacy page. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Swirl asks for Face ID before it shows anything, because you turned on its lock.</string>
+	<!-- Only asked when the conditions name Wi-Fi networks: iOS tells the Wi-Fi's name only to apps that may know the location. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Swirl uses the name of your Wi-Fi network to decide whether transfers may run on it. Your location isn’t used for anything else.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
@@ -154,5 +168,7 @@
 	</array>
 	<key>UpdateRepository</key>
 	<string>$(UPDATE_GITHUB_REPOSITORY)</string>
+	<key>ConnectionCheckService</key>
+	<string>$(CONNECTION_CHECK_SERVICE)</string>
 </dict>
 </plist>

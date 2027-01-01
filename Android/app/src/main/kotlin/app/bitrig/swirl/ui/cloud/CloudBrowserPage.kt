@@ -63,6 +63,7 @@ import app.bitrig.swirl.engine.CloudAccount
 import app.bitrig.swirl.engine.CloudItem
 import app.bitrig.swirl.engine.CloudLocation
 import app.bitrig.swirl.engine.Upload
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.SwipeOption
 import app.bitrig.swirl.feel.SwipeRow
@@ -106,6 +107,7 @@ import app.bitrig.swirl.ui.parts.groupShape
 import app.bitrig.swirl.ui.parts.hasLargeText
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.shell.LocalSides
 import app.bitrig.swirl.ui.shell.SidePage
 import app.bitrig.swirl.ui.shell.Split
@@ -133,6 +135,8 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   var path by rememberSaveable { mutableStateOf(start) }
   /** Folders that were already seen show at once while they're looked at again. */
   val seen = remember { mutableStateMapOf<String, List<CloudItem>>() }
+  /** How many items there are in each that an encrypted connection's passwords don't decrypt. */
+  val hiddenIn = remember { mutableStateMapOf<String, Int>() }
   var isLoading by remember { mutableStateOf(true) }
   var problem by remember { mutableStateOf<String?>(null) }
   var attempt by remember { mutableIntStateOf(0) }
@@ -144,12 +148,16 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   var isPulled by remember { mutableStateOf(false) }
   var isNaming by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(emptyList<CloudItem>()) }
+  /** Renaming, moving, copying, links, searching inside folders, space and keeping in step: CloudManage.kt. */
+  val manage = rememberCloudManage(app, id)
 
   LaunchedEffect(path, attempt, uploads.finished) {
     isLoading = true
     problem = null
     try {
-      seen[path] = app.swirl.cloud.list(id, path).sortedWith { a, b -> if (a.isFolder != b.isFolder) (if (a.isFolder) -1 else 1) else FileNode.compare(a.name, b.name) }
+      val found = app.swirl.cloud.folder(id, path)
+      seen[path] = found.items.sortedWith { a, b -> if (a.isFolder != b.isFolder) (if (a.isFolder) -1 else 1) else FileNode.compare(a.name, b.name) }
+      hiddenIn[path] = found.hidden
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -178,8 +186,19 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { send(it) }
   // Android's own picker, which only gives away what's chosen.
   val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { send(it) }
+  // A server can't read this phone's files, so they're only picked for this phone's own connections.
+  val shownServer by app.swirl.remote.chosen.collectAsStateWithLifecycle()
+  val notHere = stringResource(R.string.remote_upload_here_only)
+  fun picking(launch: () -> Unit) {
+    if (shownServer == null) launch() else app.swirl.stores.report(Problem(R.string.upload_files, notHere))
+  }
+  // Copying changes what's in a server's connections, which takes the right to manage there.
+  val mayCopy = shownRight(app) >= RemoteRight.manage
   val all = seen[path]
-  val shown = all?.filter { it.name.contains(query.orEmpty().trim(), true) }
+  val shown = manage.results ?: all?.filter { it.name.contains(query.orEmpty().trim(), true) }
+  CloudSearchEffect(app, manage, path, query)
+  val chosen = (manage.results ?: all).orEmpty().filter { it.path in selection }
+  val undecrypted = if (problem == null && manage.results == null) hiddenIn[path] ?: 0 else 0
   fun use(item: CloudItem) {
     if (item.isFolder) open(item.path) else if (isPlayable(item.name)) PlayerActivity.open(context, PlayRequest.cloud(CloudLocation(id, item.path), item.name))
   }
@@ -189,6 +208,11 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
   }
 
   val own = uploads.items.filter { it.accountId == id }
+  val arrived = uploads.done.filter { it.accountId == id }
+  val unfinished by app.swirl.unfinished.state.collectAsStateWithLifecycle()
+  // Only for services that keep unfinished uploads at all.
+  val canTidy = unfinished.canTidy(id)
+  LaunchedEffect(id, canTidy) { if (canTidy) app.swirl.unfinished.remember(id) }
   // On both sides of a fold, the second half is on the other one, and so is what there is to say about an empty folder.
   val fold = LocalSides.current
   val list = rememberLazyListState()
@@ -236,10 +260,11 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
     actions = {
       if (!isMaterial) {
         if (selection.isNotEmpty() || isSelecting) {
-          ActionIcon(R.drawable.ic_line_trash, stringResource(R.string.delete), isEnabled = selection.isNotEmpty(), color = MaterialTheme.colorScheme.error) { deleting = all.orEmpty().filter { it.path in selection } }
+          ActionIcon(R.drawable.ic_line_trash, stringResource(R.string.delete), isEnabled = selection.isNotEmpty(), color = MaterialTheme.colorScheme.error) { deleting = chosen }
+          CloudSelectionMenu(manage, chosen, canCopy = mayCopy)
           ActionIcon(R.drawable.ic_check, stringResource(R.string.done)) { endSelecting() }
         } else {
-          AddToFolderMenu({ isNaming = true }, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { pick.launch(arrayOf("*/*")) }
+          AddToFolderMenu({ isNaming = true }, { picking { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }) { picking { pick.launch(arrayOf("*/*")) } }
           ConnectionMenu(app, account, back) { close ->
             MenuItem(R.drawable.ic_line_check_circle, stringResource(R.string.select)) {
               close()
@@ -249,18 +274,23 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
               close()
               attempt++
             }
+            MenuItem(R.drawable.ic_sync, stringResource(R.string.keep_in_step_dots)) {
+              close()
+              manage.isKeepingInStep = true
+            }
           }
         }
         return@PageFrame
       }
       if (selection.isNotEmpty()) {
-        ActionIcon(R.drawable.ic_delete, stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) { deleting = all.orEmpty().filter { it.path in selection } }
+        ActionIcon(R.drawable.ic_delete, stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) { deleting = chosen }
+        CloudSelectionMenu(manage, chosen, canCopy = mayCopy)
         ActionIcon(R.drawable.ic_close, stringResource(R.string.cancel)) { selection = emptySet() }
       } else {
         ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null }
         ActionIcon(R.drawable.ic_create_folder, stringResource(R.string.new_folder)) { isNaming = true }
-        ActionIcon(R.drawable.ic_cloud_upload, stringResource(R.string.upload_files)) { pick.launch(arrayOf("*/*")) }
-        ConnectionMenu(app, account, back)
+        ActionIcon(R.drawable.ic_cloud_upload, stringResource(R.string.upload_files)) { picking { pick.launch(arrayOf("*/*")) } }
+        ConnectionMenu(app, account, back) { close -> KeepInStepItem(close) { manage.isKeepingInStep = true } }
       }
     },
     isWide = !isMaterial,
@@ -276,18 +306,28 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
       // Every item is a card.
       LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, 4.dp), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) {
         if (problem == null && (!shown.isNullOrEmpty() || !query.isNullOrEmpty())) item("search") { FindField(query.orEmpty(), { query = it }, stringResource(R.string.search), Modifier.padding(bottom = 4.dp)) }
-        if (own.isNotEmpty()) item("uploads") { UploadCard(app, own) }
+        if (!query.isNullOrEmpty()) item("scope") { SearchScopeRow(manage, Modifier.padding(bottom = 4.dp)) }
+        item("space") { SpaceLine(manage, Modifier.padding(horizontal = 4.dp)) }
+        if (own.isNotEmpty()) item("uploads") { UploadCard(app, own, uploads.held) }
+        if (arrived.isNotEmpty()) item("arrived") { FinishedCard(app, id, arrived) }
+        if (unfinished.shows(id)) item("unfinished") { UnfinishedCard(app, id) }
         if (fold == null) message(0.dp)
         entries(shown.orEmpty().take(half))
+        if (undecrypted > 0) item("undecrypted") { UndecryptedNote(undecrypted, Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
       }
     }
     PullToRefreshBox(isLoading && all != null, { attempt++ }, place) {
       LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, 0.dp), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) {
         item("path") { PathBar(account.name, path, Modifier.readable().padding(bottom = 8.dp), ::open) }
         query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable().padding(bottom = 8.dp)) { query = null } } }
-        if (own.isNotEmpty()) item("uploads") { UploadGroup(app, own) }
+        if (query != null) item("scope") { SearchScopeRow(manage, Modifier.readable().padding(bottom = 8.dp)) }
+        item("space") { SpaceLine(manage, Modifier.readable().padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (own.isNotEmpty()) item("uploads") { UploadGroup(app, own, uploads.held) }
+        if (arrived.isNotEmpty()) item("arrived") { FinishedGroup(app, id, arrived) }
+        if (unfinished.shows(id)) item("unfinished") { UnfinishedGroup(app, id) }
         if (fold == null) message(56.dp)
         entries(shown.orEmpty().take(half))
+        if (undecrypted > 0) item("undecrypted") { UndecryptedNote(undecrypted, Modifier.readable().padding(horizontal = 16.dp, vertical = 8.dp)) }
       }
     }
   } }
@@ -298,6 +338,10 @@ fun CloudBrowserPage(app: AppModel, id: String, start: String, back: () -> Unit)
       runCatching { app.swirl.cloud.createFolder(id, if (path.isEmpty()) name else "$path/$name") }.onFailure { report(R.string.couldnt_create_folder, it) }
       attempt++
     }
+  }
+  CloudManageDialogs(app, manage, account, path) {
+    endSelecting()
+    attempt++
   }
   if (deleting.isNotEmpty()) DeleteDialog(account, deleting, { deleting = emptyList() }) {
     val items = deleting
@@ -462,29 +506,34 @@ private fun DeleteDialog(account: CloudAccount, items: List<CloudItem>, dismiss:
   text = { Text(if (items.any { it.isFolder }) stringResource(R.string.delete_folder_detail) else stringResource(R.string.delete_file_detail, account.name)) })
 }
 
+/** @param held Whether the conditions for transfers hold every upload back now. They keep what they sent. */
 @Composable
-private fun UploadGroup(app: AppModel, items: List<Upload>) = Group(Modifier.readable().padding(bottom = 12.dp), stringResource(R.string.uploads)) {
-  items.forEach { item -> row { UploadRow(app, item) } }
-}
+private fun UploadGroup(app: AppModel, items: List<Upload>, held: Boolean) =
+  Group(Modifier.readable().padding(bottom = 12.dp), stringResource(R.string.uploads), if (held) stringResource(R.string.uploads_wait) else null) {
+    items.forEach { item -> row { UploadRow(app, item, !held) } }
+  }
 
 @Composable
-private fun UploadCard(app: AppModel, items: List<Upload>) = Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+private fun UploadCard(app: AppModel, items: List<Upload>, held: Boolean) = Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
   GroupTitle(stringResource(R.string.uploads))
   Card(shape = RoundedCornerShape(20.dp)) {
     items.forEachIndexed { index, item ->
       if (index > 0) Line(16.dp)
-      UploadRow(app, item)
+      UploadRow(app, item, !held)
     }
   }
+  if (held) Text(stringResource(R.string.uploads_wait), Modifier.padding(horizontal = 16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = captionStyle)
 }
 
 @Composable
-private fun UploadRow(app: AppModel, item: Upload) {
+private fun UploadRow(app: AppModel, item: Upload, isMoving: Boolean) {
   Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
       Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-      if (item.problem != null) Text(item.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-      else Bar(if (item.size > 0) item.sent.toDouble() / item.size else 0.0, LocalStatusColors.current.upload, isMoving = true)
+      if (item.problem != null) {
+        val next = item.nextTry?.let { stringResource(R.string.next_try_at, Format.time(it)) }
+        Text(listOfNotNull(item.problem, next).joinToString(" · "), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+      } else Bar(if (item.size > 0) item.sent.toDouble() / item.size else 0.0, LocalStatusColors.current.upload, isMoving = isMoving)
     }
     if (item.problem != null) ActionIcon(R.drawable.ic_refresh, stringResource(R.string.try_again)) { app.swirl.cloud.retryUpload(item.id) }
     ActionIcon(R.drawable.ic_cancel, stringResource(R.string.cancel)) { app.swirl.cloud.cancelUpload(item.id) }

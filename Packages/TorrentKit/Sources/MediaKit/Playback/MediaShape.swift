@@ -119,6 +119,8 @@ public struct PlaybackJob: Codable, Sendable {
   var start: Double
   /// Where converted pictures have to be able to start.
   var step: Double
+  /// A paired device's quality (`PlaybackFit`), by its name, when it's converted for one rather than for this Mac's player.
+  var fit: String? = nil
 
   /// Added to every time, because the first pictures of a film can be stored with times a little before zero.
   static let lead = 1.0
@@ -127,6 +129,7 @@ public struct PlaybackJob: Codable, Sendable {
   var isLocal: Bool { address.scheme == "http" && address.host() == "127.0.0.1" }
 
   var arguments: [String] {
+    if let fit = fit.flatMap(PlaybackFit.named) { return arguments(fitting: fit) }
     var result = ["-hide_banner", "-loglevel", "error", "-nostdin"]
     if plan.picture != nil, plan.pictureWork == .convert { result += ["-hwaccel", "videotoolbox"] }
     // A moment later than asked for, so that rounding never leaves out the picture right there.

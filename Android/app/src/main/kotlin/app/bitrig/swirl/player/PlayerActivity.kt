@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,15 +25,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.TrafficKind
 import app.bitrig.swirl.store.PlayAddress
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.Languages
+import app.bitrig.swirl.system.RoutedHttp
 import app.bitrig.swirl.ui.theme.SwirlTheme
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -52,6 +56,14 @@ class PlayerActivity : ComponentActivity() {
   private var place = Place.Zero
   /** An address from an earlier lookup may have expired, so the first failure asks for a new one. */
   private var hasRetried = false
+  /** What the server that's shown converts to, what plays converted now, and the player as the screens see it then (ServerConversion.kt). */
+  private var qualities by mutableStateOf<List<String>>(emptyList())
+  private var converted by mutableStateOf<ConvertedAddress?>(null)
+  private var shown by mutableStateOf<Player?>(null)
+  private var isConverting by mutableStateOf(false)
+  /** The quality that was chosen, which a new start keeps, or null for the file as it is. */
+  private var convertsTo: String? = null
+  private var lastRestart = 0L
 
   override fun attachBaseContext(base: Context) = super.attachBaseContext(Languages.wrap(base))
 
@@ -79,14 +91,18 @@ class PlayerActivity : ComponentActivity() {
     setContent {
       val prefs by swirl.prefs.state.collectAsStateWithLifecycle()
       SwirlTheme(prefs, "dark", { swirl.prefs.values.haptics }) {
-        PlayerScreen(player, request?.name.orEmpty(), problem, address, isSmall, { place = it }, { problem = null; hasRetried = false; load() }, ::shrink, ::finish)
+        val choice = ConversionChoice(qualities, converted?.quality, ServerConversions.usual(qualities, false), isConverting, ::choose).takeIf { qualities.isNotEmpty() }
+        CompositionLocalProvider(LocalConversion provides choice) {
+          PlayerScreen(shown ?: player, request?.name.orEmpty(), problem, address, isSmall, { place = it }, { problem = null; hasRetried = false; load() }, ::shrink, ::finish)
+        }
       }
     }
   }
 
   /** What a keyboard does everywhere else, too, if nothing on the screen wanted it. */
   override fun onKeyDown(key: Int, event: KeyEvent): Boolean {
-    val player = player ?: return super.onKeyDown(key, event)
+    // While the server converts, the film's own time, which may start the server again elsewhere (ServerConversion.kt).
+    val player = shown ?: player ?: return super.onKeyDown(key, event)
     when (key) {
       KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K -> if (event.repeatCount == 0) { if (player.isPlaying) player.pause() else player.play() }
       KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> player.seekBack()
@@ -105,12 +121,19 @@ class PlayerActivity : ComponentActivity() {
     request = new
     problem = null
     hasRetried = false
+    qualities = emptyList()
+    converted = null
+    shown = null
+    convertsTo = null
     load()
   }
 
   private fun load() {
     val wanted = request ?: return
     val player = player ?: return
+    convertsTo?.let { quality -> return convert(quality, if (hasRetried) (shown ?: player).currentPosition else 0) }
+    converted = null
+    shown = null
     lifecycleScope.launch {
       try {
         val found = swirl.withEngine("player-start") { wanted.address(this) }
@@ -118,11 +141,25 @@ class PlayerActivity : ComponentActivity() {
           problem = PlayProblem(R.string.cant_play_yet, null)
           return@launch
         }
+        // From the web, it only plays the way the privacy settings choose, and they may say why it can't now. A stream of the server
+        // that's shown comes through its connection, which keeps to remote control's way (ServerStreams.kt).
+        val isStream = ServerStreams.isStream(found.url)
+        if (!isStream && !RoutedHttp.isOnThisDevice(found.url)) {
+          RoutedHttp.whyNot(this@PlayerActivity, TrafficKind.Playback)?.let { why ->
+            problem = PlayProblem(R.string.cant_play_yet, why)
+            return@launch
+          }
+        }
+        if (isStream) {
+          ServerStreams.remember(found.url)
+          // What the server converts to, for when this phone can't play it as it is, or a smaller quality suits the line better.
+          if (qualities.isEmpty()) qualities = ServerConversions.qualities(swirl)
+        }
         address = found
         swirl.playing.value = Playing(wanted, found)
         val position = if (hasRetried) player.currentPosition else 0
         player.setMediaItem(
-          MediaItem.Builder().setMediaId(wanted.toString()).setUri(found.uri()).setMimeType(found.type.takeIf { it != "video/mp4" })
+          MediaItem.Builder().setMediaId(wanted.toString()).setUri(found.uri()).setMimeType(playerType(found.type))
             .setMediaMetadata(MediaMetadata.Builder().setTitle(wanted.name).build()).build(), position)
         player.prepare()
         player.play()
@@ -137,11 +174,25 @@ class PlayerActivity : ComponentActivity() {
   private val events = object : Player.Listener {
     override fun onPlayerError(error: PlaybackException) {
       val isFormat = error.errorCode in 3000..4999
+      // A conversion that stopped, such as at a part the server let go of after seeking far back, converts again from there, once.
+      val quality = converted?.quality
+      if (quality != null && System.currentTimeMillis() - lastRestart > 15_000) {
+        lastRestart = System.currentTimeMillis()
+        return convert(quality, shown?.currentPosition ?: 0)
+      }
       if (!isFormat && !hasRetried) {
         hasRetried = true
         return load()
       }
-      problem = if (isFormat) PlayProblem(R.string.cant_play_format, getString(R.string.cant_play_detail), true) else PlayProblem(R.string.playback_stopped, error.localizedMessage)
+      val isServers = address?.let { ServerStreams.isStream(it.url) } == true
+      problem = when {
+        quality != null -> PlayProblem(R.string.playback_stopped, error.localizedMessage)
+        isFormat && isServers && qualities.isNotEmpty() -> PlayProblem(R.string.cant_play_format, getString(R.string.server_can_convert), canConvert = true)
+        // Another app can't read the server's stream, so only the server could help.
+        isFormat && isServers -> PlayProblem(R.string.cant_play_format, getString(R.string.server_cant_convert))
+        isFormat -> PlayProblem(R.string.cant_play_format, getString(R.string.cant_play_detail), true)
+        else -> PlayProblem(R.string.playback_stopped, error.localizedMessage)
+      }
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -152,6 +203,56 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) = updateSmallWindow()
+  }
+
+  // Converting on the server
+
+  /** A quality from the server, from where it plays now, or the file as it is again with null. */
+  private fun choose(quality: String?) {
+    val position = (shown ?: player)?.currentPosition ?: 0
+    convertsTo = quality
+    if (quality == null) {
+      stopStream()
+      problem = null
+      hasRetried = false
+      return load()
+    }
+    convert(quality, position)
+  }
+
+  /** Plays what the server converts from a point of the film, in milliseconds, after letting go of what played before. */
+  private fun convert(quality: String, from: Long) {
+    val wanted = request ?: return
+    val player = player ?: return
+    player.pause()
+    isConverting = true
+    problem = null
+    lifecycleScope.launch {
+      try {
+        val made = swirl.withEngine("player-convert") { wanted.converted(this, quality, from) }
+        if (made == null) {
+          problem = PlayProblem(R.string.playback_stopped, getString(R.string.server_cant_convert))
+          return@launch
+        }
+        stopStream()
+        ServerStreams.remember(made.address.url)
+        address = made.address
+        converted = made
+        swirl.playing.value = Playing(wanted, made.address)
+        player.setMediaItem(
+          MediaItem.Builder().setMediaId(wanted.toString()).setUri(made.address.uri()).setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(wanted.name).build()).build())
+        player.prepare()
+        player.play()
+        shown = ConvertedPlayer(player, made.start, made.length) { target -> convert(quality, target) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        problem = PlayProblem(R.string.playback_stopped, e.localizedMessage)
+      } finally {
+        isConverting = false
+      }
+    }
   }
 
   // The small window
@@ -196,8 +297,11 @@ class PlayerActivity : ComponentActivity() {
   // Leaving
 
   private fun stopStream() {
-    // Whatever the engine gives out, piece by piece.
-    if (request?.cloud != null || request?.media != null) address?.let { if (it.url.startsWith("http://127.0.0.1")) swirl.cloud.stopPlaying(it.url) }
+    // Whatever the engine gives out, piece by piece, and a stream of a server, which lets go there of what it opened.
+    address?.let {
+      val isEngines = (request?.cloud != null || request?.media != null) && it.url.startsWith("http://127.0.0.1")
+      if (isEngines || ServerStreams.isStream(it.url)) swirl.cloud.stopPlaying(it.url)
+    }
     address = null
   }
 
@@ -226,5 +330,15 @@ class PlayerActivity : ComponentActivity() {
   }
 }
 
-/** @property isFormat Whether another app may be able to play it. */
-data class PlayProblem(val title: Int, val detail: String?, val isFormat: Boolean = false)
+/** What the player is told a file is: playlists by the name Media3 knows them by, and nothing for MP4, which it finds out itself. */
+private fun playerType(type: String?): String? = when {
+  type == null || type == "video/mp4" -> null
+  type.equals("application/vnd.apple.mpegurl", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
+  else -> type
+}
+
+/**
+ * @property isFormat Whether another app may be able to play it.
+ * @property canConvert Whether the server that's shown can convert it for this phone (ServerConversion.kt).
+ */
+data class PlayProblem(val title: Int, val detail: String?, val isFormat: Boolean = false, val canConvert: Boolean = false)

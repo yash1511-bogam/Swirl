@@ -24,6 +24,7 @@ import app.bitrig.swirl.store.problem
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.ui.theme.LocalStatusColors
+import app.bitrig.swirl.ui.transfers.cloudSeedingStatus
 
 // Names, icons and colours for the engine's values: one place for all of them, as on the Mac.
 
@@ -62,12 +63,16 @@ val Activity.color: Color
 
 /** One line with the most useful number for what it's doing. */
 fun Torrent.status(resources: Resources): String = when {
+  // A regular check goes on while it seeds, also while it's paused or stopped.
+  check != null && (activity == Activity.checking || activity == Activity.seeding || activity == Activity.paused || activity == Activity.stopped || activity == Activity.queuedForSeeding) ->
+    check.words(resources, activity)
   activity == Activity.checking -> resources.getString(R.string.checking_percent, Format.percent(checkProgress ?: 0.0))
-  activity == Activity.downloading && notice != null -> resources.getString(R.string.waiting_reason, notice)
+  (activity == Activity.downloading || activity == Activity.queuedForDownload || activity == Activity.queuedForSeeding) && notice != null -> resources.getString(R.string.waiting_reason, notice)
   activity == Activity.downloading && destination != null && progress >= 0.999 -> resources.getString(R.string.finishing_upload)
   activity == Activity.downloading && isStalled -> resources.getString(R.string.stalled)
   activity == Activity.stopped && isComplete && destination != null -> resources.getString(R.string.saved_to_cloud)
   activity == Activity.downloading && eta != null -> resources.getString(R.string.time_remaining, Format.eta(eta))
+  activity == Activity.seeding && cloudSeeding?.isOn == true -> cloudSeedingStatus(resources)
   activity == Activity.seeding -> resources.getQuantityString(R.plurals.seeding_to_peers, connectedPeers, connectedPeers)
   activity == Activity.error && errorMessage != null -> errorMessage
   else -> resources.getString(activity.title)
@@ -102,7 +107,7 @@ val FilePriority.title: Int
 val Tab.shortTitle: Int
   @StringRes get() = when (this) {
     Tab.transfers -> R.string.tab_transfers
-    Tab.media -> R.string.tab_media
+    Tab.media -> R.string.downloads
     Tab.settings -> R.string.tab_settings
     else -> title
   }
@@ -110,7 +115,7 @@ val Tab.shortTitle: Int
 val Tab.title: Int
   @StringRes get() = when (this) {
     Tab.transfers -> R.string.transfers
-    Tab.media -> R.string.video_audio
+    Tab.media -> R.string.downloads
     Tab.cloud -> R.string.cloud
     Tab.feeds -> R.string.feeds
     Tab.settings -> R.string.settings
@@ -119,7 +124,7 @@ val Tab.title: Int
 val Tab.icon: Int
   @DrawableRes get() = when (this) {
     Tab.transfers -> R.drawable.ic_swap
-    Tab.media -> R.drawable.ic_video_library
+    Tab.media -> R.drawable.ic_download
     Tab.cloud -> R.drawable.ic_cloud
     Tab.feeds -> R.drawable.ic_rss
     Tab.settings -> R.drawable.ic_settings
@@ -219,9 +224,8 @@ val CloudProvider.logo: Int
     CloudProvider.s3 -> R.drawable.cloud_s3
     CloudProvider.azure -> R.drawable.cloud_azure
     CloudProvider.gcs -> R.drawable.cloud_gcs
-    CloudProvider.box -> R.drawable.cloud_box
-    CloudProvider.oneDrive -> R.drawable.cloud_one_drive
-    CloudProvider.sftp, CloudProvider.ftp -> R.drawable.ic_storage
+    CloudProvider.sftp, CloudProvider.ftp, CloudProvider.webdav, CloudProvider.smb -> R.drawable.ic_storage
+    CloudProvider.retired -> R.drawable.ic_cloud_off
   }
 
 /** What to do at the service to get what's asked for. */
@@ -234,8 +238,10 @@ val CloudProvider.explanation: Int
     CloudProvider.gcs -> R.string.guide_gcs
     CloudProvider.sftp -> R.string.guide_sftp
     CloudProvider.ftp -> R.string.guide_ftp
-    CloudProvider.box -> R.string.guide_box
-    CloudProvider.oneDrive -> R.string.guide_one_drive
+    CloudProvider.webdav -> R.string.guide_webdav
+    CloudProvider.smb -> R.string.guide_smb
+    // Never shown: a retired connection has no form. It can only be removed.
+    CloudProvider.retired -> R.string.remove_connection_detail
   }
 
 @StringRes
@@ -261,20 +267,18 @@ fun CloudProvider.title(field: CloudField): Int = when (field) {
   CloudField.username -> R.string.field_username
   CloudField.password -> R.string.field_password
   CloudField.privateKey -> R.string.field_private_key
-  CloudField.clientID -> R.string.field_client_id
-  CloudField.clientSecret -> R.string.field_client_secret
-  CloudField.enterpriseID -> R.string.field_enterprise_id
-  CloudField.tenantID -> R.string.field_tenant_id
-  CloudField.userEmail -> R.string.field_user_email
+  CloudField.share -> R.string.field_share
+  CloudField.folder -> R.string.field_folder
+  CloudField.domain -> R.string.field_domain
 }
 
 /** An example for an empty field, the same in every language. */
 fun CloudProvider.example(field: CloudField): String = when (field) {
   CloudField.region -> "us-east-1"
   CloudField.bucket -> "my-files"
-  CloudField.host -> "$name.example.com"
-  CloudField.port -> if (this == CloudProvider.sftp) "22" else "21"
-  CloudField.userEmail -> "name@example.com"
+  CloudField.host -> if (this == CloudProvider.webdav) "https://cloud.example.com" else if (this == CloudProvider.smb) "nas.local" else "$name.example.com"
+  CloudField.port -> if (this == CloudProvider.sftp) "22" else if (this == CloudProvider.smb) "445" else "21"
+  CloudField.share -> "Media"
   else -> ""
 }
 

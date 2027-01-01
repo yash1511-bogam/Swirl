@@ -1,0 +1,70 @@
+# Swirl Server as a system service (Docs/SERVER.md). Server/install.sh puts it into /etc/systemd/system; change it with
+# `systemctl edit swirl`, so that an update doesn't undo the change.
+[Unit]
+Description=Swirl Server
+Documentation=https://github.com/yash1511-bogam/Swirl/blob/main/Docs/SERVER.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/swirl/current/bin/swirl-server run
+ExecReload=/bin/kill -HUP $MAINPID
+User=swirl
+Group=swirl
+# /var/lib/swirl for the libraries, keys and downloads, /var/cache/swirl, and /etc/swirl for server.toml, which it only reads.
+StateDirectory=swirl
+StateDirectoryMode=0750
+CacheDirectory=swirl
+CacheDirectoryMode=0750
+ConfigurationDirectory=swirl
+UMask=0027
+Restart=on-failure
+RestartSec=5
+# Wrong settings or keys, and another server on the same folders, don't get better by trying again.
+RestartPreventExitStatus=64 75 77 78
+# Starting waits for every engine; with kind = "password", for the password too (then use TimeoutStartSec=infinity).
+TimeoutStartSec=5min
+# The server itself ends within stop-within (8 seconds unless server.toml says otherwise, at most 60), and systemd waits longer.
+TimeoutStopSec=70
+KillMode=mixed
+WatchdogSec=2min
+LimitNOFILE=65536
+
+# Nothing the server doesn't need: no privileges, no capabilities, and a read-only system.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+# Netlink, to hear when the network changes.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Swirl's guard for FFmpeg and QuickJS adds Landlock to what it starts (Docs/SERVER.md, "Video and audio"). Its network
+# namespace stays off under RestrictNamespaces=yes, which is safer for the engines; its seccomp filter refuses sockets instead.
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+# kind = "password" asks through systemd's agents, which listen there.
+ReadWritePaths=-/run/systemd/ask-password
+# Downloads in another folder: `systemctl edit swirl`, then ReadWritePaths=/srv/media (Docs/SERVER.md, "Folders").
+# kind = "system": the key, sealed by the TPM, from /etc/credstore.encrypted (Docs/SERVER.md, "Saved passwords").
+#LoadCredentialEncrypted=swirl-vault-key
+
+[Install]
+WantedBy=multi-user.target

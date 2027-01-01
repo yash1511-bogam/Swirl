@@ -6,6 +6,8 @@ import UIKit
 import Foundation
 import MediaKit
 import Observation
+import RemoteKit
+import RemoteModel
 import TorrentEngine
 
 /// Built-in transfer filters shown in the sidebar.
@@ -60,6 +62,8 @@ enum TransferFilter: String, CaseIterable, Identifiable, Hashable, Codable {
 enum SidebarItem: Hashable, Codable {
   case filter(TransferFilter)
   case label(String)
+  /// A category, by its ID.
+  case category(String)
   case tracker(String)
   case feeds
   case feed(UUID)
@@ -89,6 +93,8 @@ struct PendingTorrent: Identifiable {
   var data: Data
   var metainfo: Metainfo
   var sourceName: String
+  /// The paired server it's added on, by its ID, or nil for this device: see TorrentStore+Remote.swift.
+  var server: String?
 }
 
 struct RemovalRequest: Identifiable {
@@ -96,6 +102,24 @@ struct RemovalRequest: Identifiable {
   var ids: [TorrentID]
   var deleteData: Bool
   var names: [String]
+}
+
+/// What a sheet for categories is for.
+enum CategorySheet: Identifiable {
+  /// Puts these transfers into a category.
+  case assign([TorrentID])
+  /// Changes several things of these transfers at once.
+  case change([TorrentID])
+  /// Edits a category, by its ID.
+  case edit(String)
+
+  var id: String {
+    switch self {
+    case .assign(let ids): "assign:" + ids.map(\.rawValue).joined(separator: ",")
+    case .change(let ids): "change:" + ids.map(\.rawValue).joined(separator: ",")
+    case .edit(let id): "edit:" + id
+    }
+  }
 }
 
 extension TorrentSnapshot {
@@ -114,8 +138,25 @@ final class TorrentStore {
   @ObservationIgnored var onFailure: ((TorrentID, String, String) -> Void)?
   /// Web downloads, which Pause All, Resume All and the combined speed include.
   @ObservationIgnored weak var media: MediaStore?
+  /// Ordinary web downloads, the third kind of transfer: see WebDownloadStore.swift.
+  @ObservationIgnored weak var web: WebDownloadStore?
   @ObservationIgnored weak var cloud: CloudStore?
   @ObservationIgnored weak var uploads: CloudUploads?
+  /// This device's folders kept in step with the cloud, whose runs count as work (WorkMonitor.swift).
+  @ObservationIgnored weak var sync: CloudSync?
+  /// Categories, their rules, batches and what happens after finishing: see Categories.swift.
+  @ObservationIgnored let categories: CategoryStore
+  /// Media that waits with the transfers, and what it moves over mobile data: see TorrentStore+Queue.swift.
+  @ObservationIgnored let conditions = ConditionFollower()
+  /// Paired Swirl servers, one of which can be shown instead of this device, with every action going there: see
+  /// RemoteServers.swift and TorrentStore+Remote.swift.
+  var servers: RemoteServers?
+  /// This device's own last update, shown again when it's chosen after a server. It's observed, because what's about this
+  /// device, such as keeping it awake, follows it also while a server's transfers are shown.
+  private(set) var localUpdate: SessionUpdate?
+  /// What holds back every transfer of this device, also while a server's are shown. It only changes when the reason does, so
+  /// that what follows it, such as web downloads, isn't woken by every update.
+  private(set) var deviceWaitReason: WaitReason?
   @ObservationIgnored private var updatesTask: Task<Void, Never>?
   @ObservationIgnored private var eventsTask: Task<Void, Never>?
 
@@ -134,14 +175,20 @@ final class TorrentStore {
   var isImportingTorrentFile = false
   var isAddingMagnet = false
   var magnetDraft = ""
+  /// Magnet links the person sent to the cloud, until their metadata says how large their pieces are (TorrentStore+TemporarySpace.swift).
+  @ObservationIgnored var linksSayingSpace: Set<TorrentID> = []
   var isCreatingTorrent = false
   var isAddingFeed = false
   /// Incremented to bring Video & Audio's link field into focus.
   var mediaRequest = 0
   /// A link for it to look up right away.
   var mediaDraft = ""
+  /// Links for it to find out about first: files, pages, torrents, video or audio (`downloadLinks`).
+  var linksDraft = ""
   var removalRequest: RemovalRequest?
   var labelEditorTarget: [TorrentID]?
+  /// A sheet for categories: putting transfers into one, changing many at once, or editing one.
+  var categorySheet: CategorySheet?
   #if !os(macOS)
   /// The transfers whose files are about to move, while the person picks a folder.
   var moveTarget: [TorrentID]?
@@ -154,6 +201,7 @@ final class TorrentStore {
   init(session: TorrentSession, settings: AppSettings) {
     self.session = session
     self.settings = settings
+    categories = CategoryStore(session: session, settings: settings)
     SavedList.onFailure = { [weak self] error in
       self?.presentedError = PresentedError(title: String(localized: "Something Went Wrong"), message: error.localizedDescription)
     }
@@ -161,11 +209,20 @@ final class TorrentStore {
 
   func start() {
     let session = self.session
-    if let cloud { session.setDestinations(cloud.torrentDestinations) }
+    if let cloud {
+      session.setDestinations(cloud.torrentDestinations)
+      session.setKeySealing(CloudStore.keySealing)
+      // Uploads, copies, folders kept in step and videos share the transfers' limit for the cloud.
+      cloud.shareUploadLimit(of: session)
+    }
     updatesTask = Task { [weak self] in
       // Transfers on their way to the cloud need its keys.
       await self?.cloud?.load()
       await session.start()
+      if let self {
+        self.categories.start(store: self)
+        self.conditions.start(self)
+      }
       for await update in await session.updates() {
         self?.apply(update)
       }
@@ -198,28 +255,41 @@ final class TorrentStore {
   /// Full details for the inspector.
   func details(for id: TorrentID) async -> TorrentDetails? {
     if isShowingSamples, let sample = torrents.first(where: { $0.id == id }) { return .sample(for: sample) }
+    if let remote { return await remote.details(for: id) }
     return await session.details(for: id)
   }
 
   private func apply(_ update: SessionUpdate, fromSamples: Bool = false) {
     if isShowingSamples, !fromSamples { return }
-    torrents = update.torrents
-    statistics = update.statistics
+    if !fromSamples {
+      localUpdate = update
+      if deviceWaitReason != update.statistics.waiting { deviceWaitReason = update.statistics.waiting }
+    }
+    // While a paired server is shown, this device's transfers go on without being shown.
+    if remote == nil { show(update.torrents, update.statistics) }
+    categories.updated(update)
+    if !fromSamples { conditions.follow(update.statistics.waiting, self) }
+    onUpdate?(update)
+  }
+
+  /// Shows these transfers in every list and count: this device's, or a paired server's.
+  func show(_ shown: [TorrentSnapshot], _ shownStatistics: SessionStatistics) {
+    torrents = shown
+    statistics = shownStatistics
     hasLoaded = true
     var counts: [TransferFilter: Int] = [:]
-    for filter in TransferFilter.allCases { counts[filter] = update.torrents.filter(filter.matches).count }
+    for filter in TransferFilter.allCases { counts[filter] = shown.filter(filter.matches).count }
     filterCounts = counts
     var labelCounts: [String: Int] = [:]
     var trackerCounts: [String: Int] = [:]
-    for torrent in update.torrents {
+    for torrent in shown {
       for label in torrent.labels { labelCounts[label, default: 0] += 1 }
       for host in torrent.trackerHosts { trackerCounts[host, default: 0] += 1 }
     }
     labels = labelCounts.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { ($0.key, $0.value) }
     trackers = trackerCounts.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
-    let existing = Set(update.torrents.map(\.id))
+    let existing = Set(shown.map(\.id))
     if !selection.isSubset(of: existing) { selection = selection.intersection(existing) }
-    onUpdate?(update)
   }
 
   private func handle(_ event: SessionEvent) {
@@ -229,10 +299,17 @@ final class TorrentStore {
     case .added(let id): selection = [id]
     case .networkRestored:
       media?.networkRestored()
+      web?.networkRestored()
       uploads?.networkRestored()
+    case .networkMoved:
+      // What went over the network before may hang until it times out: it starts again at once instead.
+      media?.networkRestored()
+      web?.networkRestored()
+      uploads?.networkMoved()
     case .libraryFailed(let message):
       presentedError = PresentedError(title: String(localized: "Something Went Wrong"), message: message)
-    case .metadataReceived, .removed: break
+    case .metadataReceived(let id, let name): metadataArrived(id, name: name)
+    case .removed(let id): linksSayingSpace.remove(id)
     }
   }
 
@@ -245,6 +322,7 @@ final class TorrentStore {
         switch sidebarSelection ?? .filter(.all) {
         case .filter(let filter): filter.matches(torrent)
         case .label(let label): torrent.labels.contains(label)
+        case .category(let id): torrent.category == id
         case .tracker(let host): torrent.trackerHosts.contains(host)
         case .feeds, .feed, .media, .cloud, .cloudAccount: true
         }
@@ -266,20 +344,22 @@ final class TorrentStore {
     switch sidebarSelection ?? .filter(.all) {
     case .filter(let filter): filter.title
     case .label(let label): label
+    case .category(let id): categories.category(id)?.name ?? String(localized: "Category")
     case .tracker(let host): host
     case .feeds: String(localized: "Feeds")
     case .feed: String(localized: "Feed")
-    case .media: String(localized: "Video & Audio")
+    case .media: String(localized: "Downloads")
     case .cloud: String(localized: "Cloud Storage")
     case .cloudAccount(let id): cloud?.account(id)?.name ?? String(localized: "Cloud Storage")
     }
   }
 
-  var canResumeAny: Bool { torrents.contains(where: \.canResume) || media?.canResumeAny == true }
-  var canPauseAny: Bool { torrents.contains(where: \.canPause) || media?.canPauseAny == true }
+  // While a server is shown, its torrents are, but `media` and `web` stay this device's: they don't count with the server's.
+  var canResumeAny: Bool { torrents.contains(where: \.canResume) || (remote == nil && (media?.canResumeAny == true || web?.canResumeAny == true)) }
+  var canPauseAny: Bool { torrents.contains(where: \.canPause) || (remote == nil && (media?.canPauseAny == true || web?.canPauseAny == true)) }
 
   /// Torrents and web downloads together.
-  var downloadRate: Double { statistics.downloadRate + (media?.downloadRate ?? 0) }
+  var downloadRate: Double { statistics.downloadRate + (remote == nil ? (media?.downloadRate ?? 0) + (web?.downloadRate ?? 0) : 0) }
 
   var activeCount: Int { filterCounts[.active] ?? 0 }
   var completedCount: Int { filterCounts[.completed] ?? 0 }
@@ -299,11 +379,16 @@ final class TorrentStore {
     if !media.isEmpty { share(media) }
     for url in urls where !media.contains(url) {
       if let scheme = url.scheme?.lowercased(), scheme == "swirl" || scheme == "swifttorrent" {
-        continue  // Deep links from widgets only bring the window forward.
+        // A server's QR code opens Swirl with its pairing link: RemoteServers.swift. Deep links from widgets only bring the window forward.
+        if let invitation = PairingLink(url.absoluteString) { servers?.offer(invitation) }
+        continue
       } else if url.scheme?.lowercased() == "magnet" {
         addMagnet(url.absoluteString)
       } else if url.isFileURL {
         openTorrentFile(url)
+      } else if let scheme = url.scheme?.lowercased(), let web, ["http", "https", "ftp", "ftps", "sftp"].contains(scheme) {
+        // One place decides what it is, and hands it on: see WebDownloadStore.open.
+        Task { await web.open(url) }
       } else if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
         Task { await downloadTorrent(from: url) }
       }
@@ -348,12 +433,17 @@ final class TorrentStore {
   @discardableResult
   func enqueue(data: Data, sourceName: String, isAutomatic: Bool = false) throws -> Task<Bool, Never>? {
     let metainfo = try Metainfo(data: data)
+    // On a paired server that's shown, with its folders and categories (TorrentStore+Remote.swift). What adds by itself stays here.
+    if !isAutomatic, let remote { return addOnServer(remote, data: data, metainfo: metainfo, sourceName: sourceName) }
     if settings.showAddOptions {
       pendingTorrents.append(PendingTorrent(data: data, metainfo: metainfo, sourceName: sourceName))
     } else {
-      guard let location = isAutomatic ? settings.downloadLocation : settings.locationForDownload(named: metainfo.info.name) else { return nil }
+      // A category that decides where it goes asks nobody.
+      let facts = TransferFacts(info: metainfo.info, trackers: metainfo.trackerTiers.flatMap { $0 })
+      guard let place = categories.placeForAdding(facts, named: metainfo.info.name, isAutomatic: isAutomatic) else { return nil }
       var options = AddTorrentOptions()
-      options.save(to: location)
+      options.save(to: place.location)
+      options.placeIsChosen = place.isChosen
       return add(data: data, options: options)
     }
     return nil
@@ -429,6 +519,8 @@ final class TorrentStore {
     #else
     let asks = settings.showAddOptions || settings.asksWhereToSave
     #endif
+    // Links that were opened or pasted while a paired server is shown go there (TorrentStore+Remote.swift).
+    if options == nil, let remote { return addOnServer(remote, magnets: links, asks: asks) }
     // A link from another app or a web page shows its options first, like a torrent file. Nothing starts by itself.
     if options == nil, asks {
       magnetDraft = links.joined(separator: "\n")
@@ -438,8 +530,9 @@ final class TorrentStore {
     var options = options ?? AddTorrentOptions()
     if options.saveDirectory == nil, options.destination == nil {
       let name = links.count == 1 ? (try? MagnetLink(links[0]))?.displayName : nil
-      guard let location = settings.locationForDownload(named: name) else { return nil }
-      options.save(to: location)
+      guard let place = categories.placeForAdding(links: links, named: name) else { return nil }
+      options.save(to: place.location)
+      options.placeIsChosen = place.isChosen
     }
     let final = options
     return Task {
@@ -447,6 +540,7 @@ final class TorrentStore {
       for link in links {
         do {
           let id = try await session.add(magnet: link, options: final)
+          noteLinkForSpace(id, options: final)
           selection = [id]
         } catch {
           presentedError = PresentedError(title: String(localized: "Couldn’t Add the Magnet Link"), message: error.localizedDescription)
@@ -474,7 +568,10 @@ final class TorrentStore {
 
   /// Adds the magnet link or address in some text.
   func paste(_ text: String) {
-    if text.lowercased().contains("magnet:?") {
+    if let web, web.hasLinks(in: text) {
+      // Also many links and numbered series, each kind where it belongs: see WebDownloadStore.open(text:).
+      Task { await web.open(text: text) }
+    } else if text.lowercased().contains("magnet:?") {
       addMagnet(text)
     } else if text.contains("://"), let url = YTDLP.webURL(text) {
       open([url])
@@ -488,23 +585,47 @@ final class TorrentStore {
     Task { await work(session) }
   }
 
-  func resume(_ ids: [TorrentID]) { perform { await $0.resume(ids) } }
-  func pause(_ ids: [TorrentID]) { perform { await $0.pause(ids) } }
-  func stop(_ ids: [TorrentID]) { perform { await $0.stop(ids) } }
-  func forceStart(_ ids: [TorrentID]) { perform { await $0.forceStart(ids) } }
-  func recheck(_ ids: [TorrentID]) { perform { await $0.recheck(ids) } }
-  func reannounce(_ ids: [TorrentID]) { perform { await $0.reannounce(ids) } }
+  func resume(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.resume", ids, .resume) }; perform { await $0.resume(ids) } }
+  func pause(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.pause", ids, .pause) }; perform { await $0.pause(ids) } }
+  func stop(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.stop", ids, .stop) }; perform { await $0.stop(ids) } }
+  func forceStart(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.forceStart", ids, .forceStart) }; perform { await $0.forceStart(ids) } }
+  func recheck(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.recheck", ids, .recheck) }; perform { await $0.recheck(ids) } }
+  /// Pauses checks of local data, which go on from where they got to, also after a restart.
+  func pauseCheck(_ ids: [TorrentID]) { if remote != nil { return sendToServer("check.pause", ids) }; perform { await $0.pauseChecking(ids) } }
+  func resumeCheck(_ ids: [TorrentID]) { if remote != nil { return sendToServer("check.resume", ids) }; perform { await $0.resumeChecking(ids) } }
+  func reannounce(_ ids: [TorrentID]) { if remote != nil { return sendToServer("torrent.reannounce", ids) }; perform { await $0.reannounce(ids) } }
+  /// Asks the router again at once to open the listening port. A shown server asks its own (ServerMirror+Pages.swift).
+  func retryPortMapping() {
+    guard remote == nil else {
+      shownPages?.retryPortMapping()
+      return
+    }
+    perform { await $0.retryPortMapping() }
+  }
   func pauseAll() {
+    if remote != nil { return sendToServer("torrent.pauseAll", torrents.map(\.id), .pause, includingIDs: false) }
     media?.pauseAll()
+    web?.pauseAll()
     perform { await $0.pauseAll() }
   }
   func resumeAll() {
+    if remote != nil { return sendToServer("torrent.resumeAll", torrents.filter(\.canResume).map(\.id), .resume, includingIDs: false) }
     media?.resumeAll()
+    web?.resumeAll()
     perform { await $0.resumeAll() }
   }
-  func setSequential(_ ids: [TorrentID], _ value: Bool) { perform { await $0.setSequential(ids, value) } }
-  func setPriority(_ ids: [TorrentID], _ priority: TransferPriority) { perform { await $0.setPriority(ids, priority) } }
-  func moveInQueue(_ ids: [TorrentID], to position: Int) { perform { await $0.moveInQueue(ids, to: position) } }
+  func setSequential(_ ids: [TorrentID], _ value: Bool) {
+    if remote != nil { return sendToServer("torrent.setSequential", ids, .sequential(value), ["on": .bool(value)]) }
+    perform { await $0.setSequential(ids, value) }
+  }
+  func setPriority(_ ids: [TorrentID], _ priority: TransferPriority) {
+    if remote != nil { return sendToServer("torrent.setPriority", ids, .priority(priority), ["priority": .integer(Int64(priority.rawValue))]) }
+    perform { await $0.setPriority(ids, priority) }
+  }
+  func moveInQueue(_ ids: [TorrentID], to position: Int) {
+    if remote != nil { return sendToServer("torrent.moveInQueue", ids, .queue(to: position), ["to": .integer(Int64(position))]) }
+    perform { await $0.moveInQueue(ids, to: position) }
+  }
 
   func toggleAlternativeSpeeds() {
     settings.alternativeSpeedsEnabled.toggle()
@@ -525,18 +646,20 @@ final class TorrentStore {
     if settings.confirmRemoval || deleteData {
       removalRequest = RemovalRequest(ids: ids, deleteData: deleteData, names: names)
     } else {
-      // An unfinished file in the cloud goes either way: nothing could continue it.
-      remove(ids, deleteData: isInCloud(ids))
+      // An unfinished file in the cloud goes either way: nothing could continue it. On a server, deleting it needs the right to manage.
+      remove(ids, deleteData: isInCloud(ids) && allowsShown("torrent.remove", ["deleteData": true]))
     }
   }
 
   func remove(_ ids: [TorrentID], deleteData: Bool) {
     selection.subtract(ids)
+    if remote != nil { return sendToServer("torrent.remove", ids, .remove, ["deleteData": .bool(deleteData)]) }
     perform { await $0.remove(ids, deleteData: deleteData) }
   }
 
   func setLabels(_ ids: [TorrentID], adding label: String?, removing removed: String? = nil) {
     let chosen = torrents.filter { ids.contains($0.id) }
+    if remote != nil { return relabelOnServer(chosen, adding: label, removing: removed) }
     perform { session in
       for torrent in chosen {
         var labels = torrent.labels
@@ -547,22 +670,20 @@ final class TorrentStore {
     }
   }
 
-  func move(_ ids: [TorrentID], to directory: URL) {
+  /// Moves the transfers' files there as one batch, which the library notes before anything moves: its progress is in
+  /// `categories.batches`, it can be undone, and after Swirl was closed in the middle it goes on (TorrentSession+Moving.swift).
+  /// What couldn't be moved is in the batch's failures, which the screens show.
+  @discardableResult
+  func move(_ ids: [TorrentID], to directory: URL) async -> String {
+    // The picker's own URL, which on iPhone and iPad carries the access that has to be kept.
     FolderAccess.remember(directory)
-    let session = self.session
-    Task {
-      for id in ids {
-        do {
-          try await session.move(id, to: directory)
-        } catch {
-          presentedError = PresentedError(title: String(localized: "Couldn’t Move the Files"), message: error.localizedDescription)
-        }
-      }
-    }
+    return await categories.move(ids, to: directory)
   }
 
   /// Asks for a folder, then moves the transfers' files there.
   func chooseDestination(for ids: [TorrentID]) {
+    // A folder on the server is named, not picked here: ServerFolderSheet.
+    if let servers, remote != nil { return servers.moveTarget = ids }
     #if os(macOS)
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
@@ -570,7 +691,12 @@ final class TorrentStore {
     panel.canCreateDirectories = true
     panel.prompt = String(localized: "Move")
     panel.message = String(localized: "Choose a new location for the downloaded files.")
-    if panel.runModal() == .OK, let url = panel.url { move(ids, to: url) }
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    // With its progress in the bar below the list, and in Edit › Undo.
+    CategoryBatches.run(String(localized: "Move Files"), nil, categories) { categories in
+      FolderAccess.remember(url)
+      return await categories.move(ids, to: url)
+    }
     #else
     moveTarget = ids
     #endif
@@ -581,6 +707,8 @@ final class TorrentStore {
   /// there stays in the list, to try again.
   func removeWithFiles(_ ids: [TorrentID]) async {
     selection.subtract(ids)
+    // The server deletes them, there and in its cloud, and keeps what it can't delete in its list.
+    if remote != nil { return sendToServer("torrent.remove", ids, .remove, ["deleteFiles": true]) }
     var done = ids
     for id in ids {
       do { try await session.deleteSentFiles(of: id) } catch {
@@ -605,10 +733,13 @@ final class TorrentStore {
 
   /// Removes a connection. Downloads on their way there stop and say why.
   func removeConnection(_ id: UUID) async throws {
+    // One of a shown server's goes there, which lets go of what used it there. Nothing of this device's own uses it.
+    if let mirror = shownMirror { return try await mirror.cloud.remove(id) }
     try await cloud?.remove(id)
     await session.destinationsChanged(for: unfinished(in: id).map(\.id))
     uploads?.removeAll(in: id)
     media?.connectionRemoved(id)
+    web?.connectionRemoved(id)
     if settings.downloadCloud?.account == id { settings.downloadCloud = nil }
   }
 
@@ -622,6 +753,7 @@ final class TorrentStore {
   func connectionChanged(_ id: UUID) {
     let ids = unfinished(in: id).map(\.id)
     perform { await $0.destinationsChanged(for: ids) }
+    uploads?.connectionChanged(id)
   }
 
   /// Shows a cloud folder in the main window.
@@ -633,6 +765,8 @@ final class TorrentStore {
 
   /// Shows the files in Finder, or in the cloud if that's where they are.
   func revealInFinder(_ ids: [TorrentID]) {
+    // The files are on the server, where nothing of this device can show them.
+    if remote != nil { return }
     if isInCloud(ids), let location = torrents.first(where: { ids.contains($0.id) })?.cloud { return show(location) }
     let session = self.session
     Task {

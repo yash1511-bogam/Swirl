@@ -3,6 +3,7 @@ package app.bitrig.swirl.ui.detail
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import app.bitrig.swirl.ui.parts.IconButton
@@ -22,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -35,14 +37,21 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
+import app.bitrig.swirl.ui.add.Note
+import app.bitrig.swirl.ui.categories.AfterwardsGroup
+import app.bitrig.swirl.ui.categories.CategoryLinkRow
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.InfoRow
 import app.bitrig.swirl.ui.parts.LinkRow
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.StepperRow
 import app.bitrig.swirl.ui.parts.SwitchRow
 import app.bitrig.swirl.ui.parts.readable
+import app.bitrig.swirl.ui.settings.WaitingCard
 import app.bitrig.swirl.ui.transfers.PriorityPicker
+import app.bitrig.swirl.ui.transfers.SendingLine
+import app.bitrig.swirl.ui.transfers.cloudSeedingDetails
 import kotlin.math.roundToInt
 
 @Composable
@@ -50,7 +59,11 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
   val context = LocalContext.current
   val ids = setOf(torrent.id)
   val store = app.transfers
+  val rights = transferRights(app)
+  val lookOnly = lookOnlyWords(app, rights)
   SectionList {
+    lookOnly?.let { words -> item("look only") { Note(words, Modifier.readable()) } }
+    torrent.waitReason?.let { reason -> item("why it waits") { WaitingCard(app, reason) } }
     item {
       Column(Modifier.readable(), Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.priority), Modifier.padding(start = 16.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
@@ -65,9 +78,19 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
         row { InfoRow(stringResource(R.string.downloaded), Format.bytes(torrent.downloadedTotal)) }
         row { InfoRow(stringResource(R.string.uploaded), Format.bytes(torrent.uploadedTotal)) }
         row { InfoRow(stringResource(R.string.availability), Format.ratio(torrent.availability)) }
+        // The upload half of a transfer to the cloud.
+        torrent.sending?.let { sending ->
+          row {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+              Text(stringResource(R.string.upload_to_cloud), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
+              SendingLine(sending)
+            }
+          }
+        }
         if (details.wastedBytes > 0) row { InfoRow(stringResource(R.string.wasted), pluralStringResource(R.plurals.wasted_detail, details.hashFailures, Format.bytes(details.wastedBytes), details.hashFailures)) }
       }
     }
+    if (torrent.afterwards != null) item { AfterwardsGroup(app, torrent) }
     item {
       Group(Modifier.readable(), stringResource(R.string.location)) {
         row {
@@ -84,8 +107,9 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
       Group(Modifier.readable(), stringResource(R.string.options)) {
         row { SwitchRow(stringResource(R.string.sequential), torrent.isSequential) { store.setSequential(ids, it) } }
         row {
-          LinkRow(stringResource(R.string.labels), torrent.labels.joinToString(", ").ifEmpty { null }) { app.sheet = SheetContent.Labels(ids) }
+          LinkRow(stringResource(R.string.labels), torrent.labels.joinToString(", ").ifEmpty { null }, isEnabled = rights.controls) { app.sheet = SheetContent.Labels(ids) }
         }
+        row { CategoryLinkRow(app, torrent) }
         val down = torrent.downloadLimit
         val up = torrent.uploadLimit
         val unit = app.getString(R.string.kbps_unit)
@@ -116,6 +140,8 @@ fun GeneralSection(app: AppModel, torrent: Torrent, details: Details) {
         val length = details.pieceLength
         if (pieces != null && length != null) row { InfoRow(stringResource(R.string.pieces), "${Format.number(pieces.pieceCount)} × ${Format.bytes(length)}") }
         row { InfoRow(stringResource(R.string.privacy), stringResource(if (torrent.isPrivate) R.string.private_word else R.string.public_word)) }
+        // What it shares, from this device and from the cloud.
+        torrent.cloudSeeding?.let { seeding -> row { InfoRow(stringResource(R.string.shared_with_others), cloudSeedingDetails(seeding)) } }
         details.comment?.takeIf { it.isNotEmpty() }?.let { row { Row(stringResource(R.string.comment), detail = it) } }
         details.createdBy?.let { row { InfoRow(stringResource(R.string.created_by), it) } }
         details.creationDate?.let { row { InfoRow(stringResource(R.string.created), Format.day(it)) } }
@@ -130,7 +156,7 @@ fun RatioRow(ratio: Double, change: (Double) -> Unit) {
   val haptics = LocalHaptics.current
   var shown by remember(ratio) { mutableFloatStateOf(ratio.toFloat()) }
   val name = stringResource(R.string.ratio)
-  Row(name, below = {
+  Row(name, isEnabled = LocalMayChange.current, below = {
     val state = remember { SliderState(ratio.toFloat(), 0, 0.1f..10f) }
     LaunchedEffect(shown) { state.value = shown }
     Slider(

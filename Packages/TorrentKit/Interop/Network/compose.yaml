@@ -1,0 +1,345 @@
+# The closed network for Swirl's tests with other clients. See Docs/COMPATIBILITY.md.
+#
+# Everything is on "interop", an internal network without a route out, so nothing reaches the public network. The only
+# way in is the gateway: it alone is also on "door", and it alone publishes ports, on this computer's loopback only. The
+# driver reaches every client's interface through it, and Swirl on the Mac reaches the peers through it. Every image is
+# pinned by its digest, and everything that's downloaded to build one by its checksum or its package version.
+#
+# Addresses are fixed, because the driver and gateway.json know them: Sources/InteropKit/Network/Addresses.swift.
+name: swirl-interop
+
+x-client: &client
+  restart: "no"
+  # Names that aren't the network's own are asked of an address that nobody has, so that no question leaves either, also
+  # where Docker would pass it on to the computer's own name servers.
+  dns: [10.66.0.254]
+  environment: &client-environment
+    PUID: ${INTEROP_UID:-1000}
+    PGID: ${INTEROP_GID:-1000}
+    TZ: Etc/UTC
+  volumes: &client-volumes
+    - ../build/work:/work
+    - ../build/content:/content:ro
+
+x-link: &link
+  build: images/link
+  image: swirl-interop/link:local
+  cap_add: [NET_ADMIN]
+  restart: "no"
+  # A default route to an address that nobody has (images/link/start.sh).
+  environment:
+    DEFAULT_ROUTE: 10.66.0.254
+    DEFAULT_ROUTE6: fd66::fffe
+
+networks:
+  interop:
+    internal: true
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 10.66.0.0/24
+        - subnet: fd66::/64
+  door:
+    ipam:
+      config:
+        - subnet: 10.65.0.0/24
+  # Behind the routers, for port forwarding and holepunching (profile "routers"). The routers are the first address, so
+  # Docker's own is the last.
+  home1:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.67.1.0/24
+          gateway: 10.67.1.254
+  home2:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.67.2.0/24
+          gateway: 10.67.2.254
+
+services:
+  gateway:
+    build: images/relay
+    image: swirl-interop/relay:local
+    command: ["gateway", "/opt/interop/gateway.json"]
+    volumes:
+      - ./gateway.json:/opt/interop/gateway.json:ro
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      interop:
+        ipv4_address: 10.66.0.2
+        ipv6_address: fd66::2
+      door: {}
+      # Only so that the driver reaches the interface of the client behind the second router. It relays, it doesn't route.
+      home2:
+        ipv4_address: 10.67.2.2
+    # A container takes the computer's forwarding along; the gateway's is off, so that nothing inside can use it as a way out.
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    ports:
+      - 127.0.0.1:47000-47063:47000-47063/tcp
+      - 127.0.0.1:47000-47063:47000-47063/udp
+
+  tracker4:
+    build: images/tracker
+    image: swirl-interop/tracker:local
+    command: ["opentracker", "-i", "10.66.0.20", "-p", "6969", "-P", "6969"]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.20
+        ipv6_address: fd66::20
+
+  tracker6:
+    build: images/tracker
+    image: swirl-interop/tracker:local
+    command: ["opentracker6", "-i", "fd66::21", "-p", "6969", "-P", "6969"]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.21
+        ipv6_address: fd66::21
+
+  # The well-known router names lead here, so every client finds the network's DHT by itself.
+  dht-router:
+    build: images/relay
+    image: swirl-interop/relay:local
+    command: ["dht-router", "6881", "25401"]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.25
+        ipv6_address: fd66::25
+        aliases:
+          - router.bittorrent.com
+          - router.utorrent.com
+          - router.bitcomet.com
+          - dht.transmissionbt.com
+          - dht.libtorrent.org
+          - dht.aelitis.com
+
+  webseed:
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    volumes:
+      - ../build/content:/usr/share/nginx/html/content:ro
+      - ../build/work:/usr/share/nginx/html/work:ro
+    networks:
+      interop:
+        ipv4_address: 10.66.0.26
+        ipv6_address: fd66::26
+
+  socks:
+    profiles: [proxy]
+    build: images/socks
+    image: swirl-interop/socks:local
+    # Names asked through it go to nobody, as the clients' do.
+    dns: [10.66.0.254]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.27
+        ipv6_address: fd66::27
+
+  # HTTP CONNECT with a sign-in (tinyproxy) and an HTTPS proxy (Squid), beside the SOCKS5 one. Swirl's proxy cells go
+  # through each, and with the SOCKS5 one stopped, nothing may go around it (Matrix.swift).
+  webproxy:
+    profiles: [proxy]
+    build: images/webproxy
+    image: swirl-interop/webproxy:local
+    dns: [10.66.0.254]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.28
+        ipv6_address: fd66::28
+  httpsproxy:
+    profiles: [proxy]
+    build: images/httpsproxy
+    image: swirl-interop/httpsproxy:local
+    dns: [10.66.0.254]
+    environment:
+      INTEROP_UID: ${INTEROP_UID:-1000}
+      INTEROP_GID: ${INTEROP_GID:-1000}
+    # Its test authority, which Swirl inside the network reads as /work/proxy-authority/ca.pem.
+    volumes:
+      - ../build/work/proxy-authority:/authority
+    networks:
+      interop:
+        ipv4_address: 10.66.0.29
+        ipv6_address: fd66::29
+
+  qbittorrent:
+    <<: *client
+    image: qbittorrentofficial/qbittorrent-nox:5.3.2-1@sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643
+    entrypoint: ["/sbin/tini", "-g", "--", "/bin/sh", "/opt/interop/start.sh"]
+    environment:
+      <<: *client-environment
+      QBT_LEGAL_NOTICE: confirm
+      QBT_WEBUI_PORT: "8080"
+      QBT_TORRENTING_PORT: "6881"
+    volumes:
+      - ../build/work:/work
+      - ../build/content:/content:ro
+      - ./clients/qbittorrent:/opt/interop:ro
+    tmpfs: [/config]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.11
+        ipv6_address: fd66::11
+  link-qbittorrent:
+    <<: *link
+    network_mode: service:qbittorrent
+    depends_on: [qbittorrent]
+  # Introduces peers to each other for peer exchange, with no data and hardly any bandwidth of its own.
+  qbittorrent-helper:
+    <<: *client
+    image: qbittorrentofficial/qbittorrent-nox:5.3.2-1@sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643
+    entrypoint: ["/sbin/tini", "-g", "--", "/bin/sh", "/opt/interop/start.sh"]
+    environment:
+      <<: *client-environment
+      QBT_LEGAL_NOTICE: confirm
+      QBT_WEBUI_PORT: "8080"
+      QBT_TORRENTING_PORT: "6881"
+    volumes:
+      - ../build/work:/work
+      - ../build/content:/content:ro
+      - ./clients/qbittorrent:/opt/interop:ro
+    tmpfs: [/config]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.17
+        ipv6_address: fd66::17
+
+  transmission:
+    <<: *client
+    image: linuxserver/transmission:4.1.5@sha256:53e08c2847a9208e8b94c554d92c115b1b4f0c72a74918b980ed8e6b1471ed62
+    environment:
+      <<: *client-environment
+      PEERPORT: "6881"
+      WHITELIST: "*.*.*.*"
+      HOST_WHITELIST: "*"
+    tmpfs: [/config]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.12
+        ipv6_address: fd66::12
+  link-transmission:
+    <<: *link
+    network_mode: service:transmission
+    depends_on: [transmission]
+
+  deluge:
+    <<: *client
+    image: linuxserver/deluge:2.2.0@sha256:be7e2533d8dab5dca054352016393033a333c7162e7a3e5fb2c84104af21dae3
+    environment:
+      <<: *client-environment
+      DELUGE_LOGLEVEL: error
+    tmpfs: [/config]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.13
+        ipv6_address: fd66::13
+  link-deluge:
+    <<: *link
+    network_mode: service:deluge
+    depends_on: [deluge]
+
+  rtorrent:
+    <<: *client
+    build: images/rtorrent
+    image: swirl-interop/rtorrent:local
+    user: ${INTEROP_UID:-1000}:${INTEROP_GID:-1000}
+    networks:
+      interop:
+        ipv4_address: 10.66.0.14
+        ipv6_address: fd66::14
+  link-rtorrent:
+    <<: *link
+    network_mode: service:rtorrent
+    depends_on: [rtorrent]
+
+  biglybt:
+    <<: *client
+    build: images/biglybt
+    image: swirl-interop/biglybt:local
+    user: ${INTEROP_UID:-1000}:${INTEROP_GID:-1000}
+    tmpfs: [/config]
+    networks:
+      interop:
+        ipv4_address: 10.66.0.15
+        ipv6_address: fd66::15
+  link-biglybt:
+    <<: *link
+    network_mode: service:biglybt
+    depends_on: [biglybt]
+
+  aria2:
+    <<: *client
+    build: images/aria2
+    image: swirl-interop/aria2:local
+    user: ${INTEROP_UID:-1000}:${INTEROP_GID:-1000}
+    networks:
+      interop:
+        ipv4_address: 10.66.0.16
+        ipv6_address: fd66::16
+  link-aria2:
+    <<: *link
+    network_mode: service:aria2
+    depends_on: [aria2]
+
+  # Two home routers with a client behind the second one, for port forwarding, the connection check and holepunching. With --placement network, the driver puts Swirl behind the first one for holepunching (SwirlNodeClient.swift).
+  router1:
+    profiles: [routers]
+    build: images/router
+    image: swirl-interop/router:local
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      WAN_ADDRESS: 10.66.0.41
+      LAN_ADDRESS: 10.67.1.1
+      ROUTER_UUID: 4c0f1e6a-5d8b-4b9e-9a51-1c2d3e4f5a01
+    networks:
+      interop:
+        ipv4_address: 10.66.0.41
+      home1:
+        ipv4_address: 10.67.1.1
+  router2:
+    profiles: [routers]
+    build: images/router
+    image: swirl-interop/router:local
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      WAN_ADDRESS: 10.66.0.42
+      LAN_ADDRESS: 10.67.2.1
+      ROUTER_UUID: 4c0f1e6a-5d8b-4b9e-9a51-1c2d3e4f5a02
+    networks:
+      interop:
+        ipv4_address: 10.66.0.42
+      home2:
+        ipv4_address: 10.67.2.1
+  qbittorrent-home:
+    <<: *client
+    profiles: [routers]
+    image: qbittorrentofficial/qbittorrent-nox:5.3.2-1@sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643
+    entrypoint: ["/sbin/tini", "-g", "--", "/bin/sh", "/opt/interop/start.sh"]
+    environment:
+      <<: *client-environment
+      QBT_LEGAL_NOTICE: confirm
+      QBT_WEBUI_PORT: "8080"
+      QBT_TORRENTING_PORT: "6881"
+    volumes:
+      - ../build/work:/work
+      - ../build/content:/content:ro
+      - ./clients/qbittorrent:/opt/interop:ro
+    tmpfs: [/config]
+    networks:
+      home2:
+        ipv4_address: 10.67.2.11
+  link-qbittorrent-home:
+    <<: *link
+    profiles: [routers]
+    network_mode: service:qbittorrent-home
+    depends_on: [qbittorrent-home]
+    environment:
+      DEFAULT_ROUTE: 10.67.2.1

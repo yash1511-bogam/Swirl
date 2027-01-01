@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
@@ -27,7 +28,10 @@ import kotlinx.coroutines.launch
 class TransferService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val swirl by lazy { Swirl.get(this) }
-  private var locks = emptyList<Lock>()
+  /** The processor and Wi-Fi: held only while data really moves and the person wants them awake for it. */
+  private var awake = emptyList<Lock>()
+  /** For finding peers on the same network: held while anything runs. */
+  private var discovery: Lock? = null
   private var idleSince = 0L
 
   private class Lock(val take: () -> Unit, val drop: () -> Unit)
@@ -44,15 +48,24 @@ class TransferService : Service() {
       // Also when nothing changes for a while, so that the locks below are taken again in time.
       val ticks = flow { while (true) { emit(Unit); delay(20_000) } }
       val begin = System.currentTimeMillis()
-      combine(swirl.transfers.state, swirl.media.items, swirl.cloud.uploads, Background.conditions(this@TransferService).waiting, ticks) { _, _, _, _, _ -> }.conflate().collect {
+      val power = Power.state(this@TransferService)
+      val changes = listOf<Flow<Any?>>(
+        swirl.transfers.state, swirl.media.items, swirl.cloud.uploads, swirl.web.state, Background.conditions(this@TransferService).waiting, swirl.work,
+        swirl.settings.state, power, ticks,
+      )
+      combine(changes) {}.conflate().collect {
         val state = Background.liveState(this@TransferService)
         show(state)
-        // Processor and Wi-Fi may sleep whenever nothing really moves.
-        val moves = state.isMoving && state.waiting == null
-        locks.forEach { if (moves) it.take() else it.drop() }
+        // The processor and Wi-Fi may sleep whenever nothing really moves, or the person doesn't want them kept awake for what does.
+        val isAwake = state.waiting == null && Awake.holds(swirl.work.value, swirl.settings.values, power.value)
+        awake.forEach { if (isAwake) it.take() else it.drop() }
+        discovery?.let { if (state.isMoving && state.waiting == null) it.take() else it.drop() }
         // After a restart the engine takes a moment to know what there is.
         val isStarting = !swirl.transfers.state.value.hasLoaded && System.currentTimeMillis() - begin < 60_000
-        if (state.isMoving || isStarting) idleSince = 0
+        // While a server is shown, this phone's own transfers still keep it as long as they move, and its folders kept in step,
+        // unpacking and moves always do, which the transfers don't show.
+        val work = swirl.work.value
+        if (state.isMoving || isStarting || work.isWorkingBeyondTransfers || (swirl.remote.chosen.value != null && work.isMoving)) idleSince = 0
         else if (idleSince == 0L) idleSince = System.currentTimeMillis()
         else if (System.currentTimeMillis() - idleSince > 4_000) stopSelf()
         delay(1_000)
@@ -87,21 +100,23 @@ class TransferService : Service() {
     val wifi = manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "swirl:transfers").apply { setReferenceCounted(false) }
     // Without it Android drops the messages that peers on the same network find each other with.
     val local = manager.createMulticastLock("swirl:discovery").apply { setReferenceCounted(false) }
-    locks = listOf(
+    awake = listOf(
       // Taken again and again while something moves. If that ever stops, the phone can sleep after a minute.
-      Lock({ wake.acquire(60_000) }, { if (wake.isHeld) wake.release() }), Lock({ wifi.acquire() }, { if (wifi.isHeld) wifi.release() }),
-      Lock({ if (swirl.settings.values.lpdEnabled) local.acquire() }, { if (local.isHeld) local.release() }))
+      Lock({ wake.acquire(60_000) }, { if (wake.isHeld) wake.release() }), Lock({ wifi.acquire() }, { if (wifi.isHeld) wifi.release() }))
+    // Port forwarding hears through it when the router restarts.
+    discovery = Lock({ if (swirl.settings.values.lpdEnabled || swirl.settings.values.portMapping) local.acquire() }, { if (local.isHeld) local.release() })
   }
 
   /** Android ends services of the type for downloads after six hours a day. The engine saves, and goes on when the app is opened. */
   override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
 
   override fun onDestroy() {
-    locks.forEach { it.drop() }
+    awake.forEach { it.drop() }
+    discovery?.let { it.drop() }
     scope.cancel()
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-    if (CommandReceiver.pausedFromNotification) LiveUpdate.paused(this)
-    CommandReceiver.pausedFromNotification = false
+    CommandReceiver.pausedFrom?.let { LiveUpdate.paused(this, it) }
+    CommandReceiver.pausedFrom = null
     swirl.release("service")
     super.onDestroy()
   }

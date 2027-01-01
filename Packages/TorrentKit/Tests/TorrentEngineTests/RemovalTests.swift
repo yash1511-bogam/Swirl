@@ -27,6 +27,7 @@ struct RemovalTests {
       let content = try workspace.makeContent()
       let torrent = try TorrentCreator().create(from: content, options: TorrentCreator.Options())
       let session = await open()
+      defer { Task { await session.shutdown() } }
       var options = AddTorrentOptions()
       options.startPaused = paused
       let id = try await session.add(torrentFile: torrent, options: options)
@@ -47,6 +48,7 @@ struct RemovalTests {
       let content = try workspace.makeContent()
       let torrent = try TorrentCreator().create(from: content, options: TorrentCreator.Options())
       let session = await open()
+      defer { Task { await session.shutdown() } }
       let id = try await session.add(torrentFile: torrent)
       let removal = Task { await session.remove([id], deleteData: true) }
       await Task.yield()
@@ -63,6 +65,7 @@ struct RemovalTests {
     let content = try workspace.makeContent()
     let torrent = try TorrentCreator().create(from: content, options: TorrentCreator.Options())
     var session = await open()
+    defer { Task { [session] in await session.shutdown() } }
     let kept = try await session.add(torrentFile: torrent)
     let removed = try await session.add(magnet: "magnet:?xt=urn:btih:\(String(repeating: "ab", count: 20))&dn=Gone")
     await session.remove([removed], deleteData: false)

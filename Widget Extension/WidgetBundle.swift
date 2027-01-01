@@ -7,7 +7,11 @@ struct SwirlWidgets: WidgetBundle {
 
   var body: some Widget {
     TransfersWidget()
+    SpeedsWidget()
+    RemainingWidget()
     AlternativeSpeedsControl()
     PauseAllControl()
+    ResumeAllControl()
+    AddFromClipboardControl()
   }
 }

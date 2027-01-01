@@ -84,6 +84,45 @@ public enum Merkle {
     let padding = zeroSubtreeHash(leafCount: blocksPerPiece)
     return root(of: pieceLayer, width: width, padding: padding) == piecesRoot
   }
+
+  // MARK: Single blocks
+
+  /// Whether a block is the one its leaf hash stands for. The last block of a file can be shorter than 16 KiB.
+  public static func verify(block: some DataProtocol, leaf: Data) -> Bool {
+    guard !block.isEmpty, block.count <= blockSize, leaf.count == 32 else { return false }
+    return Hashing.sha256(block) == leaf
+  }
+
+  /// Whether the hashes of some of a piece's blocks are really its own: together with the hashes beside the way up from
+  /// them, they have to lead to the piece's hash. Everything here may come from a stranger, so nothing is assumed about it.
+  /// - Parameters:
+  ///   - leaves: The hashes of neighbouring blocks, as many as a power of two. Blocks after the end of the file have
+  ///     zero hashes.
+  ///   - first: Where the first of them is among the piece's blocks, a multiple of their number.
+  ///   - uncles: The hashes beside the way up from the leaves' own subtree to the piece's hash, the lowest first.
+  ///   - piece: The piece's hash: its node in its file's tree, or the file's root for a file of one piece.
+  ///   - width: How many blocks the piece's hash covers: as many as a piece has, or for a file of one piece, its blocks up
+  ///     to the next power of two.
+  public static func verify(leaves: [Data], first: Int, uncles: [Data], piece: Data, width: Int) -> Bool {
+    guard width >= 1, width & (width - 1) == 0, !leaves.isEmpty, leaves.count & (leaves.count - 1) == 0, leaves.count <= width,
+      first >= 0, first % leaves.count == 0, first <= width - leaves.count,
+      uncles.count == width.trailingZeroBitCount - leaves.count.trailingZeroBitCount, piece.count == 32,
+      leaves.allSatisfy({ $0.count == 32 }), uncles.allSatisfy({ $0.count == 32 })
+    else { return false }
+    return root(from: leaves, at: first, uncles: uncles) == piece
+  }
+
+  /// The node of a piece's subtree that covers `width` of its blocks, starting at block `first`, from the hashes of the
+  /// piece's blocks. Blocks after the last hash given count as zero.
+  /// - Parameters:
+  ///   - leaves: The hashes of the piece's blocks that have data, from its first block on.
+  ///   - first: A multiple of `width`.
+  ///   - width: A power of two.
+  public static func node(of leaves: [Data], first: Int, width: Int) -> Data {
+    precondition(width >= 1 && width & (width - 1) == 0 && first >= 0 && first % width == 0)
+    guard first < leaves.count else { return zeroSubtreeHash(leafCount: width) }
+    return root(of: Array(leaves[first..<min(first + width, leaves.count)]), width: width)
+  }
 }
 
 /// How to verify one piece of a v2 torrent: the expected subtree root and the number of

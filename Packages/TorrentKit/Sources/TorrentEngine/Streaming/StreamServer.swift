@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import NetworkRoute
 import OSLog
 import UniformTypeIdentifiers
 
@@ -16,8 +17,9 @@ actor StreamServer {
   private let resolve: @Sendable (TorrentID) async -> TorrentController?
   private let logger = Logger(subsystem: "Swirl", category: "Streaming")
   /// Part of every address, so that only players that were given one can ask for something. Other apps on this device and
-  /// web pages can find the port, but not this.
-  private let secret = Data.random(count: 16).hexString
+  /// web pages can find the port, but not this. It's new with every start, and different for every file.
+  private let secret = LocalSecret()
+  private let guesses = GuessLimit()
 
   init(resolve: @escaping @Sendable (TorrentID) async -> TorrentController?) {
     self.resolve = resolve
@@ -28,14 +30,14 @@ actor StreamServer {
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
     guard let listener = try? NWListener(using: parameters) else { return }
-    let resolve = self.resolve, secret = self.secret
+    let resolve = self.resolve, secret = self.secret, guesses = self.guesses
     // A player uses a few. Any app on this device can connect, also without knowing the secret.
     let connections = ConnectionBudget(limit: 32)
     listener.newConnectionHandler = { connection in
       guard connections.reserve() else { return connection.cancel() }
       Task.detached(priority: .userInitiated) {
         defer { connections.release() }
-        await StreamServer.serve(connection, secret: secret, resolve: resolve)
+        await StreamServer.serve(connection, secret: secret, guesses: guesses, resolve: resolve)
       }
     }
     let ready = AsyncStream<UInt16?>.makeStream()
@@ -52,7 +54,7 @@ actor StreamServer {
       port = value
       break
     }
-    logger.info("Streaming server on port \(self.port ?? 0)")
+    logger.info("Streaming server on port \(self.port ?? 0, privacy: .public)")
   }
 
   func stop() {
@@ -61,10 +63,14 @@ actor StreamServer {
     port = nil
   }
 
-  func address(_ path: String) -> URL? { port.flatMap { URL(string: "http://127.0.0.1:\($0)/\(secret)/\(path)") } }
+  /// `path` is the torrent, the file's number and its name. The secret part is for the first two: the name is only for players.
+  func address(_ path: String) -> URL? {
+    let file = path.split(separator: "/", omittingEmptySubsequences: false).prefix(2).joined(separator: "/")
+    return port.flatMap { URL(string: "http://127.0.0.1:\($0)/\(secret.token(for: file))/\(path)") }
+  }
 
   private static func serve(
-    _ connection: NWConnection, secret: String, resolve: @Sendable (TorrentID) async -> TorrentController?
+    _ connection: NWConnection, secret: LocalSecret, guesses: GuessLimit, resolve: @Sendable (TorrentID) async -> TorrentController?
   ) async {
     let channel = TCPChannel(accepted: connection)
     defer { channel.close() }
@@ -88,7 +94,11 @@ actor StreamServer {
       // A web page that calls itself this device still sends its own name along.
       let host = lines.dropFirst().first { $0.lowercased().hasPrefix("host:") }?.dropFirst(5).trimmingCharacters(in: .whitespaces) ?? ""
       let isForUs = host.hasPrefix("127.0.0.1:") || host == "127.0.0.1"
-      guard isForUs, method == "GET" || method == "HEAD", parts.count >= 3, parts[0] == secret, let index = Int(parts[2]),
+      // Whoever keeps guessing waits.
+      await guesses.pause()
+      let isOpened = parts.count >= 3 && secret.opens(parts[0], parts[1] + "/" + parts[2])
+      if !isOpened { guesses.wrong() }
+      guard isForUs, method == "GET" || method == "HEAD", isOpened, let index = Int(parts[2]),
         let controller = await resolve(TorrentID(rawValue: parts[1])),
         let file = await controller.fileInfo(index)
       else {
@@ -132,7 +142,7 @@ actor StreamServer {
         await controller.focusStreaming(file: index, offset: position)
         // Wait for the pieces under the read head, up to two minutes.
         var waited = 0
-        while await !controller.isAvailable(file: index, offset: position, length: Int64(chunk)) {
+        while await !controller.canPlay(file: index, offset: position, length: Int64(chunk)) {
           if Task.isCancelled || waited > 600 { return }
           try await Task.sleep(for: .milliseconds(200))
           waited += 1

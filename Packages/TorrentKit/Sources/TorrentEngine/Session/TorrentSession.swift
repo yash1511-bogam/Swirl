@@ -6,10 +6,13 @@ import Synchronization
 public struct SessionUpdate: Sendable {
   public var torrents: [TorrentSnapshot]
   public var statistics: SessionStatistics
+  /// What the session does with files besides moving data: see TransferWork.swift.
+  public var work: SessionWork
 
-  public init(torrents: [TorrentSnapshot], statistics: SessionStatistics) {
+  public init(torrents: [TorrentSnapshot], statistics: SessionStatistics, work: SessionWork = SessionWork()) {
     self.torrents = torrents
     self.statistics = statistics
+    self.work = work
   }
 }
 
@@ -30,49 +33,75 @@ public enum SessionError: Error, LocalizedError, Sendable {
 /// The BitTorrent engine's entry point. The app talks only to this actor.
 public actor TorrentSession {
   public nonisolated let events: AsyncStream<SessionEvent>
-  private let eventContinuation: AsyncStream<SessionEvent>.Continuation
-  private var updateContinuations: [UUID: AsyncStream<SessionUpdate>.Continuation] = [:]
+  let eventContinuation: AsyncStream<SessionEvent>.Continuation
+  var updateContinuations: [UUID: AsyncStream<SessionUpdate>.Continuation] = [:]
 
-  private let configurationBox: Locked<SessionConfiguration>
-  private let portBox = Locked<UInt16>(0)
-  private let mseTable = Locked<[Data: Data]>([:])
-  private let doorway = Doorway()
+  let configurationBox: Locked<SessionConfiguration>
+  let portBox = Locked<UInt16>(0)
+  let mseTable = Locked<[Data: Data]>([:])
+  let doorway = Doorway()
   /// Whether people already know that the library can't be read or saved.
-  private let hasReportedLibrary = Locked(false)
-  private let places = Places()
-  private let memory = StreamingMemory()
-  private let networkAvailable = Locked<Bool>(true)
-  private var pathMonitor: NWPathMonitor?
-  private var controllers: [TorrentID: TorrentController] = [:]
-  private var order: [TorrentID] = []
-  private let database: ResumeDatabase
-  private let destinations = Locked<@Sendable (String) -> TorrentDestinationResult>({ _ in .unavailable(message: "") })
-  private let peerID = PeerIdentity.generate()
-  private let globalDownload = RateLimiter()
-  private let globalUpload = RateLimiter()
-  private let connections: ConnectionBudget
-  private var dht: DHTNode?
-  private var lpd: LocalPeerDiscovery?
-  private var listener: NWListener?
-  private var streamServer: StreamServer?
-  private var loopTask: Task<Void, Never>?
-  private var wakeContinuation: CheckedContinuation<Void, Never>?
-  private var needsQueueUpdate = true
-  private var lastPublished: SessionUpdate?
+  let hasReportedLibrary = Locked(false)
+  let places = Places()
+  /// Batches, moves of files and what happens after finishing: see TorrentSession+Categories.swift.
+  let categoryWork = CategoryWork()
+  /// Moves, unpacking and batches while they go on, for keeping devices awake and for "When everything is done": see TransferWork.swift.
+  let busyWork = BusyWork()
+  /// The memory that everything on its way is counted in: pieces, uploads, and blocks for peers.
+  public nonisolated let memoryBudget: MemoryBudget
+  /// The cache for uploads, how fast checks may go, and the look for due regular checks: see TorrentSession+Checking.swift.
+  let reading: DiskReading
+  var memoryState = SessionMemory()
+  let networkAvailable = Locked<Bool>(true)
+  var controllers: [TorrentID: TorrentController] = [:]
+  var order: [TorrentID] = []
+  let database: ResumeDatabase
+  let destinations = Locked<@Sendable (String) -> TorrentDestinationResult>({ _ in .unavailable(message: "") })
+  let peerID = PeerIdentity.generate()
+  let globalDownload = RateLimiter()
+  let globalUpload = RateLimiter()
+  /// What all transfers send to the cloud together, within its own limit.
+  let cloudUpload: RateLimiter
+  /// What was read from each account in the cloud this month, for seeding from there: TorrentSession+CloudSeeding.swift.
+  nonisolated let cloudReads = CloudReadLedger()
+  let connections: ConnectionBudget
+  /// The listener, the shared UDP sockets, the DHT and Local Peer Discovery: see TorrentSession+Network.swift. They follow the
+  /// route the apps configure from the start (TorrentSession+Route.swift), behind the blocklists and bans.
+  let network: SessionNetwork
+  var streamServer: StreamServer?
+  var loopTask: Task<Void, Never>?
+  /// The change of settings that's applied now, or was last, which the next one waits for.
+  var configurationChange: Task<Void, Never>?
+  var wakeContinuation: CheckedContinuation<Void, Never>?
+  var needsQueueUpdate = true
+  var lastPublished: SessionUpdate?
   /// How many calls to `remove` are under way.
-  private var removals = 0
-  private var statistics = SessionStatistics()
-  private var allTimeBase: (down: Int64, up: Int64) = (0, 0)
-  private var lastLPD = ContinuousClock.now - .seconds(600)
-  private var lastScheduleCheck = ContinuousClock.now - .seconds(600)
-  private var scheduleActive = false
-  private var started = false
-  private let logger = Logger(subsystem: "Swirl", category: "Session")
+  var removals = 0
+  var statistics = SessionStatistics()
+  var allTimeBase: (down: Int64, up: Int64) = (0, 0)
+  var lastLPD = ContinuousClock.now - .seconds(600)
+  /// Slow transfers, time plans, conditions, mobile data and the history: see TorrentSession+Queue.swift.
+  var queue = SessionQueue()
+  /// The upload speed that Swirl finds by itself: see TorrentSession+Seeding.swift.
+  var uploadTuning = SessionUploadTuning()
+  /// The connection check's signs from before, and the check from outside: see TorrentSession+Reachability.swift.
+  let reachability = SessionReachability()
+  var started = false
+  let logger = Logger(subsystem: "Swirl", category: "Session")
+  /// What every transfer's announcing shares, and the round of scrapes: see TorrentSession+Trackers.swift.
+  let trackerScheduler = TrackerScheduler()
 
   public init(configuration: SessionConfiguration, databaseURL: URL) {
     configurationBox = Locked(configuration)
+    cloudUpload = RateLimiter(rate: configuration.cloud.uploadLimit)
     connections = ConnectionBudget(limit: configuration.maxConnections)
     database = ResumeDatabase(url: databaseURL)
+    // Its lists are kept next to the library: see TorrentSession+Blocklists.swift.
+    let filter = AddressFilter(folder: Self.blocklistFolder(next: databaseURL), settings: configuration.blocklists)
+    network = SessionNetwork(factory: NetworkFactory(policy: Self.policy(for: .shared, filter: filter)), addressFilter: filter)
+    let budget = MemoryBudget(limit: configuration.memory.ceiling)
+    memoryBudget = budget
+    reading = DiskReading(memory: budget)
     (events, eventContinuation) = AsyncStream<SessionEvent>.makeStream(bufferingPolicy: .bufferingNewest(100))
   }
 
@@ -96,17 +125,27 @@ public actor TorrentSession {
   public func start() async {
     guard !started else { return }
     started = true
+    startMemory()
+    // Before any transfer starts, so that only what a forced quit left behind goes.
+    PieceSpill.removeLeftovers()
     if let data = try? await database.value(for: "stats"), let totals = try? JSONDecoder().decode([Int64].self, from: data),
       totals.count == 2
     {
       allTimeBase = (totals[0], totals[1])
     }
+    // What was counted of mobile data, and what the time plans mean, before the limits apply.
+    await startQueue()
     applyLimits()
-    await startListener()
-    let knownNodes =
-      (try? await database.value(for: "dht.nodes")).flatMap { try? JSONDecoder().decode([PeerAddress].self, from: $0) } ?? []
-    if configuration.dhtEnabled { await startDHT(knownNodes: knownNodes) }
-    if configuration.lpdEnabled { startLPD() }
+    // The bans and the lists, before anything connects.
+    await startBlocklists()
+    // Listener, shared UDP sockets, DHT and Local Peer Discovery, and the watch on the device's network.
+    await startNetwork()
+    // What port forwarding remembered, and what it tells the session.
+    await startPortMapping()
+    // The key trackers know this installation by, before any transfer announces, and the round of scrapes.
+    await startTrackers()
+    // What was read from the cloud this month, before anything seeds from there.
+    await startCloudSeeding()
 
     var library: [StoredTorrent] = [], unreadable: [(id: TorrentID, name: String)]?
     do {
@@ -118,43 +157,35 @@ public actor TorrentSession {
         try restore(stored)
         await controllers[stored.id]?.keepPlace()
       } catch {
-        logger.error("Could not restore \(stored.id.rawValue): \(error.localizedDescription)")
+        logger.error("Could not restore \(stored.id.rawValue, privacy: .private(mask: .hash)): \(error.kindForLog, privacy: .public)")
+        ProblemLog.note(.library, error)
         unreadable?.append((id: stored.id, name: stored.resume.name))
       }
     }
     if let unreadable { await reportUnreadable(unreadable) }
-    startPathMonitor()
+    // Buffers that transfers kept for later stay, the others' go. Only once the library was read: they may be its.
+    if unreadable != nil { PieceSpill.removeLeftovers(keeping: Set(library.compactMap { $0.resume.stream?.buffer?.folder })) }
+    // Moves that were interrupted are finished before anything runs.
+    await startCategories()
+    // Checks that were under way go on from where they got to, and regular checks start when they're due.
+    await startChecks()
     loopTask = Task { [weak self] in await self?.runLoop() }
-  }
-
-  /// Watches connectivity so transfers pause connection attempts while offline and resume
-  /// immediately when the network returns.
-  private func startPathMonitor() {
-    let monitor = NWPathMonitor()
-    monitor.pathUpdateHandler = { [weak self] path in
-      let available = path.status == .satisfied
-      Task { await self?.networkChanged(available: available) }
-    }
-    monitor.start(queue: DispatchQueue(label: "Swirl.path"))
-    pathMonitor = monitor
-  }
-
-  private func networkChanged(available: Bool) async {
-    let wasAvailable = networkAvailable.withLock { state -> Bool in
-      defer { state = available }
-      return state
-    }
-    guard available, !wasAvailable else { return }
-    logger.info("Network restored")
-    eventContinuation.yield(.networkRestored)
-    for id in order { await controllers[id]?.networkRestored() }
   }
 
   public func shutdown() async {
     loopTask?.cancel()
     loopTask = nil
-    pathMonitor?.cancel()
+    // The router lets go of the port while everything else is saved.
+    let unmapping = stopPortMapping()
+    network.stopWatching()
+    stopMemory()
+    // No more scrapes or fetching of the extra trackers' list.
+    await trackerScheduler.stop()
     wake()
+    // Checks stop where they are, so that what's saved next says where to go on.
+    await stopChecks()
+    // Batches too, after the transfer they're at, and go on from there at the next start (TorrentSession+Moving.swift).
+    await stopBatches()
     // A removal that's under way still has files to delete.
     for _ in 0..<500 where removals > 0 { try? await Task.sleep(for: .milliseconds(10)) }
     let announcements = await withTaskGroup(of: Task<Void, Never>?.self) { group in
@@ -171,20 +202,24 @@ public actor TorrentSession {
       for await task in group { if let task { tasks.append(task) } }
       return tasks
     }
-    if let dht {
-      let nodes = await dht.exportNodes()
-      if let data = try? JSONEncoder().encode(nodes) { try? await database.setValue(data, for: "dht.nodes") }
-      await dht.stop()
-    }
+    // The DHT saves the nodes it knows. The shared UDP sockets stay for the last announcements.
+    await stopNetwork()
+    await stopBlocklists()
     await saveTotals().value
-    lpd?.close()
-    listener?.cancel()
+    await cloudReads.flush()
+    // What was counted of mobile data, and the history of the last minute.
+    await stopQueue()
     await streamServer?.stop()
     // Everything is saved. Trackers get a moment to hear that transfers stopped, but no longer.
     await Self.wait(for: announcements, atMost: .milliseconds(300))
+    // Port forwarding had all this time already: a router that doesn't answer doesn't hold up quitting for long.
+    await Self.wait(for: [unmapping], atMost: .seconds(1))
+    await closeSockets()
     await database.close()
     for (_, continuation) in updateContinuations { continuation.finish() }
     eventContinuation.finish()
+    // Whoever waits for batches and what's next after finishing hears that nothing more comes.
+    categoryWork.continuation.finish()
   }
 
   // MARK: Adding and removing
@@ -199,11 +234,14 @@ public actor TorrentSession {
     }
     let id = metainfo.info.infoHashes.id
     if let existing = controllers[id] {
-      // Merge trackers into the existing torrent, like other clients do.
-      for url in metainfo.trackerTiers.flatMap({ $0 }) { await existing.addTracker(url) }
+      // Its trackers go to the existing torrent, like other clients do it, but not to a private one (BEP 27). The file's info
+      // dictionary is the transfer's, so it says, also while a link's metadata is still on its way.
+      await existing.mergeTrackers(metainfo.trackerTiers.flatMap { $0 }, isPrivate: metainfo.info.isPrivate)
+      await existing.addFoundWebSeeds(options.webSeeds)
       throw SessionError.duplicate(metainfo.info.name)
     }
     var resume = makeResume(name: metainfo.info.name, options: options)
+    resume.webSeeds = Self.webSeeds(of: metainfo, adding: options.webSeeds)
     if !options.filePriorities.isEmpty {
       var priorities = Array(repeating: FilePriority.normal.rawValue, count: metainfo.info.files.count)
       for (index, priority) in options.filePriorities where priorities.indices.contains(index) {
@@ -211,8 +249,14 @@ public actor TorrentSession {
       }
       resume.filePriorities = priorities
     }
-    resume.trackers = metainfo.trackerTiers
+    // Shuffled in each tier (BEP 12), with the extra trackers if it's public.
+    resume.trackers = newTiers(metainfo.trackerTiers, addsExtras: !metainfo.info.isPrivate)
+    if options.keepsToTheInternet {
+      resume.internetOnlyTrackers = Self.identities(metainfo.trackerTiers.flatMap { $0 })
+      if !metainfo.dhtNodes.isEmpty { resume.internetOnlyNodes = true }
+    }
     if options.destination == nil { resume.needsPlace = true }
+    sortIntoCategory(&resume, options: options, info: metainfo.info, trackers: metainfo.trackerTiers.flatMap { $0 })
     let controller = TorrentController(
       infoHashes: metainfo.info.infoHashes, metainfo: metainfo, rawInfo: nil, resume: resume, magnet: nil,
       environment: environment())
@@ -222,6 +266,7 @@ public actor TorrentSession {
       unregister(id)
       throw error
     }
+    CrashPoints.reach(.transferAdded, at: resume.savePath)
     // Existing data (re-adding a finished download) is found by a quick check.
     await controller.findPlace(isTrusted: options.skipHashCheck)
     eventContinuation.yield(.added(id))
@@ -239,12 +284,19 @@ public actor TorrentSession {
     }
     let id = link.infoHashes.id
     if let existing = controllers[id] {
-      for url in link.trackers { await existing.addTracker(url) }
+      // A private torrent only uses its own trackers (BEP 27), so a link can't add others to it. Whether it's private only
+      // its metadata says: until that's here, they wait (TorrentController+Trackers.swift).
+      await existing.mergeTrackers(link.trackers, isPrivate: nil)
+      // BEP 53: the files the link names are wanted too.
+      if let files = link.selectedFiles { await existing.selectMore(files) }
       throw SessionError.duplicate(link.displayName ?? id.rawValue)
     }
     var resume = makeResume(name: link.displayName ?? id.rawValue, options: options)
-    resume.trackers = link.trackers.map { [$0] }
+    // Whether it's public only its metadata says, so extra trackers wait for that (TorrentController+Trackers.swift).
+    resume.trackers = newTiers(link.trackers.map { [$0] }, addsExtras: false)
+    if options.keepsToTheInternet { resume.internetOnlyTrackers = Self.identities(link.trackers) }
     resume.magnetURI = link.uri
+    sortIntoCategory(&resume, options: options, info: nil, trackers: link.trackers)
     let controller = TorrentController(
       infoHashes: link.infoHashes, metainfo: nil, rawInfo: nil, resume: resume, magnet: link, environment: environment())
     register(controller, id: id, wire: link.infoHashes)
@@ -257,10 +309,11 @@ public actor TorrentSession {
     return id
   }
 
-  private func makeResume(name: String, options: AddTorrentOptions) -> ResumeState {
+  func makeResume(name: String, options: AddTorrentOptions) -> ResumeState {
     let config = configuration
     var resume = ResumeState(name: name, savePath: (options.saveDirectory ?? config.downloadDirectory).path)
     resume.destination = options.destination
+    resume.copies = Self.copies(of: options)
     resume.userState = options.startPaused || !config.startTorrentsAutomatically ? .paused : .active
     resume.sequential = options.sequential
     resume.labels = options.labels
@@ -268,10 +321,13 @@ public actor TorrentSession {
     resume.queuePosition = order.count
     resume.ratioLimit = config.defaultRatioLimit
     resume.seedTimeLimitMinutes = config.defaultSeedTimeLimitMinutes
+    resume.partEnding = config.disk.tidied.partEnding
+    // Files that may be at the place already are looked for there first.
+    if options.usesFilesThere, options.destination != nil { resume.cloudSeed = CloudSeedState(looksFirst: true) }
     return resume
   }
 
-  private func restore(_ stored: StoredTorrent) throws {
+  func restore(_ stored: StoredTorrent) throws {
     let metainfo = try stored.metainfo.map { try Metainfo(data: $0) }
     let info = try stored.rawInfo.map { try TorrentInfo.parse(rawInfo: $0) }
     let magnet = stored.resume.magnetURI.flatMap { try? MagnetLink($0) }
@@ -284,7 +340,7 @@ public actor TorrentSession {
     register(controller, id: stored.id, wire: hashes)
   }
 
-  private func register(_ controller: TorrentController, id: TorrentID, wire hashes: InfoHashes) {
+  func register(_ controller: TorrentController, id: TorrentID, wire hashes: InfoHashes) {
     controllers[id] = controller
     if !order.contains(id) { order.append(id) }
     mseTable.withLock { table in
@@ -295,7 +351,7 @@ public actor TorrentSession {
   }
 
   /// Undoes `register`.
-  private func unregister(_ id: TorrentID) {
+  func unregister(_ id: TorrentID) {
     guard let hashes = controllers.removeValue(forKey: id)?.infoHashes else { return }
     order.removeAll { $0 == id }
     mseTable.withLock { table in
@@ -304,7 +360,7 @@ public actor TorrentSession {
   }
 
   /// Tells people that the library can't be read or saved, but not again with every attempt.
-  private nonisolated func reportLibrary(_ error: any Error) {
+  nonisolated func reportLibrary(_ error: any Error) {
     let isKnown = hasReportedLibrary.withLock { known in
       defer { known = true }
       return known
@@ -312,7 +368,7 @@ public actor TorrentSession {
     if !isKnown { eventContinuation.yield(.libraryFailed(message: error.localizedDescription)) }
   }
 
-  private func reportUnreadable(_ entries: [(id: TorrentID, name: String)]) async {
+  func reportUnreadable(_ entries: [(id: TorrentID, name: String)]) async {
     let known = (try? await database.value(for: "unreadable")).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
     let ids = Set(entries.map { $0.id.rawValue })
     if ids != known, let data = try? JSONEncoder().encode(ids.sorted()) { try? await database.setValue(data, for: "unreadable") }
@@ -331,8 +387,10 @@ public actor TorrentSession {
       order.removeAll { $0 == id }
       // Before anything that takes longer, so that it's gone even if the app quits now.
       do { try await database.delete(id: id) } catch { reportLibrary(error) }
+      CrashPoints.reach(.transferRemoved, at: configuration.downloadDirectory.path)
       let stopping = await controller.stop(announce: true)
       await stopping?.save.value
+      await controller.endChecks()
       if deleteData { await controller.deleteData() }
       places.release(id)
       let hashes = controller.infoHashes
@@ -376,17 +434,12 @@ public actor TorrentSession {
   public func resumeAll() async { await resume(order) }
 
   public func recheck(_ ids: [TorrentID]) async {
-    for id in ids { await controllers[id]?.recheck() }
+    for id in ids { await controllers[id]?.checkEverything() }
     wake()
   }
 
   public func reannounce(_ ids: [TorrentID]) async {
     for id in ids { await controllers[id]?.reannounce() }
-  }
-
-  public func move(_ id: TorrentID, to directory: URL) async throws {
-    guard let controller = controllers[id] else { throw SessionError.notFound }
-    try await controller.move(to: directory)
   }
 
   public func rename(_ id: TorrentID, to name: String) async throws {
@@ -459,7 +512,19 @@ public actor TorrentSession {
 
   // MARK: Configuration
 
+  /// Applies other settings while transfers go on, one change after the other in the order they came.
   public func updateConfiguration(_ new: SessionConfiguration) async {
+    // A change that waits, such as for the network, would otherwise apply its settings after those of a later one.
+    let previous = configurationChange
+    let change = Task {
+      await previous?.value
+      await self.applyConfiguration(new)
+    }
+    configurationChange = change
+    await change.value
+  }
+
+  private func applyConfiguration(_ new: SessionConfiguration) async {
     let old = configurationBox.withLock { config in
       let previous = config
       config = new
@@ -467,23 +532,20 @@ public actor TorrentSession {
     }
     connections.setLimit(new.maxConnections)
     applyLimits()
-    if new.schedule != old.schedule { lastScheduleCheck = .now - .seconds(60) }
-    if new.listenPort != old.listenPort {
-      listener?.cancel()
-      listener = nil
-      await startListener()
-      if let dht {
-        await dht.stop()
-        self.dht = nil
-      }
-    }
-    if new.dhtEnabled, dht == nil { await startDHT(knownNodes: []) }
-    if !new.dhtEnabled, let dht {
-      await dht.stop()
-      self.dht = nil
-    }
-    if new.lpdEnabled, lpd == nil { startLPD() }
-    if !new.lpdEnabled { lpd?.close(); lpd = nil }
+    await memorySettingsChanged(from: old.memory, to: new.memory)
+    await diskSettingsChanged(from: old.disk, to: new.disk)
+    cloudSettingsChanged(from: old.cloud, to: new.cloud)
+    await cloudSeedingChanged(from: old.cloudSeeding, to: new.cloudSeeding)
+    await checkSettingsChanged(from: old.checking, to: new.checking)
+    // Other lists take their place at once, and what's on them closes.
+    blocklistSettingsChanged(from: old.blocklists, to: new.blocklists)
+    await transportSettingsChanged(from: old.transports, to: new.transports)
+    // Other time plans, conditions or rules for slow transfers take effect at once.
+    queueSettingsChanged(from: old, to: new)
+    // A new address for the extra trackers' list is fetched at once.
+    trackerSettingsChanged(from: old.trackers, to: new.trackers)
+    // Another port, or the DHT or Local Peer Discovery turned on or off, takes effect at once.
+    await reconfigureNetwork(from: old, to: new)
     requestQueueUpdate()
   }
 
@@ -493,21 +555,25 @@ public actor TorrentSession {
     wake()
   }
 
-  private func applyLimits() {
-    let config = configuration
-    globalDownload.setRate(config.effectiveDownloadLimit)
-    globalUpload.setRate(config.effectiveUploadLimit)
+  func applyLimits() {
+    // The plans' own limits count too, where they're stricter.
+    let limits = plannedLimits(configuration)
+    globalDownload.setRate(limits.download)
+    globalUpload.setRate(limits.upload)
   }
 
-  private func environment() -> TorrentEnvironment {
+  func environment() -> TorrentEnvironment {
     let configurationBox = self.configurationBox
     let portBox = self.portBox
     let continuation = eventContinuation
     let database = self.database
     return TorrentEnvironment(
-      peerID: peerID, globalDownload: globalDownload, globalUpload: globalUpload, connections: connections, dht: dht,
-      listenPort: { portBox.withLock { $0 } },
-      isNetworkAvailable: { [networkAvailable] in networkAvailable.withLock { $0 } },
+      peerID: peerID, globalDownload: globalDownload, globalUpload: globalUpload, connections: connections, network: network,
+      // Others connect to the router's port over IPv4 while it forwards one, and to the local one over IPv6, where the
+      // router only opens its firewall. Local Peer Discovery says the local one itself.
+      announcedPort: { [network] transport, family in network.portMapper.announcedPort(transport, over: family, local: portBox.withLock { $0 }) },
+      // Not while the route waits, such as for the VPN, either: trying then would only cost the transfers their peers.
+      isNetworkAvailable: { [networkAvailable, network] in networkAvailable.withLock { $0 } && network.routeIsReady.withLock { $0 } },
       configuration: { configurationBox.withLock { $0 } },
       emit: { continuation.yield($0) },
       stateChanged: { [weak self] in
@@ -524,7 +590,8 @@ public actor TorrentSession {
         }
       },
       destination: { [destinations] id in destinations.withLock { $0 }(id) }, places: places,
-      memory: memory)
+      memory: memoryBudget, reading: reading, trackerScheduler: trackerScheduler,
+      sharedFiles: { [weak self] query in await self?.sharedFiles(for: query) ?? [] }, cloudUpload: cloudUpload, cloudReads: cloudReads)
   }
 
   // MARK: Updates
@@ -542,19 +609,19 @@ public actor TorrentSession {
     return stream
   }
 
-  private func removeSubscriber(_ id: UUID) { updateContinuations[id] = nil }
+  func removeSubscriber(_ id: UUID) { updateContinuations[id] = nil }
 
-  private func requestQueueUpdate() {
+  func requestQueueUpdate() {
     needsQueueUpdate = true
     wake()
   }
 
-  private func wake() {
+  func wake() {
     wakeContinuation?.resume()
     wakeContinuation = nil
   }
 
-  private func runLoop() async {
+  func runLoop() async {
     while !Task.isCancelled {
       let anyActive = await refresh()
       if needsQueueUpdate { continue }  // changed while refreshing; apply it right away
@@ -575,19 +642,10 @@ public actor TorrentSession {
 
   /// Applies the queue, refreshes snapshots and publishes an update. Returns whether any
   /// torrent is active (so the loop knows whether to keep ticking).
-  private func refresh() async -> Bool {
+  func refresh() async -> Bool {
     let now = ContinuousClock.now
-    if let schedule = configuration.schedule, now - lastScheduleCheck > .seconds(20) {
-      lastScheduleCheck = now
-      let active = schedule.isActive(at: Date())
-      if active != scheduleActive {
-        scheduleActive = active
-        configurationBox.withLock { $0.alternativeSpeedsEnabled = active }
-        applyLimits()
-      }
-    } else if configuration.schedule == nil {
-      scheduleActive = false
-    }
+    // Time plans that start or end now: see TorrentSession+Queue.swift.
+    applyPlans()
     if needsQueueUpdate {
       needsQueueUpdate = false
       await manageQueue()
@@ -598,9 +656,16 @@ public actor TorrentSession {
     for id in order {
       if let controller = controllers[id] { snapshots.append(await controller.snapshot()) }
     }
+    await categoryTick(&snapshots)
+    // How fast they are, what they moved and over which network, for the queue, mobile data and the history.
+    await followTransfers(snapshots)
     let anyActive = snapshots.contains { $0.activity.isActive }
+    // Port forwarding opens the port while a transfer runs, and closes it a little after the last one stopped.
+    await portMappingTick(running: anyActive)
+    // Whether the DHT only asks, the ID that fits the outside address, and its nodes saved now and then.
+    await tendDHT()
 
-    if configuration.lpdEnabled, let lpd, now - lastLPD > .seconds(300) {
+    if configuration.lpdEnabled, let lpd = network.lpd, now - lastLPD > .seconds(300) {
       lastLPD = now
       var hashes: [Data] = []
       for id in order {
@@ -624,16 +689,29 @@ public actor TorrentSession {
     stats.sessionUploaded = max(uploadedNow - sessionBase.up, 0)
     stats.allTimeDownloaded = allTimeBase.down + stats.sessionDownloaded
     stats.allTimeUploaded = allTimeBase.up + stats.sessionUploaded
-    stats.dhtNodes = await dht?.nodeCount ?? 0
+    await fillDHTStatistics(&stats)
     stats.listenPort = portBox.withLock { $0 }
-    stats.isListening = listener?.state == .ready
+    stats.isListening = network.isListening
+    stats.portMapping = network.portMapper.status
+    stats.route = routeStatus()
+    stats.blocklist = network.addressFilter.status
+    // TCP's share beside uTP on a full line, and whether uTP can be used: TorrentSession+UTP.swift.
+    await tendTransports(&stats)
+    // Whether peers behind closed routers can be met halfway: TorrentSession+Holepunch.swift.
+    stats.holepunch = holepunchStatus(stats.utp)
     stats.alternativeSpeedsActive = configuration.alternativeSpeedsEnabled
-    stats.isScheduleActive = scheduleActive
     stats.connectedPeers = connections.used
+    // Time plans, what holds transfers back, and mobile data.
+    fillQueueStatistics(&stats)
+    // The upload speed that Swirl finds by itself, if that's on: TorrentSession+Seeding.swift.
+    tendUploadSpeed(&stats, snapshots)
+    // Whether others can reach this device, from everything above: TorrentSession+Reachability.swift.
+    await tendReachability(&stats, snapshots)
     statistics = stats
 
-    let update = SessionUpdate(torrents: snapshots, statistics: stats)
-    if lastPublished?.torrents != update.torrents || lastPublished?.statistics != update.statistics {
+    // Moves, unpacking and batches, also while nothing else changes: a long copy to another drive still counts (TransferWork.swift).
+    let update = SessionUpdate(torrents: snapshots, statistics: stats, work: busyWork.report(at: now))
+    if lastPublished?.torrents != update.torrents || lastPublished?.statistics != update.statistics || lastPublished?.work != update.work {
       lastPublished = update
       for (_, continuation) in updateContinuations { continuation.yield(update) }
     }
@@ -644,40 +722,11 @@ public actor TorrentSession {
     return anyActive
   }
 
-  /// Shares the global limits between running transfers by priority (work-conserving).
-  private func allocateBandwidth() async {
-    let config = configuration
-    var running: [(controller: TorrentController, priority: TransferPriority, use: (download: Double, upload: Double, wantsDownload: Bool, wantsUpload: Bool), shares: (Int?, Int?))] = []
-    for id in order {
-      guard let controller = controllers[id], await controller.isRunning else { continue }
-      running.append((controller, await controller.priority, await controller.bandwidthUse,
-        (await controller.downloadShare, await controller.uploadShare)))
-    }
-    func shares(limit: Int?, isDownload: Bool) -> [Int?] {
-      guard let limit else { return running.map { _ in nil } }
-      let claims = running.map { entry -> BandwidthAllocator.Claim in
-        let wants = isDownload ? entry.use.wantsDownload : entry.use.wantsUpload
-        let rate = isDownload ? entry.use.download : entry.use.upload
-        let current = isDownload ? entry.shares.0 : entry.shares.1
-        guard wants else { return BandwidthAllocator.Claim(weight: entry.priority.weight, demand: 0) }
-        // A transfer running at its share could use more; otherwise it needs a bit above its rate.
-        let saturated = current.map { rate >= Double($0) * 0.85 } ?? true
-        return BandwidthAllocator.Claim(weight: entry.priority.weight, demand: saturated ? .infinity : max(rate * 1.25, 32 * 1024))
-      }
-      return BandwidthAllocator.allocate(limit: Double(limit), claims: claims).map { max(Int($0), 8 * 1024) }
-    }
-    let downloadShares = shares(limit: config.effectiveDownloadLimit, isDownload: true)
-    let uploadShares = shares(limit: config.effectiveUploadLimit, isDownload: false)
-    for (index, entry) in running.enumerated() {
-      await entry.controller.setBandwidthShare(download: downloadShares[index], upload: uploadShares[index])
-    }
-  }
-
-  private var sessionBase: (down: Int64, up: Int64) = (0, 0)
-  private var lastTotalsSave = ContinuousClock.now
+  var sessionBase: (down: Int64, up: Int64) = (0, 0)
+  var lastTotalsSave = ContinuousClock.now
 
   @discardableResult
-  private func saveTotals() -> Task<Void, Never> {
+  func saveTotals() -> Task<Void, Never> {
     let totals = [statistics.allTimeDownloaded, statistics.allTimeUploaded]
     let database = self.database
     return Task {
@@ -686,7 +735,7 @@ public actor TorrentSession {
     }
   }
 
-  private static func wait(for tasks: [Task<Void, Never>], atMost limit: Duration) async {
+  static func wait(for tasks: [Task<Void, Never>], atMost limit: Duration) async {
     guard !tasks.isEmpty else { return }
     let (finished, done) = AsyncStream<Void>.makeStream()
     let all = Task {
@@ -700,186 +749,6 @@ public actor TorrentSession {
     for await _ in finished {}
     all.cancel()
     timer.cancel()
-  }
-
-  /// Decides which torrents run, honouring force-start, queue limits and seeding goals.
-  private func manageQueue() async {
-    let config = configuration
-    var downloads = 0
-    var seeds = 0
-    var total = 0
-    var ranked: [(id: TorrentID, position: Int, priority: TransferPriority)] = []
-    for (position, id) in order.enumerated() {
-      guard let controller = controllers[id] else { continue }
-      await controller.setQueuePosition(position)
-      ranked.append((id, position, await controller.priority))
-    }
-    ranked.sort { $0.priority != $1.priority ? $0.priority > $1.priority : $0.position < $1.position }
-    for (id, _, _) in ranked {
-      guard let controller = controllers[id] else { continue }
-      let state = await controller.userState
-      let forced = await controller.isForceStarted
-      let finished = await controller.isFinished
-      let failed = await controller.hasError
-      if finished, state == .active, !forced {
-        let ratioLimit = await controller.ratioLimit
-        let timeLimit = await controller.seedTimeLimitMinutes
-        if let ratioLimit, await controller.ratio >= ratioLimit {
-          await controller.setUserState(.stopped)
-          await controller.stop()
-          continue
-        }
-        if let timeLimit, await controller.seedingMinutes >= timeLimit {
-          await controller.setUserState(.stopped)
-          await controller.stop()
-          continue
-        }
-      }
-      var run = false
-      if state == .active, !failed {
-        if forced {
-          run = true
-        } else if finished {
-          run = seeds < config.maxActiveSeeds && total < config.maxActiveTorrents
-        } else {
-          run = downloads < config.maxActiveDownloads && total < config.maxActiveTorrents
-        }
-      }
-      if run {
-        if finished { seeds += 1 } else { downloads += 1 }
-        total += 1
-        await controller.start()
-      } else {
-        await controller.stop()
-      }
-    }
-  }
-
-  // MARK: Networking
-
-  private func startListener() async {
-    let config = configuration
-    var port = config.listenPort
-    if config.randomizePortOnLaunch || port == 0 { port = UInt16.random(in: 49152...65000) }
-    for attempt in 0..<5 {
-      let candidate = attempt == 0 ? port : UInt16.random(in: 49152...65000)
-      guard let nwPort = NWEndpoint.Port(rawValue: candidate),
-        let listener = try? NWListener(using: TCPChannel.parameters(timeout: 10), on: nwPort)
-      else { continue }
-      listener.newConnectionHandler = { [weak self] connection in
-        guard let self else {
-          connection.cancel()
-          return
-        }
-        Task.detached(priority: .utility) { await self.acceptIncoming(connection) }
-      }
-      // Wait until the port is actually bound; a port in use fails here, not at creation.
-      let (states, continuation) = AsyncStream<Bool>.makeStream()
-      listener.stateUpdateHandler = { [weak self] state in
-        switch state {
-        case .ready: continuation.yield(true)
-        case .failed:
-          continuation.yield(false)
-          Task { await self?.listenerFailed() }
-        case .cancelled: continuation.yield(false)
-        default: break
-        }
-      }
-      listener.start(queue: DispatchQueue(label: "Swirl.listener"))
-      var ready = false
-      for await state in states {
-        ready = state
-        break
-      }
-      continuation.finish()
-      guard ready else {
-        listener.cancel()
-        continue
-      }
-      self.listener = listener
-      portBox.withLock { $0 = candidate }
-      logger.info("Listening on port \(candidate)")
-      return
-    }
-    logger.error("Could not open a listening port")
-  }
-
-  private func listenerFailed() {
-    logger.error("Listener failed")
-  }
-
-  private nonisolated func acceptIncoming(_ connection: NWConnection) async {
-    let channel = TCPChannel(accepted: connection)
-    let host = channel.remoteAddress?.host ?? ""
-    guard doorway.enter(host) else {
-      connection.cancel()
-      return
-    }
-    guard connections.reserve() else {
-      doorway.leave(host)
-      connection.cancel()
-      return
-    }
-    defer { doorway.leave(host) }
-    do {
-      try await channel.open(timeout: .seconds(10))
-      let limit = channel.closeAfter(.seconds(15))
-      defer { limit.cancel() }
-      let first = try await channel.receive(exactly: 20)
-      let transport: PeerTransport
-      let handshake: Handshake
-      let encryption = configurationBox.withLock { $0.encryption }
-      if first.first == 19, first.dropFirst() == Handshake.protocolString {
-        guard encryption != .require else { throw ChannelError.protocolViolation("plaintext refused") }
-        transport = PeerTransport(channel: channel)
-        handshake = try Handshake.decode(first + (try await channel.receive(exactly: 48)))
-      } else {
-        guard encryption != .disabled else { throw ChannelError.protocolViolation("encryption disabled") }
-        let table = mseTable
-        let (encrypted, _) = try await MSE.respond(
-          channel: channel, firstBytes: first, allowPlaintext: encryption == .prefer,
-          lookup: { req2 in table.withLock { $0[req2] } })
-        transport = encrypted
-        handshake = try Handshake.decode(try await transport.read(exactly: Handshake.length))
-      }
-      guard let controller = await controller(forWireHash: handshake.infoHash), await controller.acceptsIncoming,
-        let address = channel.remoteAddress
-      else {
-        throw ChannelError.protocolViolation("no matching torrent")
-      }
-      await controller.attach(transport: transport, handshake: handshake, address: address, incoming: true, source: .incoming)
-    } catch {
-      Trace.log("incoming failed: \(error)")
-      channel.close()
-      connections.release()
-    }
-  }
-
-  private func controller(forWireHash hash: Data) -> TorrentController? {
-    controllers.values.first { $0.infoHashes.matches(wireHash: hash) }
-  }
-
-  private func startDHT(knownNodes: [PeerAddress]) async {
-    let node = DHTNode()
-    await node.start(port: portBox.withLock { $0 }, knownNodes: knownNodes)
-    guard await node.isRunning else { return }
-    dht = node
-    // Existing controllers keep the DHT they were created with; new ones get this node.
-  }
-
-  private func startLPD() {
-    do {
-      lpd = try LocalPeerDiscovery { [weak self] hash, peer in
-        Task { await self?.localPeerFound(hash: hash, peer: peer) }
-      }
-    } catch {
-      logger.notice("Local Peer Discovery unavailable: \(String(describing: error))")
-    }
-  }
-
-  private func localPeerFound(hash: Data, peer: PeerAddress) async {
-    guard let controller = controller(forWireHash: hash), await !controller.isPrivate else { return }
-    await controller.discoveredLocalPeer(peer)
   }
 
   // MARK: Streaming

@@ -1,4 +1,5 @@
 import SwiftUI
+import TorrentEngine
 
 /// Says hello, and what happened in the meantime.
 struct Greeting: View {
@@ -64,29 +65,45 @@ struct Greeting: View {
   }
 }
 
-/// Why transfers are waiting, when it's because of the phone.
+/// Why transfers are waiting, when it's because of the phone or a time plan, and a way to go on anyway where that's safe.
 struct ConditionsNotice: View {
   let reason: Conditions.Reason
-  @Environment(PhoneSettings.self) private var phone
+  /// Whether it's about this device's own transfers, whose conditions can let them go on. Not a server's that's shown.
+  var isHere = true
+  @Environment(AppSettings.self) private var settings
 
   var body: some View {
     HStack(spacing: 12) {
-      Image(systemName: reason == .mobileData ? "antenna.radiowaves.left.and.right.slash" : "battery.25percent")
+      Image(systemName: Self.symbol(reason))
         .font(.title3)
         .foregroundStyle(.orange)
         .frame(width: 34)
-      Text(reason == .mobileData ? "Waiting for Wi-Fi. Transfers don’t use mobile data." : "Waiting for more battery. Transfers continue when you charge.")
+        .accessibilityHidden(true)
+      Text(reason.message)
         .font(.subheadline)
       Spacer(minLength: 0)
-      Button("Continue") {
-        Haptics.play(.tick)
-        if reason == .mobileData { phone.usesMobileData = true } else { phone.pausesOnLowBattery = false }
+      if isHere, settings.canAllowAnyway(reason) {
+        Button("Continue") {
+          Haptics.play(.tick)
+          settings.allowAnyway(reason)
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
       }
-      .font(.subheadline.weight(.semibold))
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
     }
     .padding(16)
     .card(radius: 20)
+  }
+
+  static func symbol(_ reason: Conditions.Reason) -> String {
+    switch reason {
+    case .mobileData, .dataLimit, .roaming: "antenna.radiowaves.left.and.right.slash"
+    case .lowBattery, .notCharging: "battery.25percent"
+    case .heat: "thermometer.high"
+    case .otherNetwork, .avoidedNetwork, .networkNameUnknown: "wifi.exclamationmark"
+    case .inUse: "hand.raised"
+    case .timePlan, .queue: "clock"
+    }
   }
 }

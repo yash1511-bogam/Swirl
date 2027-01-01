@@ -13,6 +13,7 @@ struct MontgomeryModulus: Sendable {
   /// - Parameter modulus: Big-endian bytes of an odd modulus.
   init(modulus: Data) {
     let n = Self.limbs(fromBigEndian: modulus, count: (modulus.count + 3) / 4)
+    precondition(n.first.map { $0 & 1 == 1 } ?? false, "Montgomery multiplication needs an odd modulus")
     self.n = n
     limbs = n.count
     // Newton iteration for n[0]^-1 mod 2^32.
@@ -34,11 +35,11 @@ struct MontgomeryModulus: Sendable {
     r2 = Array(r.prefix(n.count))
   }
 
-  /// Computes base^exponent mod n. Inputs and output are big-endian bytes.
+  /// Computes base^exponent mod n. Inputs and output are big-endian bytes. The base may be as wide as the modulus, also
+  /// larger than it; wider ones lose their top bytes.
   func power(_ base: Data, _ exponent: Data) -> Data {
-    var b = Self.limbs(fromBigEndian: base.suffix(limbs * 4), count: limbs + 1)
-    while Self.compare(b, n) >= 0 { Self.subtract(&b, n) }
-    let baseM = multiply(Array(b.prefix(limbs)), r2)
+    // Montgomery's product of any number of this width with R² mod n is already reduced: base·R mod n.
+    let baseM = multiply(Self.limbs(fromBigEndian: base.suffix(limbs * 4), count: limbs), r2)
     var one = [UInt32](repeating: 0, count: limbs)
     one[0] = 1
     var x = multiply(one, r2)  // R mod n
@@ -52,6 +53,13 @@ struct MontgomeryModulus: Sendable {
     return Self.bigEndianBytes(result, byteCount: limbs * 4)
   }
 
+  /// Computes a·b mod n, for checking the arithmetic against another implementation. `b` has to be smaller than n.
+  func product(_ a: Data, _ b: Data) -> Data {
+    let aM = multiply(Self.limbs(fromBigEndian: a.suffix(limbs * 4), count: limbs), r2)
+    return Self.bigEndianBytes(multiply(aM, Self.limbs(fromBigEndian: b.suffix(limbs * 4), count: limbs)), byteCount: limbs * 4)
+  }
+
+  /// Montgomery's product a·b·R⁻¹ mod n, for a below R and b below n; the result is below n.
   private func multiply(_ a: [UInt32], _ b: [UInt32]) -> [UInt32] {
     let s = limbs
     var t = [UInt32](repeating: 0, count: s + 2)

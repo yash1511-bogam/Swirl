@@ -20,11 +20,22 @@ final class GestureTests: XCTestCase {
       often.isStrict = false
       XCTExpectFailure("Right after it was installed, the system can be starting the app itself", options: often) { app.launch() }
       for _ in 0..<20 {
-        if FileManager.default.fileExists(atPath: ready.path) { return }
+        if FileManager.default.fileExists(atPath: ready.path) { return fillScreen() }
         sleep(1)
       }
     }
     XCTFail("The sample doesn't show")
+  }
+
+  /// On an iPad, an app can be in a window that's smaller than the display, and stays so. Tapping its top edge twice fills it.
+  private func fillScreen() {
+    guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+    let whole = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame
+    for _ in 0..<2 where window.frame.width < whole.width - 1 {
+      point(0.5, 0.006).doubleTap()
+      sleep(2)
+    }
+    XCTAssertEqual(window.frame.width, whole.width, accuracy: 1, "The window doesn't fill the iPad")
   }
 
   /// Saves what's on screen, where it can be looked at afterwards.
@@ -69,12 +80,14 @@ final class GestureTests: XCTestCase {
     launch()
     let ubuntu = card("Ubuntu")
     expect(ubuntu, "The sample transfers are shown")
-    ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-      .press(forDuration: 0.03, thenDragTo: ubuntu.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)), withVelocity: 300, thenHoldForDuration: 0.3)
+    let place = ubuntu.frame
+    // As far as on a phone. All the way across, it would do the first action.
+    let far = min(place.width * 0.45, 170)
+    at(place.maxX - 40, place.midY).press(forDuration: 0.03, thenDragTo: at(place.maxX - 40 - far, place.midY), withVelocity: 300, thenHoldForDuration: 0.3)
     sleep(1)
     picture("swipe-buttons")
     // Remove is the outermost button.
-    point(0.9, 0.44).tap()
+    at(place.maxX - 40, place.midY).tap()
     expect(app.buttons["Remove and Delete Data"], "Remove asks first")
     picture("remove-asks")
   }
@@ -118,7 +131,7 @@ final class GestureTests: XCTestCase {
     expect(plus, "The + button is there")
     let middle = middle(of: plus)
     // Add Magnet Link is the second of six rows, 52 points each, above the button.
-    middle.press(forDuration: 0.7, thenDragTo: middle.withOffset(CGVector(dx: -90, dy: -266)), withVelocity: 350, thenHoldForDuration: 0.4)
+    middle.press(forDuration: 1.5, thenDragTo: middle.withOffset(CGVector(dx: -90, dy: -266)), withVelocity: 350, thenHoldForDuration: 1.5)
     expect(app.navigationBars["Add Magnet Link"], "Letting go on Add Magnet Link opens it")
     picture("plus-slide")
   }
@@ -128,6 +141,7 @@ final class GestureTests: XCTestCase {
     expect(card("Ubuntu"), "The sample transfers are shown")
     let middle = middle(of: app.buttons["Add Transfer"].firstMatch)
     middle.tap()
+    expect(app.buttons["Create Torrent…"].firstMatch, "The choices are there")
     sleep(1)
     picture("plus-open")
     middle.withOffset(CGVector(dx: -90, dy: -58)).tap()
@@ -145,7 +159,10 @@ final class GestureTests: XCTestCase {
     expect(general, "The detail page opens")
     XCTAssertTrue(general.isSelected)
     sleep(1)
-    point(0.85, 0.65).press(forDuration: 0.02, thenDragTo: point(0.1, 0.65), withVelocity: 900, thenHoldForDuration: 0)
+    // On an iPad, the page is beside the list.
+    let end = UIDevice.current.userInterfaceIdiom == .pad ? 0.7 : 0.1
+    // Not on the strip with the buttons of a closed iPhone Duo.
+    point(end == 0.1 ? 0.7 : 0.95, 0.65).press(forDuration: 0.02, thenDragTo: point(end, 0.65), withVelocity: 900, thenHoldForDuration: 0)
     sleep(1)
     XCTAssertTrue(files.isSelected, "Swiping goes to the next part")
     picture("detail-swiped")
@@ -172,7 +189,8 @@ final class GestureTests: XCTestCase {
     picture("overview-opened")
     point(0.5, 0.25).press(forDuration: 0.02, thenDragTo: point(0.5, 0.9), withVelocity: 1300, thenHoldForDuration: 0)
     sleep(1)
-    XCTAssertTrue(card("Ubuntu").isHittable, "Pulling it down closes it")
+    XCTAssertTrue(app.buttons["Close"].firstMatch.waitForNonExistence(timeout: 12), "Pulling it down closes it")
+    XCTAssertTrue(card("Ubuntu").isHittable, "The list is back")
   }
 
   func testChoosingSeveral() {

@@ -1,0 +1,36 @@
+# SSH servers for SSHServersTests (Docs/BUILDING.md, "SSH servers"). They only listen on this computer's loopback interface,
+# each on a port of its own, and share the test's keys in build/keys. Nothing in them reaches out.
+name: swirl-ssh
+
+x-server: &server
+  build: .
+  restart: "no"
+  volumes:
+    - ./build/keys:/keys
+
+services:
+  openssh-9:
+    <<: *server
+    build: { context: ., args: { SUITE: bookworm, PACKAGES: openssh-server } }
+    command: ["openssh", "openssh-9"]
+    ports: ["127.0.0.1:2221:22"]
+  openssh-8:
+    <<: *server
+    build: { context: ., args: { SUITE: bullseye, PACKAGES: openssh-server } }
+    command: ["openssh", "openssh-8"]
+    ports: ["127.0.0.1:2222:22"]
+  openssh-7:
+    <<: *server
+    build: { context: ., args: { SUITE: buster, SNAPSHOT: 20230601T000000Z, PACKAGES: openssh-server } }
+    command: ["openssh", "openssh-7"]
+    ports: ["127.0.0.1:2223:22"]
+  dropbear:
+    <<: *server
+    build: { context: ., args: { SUITE: bookworm, PACKAGES: dropbear-bin } }
+    command: ["dropbear", "dropbear"]
+    ports: ["127.0.0.1:2224:22"]
+  proftpd:
+    <<: *server
+    build: { context: ., args: { SUITE: bookworm, PACKAGES: proftpd-core proftpd-mod-crypto } }
+    command: ["proftpd", "proftpd"]
+    ports: ["127.0.0.1:2225:22"]

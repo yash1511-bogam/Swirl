@@ -19,7 +19,7 @@ enum class Tab { transfers, media, cloud, feeds, settings }
 enum class SwipeAction { pauseOrResume, remove, priority, select, share, none }
 
 @Serializable
-enum class SortKey { queue, title, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added, labels }
+enum class SortKey { queue, title, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added, labels, category }
 
 /** What only a phone has to remember. Everything the Mac app also has is in `EngineSettings`. */
 @Serializable
@@ -49,6 +49,8 @@ data class PrefValues(
   /** Paused until there's Wi-Fi or enough battery again, not by the person. */
   val held: Set<String> = emptySet(),
   val heldMedia: Set<String> = emptySet(),
+  /** "Only Wi-Fi", "pause on low battery" and what they paused were handed to the engine, which decides since then. */
+  val movedConditions: Boolean = false,
   /** Whether anything was moving, to carry on after a restart. */
   val wasMoving: Boolean = false,
   val mediaOptions: MediaOptions = MediaOptions(),

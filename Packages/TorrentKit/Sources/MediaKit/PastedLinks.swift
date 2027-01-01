@@ -26,7 +26,7 @@ public struct PastedLinks: Equatable, Sendable {
 
   /// Where links are, without email addresses, which are links too but have nothing to download.
   private static func find(in text: String) -> [Range<String.Index>] {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     WebLinks.find(in: text)
     #else
     guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }

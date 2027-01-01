@@ -13,6 +13,8 @@ public struct TorrentCreator: Sendable {
     public var comment: String?
     public var isPrivate = false
     public var source: String?
+    /// Web servers that have the same files (BEP 19), written as the torrent's `url-list`.
+    public var webSeeds: [String] = []
     public var createdBy = "Swirl"
     public var creationDate: Date? = Date()
     public init() {}
@@ -169,6 +171,8 @@ public struct TorrentCreator: Sendable {
       root[Data("announce-list".utf8)] = .list(tiers.map { .list($0.map(BencodeValue.string)) })
     }
     if let comment = options.comment, !comment.isEmpty { root[Data("comment".utf8)] = .string(comment) }
+    let webSeeds = WebSeedAddress.list(options.webSeeds, kind: .files)
+    if !webSeeds.isEmpty { root[Data("url-list".utf8)] = .list(webSeeds.map { .string($0.url) }) }
     root[Data("created by".utf8)] = .string(options.createdBy)
     if let date = options.creationDate {
       root[Data("creation date".utf8)] = .integer(Int64(date.timeIntervalSince1970))

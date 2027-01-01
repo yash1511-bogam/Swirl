@@ -9,6 +9,7 @@ enum SharedFolder {
   #if os(macOS)
   /// Named after the app, whichever of the two is asking.
   private static let name = (Bundle.main.bundleIdentifier ?? "Swirl").replacing(".widget-extension", with: "").replacing(".share-extension", with: "")
+    .replacing(".safari-extension", with: "")
 
   /// Not `URL.applicationSupportDirectory`: in a sandbox that's inside the process's own container.
   static let url: URL = {
@@ -25,6 +26,12 @@ enum SharedFolder {
   #endif
 
   static var isAvailable: Bool { access(url.path, R_OK | W_OK) == 0 }
+
+  /// A file's contents, unless it's larger than it may be: then it's damaged, or isn't what it says, and isn't read at all.
+  static func data(at url: URL, limit: Int) -> Data? {
+    guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= limit else { return nil }
+    return try? Data(contentsOf: url)
+  }
 }
 
 /// The transfer summary that widgets, controls and Shortcuts read.
@@ -75,12 +82,14 @@ struct SharedTransferState: Codable, Sendable, Hashable {
   var appIsRunning = false
   var transfers: [Transfer] = []
   var recentlyCompleted: [Transfer] = []
+  /// A paired server's summary that isn't current any more: when it was last known to be the server's (SharedServers.swift).
+  var asOf: Date?
 
   static let fileName = "TransferState.json"
 
   static func read() -> SharedTransferState? {
     let url = SharedFolder.url.appending(path: fileName)
-    guard let data = try? Data(contentsOf: url),
+    guard let data = SharedFolder.data(at: url, limit: 4 << 20),
       let state = try? JSONDecoder().decode(SharedTransferState.self, from: data),
       state.version == version
     else { return nil }
@@ -183,6 +192,8 @@ enum SharedCommand: Codable, Sendable, Hashable {
   case resume(String)
   case open(String?)
   case addMagnet(String)
+  /// The link that was copied, which only the app in front reads.
+  case addFromClipboard
 }
 
 enum SharedCommands {
@@ -196,7 +207,7 @@ enum SharedCommands {
   static func send(_ command: SharedCommand) {
     let url = SharedFolder.url.appending(path: fileName)
     withLock {
-      var queue = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([SharedCommand].self, from: $0) } ?? []
+      var queue = SharedFolder.data(at: url, limit: 4 << 20).flatMap { try? JSONDecoder().decode([SharedCommand].self, from: $0) } ?? []
       queue.append(command)
       if queue.count > 50 { queue.removeFirst(queue.count - 50) }
       if let data = try? JSONEncoder().encode(queue) { try? data.write(to: url, options: .atomic) }
@@ -209,7 +220,7 @@ enum SharedCommands {
   static func drain() -> [SharedCommand] {
     let url = SharedFolder.url.appending(path: fileName)
     return withLock {
-      guard let data = try? Data(contentsOf: url),
+      guard let data = SharedFolder.data(at: url, limit: 4 << 20),
         let queue = try? JSONDecoder().decode([SharedCommand].self, from: data), !queue.isEmpty
       else { return [] }
       try? FileManager.default.removeItem(at: url)

@@ -65,11 +65,17 @@ struct Measures {
     var cards: [CGRect] = []
     for kind in ["links", "card", "storage", "connection"] { cards += frames(kind) }
     if title == "Settings" { cards = [app.cells.firstMatch.frame] }
+    // Not a row of an iPad's sidebar.
+    if title == "Settings", UIDevice.current.userInterfaceIdiom == .pad {
+      let middle = app.windows.firstMatch.frame.midX
+      cards = app.cells.allElementsBoundByIndex.prefix(40).map(\.frame).first { $0.maxX > middle }.map { [$0] } ?? []
+    }
     cards = cards.filter { $0.width > 60 }
     guard let start = cards.map(\.minX).min(), let end = cards.map(\.maxX).max() else { return XCTFail("No cards: \(place)", file: file, line: line) }
     // Nothing reaches out of the display or under the strip with the tabs.
-    let whole = app.windows.firstMatch.frame, tab = app.buttons["Settings"].firstMatch.frame
-    let isStrip = !tabs.exists && (tab.minX > whole.width - 90 || tab.maxX < 90), isLeading = tab.midX < whole.midX
+    // On an iPad on its side, the tabs are in the sidebar, and no buttons.
+    let whole = app.windows.firstMatch.frame, settings = app.buttons["Settings"].firstMatch, tab = settings.exists ? settings.frame : .zero
+    let isStrip = settings.exists && !tabs.exists && (tab.minX > whole.width - 90 || tab.maxX < 90), isLeading = tab.midX < whole.midX
     XCTAssertGreaterThanOrEqual(start, isStrip && isLeading ? tab.maxX : 0, "Something begins outside: \(place)", file: file, line: line)
     XCTAssertLessThanOrEqual(end, isStrip && !isLeading ? tab.minX : whole.maxX, "Something ends outside: \(place)", file: file, line: line)
     _ = note("cards", CGRect(x: start, y: cards[0].minY, width: end - start, height: cards[0].height))
@@ -77,7 +83,8 @@ struct Measures {
     if let first = titles(title).first {
       _ = note("title", first)
       let needs = (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: first.height < 37 ? 28 : 34, weight: .bold)]).width
-      XCTAssertGreaterThan(first.width, needs - 3, "The title is cut: \(place)", file: file, line: line)
+      // Beside a button with words, the system draws it up to a quarter smaller rather than cutting it off.
+      XCTAssertGreaterThan(first.width, needs * 0.74, "The title is cut: \(place)", file: file, line: line)
       XCTAssertGreaterThanOrEqual(first.minX, isStrip && isLeading ? tab.maxX : 0, "The title begins outside: \(place)", file: file, line: line)
       XCTAssertLessThanOrEqual(first.maxX, isStrip && !isLeading ? tab.minX : whole.maxX, "The title ends outside: \(place)", file: file, line: line)
     } else {

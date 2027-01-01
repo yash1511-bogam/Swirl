@@ -1,0 +1,25 @@
+# Settings for the interop network. The driver changes encryption, DHT and peer exchange for each cell.
+system.daemon.set = true
+session.path.set = /session/
+directory.default.set = /work
+network.port_range.set = 6881-6881
+network.port_random.set = no
+network.scgi.open_port = 0.0.0.0:5000
+network.xmlrpc.size_limit.set = 64M
+network.max_open_files.set = 4096
+network.http.ssl_verify_peer.set = 0
+dht.mode.set = disable
+dht.port.set = 6881
+protocol.pex.set = no
+protocol.encryption.set = allow_incoming,try_outgoing,enable_retry
+trackers.use_udp.set = yes
+pieces.hash.on_completion.set = yes
+throttle.min_peers.normal.set = 1
+throttle.max_peers.normal.set = 200
+throttle.min_peers.seed.set = 1
+throttle.max_peers.seed.set = 200
+throttle.max_uploads.set = 100
+throttle.global_down.max_rate.set_kb = 0
+throttle.global_up.max_rate.set_kb = 0
+log.open_file = "interop", /dev/stdout
+log.add_output = "info", "interop"

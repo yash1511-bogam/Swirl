@@ -5,9 +5,11 @@ between the two.
 
 ```
 app/src/main/kotlin/app/bitrig/swirl/
-  engine/    what the engine says, as Kotlin types; engine/demo has sample transfers for trying the app without it
+  engine/    what the engine says, as Kotlin types; engine/demo has sample transfers for trying the app without it, and
+             engine/remote is a paired server's engine, which the same screens show
   store/     the engine, settings and lists that the whole app shares
   service/   transfers in the background, notifications, tiles, and when transfers may run
+  system/    what Android itself has: folders, links, updates, the app lock, keys in the Keystore, the route's networks
   glass/     liquid glass: captures what's behind it, blurs and bends it, and lights its rim
   feel/      springs, haptics, swiping, reordering, pages that grow out of their cards
   ui/        the screens

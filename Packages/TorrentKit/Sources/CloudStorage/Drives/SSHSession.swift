@@ -1,9 +1,14 @@
 #if os(macOS)
 import Foundation
+import NetworkRoute
 import Synchronization
 
 /// Runs macOS's SSH client. The password reaches it through a pipe and the private key through a key
 /// agent of its own, so neither is ever in a file, a command line or the environment.
+///
+/// It goes the way the route says for SFTP. While that's straight there, ssh connects by itself; otherwise it reaches
+/// the server through the relay, which binds to the VPN or goes through the proxy and looks the name up that way: its
+/// ProxyCommand hands a one-time ticket to the relay. Either way, ssh ends once that's no longer the way.
 final class SSHSession: SFTPTransport, @unchecked Sendable {
   private let input: FileHandle
   private let output: FileHandle
@@ -13,6 +18,23 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
   private let host: String
   /// Stops offering the password, once it's no longer needed.
   private let signedIn: @Sendable () -> Void
+  private let router: NetworkRouter
+  /// Ends ssh when the route changes.
+  private let watch: RouteWatch?
+  /// The saved connection, whose keys ssh may learn more of (UpdateHostKeys), and the keys it started with.
+  private let account: UUID?
+  private let basis: String?
+  /// The keys as ssh last wrote them, kept once its folder is gone.
+  private let lastKeys = Mutex<String?>(nil)
+
+  /// What macOS's ssh may use, as Swirl's own client: nothing with SHA-1, no MACs with 64-bit tags, no DSA, and new keys
+  /// after 1 GB or an hour. The rest is ssh's own choice, which only has current methods, and finite-field Diffie-Hellman
+  /// of 2048 bits or more for servers that have nothing else. ssh prefers kinds of keys that are known.
+  static let algorithms = [
+    "-o", "KexAlgorithms=-*sha1*", "-o", "Ciphers=-*cbc,3des*,arcfour*,blowfish*", "-o", "MACs=-*sha1*,*md5*,umac-64*",
+    "-o", "HostKeyAlgorithms=-ssh-rsa,ssh-rsa-cert-v01@openssh.com,ssh-dss*", "-o", "PubkeyAcceptedAlgorithms=-ssh-rsa,ssh-rsa-cert-v01@openssh.com,ssh-dss*",
+    "-o", "RekeyLimit=1G 1h",
+  ]
 
   private final class ErrorText: Sendable {
     private let text = Mutex("")
@@ -20,9 +42,15 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
     var value: String { text.withLock { $0 } }
   }
 
+  /// How ssh reaches the server: by itself, or through a ticket for the relay.
+  struct Way: Sendable {
+    let route: Route
+    let ticket: RelayTicket?
+  }
+
   private init(
-    ssh: Process, folder: URL, host: String, input: FileHandle, output: FileHandle, errors: ErrorText,
-    signedIn: @escaping @Sendable () -> Void = {}
+    ssh: Process, folder: URL, host: String, input: FileHandle, output: FileHandle, errors: ErrorText, router: NetworkRouter = .shared,
+    watch: RouteWatch? = nil, account: CloudAccount? = nil, signedIn: @escaping @Sendable () -> Void = {}
   ) {
     self.signedIn = signedIn
     self.ssh = ssh
@@ -31,79 +59,112 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
     self.input = input
     self.output = output
     self.errors = errors
+    self.router = router
+    self.watch = watch
+    self.account = account?.id
+    basis = account?.hostKey
   }
 
   deinit { stop() }
 
-  static func start(_ account: CloudAccount) async throws -> SSHSession {
-    try await withCheckedThrowingContinuation { continuation in
-      DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try open(account) }) }
+  static func start(_ account: CloudAccount, router: NetworkRouter = .shared, relay: LocalRelay = .shared) async throws -> SSHSession {
+    // ssh only takes a key that's saved, or one an authority vouches for. One nobody said yes to is shown first, before
+    // anything about the person is sent, and so is a new key of the server in between, which is checked on its own.
+    if let jump = account.ssh?.jumpHost, jump.hostKey?.isEmpty != false {
+      let key = try await jump.serverKey()
+      throw CloudError.unknownServer(host: key.host, fingerprint: key.fingerprint)
+    }
+    guard account.knowsServer else {
+      let key = try await account.serverKey()
+      throw CloudError.unknownServer(host: key.host, fingerprint: key.fingerprint)
+    }
+    // ssh reaches the server in between first, so that's where the route goes.
+    let way = try await Self.way(to: account.ssh?.jumpHost ?? account, router: router, relay: relay)
+    let questions = SecureShell.questions, signer = SecureShell.signer
+    return try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try open(account, way, router, questions, signer) }) }
     }
   }
 
-  private static func open(_ account: CloudAccount) throws -> SSHSession {
+  /// The server's name and port, as the person typed them or pasted a whole address.
+  private static func target(_ account: CloudAccount) -> (host: String, port: Int?) {
     let text = account[.host]
     let url = text.contains("://") ? URL(string: text) : nil
-    let host = url?.host() ?? text.split(separator: "/").first.map(String.init) ?? text
-    let user = account[.username]
-    // Neither may look like one of SSH's options.
-    guard !host.hasPrefix("-"), !user.hasPrefix("-"), !host.isEmpty, !(host + user).contains(where: \.isWhitespace) else {
-      throw CloudError.hostNotFound(host)
+    return (url?.host() ?? text.split(separator: "/").first.map(String.init) ?? text, Int(account[.port]) ?? url?.port)
+  }
+
+  /// The way once the route is ready, and a ticket for the relay unless it's straight there.
+  static func way(to account: CloudAccount, router: NetworkRouter, relay: LocalRelay) async throws -> Way {
+    let (host, port) = target(account)
+    let route = try await router.cloudRoute(.sftp, to: host, waitingAtMost: .seconds(30))
+    if case .direct = route.decision { return Way(route: route, ticket: nil) }
+    guard let number = UInt16(exactly: port ?? 22), number != 0 else { throw CloudError.refused(host) }
+    do {
+      return Way(route: route, ticket: try await relay.ticket(for: .sftp, to: host, port: number))
+    } catch {
+      throw CloudError.from(route: error, host: host)
+    }
+  }
+
+  /// What ssh is told, and the variables it gets, to reach the server the way `way` says.
+  static func relayed(_ way: Way) -> (options: [String], environment: [String: String]) {
+    guard let ticket = way.ticket else { return ([], [:]) }
+    // It never sees the server's address, so it can't compare it with what it saw before.
+    return (ticket.sshOptions + ["-o", "CheckHostIP=no"], ticket.environment)
+  }
+
+  private static func open(
+    _ account: CloudAccount, _ way: Way, _ router: NetworkRouter, _ questions: ShellQuestions, _ signer: DeviceKeySigner
+  ) throws -> SSHSession {
+    let (host, port) = target(account)
+    let user = account[.username], jump = account.ssh?.jumpHost
+    // None may look like one of SSH's options, and the server in between's go into a file of settings as they are.
+    for server in [account] + (jump.map { [$0] } ?? []) {
+      let name = target(server).host, login = server[.username]
+      guard !name.hasPrefix("-"), !login.hasPrefix("-"), !name.isEmpty, !(name + login).contains(where: \.isWhitespace) else { throw CloudError.hostNotFound(name) }
+      // The server's own name reaches the shell of the jump's ProxyCommand (%h), so then it's as plain as the other's.
+      guard (server.id == account.id && jump == nil) || (SSHHop.isPlain(name) && SSHHop.isPlain(login)) else { throw CloudError.hostNotFound(name) }
     }
     guard let askpass = SFTPDrive.askpass else { throw CloudError.busy }
 
     // Names in it stay short: the agent's socket has a limit of about 100 characters.
     let folder = FileManager.default.temporaryDirectory.appending(path: "ssh-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    var agent: Process?
+    var hops: [SSHHop] = []
     do {
-      if let key = account.hostKey { try Data((key + "\n").utf8).write(to: folder.appending(path: "hosts")) }
-      let environment = [
-        "PATH": "/usr/bin:/bin", "HOME": folder.path, "SSH_ASKPASS": askpass.path, "SSH_ASKPASS_REQUIRE": "force",
-        "SWIRL_PIPE": folder.appending(path: "secret").path,
-      ]
-      let secret = SecretPipe(folder.appending(path: "secret"))
-
-      func process(_ tool: String, _ arguments: [String], _ extra: [String: String] = [:]) -> Process {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/\(tool)")
-        process.arguments = arguments
-        process.currentDirectoryURL = folder
-        process.environment = environment.merging(extra) { $1 }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        return process
+      // Its path goes into commands and settings.
+      guard SSHHop.isPlain(folder.path) else { throw CloudError.busy }
+      let environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "SSH_ASKPASS": askpass.path, "SSH_ASKPASS_REQUIRE": "force"]
+      let server = try SSHHop(account, prefix: "", folder: folder, base: environment, questions: questions, signer: signer)
+      hops.append(server)
+      // Only the keys that are saved, and those the server proves after signing in, which are kept from then on.
+      var options = ["-F", "/dev/null", "-T", "-x", "-a"] + SSHHop.options(SSHHop.common + [("UpdateHostKeys", "yes")] + server.settings)
+      if let port { options += ["-p", "\(port)"] }
+      var extra = server.environment
+      if let jump {
+        // As ProxyJump does it: another ssh reaches the server in between and carries this one's connection (-W), but with
+        // settings and an environment of its own, so each server is checked against its own keys and gets its own answers.
+        let through = try SSHHop(jump, prefix: "jump-", folder: folder, base: environment, questions: questions, signer: signer)
+        hops.append(through)
+        var settings = SSHHop.common + [("UpdateHostKeys", "no"), ("ForwardAgent", "no"), ("ForwardX11", "no"), ("ClearAllForwardings", "yes")] + through.settings
+        if let ticket = way.ticket, let command = ticket.sshOptions.last.map({ String($0.dropFirst("ProxyCommand=".count)) }) {
+          settings += [("ProxyCommand", command), ("CheckHostIP", "no")]
+          extra.merge(ticket.environment) { $1 }
+        }
+        let file = folder.appending(path: "jump.conf")
+        try Data(SSHHop.configuration(jump, settings).utf8).write(to: file)
+        let variables = through.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        options += ["-o", "ProxyCommand=/usr/bin/env \(variables) /usr/bin/ssh -F \(file.path) -W '[%h]:%p' swirl-jump", "-o", "CheckHostIP=no"]
+      } else {
+        let relay = relayed(way)
+        options += relay.options
+        extra.merge(relay.environment) { $1 }
       }
-
-      let key = account[.privateKey]
-      if !key.isEmpty {
-        let running = process("ssh-agent", ["-D", "-a", "agent"])
-        try running.run()
-        agent = running
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: folder.appending(path: "agent").path) { usleep(20_000) }
-        let adding = process("ssh-add", ["-q", "-t", "120", "-"], ["SSH_AUTH_SOCK": "agent"])
-        let pipe = Pipe()
-        adding.standardInput = pipe
-        secret.offer(account[.password], isOnce: true)
-        try adding.run()
-        // Keys copied from elsewhere may have Windows line ends or lack the last one.
-        try? pipe.fileHandleForWriting.write(contentsOf: Data((key.replacingOccurrences(of: "\r\n", with: "\n") + "\n").utf8))
-        try? pipe.fileHandleForWriting.close()
-        adding.waitUntilExit()
-        secret.withdraw()
-        guard adding.terminationStatus == 0 else { throw CloudError.invalidPrivateKey }
-      }
-
-      var options = [
-        "-F", "/dev/null", "-T", "-x", "-a", "-o", "UserKnownHostsFile=hosts", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "HashKnownHosts=no",
-        "-o", "StrictHostKeyChecking=\(account.hostKey == nil ? "accept-new" : "yes")", "-o", "UpdateHostKeys=no", "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=20",
-        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "IdentityFile=none", "-o", "LogLevel=ERROR",
-        "-o", "PreferredAuthentications=\(key.isEmpty ? "" : "publickey,")password,keyboard-interactive",
-      ]
-      options += key.isEmpty ? ["-o", "IdentityAgent=none", "-o", "PubkeyAuthentication=no"] : ["-o", "IdentityAgent=agent"]
-      if let port = Int(account[.port]) ?? url?.port { options += ["-p", "\(port)"] }
-      let ssh = process("ssh", options + ["-l", user, "-s", "--", host, "sftp"])
+      let ssh = Process()
+      ssh.executableURL = URL(filePath: "/usr/bin/ssh")
+      ssh.arguments = options + ["-l", user, "-s", "--", host, "sftp"]
+      ssh.currentDirectoryURL = folder
+      ssh.environment = environment.merging(extra) { $1 }
       let input = Pipe(), output = Pipe(), error = Pipe()
       ssh.standardInput = input
       ssh.standardOutput = output
@@ -115,18 +176,18 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
         let data = handle.availableData
         if data.isEmpty { handle.readabilityHandler = nil } else { errors.append(data) }
       }
-      secret.offer(account[.password])
-      ssh.terminationHandler = { _ in secret.withdraw() }
+      let all = hops
+      ssh.terminationHandler = { _ in for hop in all { hop.finish() } }
       try ssh.run()
+      // What went one way mustn't go on once that isn't the way anymore, such as when the VPN goes away.
+      let watch = router.watch(way.route) { [ssh] in if ssh.isRunning { ssh.terminate() } }
       return SSHSession(
         ssh: ssh, folder: folder, host: host, input: input.fileHandleForWriting, output: output.fileHandleForReading, errors: errors,
-        signedIn: { [agent] in
-          secret.withdraw()
-          // Its key isn't needed anymore either.
-          if agent?.isRunning == true { agent?.terminate() }
-        })
+        router: router, watch: watch, account: account,
+        // Nothing is asked once signed in, and no key is needed anymore either.
+        signedIn: { for hop in all { hop.finish() } })
     } catch {
-      agent?.terminate()
+      for hop in hops { hop.finish() }
       try? FileManager.default.removeItem(at: folder)
       throw error
     }
@@ -151,16 +212,28 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
   func read(upTo count: Int) -> Data? { try? output.read(upToCount: count) }
 
   func stop() {
+    watch?.cancel()
     signedIn()
     if ssh.isRunning { ssh.terminate() }
+    // What ssh learned of the server's keys stays, for this connection and its next ones.
+    if let lines = knownLines() {
+      lastKeys.withLock { $0 = lines }
+      if let account { LearnedServerKeys.shared.record(lines, for: account, basis: basis) }
+    }
     try? FileManager.default.removeItem(at: folder)
   }
 
-  /// The server's key as SSH saved it. Asked for once signed in.
+  /// The server's keys as ssh saved them. Asked for once signed in.
   func hostKey() -> String? {
     signedIn()
+    return knownLines() ?? lastKeys.withLock { $0 }
+  }
+
+  private func knownLines() -> String? {
     guard let text = try? String(contentsOf: folder.appending(path: "hosts"), encoding: .utf8) else { return nil }
-    return text.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.joined(separator: "\n")
+    // Authorities are the connection's own settings, not keys ssh learned.
+    let lines = text.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.hasPrefix("@") }.joined(separator: "\n")
+    return lines.isEmpty ? nil : lines
   }
 
   /// Why the connection ended, from what SSH said about it.
@@ -174,12 +247,15 @@ final class SSHSession: SFTPTransport, @unchecked Sendable {
       ("timed out", .timedOut), ("Network is unreachable", .offline), ("No route to host", .offline), ("subsystem request failed", .noFileAccess),
       ("Unable to negotiate", .noEncryption),
     ]
-    return reasons.first { text.localizedCaseInsensitiveContains($0.0) }?.1 ?? .offline
+    if let known = reasons.first(where: { text.localizedCaseInsensitiveContains($0.0) })?.1 { return known }
+    // Through the relay, ssh only sees the connection end. When the route was why, it says so.
+    if !host.isEmpty, let refusal = router.refusal(.sftp, to: host) { return refusal }
+    return .offline
   }
 }
 
 /// Gives a secret to a program that asks for it, through a named pipe that never holds it on disk.
-private final class SecretPipe: Sendable {
+final class SecretPipe: Sendable {
   private let url: URL
   private let current = Mutex<Flag?>(nil)
 
@@ -195,6 +271,8 @@ private final class SecretPipe: Sendable {
     let path = url.path
     Thread.detachNewThread {
       var bytes = Array((secret + "\n").utf8)
+      // The answer doesn't stay in memory once it's been given.
+      defer { bytes.wipe() }
       while !isOver.isSet {
         // Waits here until someone reads.
         let pipe = Darwin.open(path, O_WRONLY)
@@ -202,7 +280,10 @@ private final class SecretPipe: Sendable {
         _ = fcntl(pipe, F_SETNOSIGPIPE, 1)
         if !isOver.isSet { _ = bytes.withUnsafeBytes { Darwin.write(pipe, $0.baseAddress, $0.count) } }
         Darwin.close(pipe)
-        if isOnce { bytes = Array("\n".utf8) }
+        if isOnce {
+          bytes.wipe()
+          bytes = Array("\n".utf8)
+        }
         usleep(100_000)  // Lets the reader see the end before the next answer.
       }
     }

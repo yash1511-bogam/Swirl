@@ -35,18 +35,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.player.PlayRequest
 import app.bitrig.swirl.player.PlayerActivity
 import app.bitrig.swirl.ui.AppModel
+import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.add.MenuItem
 import app.bitrig.swirl.ui.add.MenuLine
+import app.bitrig.swirl.ui.categories.CategoryChoices
+import app.bitrig.swirl.ui.categories.moveFiles
 import app.bitrig.swirl.ui.parts.DropdownMenu
 import app.bitrig.swirl.ui.parts.DropdownMenuItem
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.isPlayable
 import app.bitrig.swirl.ui.parts.title
+import app.bitrig.swirl.ui.remote.SendToServers
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +95,7 @@ internal fun MenuBack(title: String, back: () -> Unit) {
   MenuLine()
 }
 
-private enum class MenuPart { All, Priority, Labels, Queue }
+private enum class MenuPart { All, Priority, Labels, Category, Queue }
 
 /**
  * Everything that can be done with one or more transfers, in the order of the iPhone's TransferMenu.swift. It opens at whatever it's next to.
@@ -113,7 +119,10 @@ fun TransferMenu(app: AppModel, ids: Set<String>, isOpen: Boolean, isOnPage: Boo
   }
   var isRenaming by remember { mutableStateOf(false) }
   var isNaming by remember { mutableStateOf(false) }
-  val pickFolder = rememberFolderPicker(app) { path -> if (path != null) store.move(ids, path) }
+  val pickFolder = rememberFolderPicker(app, server = true) { path -> if (path != null) app.moveFiles(ids, path) }
+  // A device that may only look at the server that's shown, or add to it, gets nothing there that it would refuse.
+  val may = shownRight(app)
+  val controls = may >= RemoteRight.control
 
   @Composable
   fun Act(icon: Int, title: String, isDangerous: Boolean = false, run: () -> Unit) = MenuItem(icon, title, isDangerous = isDangerous) {
@@ -129,40 +138,54 @@ fun TransferMenu(app: AppModel, ids: Set<String>, isOpen: Boolean, isOnPage: Boo
 
   @Composable
   fun ColumnScope.Everything() {
-    if (isOnPage) {
-      Act(R.drawable.ic_force_start, stringResource(R.string.force_start)) { store.forceStart(ids) }
-      Act(R.drawable.ic_stop, stringResource(R.string.stop)) { store.stop(ids) }
-    } else {
-      MenuButtons(
-        if (chosen.any { it.activity.isResting }) MenuButton(R.drawable.ic_play, stringResource(R.string.resume)) { close(); store.resume(ids) }
-        else MenuButton(R.drawable.ic_pause, stringResource(R.string.pause)) { close(); store.pause(ids) },
-        MenuButton(R.drawable.ic_force_start, stringResource(R.string.force_start)) { close(); store.forceStart(ids) },
-        MenuButton(R.drawable.ic_stop, stringResource(R.string.stop)) { close(); store.stop(ids) })
+    if (controls) {
+      if (isOnPage) {
+        Act(R.drawable.ic_force_start, stringResource(R.string.force_start)) { store.forceStart(ids) }
+        Act(R.drawable.ic_stop, stringResource(R.string.stop)) { store.stop(ids) }
+      } else {
+        MenuButtons(
+          if (chosen.any { it.activity.isResting }) MenuButton(R.drawable.ic_play, stringResource(R.string.resume)) { close(); store.resume(ids) }
+          else MenuButton(R.drawable.ic_pause, stringResource(R.string.pause)) { close(); store.pause(ids) },
+          MenuButton(R.drawable.ic_force_start, stringResource(R.string.force_start)) { close(); store.forceStart(ids) },
+          MenuButton(R.drawable.ic_stop, stringResource(R.string.stop)) { close(); store.stop(ids) })
+      }
+      MenuLine()
+      MenuItem(R.drawable.ic_queue, stringResource(R.string.sequential), chosen.isNotEmpty() && chosen.all { it.isSequential }) {
+        haptics.switched(chosen.any { !it.isSequential })
+        store.setSequential(ids, chosen.any { !it.isSequential })
+        close()
+      }
+      SuperSeedingItem(app, chosen, ids, close)
+      MenuFolder(R.drawable.ic_double_up, stringResource(R.string.priority)) { part = MenuPart.Priority }
+      MenuFolder(R.drawable.ic_line_tag, stringResource(R.string.labels)) { part = MenuPart.Labels }
+      MenuFolder(R.drawable.ic_line_folder, stringResource(R.string.watch_category)) { part = MenuPart.Category }
+      // Category, labels, priority, limits, goals and folder together, with a preview, progress and Undo: EditTransfers.kt.
+      Act(R.drawable.ic_edit, stringResource(R.string.edit_transfers_dots)) { app.sheet = SheetContent.EditTransfers(ids) }
+      MenuFolder(R.drawable.ic_queue, stringResource(R.string.queue)) { part = MenuPart.Queue }
+      MenuLine()
+      if (one != null) {
+        // Also while it's on its way to the cloud, and from there once it arrived.
+        if (one.hasMetadata) Act(R.drawable.ic_play, stringResource(R.string.play)) { play(one.id) }
+        Act(R.drawable.ic_rename, stringResource(R.string.rename_dots)) { isRenaming = true }
+      }
+      if (!isInCloud) Act(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data)) { store.recheck(ids) }
+      else Act(R.drawable.ic_cloud, stringResource(R.string.check_cloud_files)) { store.recheck(ids) }
+      if (chosen.any { it.check?.isPaused == false }) Act(R.drawable.ic_pause, stringResource(R.string.pause_check)) { store.pauseCheck(ids) }
+      if (chosen.any { it.check?.isPaused == true }) Act(R.drawable.ic_play, stringResource(R.string.resume_check)) { store.resumeCheck(ids) }
+      Act(R.drawable.ic_tracker, stringResource(R.string.ask_trackers)) { store.reannounce(ids) }
     }
-    MenuLine()
-    MenuItem(R.drawable.ic_queue, stringResource(R.string.sequential), chosen.isNotEmpty() && chosen.all { it.isSequential }) {
-      haptics.switched(chosen.any { !it.isSequential })
-      store.setSequential(ids, chosen.any { !it.isSequential })
-      close()
-    }
-    MenuFolder(R.drawable.ic_double_up, stringResource(R.string.priority)) { part = MenuPart.Priority }
-    MenuFolder(R.drawable.ic_line_tag, stringResource(R.string.labels)) { part = MenuPart.Labels }
-    MenuFolder(R.drawable.ic_queue, stringResource(R.string.queue)) { part = MenuPart.Queue }
-    MenuLine()
-    if (one != null) {
-      if (one.hasMetadata && !isInCloud) Act(R.drawable.ic_play, stringResource(R.string.play)) { play(one.id) }
-      Act(R.drawable.ic_rename, stringResource(R.string.rename_dots)) { isRenaming = true }
-    }
-    if (!isInCloud) Act(R.drawable.ic_line_check_circle, stringResource(R.string.verify_data)) { store.recheck(ids) }
-    Act(R.drawable.ic_tracker, stringResource(R.string.ask_trackers)) { store.reannounce(ids) }
-    if (!isInCloud) Act(R.drawable.ic_move, stringResource(R.string.move_files), run = pickFolder)
-    MenuLine()
+    SendToServers(app, ids, close)
+    if (!isInCloud && controls) Act(R.drawable.ic_move, stringResource(R.string.move_files), run = pickFolder)
+    if (controls) MenuLine()
     Act(R.drawable.ic_link, stringResource(R.string.copy_magnet)) { app.copyMagnets(ids) }
     Act(R.drawable.ic_line_share, stringResource(R.string.share)) { share(app, ids) }
     if (one != null) Act(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_line_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files)) { app.reveal(one.id) }
-    MenuLine()
-    Act(R.drawable.ic_line_trash, stringResource(R.string.remove_dots), true) { app.requestRemoval(ids) }
-    Act(R.drawable.ic_delete, stringResource(R.string.remove_and_delete_dots), true) { app.requestRemoval(ids, true) }
+    if (controls) {
+      MenuLine()
+      Act(R.drawable.ic_line_trash, stringResource(R.string.remove_dots), true) { app.requestRemoval(ids) }
+      // Its data only goes along for a device that manages.
+      if (may >= RemoteRight.manage) Act(R.drawable.ic_delete, stringResource(R.string.remove_and_delete_dots), true) { app.requestRemoval(ids, true) }
+    }
   }
 
   DropdownMenu(isOpen && chosen.isNotEmpty(), close) {
@@ -185,6 +208,10 @@ fun TransferMenu(app: AppModel, ids: Set<String>, isOpen: Boolean, isOnPage: Boo
           close()
           isNaming = true
         }
+      }
+      MenuPart.Category -> {
+        MenuBack(stringResource(R.string.watch_category)) { part = MenuPart.All }
+        CategoryChoices(app, ids, close)
       }
       MenuPart.Queue -> {
         MenuBack(stringResource(R.string.queue)) { part = MenuPart.All }

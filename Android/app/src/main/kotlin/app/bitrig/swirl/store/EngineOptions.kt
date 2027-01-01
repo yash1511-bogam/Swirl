@@ -2,6 +2,7 @@ package app.bitrig.swirl.store
 
 import android.content.Context
 import android.util.Base64
+import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.engine.EngineClient
 import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.Languages
@@ -19,8 +20,13 @@ object EngineOptions {
     return EngineClient.json(
       "dataDir" to data.path, "cacheDir" to cache.path, "downloadDir" to Folders.usual(context).path, "caBundle" to certificates(context)?.path,
       "language" to language,
-      "timeZone" to TimeZone.getDefault().id, "libraryDir" to context.applicationInfo.nativeLibraryDir, "strings" to strings(context, language))
+      "timeZone" to TimeZone.getDefault().id, "libraryDir" to context.applicationInfo.nativeLibraryDir, "strings" to strings(context, language),
+      "deviceClass" to deviceClass(context),
+      "connectionCheck" to BuildConfig.CONNECTION_CHECK.ifEmpty { null })
   }
+
+  /** Tablets can spare more memory for what's on its way than phones. A foldable says what it is when the engine starts. */
+  private fun deviceClass(context: Context) = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
 
   /** The certificates this device trusts, in the one file that the engine's connections can read. */
   private fun certificates(context: Context): File? {

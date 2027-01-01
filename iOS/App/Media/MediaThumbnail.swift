@@ -1,4 +1,5 @@
 import ImageIO
+import NetworkRoute
 import QuickLookThumbnailing
 import SwiftUI
 import TorrentEngine
@@ -66,7 +67,7 @@ private enum ThumbnailLoader {
     let name = url.absoluteString.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
     let cached = folder.appending(path: String(name, radix: 16) + ".jpg")
     if let source = CGImageSourceCreateWithURL(cached as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) { return image }
-    guard let (data, response) = try? await LimitedLoader.load(url, limit: maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
+    guard let (data, response) = try? await LimitedLoader.load(url, limit: maximumBytes, kind: .thumbnails), (response as? HTTPURLResponse)?.statusCode == 200,
       let source = CGImageSourceCreateWithData(data as CFData, nil),
       let size = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
       let width = size[kCGImagePropertyPixelWidth] as? Int, let height = size[kCGImagePropertyPixelHeight] as? Int,

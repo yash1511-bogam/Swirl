@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -215,8 +217,9 @@ fun Sheet(title: String?, dismiss: () -> Unit, modifier: Modifier = Modifier, sp
   LaunchedEffect(state) { snapshotFlow { state.currentValue }.drop(1).collect { if (it == SheetValue.Expanded) haptics.land(0.5f) } }
   ModalBottomSheet(
     dismiss, Modifier.sheetPlace(), sheetState = state, containerColor = canvas, dragHandle = { if (isMaterial) Handle() }, shape = if (isMaterial) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
-    contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }) {
-    val end = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Above the keyboard, with the field that's written in and the button below it.
+    contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).union(WindowInsets.ime) }) {
+    val end = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
     val isTiny = isTinyWindow

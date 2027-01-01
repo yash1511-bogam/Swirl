@@ -1,4 +1,9 @@
+#if os(Android)
 import Android
+#else
+import CLinux
+import Glibc
+#endif
 import Dispatch
 import Foundation
 import Synchronization
@@ -10,12 +15,21 @@ public final class NWConnection: @unchecked Sendable {
     case waiting(NWError)
     case failed(NWError)
   }
-  public final class ContentContext: Sendable {}
+  public final class ContentContext: Sendable {
+    /// What Network.framework calls the message that ends this side's sending. Here the end comes with `cancel()`, which
+    /// those who send it call once it's processed.
+    public static let finalMessage = ContentContext()
+    public static let defaultMessage = ContentContext()
+  }
   public enum SendCompletion: Sendable {
     case contentProcessed(@Sendable (NWError?) -> Void)
     case idempotent
   }
-  public struct Path: Sendable { public let remoteEndpoint: NWEndpoint? }
+  public struct Path: Sendable {
+    public let remoteEndpoint: NWEndpoint?
+    /// This device's end, once it's connected.
+    public let localEndpoint: NWEndpoint?
+  }
   public typealias Received = @Sendable (Data?, ContentContext?, Bool, NWError?) -> Void
 
   private struct Reading {
@@ -32,7 +46,10 @@ public final class NWConnection: @unchecked Sendable {
   private let queue = DispatchQueue(label: "Swirl.connection", qos: .utility)
   private let handler = Mutex<(@Sendable (State) -> Void)?>(nil)
   private let remote = Mutex<NWEndpoint?>(nil)
+  private let local = Mutex<NWEndpoint?>(nil)
   private let isDatagram: Bool, noDelay: Bool, keepalive: Int32, timeout: Int
+  /// The only network it may use, if it has to be one.
+  private let onlyOn: NWInterface?
 
   private var fd: Int32 = -1
   private var isReady = false, isOver = false, isAtEnd = false
@@ -47,7 +64,7 @@ public final class NWConnection: @unchecked Sendable {
     get { handler.withLock { $0 } }
     set { handler.withLock { $0 = newValue } }
   }
-  public var currentPath: Path? { remote.withLock { Path(remoteEndpoint: $0) } }
+  public var currentPath: Path? { Path(remoteEndpoint: remote.withLock { $0 }, localEndpoint: local.withLock { $0 }) }
 
   public init(to endpoint: NWEndpoint, using parameters: NWParameters) {
     self.endpoint = endpoint
@@ -55,6 +72,7 @@ public final class NWConnection: @unchecked Sendable {
     noDelay = parameters.options.noDelay
     keepalive = parameters.options.enableKeepalive ? Int32(parameters.options.keepaliveIdle) : 0
     timeout = parameters.options.connectionTimeout
+    onlyOn = parameters.requiredInterface
   }
 
   public convenience init(host: NWEndpoint.Host, port: NWEndpoint.Port, using parameters: NWParameters) {
@@ -69,6 +87,7 @@ public final class NWConnection: @unchecked Sendable {
     noDelay = parameters.options.noDelay
     keepalive = parameters.options.enableKeepalive ? Int32(parameters.options.keepaliveIdle) : 0
     timeout = 0
+    onlyOn = nil
     remote.withLock { $0 = endpoint }
   }
 
@@ -93,11 +112,11 @@ public final class NWConnection: @unchecked Sendable {
       }
       if case .hostPort(.name, _) = endpoint {
         DispatchQueue.global(qos: .utility).async { [self] in
-          let result = SocketAddress.resolve(endpoint)
+          let result = SocketAddress.resolve(endpoint, on: onlyOn)
           queue.async { [self] in resolved(result) }
         }
       } else {
-        resolved(SocketAddress.resolve(endpoint))
+        resolved(SocketAddress.resolve(endpoint, on: onlyOn))
       }
     }
   }
@@ -116,10 +135,18 @@ public final class NWConnection: @unchecked Sendable {
     let rest = addresses.dropFirst()
     let fd = socket(address.family, Int32(isDatagram ? SOCK_DGRAM : SOCK_STREAM) | Int32(SOCK_CLOEXEC) | Int32(SOCK_NONBLOCK), 0)
     guard fd >= 0 else { return connect(rest, .posix(errno)) }
+    // Bound before it connects, so that not even the first packet can leave another way.
+    if let onlyOn {
+      let code = onlyOn.bind(socket: fd)
+      if code != 0 {
+        close(fd)
+        return connect(rest, .posix(code))
+      }
+    }
     self.fd = fd
     configure()
     remote.withLock { $0 = address.endpoint }
-    if address.use({ Android.connect(fd, $0, $1) }) == 0 { return ready() }
+    if address.use({ socketConnect(fd, $0, $1) }) == 0 { return ready() }
     guard errno == EINPROGRESS else {
       let code = errno
       closeSocket()
@@ -162,6 +189,8 @@ public final class NWConnection: @unchecked Sendable {
 
   private func ready() {
     isReady = true
+    var address = SocketAddress()
+    if address.fill({ getsockname(fd, $0, $1) }) == 0 { local.withLock { $0 = address.endpoint } }
     report(.ready)
     write()
     read()
@@ -248,11 +277,17 @@ public final class NWConnection: @unchecked Sendable {
     }
   }
 
+  /// Network.framework's longer form, for code that also builds on Apple's systems. Messages and their ends don't exist on a
+  /// plain socket, so it sends the same way.
+  public func send(content: Data?, contentContext: ContentContext = .defaultMessage, isComplete: Bool, completion: SendCompletion) {
+    send(content: content, completion: completion)
+  }
+
   private func write() {
     guard isReady, !isOver else { return }
     while let next = writes.first {
       let count = next.data.withUnsafeBytes { bytes in
-        next.done == bytes.count ? 0 : Android.send(fd, bytes.baseAddress! + next.done, bytes.count - next.done, Int32(MSG_NOSIGNAL))
+        next.done == bytes.count ? 0 : socketSend(fd, bytes.baseAddress! + next.done, bytes.count - next.done, Int32(MSG_NOSIGNAL))
       }
       if count < 0 {
         if errno == EINTR { continue }
@@ -346,4 +381,21 @@ public final class NWConnection: @unchecked Sendable {
   }
 
   private func report(_ state: State) { handler.withLock { $0 }?(state) }
+}
+
+/// The C library's `connect` and `send`, which the methods of the same names hide inside `NWConnection`.
+private func socketConnect(_ fd: Int32, _ address: UnsafePointer<sockaddr>, _ length: socklen_t) -> Int32 {
+  #if os(Android)
+  return Android.connect(fd, address, length)
+  #else
+  return Glibc.connect(fd, address, length)
+  #endif
+}
+
+private func socketSend(_ fd: Int32, _ bytes: UnsafeRawPointer, _ count: Int, _ flags: Int32) -> Int {
+  #if os(Android)
+  return Android.send(fd, bytes, count, flags)
+  #else
+  return Glibc.send(fd, bytes, count, flags)
+  #endif
 }

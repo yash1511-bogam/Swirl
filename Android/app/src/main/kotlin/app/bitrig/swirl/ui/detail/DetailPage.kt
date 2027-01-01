@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +77,7 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Skeleton
 import app.bitrig.swirl.ui.parts.canvas
@@ -131,6 +133,7 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean) {
   }
   val backdrop = rememberBackdrop()
   val seat = LocalSeat.current
+  val rights = transferRights(app)
 
   Box(Modifier.fillMaxSize().background(canvas)) {
     Box(Modifier.fillMaxSize().backdropSource(backdrop, canvas)) {
@@ -142,13 +145,16 @@ fun DetailPage(app: AppModel, id: String, back: () -> Unit, isBeside: Boolean) {
           // The general section knows nearly everything from the list, so it never waits.
           val shown = details ?: if (section == Section.General) Details(torrent) else null
           if (shown == null) SectionList { item { Skeleton(Modifier.readable()) } }
-          else when (section) {
-            Section.General -> GeneralSection(app, torrent, shown)
-            Section.Files -> FilesSection(app, torrent, shown.files)
-            Section.Peers -> PeersSection(app, torrent, shown.peers)
-            Section.Trackers -> TrackersSection(app, torrent, shown.trackers)
-            Section.Pieces -> PiecesSection(torrent, shown.pieces)
-            Section.Activity -> ActivitySection(shown)
+          // A server's transfer only takes changes from a device that may control it there.
+          else CompositionLocalProvider(LocalMayChange provides rights.controls) {
+            when (section) {
+              Section.General -> GeneralSection(app, torrent, shown)
+              Section.Files -> FilesSection(app, torrent, shown.files)
+              Section.Peers -> PeersSection(app, torrent, shown.peers)
+              Section.Trackers -> TrackersSection(app, torrent, shown.trackers, shown.webSeeds, shown.webSeedsAreOff)
+              Section.Pieces -> PiecesSection(torrent, shown.pieces)
+              Section.Activity -> ActivitySection(shown)
+            }
           }
         }
       }
@@ -222,7 +228,7 @@ private fun Stat(title: String, value: String, modifier: Modifier, icon: Int? = 
   }
 }
 
-/** The most important actions, each on a piece of glass of its own. */
+/** The most important actions, each on a piece of glass of its own. A server's transfer gets only those its rights allow. */
 @Composable
 private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, modifier: Modifier) {
   val haptics = LocalHaptics.current
@@ -230,6 +236,7 @@ private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, modif
   val ids = setOf(torrent.id)
   val isResting = torrent.activity.isResting
   val isInCloud = torrent.destination != null
+  val controls = transferRights(app).controls
   val density = LocalDensity.current
   // The row has one height, so its words don't follow the largest text sizes.
   CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
@@ -237,15 +244,17 @@ private fun DetailRow(app: AppModel, torrent: Torrent, backdrop: Backdrop, modif
     val words = listOf(stringResource(R.string.pause), stringResource(R.string.resume))
     val rounds = listOfNotNull<@Composable () -> Unit>(
       { RowAction(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_folder, stringResource(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files), backdrop) { app.reveal(torrent.id) } },
-      if (isInCloud) null else { { RowAction(R.drawable.ic_verify, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
+      if (!controls) null
+      else if (isInCloud) { { RowAction(R.drawable.ic_cloud, stringResource(R.string.check_cloud_files), backdrop) { app.transfers.recheck(ids) } } }
+      else { { RowAction(R.drawable.ic_verify, stringResource(R.string.verify_data), backdrop) { app.transfers.recheck(ids) } } },
       { RowAction(R.drawable.ic_more, stringResource(R.string.more), backdrop) { app.sheet = SheetContent.Actions(ids) } },
-      { RowAction(R.drawable.ic_delete, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } })
-    // Checking again is in the menu, too.
-    ActionRow(rounds, 1, modifier) { place, wide ->
+      if (!controls) null else { { RowAction(R.drawable.ic_delete, stringResource(R.string.remove), backdrop, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) } } })
+    // Checking again is in the menu, too, and so is showing the files.
+    ActionRow(rounds, if (controls) 1 else 0, modifier) { place, wide ->
       val word = words[if (isResting) 1 else 0]
       val hasWord = wide > rowHeight && fitsWords(words, style, 12.sp, wide - 56.dp)
       Row(
-        place.sinks(interaction, 0.94f).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(interaction, null, role = Role.Button) {
+        place.sinks(interaction, 0.94f).alpha(if (controls) 1f else 0.45f).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(interaction, null, controls, role = Role.Button) {
           haptics.switched(isResting)
           app.transfers.togglePause(ids)
         }.padding(horizontal = 12.dp).semantics { contentDescription = word },

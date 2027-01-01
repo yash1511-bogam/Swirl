@@ -1,0 +1,42 @@
+# FTP servers for FTPServerTests (Docs/BUILDING.md, "FTP servers"). They only listen on this computer's loopback interface, each
+# on a port of its own with ten ports for data, and share a certificate from the test's authority, which `certs` makes first in
+# build/certs, or in the folder SWIRL_FTP_CERTS names, so that it can stay from run to run. Nothing in them reaches out.
+name: swirl-ftp
+
+x-server: &server
+  build: .
+  restart: "no"
+  volumes:
+    - ${SWIRL_FTP_CERTS:-./build/certs}:/certs
+  depends_on:
+    certs:
+      condition: service_completed_successfully
+
+services:
+  certs:
+    build: .
+    restart: "no"
+    volumes:
+      - ${SWIRL_FTP_CERTS:-./build/certs}:/certs
+    command: ["certs"]
+  # TLS after AUTH TLS (ftpes://), TLS from the first byte (ftps://), and no TLS at all (ftp://).
+  vsftpd:
+    <<: *server
+    command: ["vsftpd", "30000"]
+    ports: ["127.0.0.1:2121:21", "127.0.0.1:30000-30009:30000-30009"]
+  vsftpd-implicit:
+    <<: *server
+    command: ["vsftpd-implicit", "30010"]
+    ports: ["127.0.0.1:2990:990", "127.0.0.1:30010-30019:30010-30019"]
+  proftpd:
+    <<: *server
+    command: ["proftpd", "30020"]
+    ports: ["127.0.0.1:2122:21", "127.0.0.1:30020-30029:30020-30029"]
+  pure-ftpd:
+    <<: *server
+    command: ["pure-ftpd", "30030"]
+    ports: ["127.0.0.1:2123:21", "127.0.0.1:30030-30039:30030-30039"]
+  plain:
+    <<: *server
+    command: ["plain", "30040"]
+    ports: ["127.0.0.1:2120:21", "127.0.0.1:30040-30049:30040-30049"]

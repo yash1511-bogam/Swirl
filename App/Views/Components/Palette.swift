@@ -26,6 +26,134 @@ extension NSColor {
   }
 }
 
+extension NSColor {
+  /// The tone of sheets and other windows of glass: a step above the canvas, as the sidebar is.
+  static let sheet = NSColor(name: "SwirlSheet") { appearance in
+    switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+    case .accessibilityHighContrastDarkAqua: .black
+    case .darkAqua: NSColor(srgbRed: 0.157, green: 0.157, blue: 0.165, alpha: 1)
+    case .accessibilityHighContrastAqua: .white
+    default: NSColor(srgbRed: 0.949, green: 0.957, blue: 0.969, alpha: 1)
+    }
+  }
+}
+
+extension View {
+  /// The whole sheet is one panel of Liquid Glass like the sidebar. By itself, a sheet is grey in the middle and see-through in the
+  /// wallpaper's colour at the top and bottom.
+  func sheetSurface() -> some View { scrollContentBackground(.hidden).presentationBackground(.clear).background(GlassWindow(cornerRadius: 22)) }
+
+  /// The same for a window with a title bar, which keeps the system's corners.
+  func glassWindow() -> some View {
+    containerBackground(.clear, for: .window)
+      // The title bar would have a lighter strip of its own.
+      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+      .background(GlassWindow(cornerRadius: 0))
+  }
+
+  /// Keeps what scrolls below the title bar, which has nothing behind it that would cover it. A view that touches the safe area
+  /// scrolls on under the bar, and one that's a point away from it doesn't.
+  func belowTitleBar() -> some View { padding(.top, 1) }
+
+  /// A sheet's title, above what scrolls. The system's own title bar would lie on another see-through layer.
+  func sheetTitle(_ title: Text) -> some View {
+    VStack(spacing: 0) {
+      title
+        .font(.headline)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .accessibilityAddTraits(.isHeader)
+      self
+    }
+  }
+
+  func sheetTitle(_ title: LocalizedStringKey) -> some View { sheetTitle(Text(title)) }
+  @_disfavoredOverload func sheetTitle(_ title: String) -> some View { sheetTitle(Text(verbatim: title)) }
+
+  /// Like `sheet`, with Swirl's own surface.
+  func appSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+    sheet(isPresented: isPresented, onDismiss: onDismiss) { content().sheetSurface() }
+  }
+
+  func appSheet<Item: Identifiable, Content: View>(
+    item: Binding<Item?>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping (Item) -> Content
+  ) -> some View {
+    sheet(item: item, onDismiss: onDismiss) { content($0).sheetSurface() }
+  }
+}
+
+/// The glass behind a whole window. It's the sidebar's, with a fill of the same tone in front of it: what's behind a window can be
+/// anything, and words on it have to stay easy to read. In Light Mode, the dimmed window behind a sheet would make it grey.
+struct WindowGlass: View {
+  let cornerRadius: CGFloat
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    shape
+      .fill(Color(nsColor: .sheet).opacity(reduceTransparency ? 1 : colorScheme == .dark ? 0.7 : 0.9))
+      .glassEffect(.regular, in: shape)
+      .ignoresSafeArea()
+      .accessibilityHidden(true)
+  }
+}
+
+/// Makes the window it's in see-through and lays `WindowGlass` behind everything in it. SwiftUI's backgrounds don't reach that far:
+/// a sheet's title and buttons lie on a layer of the window itself.
+struct GlassWindow: NSViewRepresentable {
+  let cornerRadius: CGFloat
+
+  func makeNSView(context: Context) -> Surface { Surface(cornerRadius: cornerRadius) }
+  func updateNSView(_ view: Surface, context: Context) { view.apply() }
+
+  final class Surface: NSView {
+    private let cornerRadius: CGFloat
+    private let glass: NSHostingView<WindowGlass>
+    private var updates: (any NSObjectProtocol)?
+
+    init(cornerRadius: CGFloat) {
+      self.cornerRadius = cornerRadius
+      glass = NSHostingView(rootView: WindowGlass(cornerRadius: cornerRadius))
+      super.init(frame: .zero)
+      glass.autoresizingMask = [.width, .height]
+      // It's as large as the window, and has no say in that.
+      glass.sizingOptions = []
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    override func viewWillMove(toWindow new: NSWindow?) {
+      super.viewWillMove(toWindow: new)
+      if let updates { NotificationCenter.default.removeObserver(updates) }
+      // The system puts its own layer into a sheet only once it's shown, so it's looked for with every update of the window.
+      updates = new.map { window in
+        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: window, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.apply() }
+        }
+      }
+      if new == nil { glass.removeFromSuperview() }
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      apply()
+    }
+
+    func apply() {
+      guard let window, let content = window.contentView, let frame = content.superview else { return }
+      if window.isOpaque { window.isOpaque = false }
+      if window.backgroundColor != .clear { window.backgroundColor = .clear }
+      for case let layer as NSVisualEffectView in frame.subviews where !layer.isHidden { layer.isHidden = true }
+      guard glass.superview !== frame else { return }
+      glass.frame = frame.bounds
+      frame.addSubview(glass, positioned: .below, relativeTo: content)
+    }
+  }
+}
+
 extension Color {
   static var canvas: Color { Color(nsColor: .canvas) }
   /// Glass panels in Light Mode: white with a hint of the canvas's blue.

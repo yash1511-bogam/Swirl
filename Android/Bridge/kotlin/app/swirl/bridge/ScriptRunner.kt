@@ -30,7 +30,8 @@ object ScriptRunner {
     thread(name = "Scripts", isDaemon = true) {
       while (true) {
         val client = runCatching { socket.accept() }.getOrNull() ?: break
-        thread(name = "Script", isDaemon = true) { client.use { runCatching { answer(app, it) }.onFailure { e -> Log.w("Swirl", "A script failed", e) } } }
+        // Only the kind of error: what it says can be the address of the site whose script it was.
+        thread(name = "Script", isDaemon = true) { client.use { runCatching { answer(app, it) }.onFailure { e -> Log.w("Swirl", "A script failed: ${e.javaClass.name}") } } }
       }
     }
   }

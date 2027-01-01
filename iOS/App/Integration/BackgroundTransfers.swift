@@ -53,7 +53,7 @@ final class BackgroundTransfers {
       requested = identifier
     } catch {
       asksAgain = .now + Self.patience
-      Self.logger.info("No time in the background: \(error)")
+      Self.logger.info("No time in the background: \(error.kindForLog, privacy: .public)")
     }
   }
 

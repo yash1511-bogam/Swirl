@@ -73,15 +73,30 @@ struct LimiterChain: Sendable {
   func consume(_ bytes: Int) { limiters.forEach { $0.consume(bytes) } }
   func delay(for bytes: Int) -> Double { limiters.map { $0.delay(for: bytes) }.max() ?? 0 }
 
-  /// Waits until `bytes` may be sent, then consumes them.
+  /// The most that one step takes, so that whoever shares a limiter gets turns of the same size, however much each asks for.
+  static let largestStep = 64 << 10
+
+  /// Waits until `bytes` may be sent, then consumes them. That goes in steps: a limiter holds at most a second's worth, which
+  /// a larger amount would never fit into, and others that wait for the same limiter get their turns in between.
   func acquire(_ bytes: Int) async {
-    while true {
-      let wait = delay(for: bytes)
-      if wait <= 0 { break }
-      try? await Task.sleep(for: .milliseconds(Int(min(wait, 1) * 1000) + 5))
-      if Task.isCancelled { return }
+    var left = bytes
+    while left > 0 {
+      let count = Self.step(left, lowest: limiters.compactMap(\.rate).min())
+      while true {
+        let wait = delay(for: count)
+        if wait <= 0 { break }
+        try? await Task.sleep(for: .milliseconds(Int(min(wait, 1) * 1000) + 5))
+        if Task.isCancelled { return }
+      }
+      consume(count)
+      left -= count
     }
-    consume(bytes)
+  }
+
+  /// The next step of what's left: all of it without a limit, and otherwise no more than half of what the lowest one holds.
+  static func step(_ left: Int, lowest: Int?) -> Int {
+    guard let lowest else { return left }
+    return min(left, max(min(lowest / 2, largestStep), 1))
   }
 }
 

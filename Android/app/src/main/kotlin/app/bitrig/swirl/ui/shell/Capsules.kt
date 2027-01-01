@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.Springs
 import app.bitrig.swirl.feel.sinks
@@ -63,8 +65,11 @@ import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.media.ComposerModel
+import app.bitrig.swirl.ui.media.buttonDetail
+import app.bitrig.swirl.ui.media.buttonTitle
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.FillingArrow
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.theme.LocalStatusColors
 import app.bitrig.swirl.ui.theme.isHandAtEnd
 import app.bitrig.swirl.ui.theme.isMaterial
@@ -82,21 +87,26 @@ enum class Capsule { None, Overview, Actions, Download }
 
 /** While a link is being prepared, the speeds make way for its button, which would be far below all the choices otherwise. */
 fun Capsule.whileComposing(app: AppModel, composer: ComposerModel) =
-  if (this == Capsule.Actions || app.tab != Tab.media || app.pages.isNotEmpty() || composer.links.isEmpty()) this else if (composer.info != null) Capsule.Download else Capsule.None
+  if (this == Capsule.Actions || app.tab != Tab.media || app.pages.isNotEmpty() || !composer.isComposing) this
+  else if (composer.info != null || !composer.isMedia && composer.web.handler != null) Capsule.Download else Capsule.None
 
 @Composable
 private fun SelectionActions(app: AppModel, state: Transfers, modifier: Modifier) {
   val ids = app.selection
   val chosen = state.torrents.filter { it.id in ids }
+  // What the server that's shown would refuse isn't offered there.
+  val controls = shownRight(app) >= RemoteRight.control
   Row(modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     ActionIcon(R.drawable.ic_close, stringResource(R.string.cancel)) { app.endSelecting() }
     Text(
       pluralStringResource(R.plurals.selected_count, ids.size, ids.size), Modifier.weight(1f, fill = false).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1,
       autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.labelLarge.fontSize, 0.5.sp))
-    if (chosen.any { it.activity.isResting }) ActionIcon(R.drawable.ic_play, stringResource(R.string.resume)) { app.transfers.resume(ids) }
-    else ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { app.transfers.pause(ids) }
+    if (controls) {
+      if (chosen.any { it.activity.isResting }) ActionIcon(R.drawable.ic_play, stringResource(R.string.resume)) { app.transfers.resume(ids) }
+      else ActionIcon(R.drawable.ic_pause, stringResource(R.string.pause)) { app.transfers.pause(ids) }
+    }
     ActionIcon(R.drawable.ic_link, stringResource(R.string.copy_magnet)) { app.copyMagnets(ids) }
-    ActionIcon(R.drawable.ic_delete, stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
+    if (controls) ActionIcon(R.drawable.ic_delete, stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
     ActionIcon(R.drawable.ic_more, stringResource(R.string.more)) { app.sheet = SheetContent.Actions(ids) }
   }
 }
@@ -180,14 +190,17 @@ private fun ChosenActions(app: AppModel, state: Transfers) {
   val isResting = state.torrents.any { it.id in ids && it.activity.isResting }
   val isOn = ids.isNotEmpty()
   var hasMenu by remember { mutableStateOf(false) }
+  // What the server that's shown would refuse isn't offered there.
+  val controls = shownRight(app) >= RemoteRight.control
   Row(Modifier.fillMaxSize().padding(horizontal = 8.dp).alpha(if (isOn) 1f else 0.4f), verticalAlignment = Alignment.CenterVertically) {
     val each = Modifier.weight(1f)
-    if (isResting) BarButton(R.drawable.ic_play, stringResource(R.string.resume), each, isOn) { app.transfers.resume(ids) }
+    if (!controls) Unit
+    else if (isResting) BarButton(R.drawable.ic_play, stringResource(R.string.resume), each, isOn) { app.transfers.resume(ids) }
     else BarButton(R.drawable.ic_pause, stringResource(R.string.pause), each, isOn) { app.transfers.pause(ids) }
-    BarButton(R.drawable.ic_force_start, stringResource(R.string.force_start), each, isOn) { app.transfers.forceStart(ids) }
+    if (controls) BarButton(R.drawable.ic_force_start, stringResource(R.string.force_start), each, isOn) { app.transfers.forceStart(ids) }
     BarButton(R.drawable.ic_link, stringResource(R.string.copy_magnet), each, isOn) { app.copyMagnets(ids) }
     BarButton(R.drawable.ic_line_share, stringResource(R.string.share), each, isOn) { share(app, ids) }
-    BarButton(R.drawable.ic_line_trash, stringResource(R.string.remove), each, isOn, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
+    if (controls) BarButton(R.drawable.ic_line_trash, stringResource(R.string.remove), each, isOn, MaterialTheme.colorScheme.error) { app.requestRemoval(ids) }
     Box(each) {
       BarButton(R.drawable.ic_more, stringResource(R.string.more), Modifier.fillMaxWidth(), isOn, turn = 90f) { hasMenu = true }
       TransferMenu(app, ids, hasMenu) { hasMenu = false }
@@ -205,17 +218,20 @@ fun DownloadBar(composer: ComposerModel, backdrop: Backdrop, modifier: Modifier 
   val interaction = remember { MutableInteractionSource() }
   val color = MaterialTheme.colorScheme.onPrimary
   val density = LocalDensity.current
-  val size = info?.let(composer::size)?.let(Format::bytes)
+  // Files, a page's files and torrents have their own words (WebParts.kt).
+  val isFiles = !composer.isMedia
+  val size = if (isFiles) composer.web.buttonDetail(LocalResources.current) else info?.let(composer::size)?.let(Format::bytes)
+  val isEnabled = if (isFiles) composer.web.canAdd else !composer.isLooking
   Row(
-    modifier.fillMaxWidth().height(rowHeight).alpha(if (composer.isLooking) 0.6f else 1f).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
-      .clickable(interaction, null, !composer.isLooking, role = Role.Button, onClick = composer::download).padding(horizontal = 16.dp),
+    modifier.fillMaxWidth().height(rowHeight).alpha(if (isEnabled) 1f else 0.6f).sinks(interaction, 0.96f).lightsUpWhenTouched(glow).glass(backdrop, MaterialTheme.colorScheme.primary.copy(alpha = 0.94f), glow = glow)
+      .clickable(interaction, null, isEnabled, role = Role.Button, onClick = if (isFiles) composer::addFiles else composer::download).padding(horizontal = 16.dp),
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
   ) {
     // The bar has one height, so its words don't follow the largest text sizes.
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
       Icon(painterResource(if (isMaterial) R.drawable.ic_download else R.drawable.ic_arrow_down), null, Modifier.size(24.dp), color)
       Text(
-        stringResource(if (composer.ready.size == 1 && info?.entries.isNullOrEmpty()) R.string.download_file else R.string.download_all), Modifier.weight(1f, fill = false), color,
+        stringResource(if (isFiles) composer.web.buttonTitle() else if (composer.ready.size == 1 && info?.entries.isNullOrEmpty()) R.string.download_file else R.string.download_all), Modifier.weight(1f, fill = false), color,
         style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (size != null) Text(size, color = color.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
     }

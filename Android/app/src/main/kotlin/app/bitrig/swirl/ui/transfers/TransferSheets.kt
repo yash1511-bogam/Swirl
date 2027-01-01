@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.TransferPriority
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.feel.Haptic
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.store.EngineSettings
@@ -51,11 +52,14 @@ import app.bitrig.swirl.store.SortKey
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.Filter
+import app.bitrig.swirl.ui.categories.categoriesOf
+import app.bitrig.swirl.ui.categories.moveFiles
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.GroupScope
 import app.bitrig.swirl.ui.parts.InfoRow
 import app.bitrig.swirl.ui.parts.FillingArrow
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.Ring
 import app.bitrig.swirl.ui.parts.Row
 import app.bitrig.swirl.ui.parts.SegmentedControl
@@ -66,6 +70,8 @@ import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.icon
 import app.bitrig.swirl.ui.parts.status
 import app.bitrig.swirl.ui.parts.title
+import app.bitrig.swirl.ui.remote.sendToServer
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.shell.StorageRow
 import app.bitrig.swirl.ui.shell.rememberFolderPicker
 import app.bitrig.swirl.ui.theme.LocalStatusColors
@@ -90,10 +96,16 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
   val one = chosen.singleOrNull()
   val isInCloud = app.isInCloud(ids)
   val store = app.transfers
-  val pickFolder = rememberFolderPicker(app) { path ->
-    if (path != null) store.move(ids, path)
+  val pickFolder = rememberFolderPicker(app, server = true) { path ->
+    if (path != null) app.moveFiles(ids, path)
     close()
   }
+  val servers by app.swirl.remote.servers.collectAsStateWithLifecycle()
+  val shownServer by app.swirl.remote.chosen.collectAsStateWithLifecycle()
+  val resources = LocalResources.current
+  // A device that may only look at the server that's shown, or add to it, gets nothing there that it would refuse.
+  val may = shownRight(app)
+  val controls = may >= RemoteRight.control
   var renaming by remember { mutableStateOf<String?>(null) }
 
   fun run(work: () -> Unit) {
@@ -113,23 +125,36 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
         Text(one?.status(LocalResources.current) ?: stringResource(R.string.of_amount, Format.bytes(done), Format.bytes(size)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       }
     }
-    PriorityPicker(chosen.map { it.priority }.distinct().singleOrNull()?.let(TransferPriority::of)) { store.setPriority(ids, it) }
-    Group {
+    if (controls) PriorityPicker(chosen.map { it.priority }.distinct().singleOrNull()?.let(TransferPriority::of)) { store.setPriority(ids, it) }
+    if (controls) Group {
       if (chosen.any { it.activity.isResting }) act(R.drawable.ic_play, app.getString(R.string.resume)) { run { store.resume(ids) } }
       if (chosen.any { !it.activity.isResting }) act(R.drawable.ic_pause, app.getString(R.string.pause)) { run { store.pause(ids) } }
       act(R.drawable.ic_force_start, app.getString(R.string.force_start)) { run { store.forceStart(ids) } }
       act(R.drawable.ic_stop, app.getString(R.string.stop)) { run { store.stop(ids) } }
     }
-    Group {
+    if (controls) Group {
       row { SwitchRow(stringResource(R.string.sequential), chosen.all { it.isSequential }, icon = R.drawable.ic_queue) { store.setSequential(ids, it) } }
+      // Complete and kept here, as on the other devices.
+      if (chosen.none { !it.isComplete || it.destination != null }) row { SwitchRow(stringResource(R.string.super_seeding), chosen.all { it.superSeeds }, icon = R.drawable.ic_arrow_circle_up) { store.setSuperSeeding(ids, it) } }
       act(R.drawable.ic_label, app.getString(R.string.labels)) { app.sheet = SheetContent.Labels(ids) }
+      act(R.drawable.ic_folder, app.getString(R.string.move_to_category)) { app.sheet = SheetContent.Category(ids) }
+      act(R.drawable.ic_edit, app.getString(R.string.edit_transfers_dots)) { app.sheet = SheetContent.EditTransfers(ids) }
       act(R.drawable.ic_double_up, app.getString(R.string.move_to_top)) { run { store.moveInQueue(ids, 0) } }
       act(R.drawable.ic_double_down, app.getString(R.string.move_to_bottom)) { run { store.moveInQueue(ids, Int.MAX_VALUE) } }
       if (one != null) act(R.drawable.ic_rename, app.getString(R.string.rename_dots)) { renaming = one.name }
     }
-    Group {
+    if (controls) Group {
       if (!isInCloud) act(R.drawable.ic_verify, app.getString(R.string.verify_data)) { run { store.recheck(ids) } }
+      else act(R.drawable.ic_cloud, app.getString(R.string.check_cloud_files)) { run { store.recheck(ids) } }
+      if (chosen.any { it.check?.isPaused == false }) act(R.drawable.ic_pause, app.getString(R.string.pause_check)) { run { store.pauseCheck(ids) } }
+      if (chosen.any { it.check?.isPaused == true }) act(R.drawable.ic_play, app.getString(R.string.resume_check)) { run { store.resumeCheck(ids) } }
       act(R.drawable.ic_tracker, app.getString(R.string.ask_trackers)) { run { store.reannounce(ids) } }
+      // Only while this device is shown, to the servers that may add.
+      if (shownServer == null) servers.filter { it.rights >= RemoteRight.add }.forEach { server ->
+        act(R.drawable.ic_connection, resources.getString(R.string.remote_send_to, server.name)) {
+          run { app.sendToServer(server.id, server.name, ids) }
+        }
+      }
       if (!isInCloud) act(R.drawable.ic_move, app.getString(R.string.move_files)) { pickFolder() }
     }
     Group {
@@ -141,9 +166,10 @@ fun ActionsSheet(app: AppModel, ids: Set<String>, close: () -> Unit) {
         act(if (isInCloud) R.drawable.ic_cloud else R.drawable.ic_folder, app.getString(if (isInCloud) R.string.show_in_cloud else R.string.show_in_files)) { run { app.reveal(one.id) } }
       }
     }
-    Group {
+    if (controls) Group {
       act(R.drawable.ic_delete, app.getString(R.string.remove_dots), true) { run { app.requestRemoval(ids) } }
-      act(R.drawable.ic_delete, app.getString(R.string.remove_and_delete_dots), true) { run { app.requestRemoval(ids, true) } }
+      // Its data only goes along for a device that manages.
+      if (may >= RemoteRight.manage) act(R.drawable.ic_delete, app.getString(R.string.remove_and_delete_dots), true) { run { app.requestRemoval(ids, true) } }
     }
   }
   renaming?.let { name ->
@@ -163,6 +189,7 @@ fun PriorityPicker(chosen: TransferPriority?, modifier: Modifier = Modifier, cho
     if (it != chosen) haptics.select()
     if (it != null) choose(it)
   }
+  val mayChange = LocalMayChange.current
   Row(modifier.fillMaxWidth(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
     all.forEachIndexed { index, priority ->
       ToggleButton(
@@ -170,7 +197,7 @@ fun PriorityPicker(chosen: TransferPriority?, modifier: Modifier = Modifier, cho
         {
           if (priority != chosen) haptics.select()
           choose(priority)
-        }, Modifier.weight(1f).semantics { role = Role.RadioButton },
+        }, Modifier.weight(1f).semantics { role = Role.RadioButton }, enabled = mayChange,
         shapes = when (index) {
           0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
           all.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -257,6 +284,7 @@ internal fun sortIcon(key: SortKey) = when (key) {
   SortKey.ratio -> R.drawable.ic_contrast
   SortKey.added -> R.drawable.ic_calendar
   SortKey.labels -> R.drawable.ic_label
+  SortKey.category -> R.drawable.ic_folder
 }
 
 /** Every filter, label and tracker with how many transfers it has. */
@@ -283,8 +311,12 @@ fun FiltersSheet(app: AppModel, close: () -> Unit) {
       }
     }
   }
+  val categories = categoriesOf(app)
   Sheet(stringResource(R.string.filters), close) {
     Group { Filter.Kind.entries.forEach { kind -> row { FilterRow(kind, kind.icon, stringResource(kind.title), state.torrents.count(kind::matches)) } } }
+    if (categories.isNotEmpty()) Group(title = stringResource(R.string.categories)) {
+      categories.forEach { category -> row { FilterRow(Filter.Category(category.id), R.drawable.ic_folder, category.name, state.torrents.count { it.category == category.id }) } }
+    }
     if (state.labels.isNotEmpty()) Group(title = stringResource(R.string.labels)) {
       state.labels.forEach { label ->
         row {

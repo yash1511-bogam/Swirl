@@ -72,6 +72,21 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// What a category did once a transfer was finished.
+  func afterwards(_ title: String, body: String, subject: Subject) {
+    Task { await post(title: title, body: body, subject: subject, category: Self.finished, sound: false, picture: nil) }
+  }
+
+  /// Everything on its way to the cloud arrived.
+  func uploaded(_ count: Int, name: String, sound: Bool) {
+    Task { await post(title: UploadNotice.title(count: count), body: UploadNotice.body(count: count, name: name), subject: .open, category: "", sound: sound, picture: nil) }
+  }
+
+  /// The same for a paired server's uploads, in words that name the server (`ServerNotice`).
+  func uploaded(title: String, body: String, sound: Bool) {
+    Task { await post(title: title, body: body, subject: .open, category: "", sound: sound, picture: nil) }
+  }
+
   func failed(_ name: String, reason: String, subject: Subject) {
     Task { await post(title: String(localized: "“\(name)” Stopped"), body: reason, subject: subject, category: Self.failed, sound: false, picture: nil) }
   }

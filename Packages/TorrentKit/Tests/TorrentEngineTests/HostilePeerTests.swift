@@ -12,26 +12,38 @@ struct HostilePeerTests {
   /// A peer that's played by the test.
   private func connect(to session: TorrentSession, _ hash: Data) async throws -> (TCPChannel, Handshake) {
     let channel = TCPChannel(to: PeerAddress(host: "127.0.0.1", port: await session.listeningPort))
-    try await channel.open()
-    try await channel.send(Handshake.ours(infoHash: hash, peerID: Data.random(count: 20), supportsV2: true).encoded())
-    let theirs = try Handshake.decode(try await channel.receive(exactly: 68))
-    return (channel, theirs)
+    do {
+      try await channel.open()
+      try await channel.send(Handshake.ours(infoHash: hash, peerID: Data.random(count: 20), supportsV2: true).encoded())
+      let theirs = try Handshake.decode(try await channel.receive(exactly: 68))
+      return (channel, theirs)
+    } catch {
+      channel.close()
+      throw error
+    }
   }
 
   private func seed(_ options: TorrentCreator.Options = .init()) async throws -> (TorrentSession, TorrentID, Metainfo) {
     let torrent = try TorrentCreator().create(from: try workspace.makeContent(), options: options)
     let session = workspace.session("seed", directory: workspace.seedDirectory, encryption: .disabled)
     await session.start()
-    let id = try await session.add(torrentFile: torrent)
-    try await LoopbackTransferTests.waitForCompletion(session, id: id)
-    return (session, id, try Metainfo(data: torrent))
+    do {
+      let id = try await session.add(torrentFile: torrent)
+      try await LoopbackTransferTests.waitForCompletion(session, id: id)
+      return (session, id, try Metainfo(data: torrent))
+    } catch {
+      await session.shutdown()
+      throw error
+    }
   }
 
   /// One such message used to end the app.
   @Test(arguments: [Int.max, Int.max / 16384 + 1, 1 << 50, 100_000, -1, Int.min]) func survivesRequestsForMetadata(piece: Int) async throws {
     defer { workspace.cleanup() }
     let (session, id, metainfo) = try await seed()
+    defer { Task { await session.shutdown() } }
     let (channel, _) = try await connect(to: session, metainfo.info.infoHashes.wire)
+    defer { channel.close() }
     try await channel.send(PeerMessage.extended(id: 0, payload: Data("d1:md11:ut_metadatai3eee".utf8)).encoded())
     try await channel.send(PeerMessage.extended(id: 2, payload: Data("d8:msg_typei0e5:piecei\(piece)ee".utf8)).encoded())
     try await channel.send(PeerMessage.extended(id: 1, payload: Data("d8:msg_typei0e5:piecei\(piece)ee".utf8)).encoded())
@@ -45,6 +57,10 @@ struct HostilePeerTests {
   @Test func waitsForPeersToTakeWhatTheyAskFor() async throws {
     let (near, far) = try await Self.pair()
     let outbox = PeerOutbox(transport: PeerTransport(channel: near))
+    defer {
+      outbox.close()
+      far.close()
+    }
     let block = PeerMessage.piece(index: 0, begin: 0, block: Data(count: 16384))
     let feeding = Task {
       var count = 0
@@ -65,7 +81,8 @@ struct HostilePeerTests {
     far.close()
   }
 
-  private static func pair() async throws -> (TCPChannel, TCPChannel) {
+  /// Two ends of a connection over the loopback interface. MemoryTests use it too.
+  static func pair() async throws -> (TCPChannel, TCPChannel) {
     let listener = try NWListener(using: .tcp)
     let (accepted, connections) = AsyncStream<TCPChannel>.makeStream()
     let (ready, state) = AsyncStream<Void>.makeStream()
@@ -77,7 +94,13 @@ struct HostilePeerTests {
     let far = TCPChannel(to: PeerAddress(host: "127.0.0.1", port: try #require(listener.port?.rawValue)))
     try await far.open()
     for await near in accepted {
-      try await near.open()
+      do {
+        try await near.open()
+      } catch {
+        near.close()
+        far.close()
+        throw error
+      }
       return (near, far)
     }
     throw CancellationError()
@@ -102,7 +125,9 @@ struct HostilePeerTests {
     options.format = .v2
     options.pieceLength = 16 * 1024
     let (seeder, id, metainfo) = try await seed(options)
+    defer { Task { await seeder.shutdown() } }
     let leecher = workspace.session("leech", directory: workspace.leechDirectory, encryption: .disabled)
+    defer { Task { await leecher.shutdown() } }
     await leecher.start()
     #expect(try await leecher.add(magnet: MagnetLink.magnetURI(for: metainfo.info, trackers: [])) == id)
     await leecher.addPeer(id, address: PeerAddress(host: "127.0.0.1", port: await seeder.listeningPort))
@@ -112,6 +137,7 @@ struct HostilePeerTests {
     // They're kept, so it can be checked and shared after opening the app again.
     await leecher.shutdown()
     let again = workspace.session("leech", directory: workspace.leechDirectory, encryption: .disabled)
+    defer { Task { await again.shutdown() } }
     await again.start()
     await again.recheck([id])
     try await LoopbackTransferTests.waitForCompletion(again, id: id)
@@ -164,10 +190,12 @@ struct HostilePeerTests {
   @Test func keepsStrangersFromThePlayer() async throws {
     defer { workspace.cleanup() }
     let (session, id, _) = try await seed()
+    defer { Task { await session.shutdown() } }
     let index = try #require(await session.details(for: id)?.files.first { $0.length > 1000 }?.index)
     let url = try #require(await session.streamURL(for: id, file: index))
     func status(_ url: URL, method: String = "GET", host: String? = nil) async throws -> Int? {
       let channel = TCPChannel(to: PeerAddress(host: "127.0.0.1", port: UInt16(url.port!)))
+      defer { channel.close() }
       try await channel.open()
       try await channel.send(Data("\(method) \(url.path(percentEncoded: true)) HTTP/1.1\r\nHost: \(host ?? "127.0.0.1:\(url.port!)")\r\nRange: bytes=0-9\r\n\r\n".utf8))
       let answer = String(decoding: try await channel.receive(exactly: 12), as: UTF8.self)

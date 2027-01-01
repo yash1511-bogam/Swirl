@@ -24,7 +24,7 @@ final class SFTPDrive: CloudDrive {
   static let start: @Sendable (CloudAccount) async throws -> any SFTPTransport = SecureShell.start
   #endif
 
-  private let connection: Connection
+  let connection: Connection
 
   init(_ account: CloudAccount, start: @escaping @Sendable (CloudAccount) async throws -> any SFTPTransport = SFTPDrive.start) {
     connection = Connection(account, start)
@@ -34,17 +34,21 @@ final class SFTPDrive: CloudDrive {
   var hostKey: String? { get async { await connection.hostKey } }
 
   /// Connects when needed, and again if the connection was lost since.
-  private actor Connection {
+  actor Connection {
     private let account: CloudAccount
     private var client: SFTPClient?
     private var opening: Task<SFTPClient, any Error>?
-    private(set) var hostKey: String?
+    /// The server's keys as the last connection knew them.
+    private var savedKey: String?
     private let start: @Sendable (CloudAccount) async throws -> any SFTPTransport
+
+    /// The server's keys, with those it proved since it was connected (hostkeys-00@openssh.com).
+    var hostKey: String? { client?.hostKey ?? savedKey }
 
     init(_ account: CloudAccount, _ start: @escaping @Sendable (CloudAccount) async throws -> any SFTPTransport) {
       self.account = account
       self.start = start
-      hostKey = account.hostKey
+      savedKey = account.hostKey
     }
 
     func ready() async throws -> SFTPClient {
@@ -52,16 +56,18 @@ final class SFTPDrive: CloudDrive {
       if let opening { return try await opening.value }
       var account = account
       account.hostKey = hostKey
+      savedKey = account.hostKey
       let task = Task { [account, start] in try await SFTPClient.connect(try await start(account)) }
       opening = task
       defer { opening = nil }
       let client = try await task.value
       self.client = client
-      hostKey = client.hostKey ?? hostKey
+      savedKey = client.hostKey ?? savedKey
       return client
     }
 
     func close() {
+      savedKey = hostKey
       client?.close()
       client = nil
     }
@@ -87,44 +93,79 @@ final class SFTPDrive: CloudDrive {
     to path: String, size: Int64?, resuming checkpoint: CloudCheckpoint?, progress: @escaping @Sendable (Int64) -> Void
   ) async throws -> any CloudWriter {
     let client = try await connection.ready()
+    let name = CloudPath.name(path), unfinished = CloudPath.unfinished(path)
     if checkpoint == nil {
       try await client.createFolder(CloudPath.parent(path))
       // Links aren't in listings, so whoever chose the name can't know about one. It's better to say so before sending anything.
-      if try await client.exists(path) { throw CloudError.alreadyExists(CloudPath.name(path)) }
+      if try await client.exists(path) { throw CloudError.alreadyExists(name) }
     }
-    let handle = try await client.open(CloudPath.unfinished(path), keepingContent: checkpoint != nil)
+    // Counted before anything is made on the server, which would stay there if there were no room.
+    let memory = try await WriterMemory.open(need: SFTPWriter.need)
+    let handle: Data
+    do {
+      // A new file is only made if nothing has its name, not even another upload that's on its way.
+      handle = try await client.open(unfinished, isNew: checkpoint == nil)
+    } catch let error where checkpoint == nil {
+      memory.close()
+      if (try? await client.exists(unfinished)) == true { throw CloudError.alreadyExists(name) }
+      throw error
+    }
     // The end of what arrived before a connection broke may have gaps, so a little is sent again.
     let start = checkpoint == nil ? 0 : max(try await client.size(of: handle) - 4 * 1_048_576, 0)
-    return SFTPWriter(client, path: path, handle: handle, start: start, progress: progress)
+    // Only a file sent from its first byte can be compared as a whole.
+    let compared = start == 0 ? client.checksums.first : nil
+    return SFTPWriter(client, path: path, handle: handle, start: start, memory: memory, compared: compared, progress: progress)
   }
 
   func close() async { await connection.close() }
 }
 
-/// Sends a file in small blocks, many on their way at once so distance doesn't slow it down.
+/// Sends a file in small blocks, many on their way at once so distance doesn't slow it down. It works out SHA-256 while
+/// sending, and the checksum the server offers if that's another one, and compares them before the file gets its name.
 private actor SFTPWriter: CloudWriter {
   let start: Int64
+  nonisolated let memoryNeed = SFTPWriter.need
   private let client: SFTPClient
-  private let path: String
+  private var path: String
+  private let unfinished: String
   private let handle: Data
   private let progress: @Sendable (Int64) -> Void
+  private let memory: WriterMemory
+  /// What the blocks on their way, and their messages waiting to be sent, take at most.
+  private var room: Counted?
   private var offset: Int64
   private var arrived: Int64
   private var running: [(size: Int64, task: Task<Void, any Error>)] = []
+  private var sums: Checksums
+  /// The server's own checksum that's compared at the end.
+  private let compared: Checksum?
+  private var isOver = false
+  private(set) var receipt: CloudReceipt?
   private static let block = 32_768
   private static let atOnce = 128
+  static let need = block * atOnce * 2
 
-  init(_ client: SFTPClient, path: String, handle: Data, start: Int64, progress: @escaping @Sendable (Int64) -> Void) {
+  init(
+    _ client: SFTPClient, path: String, handle: Data, start: Int64, memory: WriterMemory, compared: Checksum?,
+    progress: @escaping @Sendable (Int64) -> Void
+  ) {
     self.client = client
     self.path = path
+    unfinished = CloudPath.unfinished(path)
     self.handle = handle
     self.start = start
+    self.memory = memory
+    self.compared = compared
     self.progress = progress
     offset = start
     arrived = start
+    sums = Checksums(start == 0 ? Set([Checksum.sha256] + (compared.map { [$0] } ?? [])) : [])
   }
 
   func write(_ data: Data) async throws {
+    guard !isOver else { throw CancellationError() }
+    if room == nil { room = try await memory.take(Self.need, waiting: true) }
+    sums.update(data)
     var rest = data[...]
     while !rest.isEmpty {
       let block = Data(rest.prefix(Self.block))
@@ -145,17 +186,71 @@ private actor SFTPWriter: CloudWriter {
   }
 
   func finish() async throws {
-    while !running.isEmpty { try await collect() }
-    try await client.setSize(offset, of: handle)
-    try await client.closeHandle(handle)
-    try await client.rename(CloudPath.unfinished(path), to: path)
+    guard !isOver else { throw CancellationError() }
+    do {
+      while !running.isEmpty { try await collect() }
+      try await client.setSize(offset, of: handle)
+      try await client.closeHandle(handle)
+      var receipt = try await check()
+      receipt.path = try await publish()
+      self.receipt = receipt
+      isOver = true
+    } catch {
+      room = nil
+      memory.close()
+      throw error
+    }
+    room = nil
+    memory.close()
+  }
+
+  /// Compares the size, and the server's checksum where it offers one, before the file gets its name.
+  private func check() async throws -> CloudReceipt {
+    let name = CloudPath.name(path), ours = sums.finalize()
+    var verification = CloudVerification.notChecked
+    if let size = try await client.size(of: unfinished) {
+      guard size == offset else {
+        try? await client.removeFile(unfinished)
+        throw CloudError.damaged(name)
+      }
+      verification = .sizeMatches
+    }
+    if let compared, let value = ours[compared], let stated = try? await client.checksum(of: unfinished, compared) {
+      guard stated == value else {
+        try? await client.removeFile(unfinished)
+        throw CloudError.damaged(name)
+      }
+      verification = .checked
+    }
+    return CloudReceipt(path: path, size: offset, verification: verification, sha256: ours[.sha256])
+  }
+
+  /// Gives the file its name, never one that something else has. If that's taken by now, it gets another free one.
+  private func publish() async throws -> String {
+    var target = path, tried: [String] = []
+    for _ in 0..<5 {
+      do {
+        try await client.rename(unfinished, to: target)
+        return target
+      } catch CloudError.alreadyExists {
+        tried.append(CloudPath.name(target))
+        let parent = CloudPath.parent(target), there = (try? await client.list(parent)) ?? []
+        target = CloudPath.join(parent, CloudPath.available(CloudPath.name(path), among: CloudPath.taken(there) + tried))
+      }
+    }
+    throw CloudError.alreadyExists(CloudPath.name(target))
   }
 
   func cancel() async {
+    // A file that has its name stays.
+    guard receipt == nil else { return }
+    isOver = true
     for item in running { item.task.cancel() }
     running = []
     try? await client.closeHandle(handle)
-    try? await client.removeFile(CloudPath.unfinished(path))
+    try? await client.removeFile(unfinished)
+    room = nil
+    memory.close()
   }
 
   func checkpoint() async -> CloudCheckpoint? { CloudCheckpoint(offset: arrived) }
@@ -170,8 +265,10 @@ final class SFTPClient: Sendable {
     /// Where the server puts people when they sign in. Everything is relative to it.
     var home = ""
     var hostKey: String?
+    /// What the server offers beyond version 3, by name, as it said when the connection began.
+    var extensions: [String: String] = [:]
   }
-  private struct Reply: Sendable {
+  struct Reply: Sendable {
     var kind: UInt8
     var body: Data
   }
@@ -181,7 +278,20 @@ final class SFTPClient: Sendable {
   private let writing = DispatchQueue(label: "Swirl.sftp.write", qos: .utility)
 
   var isClosed: Bool { state.withLock { $0.failure != nil } }
-  var hostKey: String? { state.withLock { $0.hostKey } }
+  var hostKey: String? { session.hostKey() ?? state.withLock { $0.hostKey } }
+  /// What the server offers beyond version 3, such as "statvfs@openssh.com" (SFTPDrive+Manage.swift).
+  var offers: [String: String] { state.withLock { $0.extensions } }
+
+  /// The checksums the server works out of its own files ("check-file"), those Swirl knows, the best first. Most servers
+  /// have none, OpenSSH's included.
+  var checksums: [Checksum] {
+    let extensions = state.withLock { $0.extensions }
+    guard let offer = ["check-file", "check-file-name", "check-file-handle"].lazy.compactMap({ extensions[$0] }).first else { return [] }
+    let named = Set(offer.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+    let known: [Checksum] = [.sha256, .sha1, .md5, .crc32]
+    // Servers that don't say which ones offer the usual ones.
+    return named.isEmpty ? known : known.filter { $0.sftpName.map(named.contains) ?? false }
+  }
 
   private init(_ session: any SFTPTransport) { self.session = session }
 
@@ -190,17 +300,30 @@ final class SFTPClient: Sendable {
     do {
       let greeting = try await client.hello()
       guard greeting.kind == 2 else { throw CloudError.noFileAccess }
+      let extensions = Self.extensions(in: greeting.body)
       let home = try await client.realPath(".")
       let key = client.session.hostKey()
       client.state.withLock {
         $0.home = home
         $0.hostKey = key
+        $0.extensions = extensions
       }
       return client
     } catch {
       client.close()
       throw error
     }
+  }
+
+  /// The pairs of names and data after the version in the server's greeting. What doesn't make sense is left out.
+  static func extensions(in greeting: Data) -> [String: String] {
+    var reader = SFTPReader(greeting), result: [String: String] = [:]
+    guard (try? reader.integer()) != nil else { return [:] }
+    while !reader.isAtEnd, result.count < 64 {
+      guard let name = try? reader.string(), let data = try? reader.string(), name.count <= 256, data.count <= 4096 else { break }
+      result[String(decoding: name, as: UTF8.self)] = String(decoding: data, as: UTF8.self)
+    }
+    return result
   }
 
   func close() { fail(CloudError.offline) }
@@ -217,7 +340,7 @@ final class SFTPClient: Sendable {
 
   // MARK: Files
 
-  private func full(_ path: String) -> String {
+  func full(_ path: String) -> String {
     let home = state.withLock { $0.home }
     return path.isEmpty ? home : home == "/" ? "/" + path : home + "/" + path
   }
@@ -225,8 +348,11 @@ final class SFTPClient: Sendable {
   func list(_ folder: String) async throws -> [CloudItem] {
     let name = CloudPath.name(folder)
     let handle = try handle(try await send(11) { $0.append(string: self.full(folder)) }, name)
-    var items: [CloudItem] = []
+    var items: [CloudItem] = [], rounds = 0
     while true {
+      // Answers that are all empty, or all names that are skipped, would go on for ever too.
+      rounds += 1
+      guard rounds <= 100_000 else { throw CloudError.busy }
       let reply = try await send(12) { $0.append(string: handle) }
       guard reply.kind == 104 else {
         try check(reply, name, allowsEnd: true)
@@ -245,6 +371,8 @@ final class SFTPClient: Sendable {
           CloudItem(
             path: CloudPath.join(folder, name), isFolder: kind == 0o040000, size: kind == 0o040000 ? nil : attributes.size,
             modified: attributes.modified))
+        // A server that never ends its listing would fill the memory.
+        guard items.count <= 2_000_000 else { throw CloudError.busy }
       }
     }
     try await closeHandle(handle)
@@ -276,11 +404,15 @@ final class SFTPClient: Sendable {
   func rename(_ path: String, to new: String) async throws {
     // Some servers refuse to replace a file, but without a clear reason, and others just do it. So it's checked first.
     if try await exists(new) { throw CloudError.alreadyExists(CloudPath.name(new)) }
-    try check(
-      try await send(18) {
-        $0.append(string: self.full(path))
-        $0.append(string: self.full(new))
-      }, CloudPath.name(new))
+    let reply = try await send(18) {
+      $0.append(string: self.full(path))
+      $0.append(string: self.full(new))
+    }
+    do { try check(reply, CloudPath.name(new)) } catch {
+      // Something got the name in the moment between, and the server wouldn't replace it.
+      if (try? await exists(new)) == true { throw CloudError.alreadyExists(CloudPath.name(new)) }
+      throw error
+    }
   }
 
   /// Whether anything has this name: a file, a folder, or a link, wherever that leads.
@@ -292,11 +424,53 @@ final class SFTPClient: Sendable {
     throw CloudError.busy
   }
 
-  func open(_ path: String, keepingContent: Bool) async throws -> Data {
+  /// How large a file is, or nil if the server doesn't say.
+  func size(of path: String) async throws -> Int64? {
+    let reply = try await send(17) { $0.append(string: self.full(path)) }
+    guard reply.kind == 105 else {
+      try check(reply, CloudPath.name(path))
+      return nil
+    }
+    var reader = SFTPReader(reply.body)
+    return try reader.attributes().size
+  }
+
+  /// The server's own checksum of a whole file, with "check-file". Nil if it doesn't work it out.
+  func checksum(of path: String, _ kind: Checksum) async throws -> Data? {
+    guard let name = kind.sftpName, checksums.contains(kind) else { return nil }
+    let reply = try await send(200) {
+      $0.append(string: "check-file-name")
+      $0.append(string: self.full(path))
+      $0.append(string: name)
+      $0.append(long: 0)
+      $0.append(long: 0)
+      $0.append(integer: 0)
+    }
+    // A status instead says that it can't, which doesn't stop anything.
+    guard reply.kind == 201 else { return nil }
+    return Self.checkFileReply(reply.body, kind)
+  }
+
+  /// What "check-file" answers: the name of the checksum it used, then the checksum itself. Some servers put the name of
+  /// the extension first. Nil for anything that isn't exactly one checksum of this kind.
+  static func checkFileReply(_ body: Data, _ kind: Checksum) -> Data? {
+    var reader = SFTPReader(body)
+    guard var name = try? reader.string() else { return nil }
+    if name == Data("check-file".utf8) {
+      guard let next = try? reader.string() else { return nil }
+      name = next
+    }
+    guard String(decoding: name, as: UTF8.self).lowercased() == kind.sftpName else { return nil }
+    let value = reader.rest
+    return value.count == kind.size ? value : nil
+  }
+
+  /// - Parameter isNew: Only if nothing has the name yet. Otherwise it's continued where it ended.
+  func open(_ path: String, isNew: Bool) async throws -> Data {
     let name = CloudPath.name(path)
     let reply = try await send(3) {
       $0.append(string: self.full(path))
-      $0.append(integer: keepingContent ? 0x0A : 0x1A)  // Write and create, and empty it first unless it's continued.
+      $0.append(integer: isNew ? 0x2A : 0x0A)  // Write and create, and fail if it's there unless it's continued.
       $0.append(integer: 0)
     }
     return try handle(reply, name)
@@ -338,21 +512,28 @@ final class SFTPClient: Sendable {
         $0.append(integer: 0)
       }, name)
     let starts = stride(from: range.lowerBound, to: range.upperBound, by: 32_768)
-    let result = try await withThrowingTaskGroup(of: (Int64, Data).self) { group in
-      for start in starts {
-        group.addTask { (start, try await self.readBlock(handle, start..<min(start + 32_768, range.upperBound), name)) }
+    let result: Data
+    do {
+      result = try await withThrowingTaskGroup(of: (Int64, Data).self) { group in
+        for start in starts {
+          group.addTask { (start, try await self.readBlock(handle, start..<min(start + 32_768, range.upperBound), name)) }
+        }
+        var output = Data(count: range.count)
+        var end = 0
+        for try await (start, data) in group {
+          let position = Int(start - range.lowerBound)
+          output.replaceSubrange(position..<position + data.count, with: data)
+          end = max(end, position + data.count)
+        }
+        return Data(output.prefix(end))
       }
-      var output = Data(count: range.count)
-      var end = 0
-      for try await (start, data) in group {
-        let position = Int(start - range.lowerBound)
-        output.replaceSubrange(position..<position + data.count, with: data)
-        end = max(end, position + data.count)
-      }
-      return output.prefix(end)
+    } catch {
+      // The server only has so many handles for one connection.
+      try? await closeHandle(handle)
+      throw error
     }
     try await closeHandle(handle)
-    return Data(result)
+    return result
   }
 
   /// Servers may send less than was asked for, so the rest is asked for again.
@@ -372,6 +553,8 @@ final class SFTPClient: Sendable {
       var reader = SFTPReader(reply.body)
       let part = try reader.string()
       if part.isEmpty { break }
+      // More than was asked for would land outside the block it was read into.
+      guard part.count <= Int(range.upperBound - offset) else { throw CloudError.busy }
       data += part
     }
     return data
@@ -390,17 +573,22 @@ final class SFTPClient: Sendable {
 
   // MARK: Messages
 
-  private func handle(_ reply: Reply, _ name: String) throws -> Data {
+  func handle(_ reply: Reply, _ name: String) throws -> Data {
     guard reply.kind == 102 else {
       try check(reply, name)
       throw CloudError.busy
     }
     var reader = SFTPReader(reply.body)
-    return try reader.string()
+    let handle = try reader.string()
+    // Handles are short, as the draft says (256 bytes at most). A longer one is a server that isn't speaking SFTP.
+    guard !handle.isEmpty, handle.count <= 256 else { throw CloudError.busy }
+    return handle
   }
 
-  private func check(_ reply: Reply, _ name: String, allowsEnd: Bool = false, isWriting: Bool = false) throws {
-    guard reply.kind == 101 else { return }
+  /// Throws what a status says. Anything else isn't an answer to a request that wants a status, so it doesn't count as one
+  /// that went well.
+  func check(_ reply: Reply, _ name: String, allowsEnd: Bool = false, isWriting: Bool = false) throws {
+    guard reply.kind == 101 else { throw CloudError.busy }
     var reader = SFTPReader(reply.body)
     let code = try reader.integer()
     let message = (try? reader.string()).map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -420,16 +608,28 @@ final class SFTPClient: Sendable {
   /// The first message, which has no number.
   private func hello() async throws -> Reply {
     startReading()
+    // A server that takes the subsystem and then says nothing would hold the connection for ever.
+    let watchdog = Task { [self] in
+      guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+      fail(CloudError.timedOut)
+    }
+    defer { watchdog.cancel() }
     return try await withCheckedThrowingContinuation { continuation in
       register(0, continuation)
       transmit(Data([1, 0, 0, 0, 3]))
     }
   }
 
-  private func send(_ kind: UInt8, _ fill: (inout Data) -> Void) async throws -> Reply {
+  func send(_ kind: UInt8, _ fill: (inout Data) -> Void) async throws -> Reply {
     var fields = Data()
     fill(&fields)
     let body = fields
+    // A server that keeps its connection alive but never answers would hold this request for ever.
+    let watchdog = Task { [self] in
+      guard (try? await Task.sleep(for: .seconds(900))) != nil else { return }
+      fail(CloudError.timedOut)
+    }
+    defer { watchdog.cancel() }
     return try await withCheckedThrowingContinuation { continuation in
       let id = state.withLock { state in
         defer { state.next &+= state.next == .max ? 2 : 1 }
@@ -484,14 +684,23 @@ final class SFTPClient: Sendable {
   }
 }
 
-private struct SFTPReader {
-  private var data: Data
-  init(_ data: Data) { self.data = data }
+struct SFTPReader {
+  private let data: Data
+  /// A place in the message, so that reading doesn't copy what's left each time: a long listing is one message.
+  private var offset: Int
+  init(_ data: Data) {
+    self.data = data
+    offset = data.startIndex
+  }
+
+  var isAtEnd: Bool { offset >= data.endIndex }
+  /// Everything that's left.
+  var rest: Data { Data(data[offset...]) }
 
   mutating func take(_ count: Int) throws -> Data {
-    guard count >= 0, data.count >= count else { throw CloudError.busy }
-    defer { data = Data(data.dropFirst(count)) }
-    return Data(data.prefix(count))
+    guard count >= 0, data.endIndex - offset >= count else { throw CloudError.busy }
+    defer { offset += count }
+    return Data(data[offset..<offset + count])
   }
   mutating func integer() throws -> UInt32 { try take(4).reduce(0) { $0 << 8 | UInt32($1) } }
   mutating func long() throws -> UInt64 { try take(8).reduce(0) { $0 << 8 | UInt64($1) } }

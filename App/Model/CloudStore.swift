@@ -23,13 +23,31 @@ final class CloudStore {
   @ObservationIgnored let playback = CloudPlayback()
   @ObservationIgnored private let vault: SecretFile<[CloudAccount]>
   @ObservationIgnored private let drives = CloudDrives()
+  @ObservationIgnored private let saves = Saves()
   @ObservationIgnored private var loading: Task<Void, Never>?
   private static let logger = Logger(subsystem: "Swirl", category: "Cloud")
 
-  init(url: URL) { vault = SecretFile(url: url) }
+  /// Uploads that were begun at the services and never finished, whose parts are kept there.
+  @ObservationIgnored let unfinished: UnfinishedUploadList
+  /// The limit for uploads to the cloud, which everything this device sends there takes its bytes from besides the transfers,
+  /// whose engine applies it itself (CloudUploadLimit.swift). Nil until the engine starts, and in a server's copy.
+  @ObservationIgnored var uploadLimit: (any CloudBandwidth)?
+  /// The paired server whose connections this copy shows, or nil for this device's own (ServerMirror.swift).
+  @ObservationIgnored weak var server: ServerMirror?
+
+  /// - Parameter isServers: A copy that shows a paired server's connections (ServerMirror.swift). It keeps no notes of
+  ///   unfinished uploads and learns no keys of servers, which stay this device's own store's.
+  init(url: URL, isServers: Bool = false) {
+    vault = SecretFile(url: url)
+    unfinished = UnfinishedUploadList(notes: isServers ? nil : url.deletingLastPathComponent().appending(path: "Unfinished Uploads.vault"))
+    unfinished.drive = { [drives] in drives[$0] }
+    if !isServers { LearnedServerKeys.shared.onChange { [weak self] in _ = Task { @MainActor [weak self] in await self?.keepLearnedKeys() } } }
+  }
 
   /// Unlocks the saved connections. Transfers that use them wait for this.
   func load() async {
+    // A server's copy has its connections from the server, and no saved ones here.
+    if server != nil { return }
     if let loading { return await loading.value }
     let task = Task {
       let result = await Task.detached { [vault] in Result { try vault.load() ?? [] } }.value
@@ -39,7 +57,7 @@ final class CloudStore {
         drives.replace(with: saved)
       case .failure(let error):
         vaultProblem = error as? CloudError ?? .vaultDamaged
-        Self.logger.error("Couldn't open the saved connections: \(String(describing: error), privacy: .public)")
+        Self.logger.error("Couldn't open the saved connections: \(error.kindForLog, privacy: .public) \(String(describing: error), privacy: .private)")
       }
     }
     loading = task
@@ -47,24 +65,37 @@ final class CloudStore {
   }
 
   func account(_ id: UUID?) -> CloudAccount? { accounts.first { $0.id == id } }
-  func drive(_ id: UUID) -> (any CloudDrive)? { drives[id] }
+  /// The connections that files can go to and be browsed: not those of services Swirl no longer works with.
+  var places: [CloudAccount] { accounts.filter { $0.retired == nil } }
+  func drive(_ id: UUID) -> (any CloudDrive)? {
+    if let server { return server.drive(id) }
+    return drives[id]
+  }
+
+  /// What the paired server has, in the copy that shows it (ServerMirror.swift). This device's own store never gets it.
+  func show(server accounts: [CloudAccount]) { self.accounts = accounts }
 
   /// Checks a connection by really saving something there, then keeps it.
   /// - Parameter fingerprint: Of the server's key, if the person said that it's the right one.
   /// - Returns: Whether its keys can also delete files.
   func connect(_ account: CloudAccount, trusting fingerprint: String? = nil) async throws -> Bool {
+    // A paired server's copy: the server checks and keeps it, with the right to manage it (ServerMirror+Connections.swift).
+    if let server { return try await server.connect(account, trusting: fingerprint, shell: nil) }
     var account = account
-    // SFTP has no certificates. Before a password is sent, the person has to say that it's the right server.
-    if account.provider == .sftp, account.hostKey == nil {
-      let key = try await account.serverKey()
-      guard key.fingerprint == fingerprint else { throw CloudError.unknownServer(host: key.host, fingerprint: key.fingerprint) }
-      account.hostKey = key.line
+    // Before a password is sent, the person has to say that it's the right server: by its fingerprint, the one they typed, or
+    // again when its key changed (CloudStore+ServerKeys.swift). An authority they trust can vouch for it instead, and a server
+    // in between is said yes to on its own, first.
+    if account.provider == .sftp, account.hostKey == nil || account.ssh?.jumpHost.map({ $0.hostKey == nil }) == true || fingerprint != nil {
+      account = try await account.confirmingServers(fingerprint, saved: savedServerKeys(of: account))
     }
+    // A WebDAV server's own certificate, such as a NAS's, is only taken once the person said yes to its fingerprint.
+    if account.provider == .webdav, let fingerprint, !fingerprint.isEmpty { account.hostKey = fingerprint }
     let drive = try account.makeDrive()
     let canDelete: Bool
     do { canDelete = try await drive.validate() } catch {
       await drive.close()
-      throw error
+      // A Mac's ssh only says that the key changed. The form shows which key the server has now.
+      throw await account.explaining(error, saved: account.hostKey)
     }
     try Task.checkCancellation()
     if let key = await drive.sftpHostKey { account.hostKey = key }
@@ -78,14 +109,42 @@ final class CloudStore {
     return canDelete
   }
 
+  /// Removes a connection with what it saved. One of a service Swirl no longer works with goes the same way, without asking it
+  /// anything.
   func remove(_ id: UUID) async throws {
+    if let server { return try await server.removeConnection(id) }
     try await save(accounts.filter { $0.id != id })
     if let drive = drives.remove(id) { await drive.close() }
   }
 
-  private func save(_ all: [CloudAccount]) async throws {
-    try await Task.detached { [vault] in if all.isEmpty { try vault.delete() } else { try vault.save(all) } }.value
+  /// Keeps the connections a backup brought that aren't here yet, without trying them first, so that a restore also works
+  /// offline. One that's here already stays as it is, because its keys may be newer than the backup's.
+  /// - Returns: The ones that were added.
+  func restore(_ restored: [CloudAccount]) async throws -> [CloudAccount] {
+    await load()
+    var all = accounts, added: [CloudAccount] = []
+    for account in restored where !all.contains(where: { $0.id == account.id }) {
+      all.append(account)
+      added.append(account)
+    }
+    guard !added.isEmpty else { return [] }
+    if vaultProblem != nil { vault.setAside() }
+    try await save(all)
+    vaultProblem = nil
+    for account in added { if let drive = try? account.makeDrive() { drives.set(account.id, drive) } }
+    return added
+  }
+
+  func save(_ all: [CloudAccount]) async throws {
+    // Shown at once, so that a save that comes meanwhile starts from this one and not from what was before.
+    let before = accounts
     accounts = all
+    do {
+      try await saves.run { [vault] in if all.isEmpty { try vault.delete() } else { try vault.save(all) } }
+    } catch {
+      accounts = before
+      throw error
+    }
   }
 
   /// "Backblaze B2 › Films", for showing where something goes.
@@ -101,13 +160,21 @@ final class CloudStore {
   }
   #endif
 
+  /// Seals the keys of buffers that transfers to the cloud keep between launches with this device's own keys, like the
+  /// connections'.
+  nonisolated static var keySealing: KeySealing {
+    KeySealing(seal: { try SecretData.seal($0) }, open: { try SecretData.open($0) })
+  }
+
   /// Lets the torrent engine reach the connections.
   nonisolated var torrentDestinations: @Sendable (String) -> TorrentDestinationResult {
     { [drives] text in
       guard let location = CloudLocation(text: text), let drive = drives[location.account] else {
         return .unavailable(message: String(localized: "The cloud connection for this transfer was removed. Add it again, or remove the transfer and choose another place for it."))
       }
-      return .ready(CloudTorrentDestination(drive: drive, folder: location.path)) { ($0 as? CloudError)?.isTemporary == true }
+      // A service Swirl no longer works with: the transfer stops there, and says why.
+      if let problem = drive.retirement { return .unavailable(message: problem) }
+      return .ready(CloudTorrentDestination(drive: drive, folder: location.path, account: location.account)) { ($0 as? CloudError)?.isTemporary == true }
     }
   }
 }
@@ -125,10 +192,20 @@ final class CloudDrives: Sendable {
   }
 }
 
+/// Writes the connections' encrypted file one save after another, away from the main thread.
+private actor Saves {
+  func run(_ work: @Sendable () throws -> Void) throws { try work() }
+}
+
 /// Sends a torrent's files to a cloud folder.
 struct CloudTorrentDestination: TorrentDestination {
   let drive: any CloudDrive
   let folder: String
+  /// The connection, which reading from it counts for (CloudTorrentDestination+Reading.swift).
+  var account: UUID?
+
+  /// As many files side by side as the service takes.
+  var filesAtOnce: Int { drive.filesAtOnce }
 
   /// Kept between launches to continue a file. Some services put an address in it that lets anyone add to
   /// the upload, so it's encrypted.
@@ -147,15 +224,47 @@ struct CloudTorrentDestination: TorrentDestination {
     do { there = try await drive.list(parent) } catch CloudError.notFound { there = [] }
     // A file only gets its name once it's complete. It can be there before the app noted that.
     if bookmark != nil, let item = there.first(where: { $0.path == target && !$0.isFolder }), item.size == size { return Arrived(place: target, start: size) }
-    // A file that's already there is never replaced.
-    if bookmark?.checkpoint == nil { target = CloudPath.join(parent, CloudPath.available(CloudPath.name(target), among: there.map(\.name))) }
-    let writer = try await drive.write(to: target, size: size, resuming: bookmark?.checkpoint) { _ in }
-    return Sink(writer: writer, path: target, isContinued: bookmark?.checkpoint != nil)
+    let isContinued = bookmark?.checkpoint != nil
+    // A file that's already there is never replaced, and neither is one that's still on its way.
+    if !isContinued { target = CloudPath.join(parent, CloudPath.available(CloudPath.name(target), among: CloudPath.taken(there))) }
+    // What the writer keeps counts in the transfer's account, next to the pieces it's sent.
+    let account = TransferMemoryScope.current.map(BudgetMemory.account(for:))
+    for tries in 1...4 {
+      do {
+        let writer = try await CloudMemoryScope.$current.withValue(account) {
+          try await drive.write(to: target, size: size, resuming: bookmark?.checkpoint) { _ in }
+        }
+        return Sink(writer: writer, path: target, isContinued: isContinued)
+      } catch CloudError.alreadyExists where !isContinued && tries < 4 {
+        // Something took the name since the folder was looked at.
+        target = try await drive.freeName(like: target)
+      } catch CloudError.notFound where isContinued {
+        // The service threw away what it had of the file, which it does after a while. The file starts again.
+        throw UnfinishedFileIsGone(CloudError.notFound(CloudPath.name(target)))
+      }
+    }
+    throw CloudError.alreadyExists(CloudPath.name(target))
+  }
+
+  /// Expired sign-ins, full storage and missing rights wait for the person and are explained. A service that's down or
+  /// busy is tried again with growing breaks, for days.
+  func problem(with error: any Error) -> DestinationProblem? {
+    guard let error = error as? CloudError else { return nil }
+    switch error {
+    case .invalidCredentials: return .signIn
+    case .storageFull: return .full
+    case .accessDenied, .readOnly: return .rights
+    case .offline, .timedOut, .hostNotFound, .refused, .busy, .server: return .temporary
+    case .route(_, let waits): return waits ? .temporary : .permanent
+    default: return error.isTemporary ? .temporary : .permanent
+    }
   }
 
   private struct Arrived: TorrentFileSink {
     var place: String
     var start: Int64
+    /// It was found complete, as large as it should be, but nothing else could be compared.
+    var check: FileCheck { .sizeMatches }
     func write(_ data: Data) async throws {}
     func finish() async throws {}
     func cancel() async {}
@@ -189,20 +298,40 @@ struct CloudTorrentDestination: TorrentDestination {
     let writer: any CloudWriter
     let path: String
     let isContinued: Bool
-    var place: String { path }
+    /// What the writer said once the file was complete.
+    private let arrival = Locked<CloudReceipt?>(nil)
+
+    init(writer: any CloudWriter, path: String, isContinued: Bool) {
+      self.writer = writer
+      self.path = path
+      self.isContinued = isContinued
+    }
+
+    /// It can have got another free name at the end, if its own was taken by then.
+    var place: String { arrival.withLock { $0?.path } ?? path }
+    var check: FileCheck { arrival.withLock { $0?.verification.fileCheck } ?? .notChecked }
     var start: Int64 { get async { await writer.start } }
+    var memoryNeed: Int { writer.memoryNeed }
     func write(_ data: Data) async throws { try await checked { try await writer.write(data) } }
-    func finish() async throws { try await checked { try await writer.finish() } }
+    /// The pieces' memory goes to the writer, which gives it back once the service has the bytes.
+    func write(_ data: Data, counted hold: MemoryHold) async throws { try await checked { try await writer.write(data, counted: EngineHold(hold)) } }
+    func finish() async throws {
+      try await checked { try await writer.finish() }
+      let receipt = await writer.receipt
+      arrival.withLock { $0 = receipt }
+    }
     /// Services only keep unfinished files for a while.
     private func checked(_ work: () async throws -> Void) async throws {
       do { try await work() } catch let error as CloudError {
         if isContinued, case .notFound = error { throw UnfinishedFileIsGone(error) }
-        // Someone else took the name while this was on its way. It starts again with another name.
-        if case .alreadyExists = error {
+        switch error {
+        // Someone else took the name while this was on its way, or what arrived isn't what was sent and was removed again.
+        // It starts again, with another name if that's needed.
+        case .alreadyExists, .damaged:
           await writer.cancel()
           throw UnfinishedFileIsGone(error)
+        default: throw error
         }
-        throw error
       }
     }
     func cancel() async { await writer.cancel() }

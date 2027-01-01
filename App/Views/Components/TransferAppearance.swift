@@ -20,17 +20,33 @@ enum TransferStatusText {
   /// A one-line description including the most useful number for the state.
   static func describe(_ t: TorrentSnapshot) -> String {
     switch t.activity {
-    case .checking: String(localized: "Checking \(Format.percent(t.checkProgress ?? 0))")
-    case .downloading where t.notice != nil: String(localized: "Waiting: \(t.notice ?? "")")
+    // A regular check goes on while it seeds, also while it's paused or stopped. `.checking` always counts, so it has a line of its own.
+    case .checking,
+      .seeding where t.check != nil, .paused where t.check != nil, .stopped where t.check != nil, .queuedForSeeding where t.check != nil:
+      t.check.map { checking($0, t.activity) } ?? String(localized: "Checking \(Format.percent(t.checkProgress ?? 0))")
+    // Why it waits in the queue, for seeds too: its places, a time plan or a condition (WaitReason).
+    case .downloading where t.notice != nil, .queuedForDownload where t.notice != nil, .queuedForSeeding where t.notice != nil:
+      String(localized: "Waiting: \(t.notice ?? "")")
     case .downloading where t.destination != nil && t.progress >= 0.999: String(localized: "Finishing the upload")
     case .downloading where t.isStalled: String(localized: "Stalled")
     case .stopped where t.isComplete && t.destination != nil: String(localized: "Saved to the cloud")
     case .downloading:
       t.eta.map { String(localized: "\(Format.eta($0)) remaining") } ?? String(localized: "Downloading")
+    case .seeding where t.cloudSeeding?.isOn == true: CloudSeedingLine.seeding(t)
     case .seeding: String(localized: "Seeding to \(t.connectedPeers) peers")
     case .error: t.errorMessage ?? String(localized: "Error")
     default: title(t.activity)
     }
+  }
+
+  /// How far a check of local data got and how long the rest takes, or why it waits.
+  static func checking(_ check: CheckStatus, _ activity: TorrentActivity) -> String {
+    let percent = Format.percent(check.progress)
+    if check.isPaused { return String(localized: "Check paused at \(percent)") }
+    if check.isWaiting { return String(localized: "Waiting to check") }
+    if activity == .seeding { return String(localized: "Seeding, checking \(percent)") }
+    if let remaining = check.remaining { return String(localized: "Checking \(percent), \(Format.eta(remaining)) remaining") }
+    return String(localized: "Checking \(percent)")
   }
 
   static func symbol(_ activity: TorrentActivity) -> String {
@@ -63,18 +79,24 @@ struct ProgressCell: View {
 
   var body: some View {
     let value = torrent.activity == .checking ? (torrent.checkProgress ?? 0) : torrent.progress
-    HStack(spacing: 8) {
-      ProgressBar(value: value, tint: TransferStatusText.tint(torrent.activity))
-        .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: value)
-      Text(Format.percent(value, precise: true))
-        .font(.callout)
-        .monospacedDigit()
-        .foregroundStyle(.secondary)
-        .frame(minWidth: 42, alignment: .trailing)
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 8) {
+        ProgressBar(value: value, tint: TransferStatusText.tint(torrent.activity))
+          .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: value)
+        Text(Format.percent(value, precise: true))
+          .font(.callout)
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .frame(minWidth: 42, alignment: .trailing)
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Progress")
+      .accessibilityValue(Format.percent(value, precise: true))
+      // The upload half of a transfer to the cloud, under the download's.
+      if let sending = torrent.sending { SendingLine(sending: sending, isCompact: true).padding(.trailing, 50) }
+      // Why it shares less than it could from the cloud.
+      if let seeding = torrent.cloudSeeding, seeding.notice != nil { CloudSeedingLine(status: seeding).padding(.trailing, 50) }
     }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Progress")
-    .accessibilityValue(Format.percent(value, precise: true))
   }
 }
 

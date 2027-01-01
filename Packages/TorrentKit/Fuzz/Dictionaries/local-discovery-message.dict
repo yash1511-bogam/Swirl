@@ -1,0 +1,12 @@
+# Local Peer Discovery (BEP 14): its announcement's lines.
+"BT-SEARCH * HTTP/1.1\x0d\x0a"
+"Host: 239.192.152.143:6771\x0d\x0a"
+"Host: [ff15::efc0:988f]:6771\x0d\x0a"
+"Port: "
+"Infohash: "
+"cookie: "
+"cookie: fuzz-own\x0d\x0a"
+"\x0d\x0a\x0d\x0a"
+"c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+"65535"
+"65536"

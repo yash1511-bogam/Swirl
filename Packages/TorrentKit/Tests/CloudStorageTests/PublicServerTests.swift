@@ -52,12 +52,14 @@ struct PublicServerTests {
   }
 
   @Test func noticesAnImpostor() async throws {
-    let first = SFTPDrive(Self.account(.sftp))
-    _ = try await first.list("")
-    let key = try #require(await first.hostKey)
-    await first.close()
     var account = Self.account(.sftp)
+    // As when the person said yes to its fingerprint: nothing connects to a server nobody did.
+    await #expect(throws: CloudError.self) { _ = try await SFTPDrive(account).list("") }
+    let key = try await account.serverKey().line
     account.hostKey = key
+    let first = SFTPDrive(account)
+    _ = try await first.list("")
+    await first.close()
     let again = SFTPDrive(account)
     _ = try await again.list("")
     await again.close()

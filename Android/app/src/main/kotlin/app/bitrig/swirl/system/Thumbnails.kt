@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
+import app.bitrig.swirl.engine.TrafficKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -13,11 +14,10 @@ import androidx.core.net.toUri
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Small pictures of videos, from the web or out of a finished file, kept in memory and on disk. */
+/** Small pictures of videos, from the web the way the route says for preview pictures, or out of a finished file, kept in memory and on disk. */
 object Thumbnails {
   private const val WIDTH = 480
   private const val TALLEST = 2 * WIDTH
@@ -40,24 +40,22 @@ object Thumbnails {
     }?.also { memory.put(address ?: file, it) }
   }
 
-  private fun fromWeb(context: Context, address: String): Bitmap? = runCatching {
+  private suspend fun fromWeb(context: Context, address: String): Bitmap? = runCatching {
     val name = MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).joinToString("") { "%02x".format(it) }
     val saved = File(File(context.cacheDir, "thumbnails").apply { mkdirs() }, name)
     if (!saved.exists()) {
-      val connection = URL(address).openConnection() as HttpURLConnection
-      connection.connectTimeout = 10_000
-      connection.readTimeout = 10_000
-      try {
-        val part = File(saved.path + ".part")
-        val isWhole = connection.inputStream.use { input -> part.outputStream().use { input.copyUpTo(LARGEST, it) } }
-        if (!isWhole) {
-          part.delete()
-          return null
-        }
-        part.renameTo(saved)
-      } finally {
-        connection.disconnect()
+      val part = File(saved.path + ".part")
+      val isWhole = RoutedHttp.load(context, TrafficKind.Thumbnails, URL(address)) { connection ->
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        // A page that says what went wrong is no picture, and isn't kept as one.
+        connection.responseCode == 200 && connection.inputStream.use { input -> part.outputStream().use { input.copyUpTo(LARGEST, it) } }
       }
+      if (!isWhole) {
+        part.delete()
+        return null
+      }
+      part.renameTo(saved)
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(saved.path, bounds)

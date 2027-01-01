@@ -35,7 +35,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
   }
 
   private func make() -> NSWindow {
-    let host = NSHostingController(rootView: UpdateView().environment(updates))
+    let host = NSHostingController(rootView: UpdateView().environment(updates).background(GlassWindow(cornerRadius: 0)))
     host.sizingOptions = .preferredContentSize
     let window = NSWindow(contentViewController: host)
     window.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -98,13 +98,17 @@ private struct UpdateView: View {
       heading(
         Text("Swirl \(update.version) Is Available"), detail: Text("You have version \(updates.installedVersion). Your transfers and settings stay as they are."))
       if let notes = update.notes, !notes.isEmpty { ReleaseNotes(text: notes).padding(.top, 14) }
+      // Why it's downloaded in the browser this time.
+      if let heldBack = updates.heldBack {
+        Text(heldBack).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+      }
       buttons {
-        if updates.installsUpdates {
+        if updates.usesSparkle {
           Button("Skip This Version", action: updates.skip)
           Spacer()
         }
         Button("Later", role: .cancel, action: updates.closeWindow).keyboardShortcut(.cancelAction)
-        Button(updates.installsUpdates ? "Update Now" : "Download Update", action: updates.update).keyboardShortcut(.defaultAction)
+        Button(updates.usesSparkle ? "Update Now" : "Download Update", action: updates.update).keyboardShortcut(.defaultAction)
       }
     case .downloading, .preparing, .installing:
       heading(Text(verbatim: update.title), detail: Text("Version \(update.version)"))
@@ -143,7 +147,7 @@ private struct UpdateView: View {
   /// Whether one of the buttons is at the other end.
   private var hasOwnSpacer: Bool {
     guard updates.answer == nil, let update = updates.available else { return false }
-    return update.isMoving || (update.stage == .found && updates.installsUpdates)
+    return update.isMoving || (update.stage == .found && updates.usesSparkle)
   }
 }
 
@@ -199,6 +203,7 @@ private struct ReleaseNotes: View {
   }
 
   private var lines: [String] {
-    text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces).trimmingPrefix(/#+\s*/) }.map(String.init).filter { !$0.isEmpty }
+    // Any line break, since notes typed on GitHub's page have "\r\n", which is one Character.
+    text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces).trimmingPrefix(/#+\s*/) }.map(String.init).filter { !$0.isEmpty }
   }
 }

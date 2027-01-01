@@ -13,10 +13,9 @@
   "IOSurfaceRootUserClient" "IOSurfaceAcceleratorClient" "AGXDeviceUserClient" "AppleAVDUserClient" "AppleJPEGDriverUserClient"))
 
 (define address (param "ADDRESS"))
-(cond
-  ((equal? address "web")
-    (system-network)
-    (allow network-outbound (remote ip "*:*") (literal "/private/var/run/mDNSResponder"))
-    (allow mach-lookup (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent") (global-name "com.apple.SecurityServer")))
-  ((not (equal? address "none"))
-    (allow network-outbound (remote ip address))))
+; The web is only reached through Swirl's relay on this Mac, which takes the way that the route says, also for names, so
+; nothing else may be reached, and nothing is looked up here.
+(if (not (equal? address "none"))
+  (allow network-outbound (remote ip address)))
+(if (equal? (param "SECURE") "yes")
+  (allow mach-lookup (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent") (global-name "com.apple.SecurityServer")))

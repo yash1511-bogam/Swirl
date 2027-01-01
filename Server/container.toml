@@ -1,0 +1,28 @@
+# Swirl Server's settings in its container image (Docs/SERVER.md, "In a container"). Mount a file of your own at
+# /etc/swirl/server.toml to change them: Server/server.toml has every one, with what it does.
+
+[server]
+data = "/data"
+downloads = "/downloads"
+cache = "/data/cache"
+
+[status]
+# The health check asks here, inside the container. For Prometheus, listen on "0.0.0.0:8471" and publish the port.
+listen = ["127.0.0.1:8471"]
+
+[remote]
+# Remote control from Swirl's apps (Docs/SERVER.md, "Remote control"): enabled = true, then publish the port (-p 7443:7443) and
+# pair with `docker exec -it swirl swirl-server pair`. Announcing in the home network needs --network host.
+#enabled = true
+
+[web]
+# The web page for browsers (Docs/SERVER.md, "The web page"): enabled = true, publish the port (-p 7444:7444), add the computer's
+# name or address to names, since the container only knows its own network, and invite with
+# `docker exec swirl swirl-server invite <name>`.
+#enabled = true
+#names = ["nas.local"]
+
+[keys]
+# A container's secret, such as /run/secrets/swirl-vault-key, can be the key instead: kind = "file" with its path.
+kind = "file"
+file = "/data/keys/vault.key"

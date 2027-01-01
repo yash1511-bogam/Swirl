@@ -32,6 +32,9 @@ struct MediaItem: Codable, Identifiable, Equatable {
   var error: MediaError?
   var added = Date.now
   var lookup: String?
+  /// A paired device that doesn't manage this one added it from afar: the tools only reach the internet for it, and it plays
+  /// only from a web address (`MediaJob.keepsToTheInternet`). Nil for no.
+  var keepsToTheInternet: Bool?
 
   // Only meaningful for a while, so these aren't saved.
   /// Where it can be played before it's downloaded.
@@ -43,7 +46,7 @@ struct MediaItem: Codable, Identifiable, Equatable {
 
   private enum CodingKeys: String, CodingKey {
     case id, url, title, author, duration, thumbnail, options, isCompatible, folder, state, fraction, receivedBytes, totalBytes, file, cloud, error
-    case added
+    case added, keepsToTheInternet
   }
 
   var isActive: Bool { state == .waiting || state == .downloading || state == .converting }
@@ -69,7 +72,8 @@ final class MediaStore {
   private static let maximumRunning = 3
   /// How long the helper stays around after the last request.
   private static let idleDelay: Duration = .seconds(15)
-  /// How often a download is tried again after losing its connection, which takes about half an hour.
+  /// How often a download is tried again after losing its connection, which takes about half an hour. One that goes to the
+  /// cloud keeps trying for as long as uploads do (`retryDelay`).
   private static let patience = 9
 
   private(set) var items: [MediaItem] = []
@@ -84,6 +88,8 @@ final class MediaStore {
   @ObservationIgnored private let cloud: CloudStore
   /// Names that uploads in progress will take, so two at once don't choose the same.
   @ObservationIgnored private var reservedNames: [String: CloudLocation] = [:]
+  /// Where those that go straight to the cloud got to there, to go on from after an interruption (MediaStore+Cloud.swift).
+  @ObservationIgnored let cloudNotes: MediaCloudNotes
   @ObservationIgnored private let storageURL: URL
   @ObservationIgnored private let client = MediaServiceClient()
   @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
@@ -96,12 +102,15 @@ final class MediaStore {
   @ObservationIgnored private var isShowingSamples = false
   /// Files that other apps handed over.
   @ObservationIgnored let shared: SharedMedia
+  /// The paired server whose video and audio this copy shows, or nil for this device's own (ServerMirror.swift).
+  @ObservationIgnored weak var server: ServerMirror?
 
   init(settings: AppSettings, cloud: CloudStore, storageURL: URL) {
     self.settings = settings
     self.cloud = cloud
     self.storageURL = storageURL
     shared = SharedMedia(folder: storageURL.deletingLastPathComponent().appending(path: "Shared", directoryHint: .isDirectory))
+    cloudNotes = MediaCloudNotes(url: storageURL.deletingLastPathComponent().appending(path: "Media Uploads.json"))
     options =
       UserDefaults.standard.data(forKey: "mediaOptions").flatMap { try? JSONDecoder().decode(MediaOptions.self, from: $0) }
       ?? MediaOptions()
@@ -126,15 +135,20 @@ final class MediaStore {
     }
     Task {
       await cloud.load()
+      // What arrived of downloads that aren't on the list anymore is removed at their services.
+      cloudNotes.keepOnly(Set(items.map(\.id))) { [cloud] in cloud.drive($0) }
       startNext()
     }
   }
 
   // MARK: Adding
 
-  func info(for link: String) async throws -> MediaInfo {
-    if SharedMedia.isShared(link) { return try await info(ofShared: link) }
-    return try await lookUp(link)
+  /// - Parameter keepingToTheInternet: A paired device that doesn't manage this one asked from afar: the tools only reach the
+  ///   internet for it, and a file from another app is no link.
+  func info(for link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
+    if let server { return try await server.mediaInfo(link) }
+    if SharedMedia.isShared(link), !keepingToTheInternet { return try await info(ofShared: link) }
+    return try await lookUp(link, keepingToTheInternet: keepingToTheInternet)
   }
 
   /// What's in a file from another app. The system knows more about most of them, and the tools know more kinds.
@@ -170,7 +184,7 @@ final class MediaStore {
 
   private func stopServing(_ address: URL) { Task { await cloud.playback.stop(address) } }
 
-  private func lookUp(_ link: String) async throws -> MediaInfo {
+  private func lookUp(_ link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
     lookups += 1
     idle?.cancel()
     defer {
@@ -178,14 +192,19 @@ final class MediaStore {
       scheduleDisconnect()
     }
     return try await withTaskCancellationHandler {
-      try await client.info(for: link)
+      try await client.info(for: link, keepingToTheInternet: keepingToTheInternet)
     } onCancel: {
       Task { @MainActor in self.client.cancelLookups() }
     }
   }
 
   /// Adds one download, or one for each video in a playlist.
-  func add(_ link: String, info: MediaInfo, options: MediaOptions, location: SaveLocation) {
+  /// - Parameter keepingToTheInternet: From a paired device that doesn't manage this one (`MediaItem.keepsToTheInternet`).
+  func add(_ link: String, info: MediaInfo, options: MediaOptions, location: SaveLocation, keepingToTheInternet: Bool = false) {
+    if let server {
+      self.options = options
+      return server.addMedia(link, info: info, options: options, location: location)
+    }
     self.options = options
     let folder = if case .folder(let url) = location { url } else { settings.downloadFolder }
     let new: [MediaItem]
@@ -208,6 +227,7 @@ final class MediaStore {
       contentsOf: new.map {
         var item = $0
         item.cloud = location.cloud
+        if keepingToTheInternet { item.keepsToTheInternet = true }
         return item
       }, at: 0)
     changed()
@@ -220,6 +240,7 @@ final class MediaStore {
   var canResumeAny: Bool { items.contains { $0.state == .paused || $0.state == .failed } }
 
   func pause(_ id: String) {
+    if let server { return server.mediaCall("media.pause", id) }
     guard let index = index(of: id), items[index].isActive else { return }
     items[index].state = .paused
     settle(index)
@@ -229,6 +250,7 @@ final class MediaStore {
   }
 
   func resume(_ id: String) {
+    if let server { return server.mediaCall("media.resume", id) }
     guard let index = index(of: id), items[index].state == .paused || items[index].state == .failed else { return }
     items[index].state = .waiting
     items[index].error = nil
@@ -242,6 +264,7 @@ final class MediaStore {
 
   /// Takes a download off the list. Finished files stay where they are.
   func remove(_ id: String) {
+    if let server { return server.removeMedia(id) }
     guard let index = index(of: id) else { return }
     let item = items.remove(at: index)
     if item.isActive { client.cancel(id) }
@@ -251,6 +274,9 @@ final class MediaStore {
       Task {
         await running?.value
         client.discard(id)
+        // What arrived of it at the service would stay there, and be charged for, without being seen.
+        cloudNotes.discard(id) { [cloud] in cloud.drive($0) }
+        cloudNotes.remove(id)
         scheduleDisconnect()
       }
     }
@@ -260,6 +286,7 @@ final class MediaStore {
 
   /// Removes a finished download along with its file in the cloud.
   func removeWithFile(_ id: String) async throws {
+    if let server { return try await server.removeMediaWithFile(id) }
     if let item = items.first(where: { $0.id == id }), item.state == .finished, let location = item.cloud {
       await cloud.load()
       guard let drive = cloud.drive(location.account) else { throw CloudError.connectionRemoved }
@@ -270,6 +297,7 @@ final class MediaStore {
   }
 
   func removeFinished() {
+    if let server { return server.removeFinishedMedia() }
     items.removeAll { $0.state == .finished }
     changed()
   }
@@ -291,6 +319,7 @@ final class MediaStore {
   func unfinished(in account: UUID) -> [MediaItem] { items.filter { $0.cloud?.account == account && $0.state != .finished } }
 
   func reveal(_ item: MediaItem) {
+    if let server { return server.notHere(.filesThere) }
     if let location = item.cloud {
       onRevealCloud?(item.state == .finished ? CloudLocation(account: location.account, path: CloudPath.parent(location.path)) : location)
       return
@@ -312,6 +341,7 @@ final class MediaStore {
   #if os(macOS)
   /// Opens a finished file in its default app, or in another.
   func open(_ item: MediaItem, with app: URL? = nil) {
+    if let server { return server.notHere(.filesThere) }
     if item.cloud != nil { return reveal(item) }
     guard let url = item.fileURL else { return }
     guard FileManager.default.fileExists(atPath: url.path) else { return reveal(item) }
@@ -326,6 +356,7 @@ final class MediaStore {
   /// Where a download can be played from the site while it's still arriving. Looks the link up again
   /// when the address isn't known, such as after reopening the app.
   func stream(for id: String) async throws -> URL {
+    if let server { return try await server.mediaStream(id) }
     guard let item = items.first(where: { $0.id == id }) else { throw MediaError.unavailable }
     if let url = item.fileURL ?? shared.file(for: item.url) { return url }
     if item.state == .finished, let location = item.cloud {
@@ -333,21 +364,35 @@ final class MediaStore {
       return try await cloud.playback.address(
         for: CloudItem(path: location.path, isFolder: false, size: item.totalBytes), on: drive)
     }
-    if let stream = item.stream, let url = URL(string: stream) { return url }
+    if let stream = item.stream, let url = URL(string: stream), item.keepsToTheInternet != true || Self.isWebAddress(stream) { return url }
     // What has arrived already, and the rest as it comes.
     if let size = item.totalBytes, let part = await client.partial(id) {
       let growing = GrowingFile(part.file, named: part.name, size: size)
       return try await cloud.playback.address(for: growing.item, on: growing, isForPlayer: false, type: SharedMedia.type(of: part.name))
     }
-    let info = try await info(for: item.url)
-    let stream = item.options.kind == .audio ? info.audioStream : info.videoStream
+    let info = try await info(for: item.url, keepingToTheInternet: item.keepsToTheInternet == true)
+    var stream = item.options.kind == .audio ? info.audioStream : info.videoStream
+    // One added from afar plays from the web, never from a file or an address on this device, which streams read here.
+    if item.keepsToTheInternet == true, let found = stream, !Self.isWebAddress(found) { stream = nil }
     if let index = index(of: id) { items[index].stream = stream }
     guard let stream, let url = URL(string: stream) else { throw MediaError.notStreamable }
     return url
   }
 
-  /// Called once nobody plays from an address any more.
-  func stopStream(_ address: URL) { if address.host() == "127.0.0.1" { stopServing(address) } }
+  /// A web address that isn't this device by its name or number.
+  static func isWebAddress(_ text: String) -> Bool {
+    guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+      var host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty
+    else { return false }
+    if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+    return !(host == "localhost" || host.hasSuffix(".localhost") || host.hasPrefix("127.") || host == "::1" || host == "0.0.0.0" || host == "::")
+  }
+
+  /// Called once nobody plays from an address any more. A server's copy lets go of its stream there too (ServerMirror.swift).
+  func stopStream(_ address: URL) {
+    guard address.host() == "127.0.0.1" else { return }
+    if let server { server.stopPlaying(address) } else { stopServing(address) }
+  }
 
   /// Forgets an address the site no longer accepts.
   func forgetStream(for id: String) { if let index = index(of: id) { items[index].stream = nil } }
@@ -382,6 +427,26 @@ final class MediaStore {
     lookups -= 1
     scheduleDisconnect()
   }
+
+  /// Converts it for a paired device (App/Integration/Remote/MacConverter.swift), and keeps the helper open until
+  /// `stopConverting`, which every conversion that started gets once.
+  func convert(_ job: PlaybackJob) async throws -> FileHandle {
+    lookups += 1
+    idle?.cancel()
+    do {
+      return try await client.play(job)
+    } catch {
+      lookups -= 1
+      scheduleDisconnect()
+      throw error
+    }
+  }
+
+  func stopConverting(_ id: String) {
+    client.stopPlaying(id)
+    lookups -= 1
+    scheduleDisconnect()
+  }
   #endif
 
   // MARK: Combined progress
@@ -400,6 +465,9 @@ final class MediaStore {
   // MARK: Running
 
   private func index(of id: String) -> Int? { items.firstIndex { $0.id == id } }
+
+  /// What the paired server has, in the copy that shows it (ServerMirror.swift). This device's own store never gets it.
+  func show(server items: [MediaItem]) { self.items = items }
 
   private func startNext() {
     guard !isShowingSamples else { return }
@@ -431,12 +499,14 @@ final class MediaStore {
   private var speedLimit: Int? {
     let limit =
       settings.alternativeSpeedsEnabled ? settings.alternativeDownloadLimit : (settings.downloadLimitEnabled ? settings.downloadLimit : 0)
-    return limit > 0 ? limit * 1024 : nil
+    // A limit set from afar may be too large to multiply.
+    return limit > 0 ? min(limit, Int.max / 1024) * 1024 : nil
   }
 
   private func run(_ item: MediaItem) async {
     var job = MediaJob(
       id: item.id, url: item.url, options: item.options, isCompatible: item.isCompatible, bytesPerSecond: speedLimit, lookup: item.lookup)
+    job.keepsToTheInternet = item.keepsToTheInternet
     if SharedMedia.isShared(item.url) {
       do {
         guard let file = shared.file(for: item.url) else { throw MediaError.unavailable }
@@ -480,10 +550,9 @@ final class MediaStore {
     // Paused or removed, rather than failed.
     guard let index = index(of: item.id), items[index].isRunning else { return }
     let count = (interrupted[item.id]?.count ?? 0) + 1
-    if reason == .network || (error as? CloudError)?.isTemporary == true, count <= Self.patience {
+    if reason.isTemporary || (error as? CloudError)?.isTemporary == true, let delay = retryDelay(item, attempt: count) {
       // It goes on by itself, from where it got to. People on the move lose their connection all the time.
-      let delay = min(10 << (count - 1), 300)
-      interrupted[item.id] = (count, .now.addingTimeInterval(Double(delay)))
+      interrupted[item.id] = (count, .now.addingTimeInterval(delay))
       items[index].state = .waiting
       settle(index)
       Task { [weak self] in
@@ -493,51 +562,105 @@ final class MediaStore {
       return
     }
     interrupted[item.id] = nil
+    if item.cloud != nil { cloudNotes.gaveUp(item.id) }
     items[index].state = .failed
     items[index].error = reason
     settle(index)
     onFailure?(items[index], reason.message)
   }
 
-  /// Passes a download on to the cloud while it arrives, without saving any of it here.
+  /// How long until it's tried again by itself: one on its way to the cloud for as long as uploads are (`CloudRetry`), and
+  /// others for about half an hour. Nil once that's over.
+  private func retryDelay(_ item: MediaItem, attempt: Int) -> Double? {
+    if item.cloud != nil { return cloudNotes.retryDelay(for: item.id, attempt: attempt) }
+    return attempt <= Self.patience ? Double(min(10 << (attempt - 1), 300)) : nil
+  }
+
+  /// Passes a download on to the cloud while it arrives, without saving any of it here, within the limit for uploads to the
+  /// cloud. After an interruption it's made again from its start, and its upload goes on where the service got to, where the
+  /// service can do that: what's there already is compared, not sent again (MediaStore+Cloud.swift).
   private func runToCloud(_ item: MediaItem, _ job: MediaJob) async {
     guard let location = item.cloud else { return }
-    var writer: (any CloudWriter)?
+    var writer: ReplayingWriter?
+    var target: (place: CloudLocation, name: String, size: Int64?)?
+    var resumed = cloudNotes.upload(of: item.id)
     do {
       guard let drive = cloud.drive(location.account) else { throw CloudError.connectionRemoved }
       // Finds out about problems with the storage before anything is downloaded.
       let taken: [String]
-      do { taken = try await drive.list(location.path).map(\.name) } catch CloudError.notFound { taken = [] }
+      do { taken = CloudPath.taken(try await drive.list(location.path)) } catch CloudError.notFound { taken = [] }
       let stream = try await client.stream(job)
       defer { try? stream.file.close() }
-      let reserved = reservedNames.values.filter { $0.account == location.account }.map(\.path)
-        .filter { CloudPath.parent($0) == location.path }.map(CloudPath.name)
-      let path = CloudPath.join(location.path, CloudPath.available(stream.name, among: taken + reserved))
-      reservedNames[item.id] = CloudLocation(account: location.account, path: path)
-      let sink = try await drive.write(to: path, size: stream.size, resuming: nil) { _ in }
-      writer = sink
-      let sent = try await CloudPump.send(stream.file, to: sink)
+      // What arrived the last time only counts for the same download, by its name and size, in the same folder.
+      if let earlier = resumed,
+        earlier.name != stream.name || earlier.size != stream.size || earlier.location.account != location.account
+          || CloudPath.parent(earlier.location.path) != location.path
+      {
+        cloudNotes.discard(item.id) { [cloud] in cloud.drive($0) }
+        resumed = nil
+      }
+      let path: String
+      if let resumed {
+        path = resumed.location.path
+      } else {
+        let reserved = reservedNames.values.filter { $0.account == location.account }.map(\.path)
+          .filter { CloudPath.parent($0) == location.path }.map(CloudPath.name)
+        path = CloudPath.join(location.path, CloudPath.available(stream.name, among: taken + reserved))
+      }
+      let place = CloudLocation(account: location.account, path: path)
+      reservedNames[item.id] = place
+      let checkpoint = resumed?.note.checkpoint
+      let sink = try await drive.write(to: path, size: stream.size, resuming: checkpoint) { _ in }
+      let replaying = await ReplayingWriter.make(sink.limited(by: cloud.uploadLimit), resuming: resumed?.note)
+      writer = replaying
+      target = (place, stream.name, stream.size)
+      let notes = cloudNotes, id = item.id, name = stream.name, size = stream.size
+      let sent = try await CloudPump.send(stream.file, to: replaying) {
+        // Noted every few megabytes, so that it isn't sent again from its start if the app ends now.
+        guard let note = await replaying.noteIfMoved() else { return }
+        await notes.keep(note, at: place, name: name, size: size, for: id, moved: true)
+      }
       try await client.finishStream(item.id)
-      try await sink.finish()
+      try await replaying.finish()
       writer = nil
+      cloudNotes.remove(item.id)
       reservedNames[item.id] = nil
+      // The service may have given it another free name, if its own was taken by the time it was complete.
+      let arrived = await replaying.receipt?.path ?? path
       guard let index = index(of: item.id) else { return }
       items[index].state = .finished
       items[index].fraction = 1
-      items[index].cloud = CloudLocation(account: location.account, path: path)
+      items[index].cloud = CloudLocation(account: location.account, path: arrived)
       items[index].totalBytes = sent
       settle(index)
       onCompletion?(items[index])
     } catch {
       reservedNames[item.id] = nil
       client.cancel(item.id)
-      // Whatever was sent of it is removed again.
-      if let writer { await writer.cancel() }
       // When the download itself went wrong, that says more than the upload ending early.
       var reason = error
       do { try await client.finishStream(item.id) } catch let problem as MediaError where problem != .cancelled && !(error is CloudError) {
         reason = problem
       } catch {}
+      // A service that forgot what had arrived, or a download that came out differently, goes again from its start soon.
+      var isLost = error is ReplayingWriter.Changed
+      if resumed != nil, case CloudError.notFound = error { isLost = true }
+      // What arrived stays at the service to go on from, when it stopped for something that passes by itself, was paused, or
+      // the app closes. Otherwise nothing would go on from it, so it's removed there.
+      let current = items.first { $0.id == item.id }
+      let passes = (reason as? MediaError)?.isTemporary == true || (reason as? CloudError)?.isTemporary == true
+      let keeps = !isLost && current != nil && (cloudNotes.isClosing || current?.state == .paused || current?.isRunning == true && passes)
+      if let writer, let target {
+        if keeps, let note = await writer.note() {
+          cloudNotes.keep(note, at: target.place, name: target.name, size: target.size, for: item.id, moved: false)
+        } else {
+          await writer.cancel()
+          cloudNotes.forget(item.id)
+        }
+      } else if !keeps, resumed != nil {
+        cloudNotes.discard(item.id) { [cloud] in cloud.drive($0) }
+      }
+      if isLost { reason = CloudError.busy }
       failed(item, reason)
     }
     changed()
@@ -601,6 +724,8 @@ final class MediaStore {
   /// Stops the helper. Unfinished downloads continue the next time the app opens.
   func shutdown() {
     save()
+    // What's on its way to the cloud stays there, to go on from the next time.
+    cloudNotes.closing()
     client.disconnect()
   }
 
@@ -673,6 +798,7 @@ extension MediaError {
     case .notStreamable: String(localized: "This site doesn’t offer a version that can play while it downloads. You can play it when it’s done.")
     case .cancelled: String(localized: "The download was stopped.")
     case .other(let reason): reason
+    case .route(let reason, _): reason
     }
   }
 }

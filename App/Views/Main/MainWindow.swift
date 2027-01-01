@@ -21,8 +21,7 @@ enum PanelMetrics {
   static let inspectorWidth: CGFloat = 344
   /// Height of the toolbar row that panels extend beneath (traffic lights, panel toggles).
   static let toolbarZone: CGFloat = 52 - margin
-  /// Where sidebar lists start: right below the window controls. They add their own space above
-  /// the first header, so starting at `toolbarZone` would leave a gap.
+  /// Where the sidebar starts, with the switch between this Mac and its servers: right below the window controls.
   static let sidebarToolbarZone: CGFloat = 36 - margin
   /// While the sidebar is open its toolbar button is this wide: it sits at the panel's right edge
   /// and pushes the window title past the panel, in line with the list.
@@ -45,6 +44,20 @@ enum PanelMetrics {
     return max(980, leading + minimumContentWidth + trailing)
   }
   static let spring = Spring(duration: 0.42, bounce: 0.12)
+
+  /// Follows the panels' spring one frame at a time. The toolbar sizes its items by their final width and would skip an
+  /// ordinary animation, moving everything in it in one jump.
+  @MainActor static func slide(from start: CGFloat, to target: CGFloat, move: (CGFloat) -> Void) async {
+    let began = ContinuousClock.now
+    while !Task.isCancelled {
+      let elapsed = (ContinuousClock.now - began) / .seconds(1)
+      guard elapsed < spring.settlingDuration else { break }
+      move(start + spring.value(target: target - start, time: elapsed))
+      try? await Task.sleep(for: .milliseconds(8))
+    }
+    if !Task.isCancelled { move(target) }
+  }
+
   static var animation: Animation { .spring(spring) }
 }
 
@@ -54,6 +67,7 @@ struct MainWindow: View {
   @Environment(TorrentStore.self) private var store
   @Environment(AppSettings.self) private var settings
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
   @Environment(CloudStore.self) private var cloud
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("showsSidebarPanel") private var showsSidebar = true
@@ -79,6 +93,13 @@ struct MainWindow: View {
     }
   }
   private var showsInspectorPanel: Bool { showsInspector && showsTransfers }
+  /// Whether this device may add what the toolbar's button adds here. While a server is shown, adding goes there with its rights.
+  private var canAddHere: Bool {
+    guard let remote = store.remote else { return true }
+    if store.sidebarSelection == .media { return remote.allows("web.add") }
+    if isAtFeeds { return remote.allows("feed.add") }
+    return remote.allows("torrent.add")
+  }
   private var panelAnimation: Animation { reduceMotion ? .easeInOut(duration: 0.15) : PanelMetrics.animation }
 
   var body: some View {
@@ -149,17 +170,25 @@ struct MainWindow: View {
         } label: {
           Label(isAtFeeds ? "Add Feed" : "Add Transfer", systemImage: "plus")
         }
-        .help(store.sidebarSelection == .media ? "Download video or audio from a link" : isAtFeeds ? "Add Feed" : "Add a torrent file or magnet link")
+        .disabled(!canAddHere)
+        .help(store.sidebarSelection == .media ? "Download a file, a video or audio from a link" : isAtFeeds ? "Add Feed" : "Add a torrent file or magnet link")
         Menu {
           Button("Open Torrent File…", systemImage: "document.badge.plus") { isImporting = true }
+            .disabled(!(store.remote?.allows("torrent.add") ?? true))
           Button("Add Magnet Link…", systemImage: "link.badge.plus") { store.isAddingMagnet = true }
-          Button("Download Video or Audio…", systemImage: "play.rectangle.on.rectangle") { store.downloadMedia() }
+            .disabled(!(store.remote?.allows("torrent.addMagnet") ?? true))
+          Button("Download from a Link…", systemImage: "arrow.down.circle") { store.downloadMedia() }
+            .disabled(!(store.remote?.allows("web.add") ?? true))
           Button("Add RSS Feed…", systemImage: "dot.radiowaves.up.forward") {
             store.sidebarSelection = .feeds
             store.isAddingFeed = true
           }
+          .disabled(!(store.remote?.allows("feed.add") ?? true))
           Divider()
           Button("Create Torrent…", systemImage: "square.and.arrow.up") { store.isCreatingTorrent = true }
+            // It makes a file from files on this Mac, which a server doesn't have.
+            .disabled(store.remote != nil)
+            .help(store.remote == nil ? Text(verbatim: "") : Text("Creating torrents and uploading files need files on the server, so that’s done there."))
         } label: {
           Label("More Ways to Add", systemImage: "chevron.down")
             .imageScale(.small)
@@ -171,8 +200,10 @@ struct MainWindow: View {
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Resume All", systemImage: "play.fill") { store.resumeAll() }
           .help("Resume all transfers")
+          .disabled(!store.canControlShown)
         Button("Pause All", systemImage: "pause.fill") { store.pauseAll() }
           .help("Pause all transfers")
+          .disabled(!store.canControlShown)
       }
 
       ToolbarItem(placement: .primaryAction) {
@@ -199,21 +230,13 @@ struct MainWindow: View {
         .frame(width: PanelMetrics.searchFieldWidth)
       }
 
-      // While open, the inspector's header takes the place of its toolbar button. It lives in the
-      // toolbar so it lines up with the other controls and keeps them clear of the panel.
-      if showsInspectorPanel {
-        ToolbarItem(placement: .primaryAction) {
-          InspectorToolbarHeader(close: { showsInspector = false })
-            .frame(width: PanelMetrics.inspectorHeaderWidth)
-        }
-        .sharedBackgroundVisibility(.hidden)
-      } else {
-        ToolbarItem(placement: .primaryAction) {
-          Button("Show Inspector", systemImage: "sidebar.trailing") { showsInspector = true }
-            .disabled(!showsTransfers)
-            .help("Show the inspector")
-        }
+      // While open, the inspector's header takes the place of its toolbar button. It lives in the toolbar so it lines up with
+      // the other controls and keeps them clear of the panel. One item for both, which grows in step with the panel.
+      ToolbarItem(placement: .primaryAction) {
+        InspectorToolbarItem(
+          isOpen: showsInspectorPanel, canOpen: showsTransfers && !store.selection.isEmpty, open: { showsInspector = true }, close: { showsInspector = false })
       }
+      .sharedBackgroundVisibility(.hidden)
     }
     .fileImporter(isPresented: $isImporting, allowedContentTypes: [.torrent], allowsMultipleSelection: true) { result in
       if case .success(let urls) = result { store.open(urls) }
@@ -225,27 +248,37 @@ struct MainWindow: View {
         store.isImportingTorrentFile = false
       }
     }
-    .sheet(isPresented: Binding(get: { !hasCompletedOnboarding && !FirstLaunchIntro.shared.isShowing }, set: { if !$0 { hasCompletedOnboarding = true } })) {
+    .appSheet(isPresented: Binding(get: { !hasCompletedOnboarding && !FirstLaunchIntro.shared.isShowing }, set: { if !$0 { hasCompletedOnboarding = true } })) {
       PermissionsOnboardingView()
     }
-    .sheet(item: Binding(get: { store.pendingTorrents.first }, set: { if $0 == nil, !store.pendingTorrents.isEmpty { store.pendingTorrents.removeFirst() } })) { pending in
-      AddTorrentSheet(pending: pending)
+    .appSheet(item: Binding(get: { store.pendingTorrents.first }, set: { if $0 == nil, !store.pendingTorrents.isEmpty { store.pendingTorrents.removeFirst() } })) { pending in
+      // On this Mac or on a paired server: ServerViews.swift.
+      PendingTorrentSheet(pending: pending)
     }
-    .sheet(isPresented: $store.isAddingMagnet) { AddMagnetSheet() }
-    .sheet(isPresented: $store.isCreatingTorrent) { CreateTorrentSheet() }
-    .sheet(item: Binding(get: { store.labelEditorTarget.map(LabelTarget.init) }, set: { store.labelEditorTarget = $0?.ids })) { target in
+    .appSheet(isPresented: $store.isAddingMagnet) { MagnetLinkSheet() }
+    .appSheet(isPresented: $store.isCreatingTorrent) { CreateTorrentSheet() }
+    .appSheet(item: Binding(get: { store.labelEditorTarget.map(LabelTarget.init) }, set: { store.labelEditorTarget = $0?.ids })) { target in
       NewLabelSheet(ids: target.ids)
     }
+    // Move to Category, Edit Transfers and a category's settings: BatchEdit.swift.
+    .categorySheets()
+    // Pairing with a server, and naming a folder there: ServerViews.swift.
+    .remoteSheets()
     .confirmationDialog(
       removalTitle, isPresented: Binding(get: { store.removalRequest != nil }, set: { if !$0 { store.removalRequest = nil } }),
       presenting: store.removalRequest
     ) { request in
+      // Deleting a server's data needs the right to manage it, and a server's transfers need the right to control them.
       if request.deleteData {
-        Button("Remove and Delete Data", role: .destructive) { Task { await store.removeWithFiles(request.ids) } }
-      } else {
+        if store.canDeleteShownData {
+          Button("Remove and Delete Data", role: .destructive) { Task { await store.removeWithFiles(request.ids) } }
+        }
+      } else if store.canControlShown {
         // An unfinished file in the cloud goes either way: nothing could continue it.
-        Button("Remove", role: .destructive) { store.remove(request.ids, deleteData: store.isInCloud(request.ids)) }
-        Button("Remove and Delete Data") { Task { await store.removeWithFiles(request.ids) } }
+        Button("Remove", role: .destructive) { store.remove(request.ids, deleteData: store.isInCloud(request.ids) && store.canDeleteShownData) }
+        if store.canDeleteShownData {
+          Button("Remove and Delete Data") { Task { await store.removeWithFiles(request.ids) } }
+        }
       }
       Button("Cancel", role: .cancel) {}
     } message: { request in
@@ -255,6 +288,8 @@ struct MainWindow: View {
       Alert(title: Text(error.title), message: Text(error.message))
     }
     .onPasteCommand(of: [.url, .fileURL, .plainText]) { _ in store.paste() }
+    // A page's files are chosen in Downloads, wherever the page was opened (MediaView.swift).
+    .showsPageOffers()
     .onDisappear { showsInspector = false }
   }
 
@@ -265,6 +300,10 @@ struct MainWindow: View {
   }
 
   private func removalDetail(_ request: RemovalRequest) -> LocalizedStringKey {
+    if let remote = store.remote {
+      return request.deleteData
+        ? "The files are deleted on “\(remote.name)”. You can’t undo this." : "Downloaded files stay on “\(remote.name)”. You can add the torrent again later."
+    }
     if store.isInCloud(request.ids) {
       return request.deleteData
         ? "The files are deleted from your cloud storage right away. You can’t undo this."
@@ -287,7 +326,7 @@ struct MainWindow: View {
     let download = store.downloadRate
     let upload = store.statistics.uploadRate
     if download >= 1 || upload >= 1 { return "↓ \(Format.rate(download))   ↑ \(Format.rate(upload))" }
-    if store.sidebarSelection == .media { return String(localized: "\(media.items.count) items") }
+    if store.sidebarSelection == .media { return String(localized: "\(media.items.count + web.downloads.count) items") }
     if isShowingCloud { return "" }
     return String(localized: "\(store.visibleTorrents.count) transfers")
   }
@@ -322,22 +361,63 @@ private struct SidebarToolbarButton: View {
       .task(id: isOpen) { await slide(to: isOpen ? 1 : 0) }
   }
 
-  /// Follows the panel's spring one frame at a time. The toolbar sizes its items by their final width
-  /// and would skip an ordinary animation, moving the button and the window title in one jump.
   private func slide(to target: CGFloat) async {
     guard let start = position, start != target, !reduceMotion else {
       position = target
       return
     }
-    let spring = PanelMetrics.spring
-    let began = ContinuousClock.now
-    while !Task.isCancelled {
-      let elapsed = (ContinuousClock.now - began) / .seconds(1)
-      guard elapsed < spring.settlingDuration else { break }
-      position = start + spring.value(target: target - start, time: elapsed)
-      try? await Task.sleep(for: .milliseconds(8))
+    await PanelMetrics.slide(from: start, to: target) { position = $0 }
+  }
+}
+
+/// Shows the inspector, and is its title and close button while it's open. Like the sidebar's button, it's one view that
+/// changes its size with the panel, so that the controls beside it slide along instead of jumping.
+private struct InspectorToolbarItem: View {
+  let isOpen: Bool
+  /// It shows what's selected, so without a selection there's nothing to open it for.
+  let canOpen: Bool
+  let open: () -> Void
+  let close: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// 0 while closed, 1 while open, and in between while it slides.
+  @State private var position: CGFloat?
+  private static let size: CGFloat = 36
+
+  var body: some View {
+    let position = position ?? (isOpen ? 1 : 0)
+    let width = max(Self.size + (PanelMetrics.inspectorHeaderWidth - Self.size) * position, Self.size)
+    ZStack(alignment: .trailing) {
+      // As wide as it will be from the start, so that its title comes in with the panel's edge.
+      InspectorToolbarHeader(close: close)
+        .frame(width: PanelMetrics.inspectorHeaderWidth, height: Self.size)
+        .frame(width: width, alignment: .leading)
+        .clipped()
+        .opacity(min(max(position * 2 - 1, 0), 1))
+        .allowsHitTesting(isOpen)
+        .accessibilityHidden(!isOpen)
+      Button("Show Inspector", systemImage: "sidebar.trailing", action: open)
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+        .imageScale(.large)
+        .frame(width: Self.size, height: Self.size)
+        .contentShape(.circle)
+        .glassEffect(.regular.interactive(canOpen), in: .circle)
+        .opacity(min(max(1 - position * 2, 0), 1) * (canOpen ? 1 : 0.4))
+        .disabled(isOpen || !canOpen)
+        .allowsHitTesting(!isOpen)
+        .accessibilityHidden(isOpen)
+        .help(canOpen ? "Show the inspector" : "Select a transfer to see its files, peers, trackers and activity.")
     }
-    if !Task.isCancelled { position = target }
+    .frame(width: width)
+    .task(id: isOpen) { await slide(to: isOpen ? 1 : 0) }
+  }
+
+  private func slide(to target: CGFloat) async {
+    guard let start = position, start != target, !reduceMotion else {
+      position = target
+      return
+    }
+    await PanelMetrics.slide(from: start, to: target) { position = $0 }
   }
 }
 
@@ -376,14 +456,13 @@ extension View {
 }
 
 extension View {
-  /// Styles a panel's source list and places it just below the window controls. Don't clip or
+  /// Styles a panel's source list, which starts right below the switch above it. Don't clip or
   /// mask the list: that stops its icons from drawing.
   func panelSidebarList() -> some View {
     listStyle(.sidebar)
       .scrollContentBackground(.hidden)
       .contentMargins(.top, 0, for: .scrollContent)
       .listItemTint(.preferred(.accentColor))
-      .padding(.top, PanelMetrics.sidebarToolbarZone)
   }
 }
 
@@ -433,6 +512,16 @@ struct TransfersView: View {
         TorrentTable()
       }
     }
+    // What holds back every transfer, if anything does: WaitingBanner.swift. Above it, a paired server that can't be reached.
+    .safeAreaInset(edge: .top, spacing: 0) {
+      VStack(spacing: 6) {
+        ServerBanner()
+        WaitingBanner()
+      }
+        .padding(.horizontal, PanelMetrics.barMargin)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if !store.torrents.isEmpty {
         FloatingBottomBar()
@@ -461,8 +550,11 @@ struct EmptyLibraryView: View {
       GlassEffectContainer(spacing: 10) {
         HStack(spacing: 10) {
           Button("Open Torrent File…", systemImage: "document.badge.plus") { store.isImportingTorrentFile = true }
+            .disabled(!(store.remote?.allows("torrent.add") ?? true))
           Button("Add Magnet Link…", systemImage: "link.badge.plus") { store.isAddingMagnet = true }
-          Button("Download Video or Audio…", systemImage: "play.rectangle.on.rectangle") { store.downloadMedia() }
+            .disabled(!(store.remote?.allows("torrent.addMagnet") ?? true))
+          Button("Download from a Link…", systemImage: "arrow.down.circle") { store.downloadMedia() }
+            .disabled(!(store.remote?.allows("web.add") ?? true))
         }
         .buttonStyle(.glass)
         .controlSize(.large)
@@ -488,6 +580,9 @@ struct FloatingBottomBar: View {
           TransferOverviewBar(density: .minimal)
         }
         .glassEffectID("overview", in: glass)
+
+        // A change to many transfers, while it's under way and just after: BatchEdit.swift.
+        BatchCapsule()
 
         if !store.selection.isEmpty {
           SelectionActionBar(ids: Array(store.selection))
@@ -579,18 +674,23 @@ private struct SelectionActionBar: View {
         .padding(.leading, 10)
         .padding(.trailing, 4)
       Group {
-        if canResume {
-          Button("Resume", systemImage: "play.fill") { store.resume(ids) }
-            .help("Resume")
-        } else {
-          Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
-            .help("Pause")
+        // A server's transfers that this device may only look at get no buttons that change them.
+        if store.canControlShown {
+          if canResume {
+            Button("Resume", systemImage: "play.fill") { store.resume(ids) }
+              .help("Resume")
+          } else {
+            Button("Pause", systemImage: "pause.fill") { store.pause(ids) }
+              .help("Pause")
+          }
         }
         RevealButton(ids: ids)
         Button("Copy Magnet Link", systemImage: "link") { store.copyMagnetLinks(ids) }
           .help("Copy magnet link")
-        Button("Remove", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
-          .help("Remove")
+        if store.canControlShown {
+          Button("Remove", systemImage: "trash", role: .destructive) { store.requestRemoval(ids, deleteData: false) }
+            .help("Remove")
+        }
       }
       .labelStyle(.iconOnly)
       .buttonStyle(.borderless)

@@ -33,6 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.material3.Button as MaterialButton
@@ -51,6 +54,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField as MaterialOutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField as MaterialOutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
@@ -93,6 +97,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -272,7 +277,9 @@ fun <T> SegmentedControl(choices: List<T>, chosen: T, name: @Composable (T) -> S
   val at by animateFloatAsState(choices.indexOf(chosen).coerceAtLeast(0).toFloat(), Springs.medium(), label = "segment")
   val tones = LocalTones.current
   val thumb = if (LocalIsDark.current) Color(0xFF5F6066) else Color.White
-  Row(modifier.fillMaxWidth().heightIn(min = 36.dp).clip(CircleShape).background(tones.well).drawBehind {
+  val mayChange = LocalMayChange.current
+  // The pill stays as it is, and the row around it is as tall as a finger needs, as for the chips.
+  Row(modifier.minimumInteractiveComponentSize().fillMaxWidth().heightIn(min = 36.dp).alpha(if (mayChange) 1f else 0.45f).clip(CircleShape).background(tones.well).drawBehind {
     val inset = 2.dp.toPx()
     val step = (size.width - inset * 2) / choices.size
     val height = size.height - inset * 2
@@ -280,7 +287,7 @@ fun <T> SegmentedControl(choices: List<T>, chosen: T, name: @Composable (T) -> S
     drawRoundRect(thumb, Offset(inset + at * step, inset), Size(step, height), CornerRadius(height / 2))
   }.padding(2.dp)) {
     choices.forEach { choice ->
-      Box(Modifier.weight(1f).heightIn(min = 32.dp).selectable(choice == chosen, null, null, role = Role.RadioButton) { choose(choice) }.padding(horizontal = 6.dp), Alignment.Center) {
+      Box(Modifier.weight(1f).heightIn(min = 32.dp).selectable(choice == chosen, null, null, mayChange, Role.RadioButton) { choose(choice) }.padding(horizontal = 6.dp), Alignment.Center) {
         androidx.compose.material3.Text(
           name(choice), style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (choice == chosen) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1,
           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -308,11 +315,12 @@ internal fun AppleSwitch(isOn: Boolean, isEnabled: Boolean, modifier: Modifier =
 /** Checked, not checked, or some of what's inside. */
 @Composable
 fun TriStateCheckbox(state: ToggleableState, act: (() -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
-  if (isMaterial) return MaterialTriStateCheckbox(state, act, modifier, enabled)
+  val mayChange = enabled && LocalMayChange.current
+  if (isMaterial) return MaterialTriStateCheckbox(state, act, modifier, mayChange)
   val accent = MaterialTheme.colorScheme.primary
   val empty = MaterialTheme.colorScheme.outline
-  val toggle = if (act == null) Modifier else Modifier.minimumInteractiveComponentSize().clip(CircleShape).triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = act)
-  Box(modifier.then(toggle).alpha(if (enabled) 1f else 0.45f), Alignment.Center) {
+  val toggle = if (act == null) Modifier else Modifier.minimumInteractiveComponentSize().clip(CircleShape).triStateToggleable(state = state, enabled = mayChange, role = Role.Checkbox, onClick = act)
+  Box(modifier.then(toggle).alpha(if (mayChange) 1f else 0.45f), Alignment.Center) {
     Box(Modifier.size(24.dp).drawBehind {
       if (state == ToggleableState.Off) drawCircle(empty, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(1.75.dp.toPx())) else drawCircle(accent)
     }, Alignment.Center) {
@@ -326,14 +334,15 @@ fun TriStateCheckbox(state: ToggleableState, act: (() -> Unit)?, modifier: Modif
 @Composable
 fun Slider(state: SliderState, change: ((Float) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, onValueChangeFinished: (() -> Unit)? = null, isOnFilm: Boolean = false) {
   val interaction = remember { MutableInteractionSource() }
+  val mayChange = enabled && LocalMayChange.current
   if (isMaterial || isOnFilm) {
     val colors = if (isOnFilm) SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.28f)) else SliderDefaults.colors()
-    return MaterialSlider(state = state, onValueChange = change ?: {}, modifier = modifier, enabled = enabled, onValueChangeFinished = onValueChangeFinished, colors = colors, interactionSource = interaction)
+    return MaterialSlider(state = state, onValueChange = change ?: {}, modifier = modifier, enabled = mayChange, onValueChangeFinished = onValueChangeFinished, colors = colors, interactionSource = interaction)
   }
   val accent = MaterialTheme.colorScheme.primary
   val rest = LocalTones.current.off
   MaterialSlider(
-    state = state, onValueChange = change ?: {}, modifier = modifier, enabled = enabled, onValueChangeFinished = onValueChangeFinished, interactionSource = interaction,
+    state = state, onValueChange = change ?: {}, modifier = modifier, enabled = mayChange, onValueChangeFinished = onValueChangeFinished, interactionSource = interaction,
     thumb = { Box(Modifier.size(38.dp, 24.dp).floats(CircleShape, Color.White)) },
     track = { slider ->
       Box(Modifier.fillMaxWidth().height(6.dp).drawBehind {
@@ -380,10 +389,12 @@ fun AlertDialog(
 ) {
   // Its answers are in its own window, from which it can be moved.
   if (isMaterial) {
+    // Material's own doesn't scroll what it says, which large text or a phone on its side can need, as in Swirl's own look below.
+    val scrolling = text?.let { words -> @Composable { Column(Modifier.verticalScroll(rememberScrollState())) { words() } } }
     return MaterialAlertDialog(close, {
       rememberDialogRoom()
       confirmButton()
-    }, modifier, dismissButton, icon, title, text, properties = properties)
+    }, modifier, dismissButton, icon, title, scrolling, properties = properties)
   }
   Dialog(close, properties) {
     // The page behind it stays easy to see.
@@ -457,6 +468,25 @@ fun OutlinedTextField(
   androidx.compose.material3.TextField(
     value, change, modifier, textStyle = MaterialTheme.typography.bodyLarge, placeholder = placeholder ?: label, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, shape = fieldShape,
     colors = wellColors(true))
+}
+
+/** A password or another secret, hidden while it's typed. What's typed is in `state`, which Android doesn't keep when it closes the app. */
+@Composable
+fun OutlinedSecureTextField(
+  state: TextFieldState, modifier: Modifier = Modifier, enabled: Boolean = true, label: (@Composable () -> Unit)? = null, placeholder: (@Composable () -> Unit)? = null,
+  trailingIcon: (@Composable () -> Unit)? = null, textObfuscationMode: TextObfuscationMode = TextObfuscationMode.RevealLastTyped,
+  keyboardOptions: KeyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password), onKeyboardAction: KeyboardActionHandler? = null,
+  shape: Shape = OutlinedTextFieldDefaults.shape,
+) {
+  if (isMaterial) {
+    return MaterialOutlinedSecureTextField(
+      state, modifier, enabled, label = label?.let { { it() } }, placeholder = placeholder, trailingIcon = trailingIcon, textObfuscationMode = textObfuscationMode,
+      keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction, shape = shape)
+  }
+  val isInAlert = LocalSurroundings.current != Surroundings.Page || LocalIsInDialog.current
+  androidx.compose.material3.SecureTextField(
+    state, modifier, enabled, textStyle = MaterialTheme.typography.bodyLarge, placeholder = placeholder ?: label, trailingIcon = trailingIcon,
+    textObfuscationMode = textObfuscationMode, keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction, shape = fieldShape, colors = wellColors(isInAlert))
 }
 
 /** Fields in a dialog lie on it like on a card. */

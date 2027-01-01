@@ -9,19 +9,32 @@ struct AddTorrentSheet: View {
   let pending: PendingTorrent
 
   @State private var skipped: Set<Int> = []
+  @State private var priorities: [Int: FilePriority] = [:]
   @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
+  /// More cloud folders that get the files too.
+  @State private var copies: [CloudLocation] = []
   @State private var startNow = true
   @State private var sequential = false
   @State private var priority: TransferPriority = .normal
+  @State private var labels: Set<String> = []
+  /// What its pieces need on this Mac on their way to the cloud, if they're too large for memory.
+  @State private var space: TemporarySpace?
+  /// Its files may be in the cloud folder already.
+  @State private var usesFilesThere = false
+  /// The rules' choice of category unless the person picks another, and whether they chose the place.
+  @State private var category: CategoryChoice = .automatic
+  @State private var placeIsChosen = false
 
   private var info: TorrentInfo { pending.metainfo.info }
+  private var suggestion: CategoryDecision { store.categories.suggestion(for: pending.metainfo) }
+  private var locks: AddCategoryPicker.Locks { AddCategoryPicker.locks(category, suggestion, store.categories) }
   private var selectedSize: Int64 {
     info.contentFiles.filter { !skipped.contains($0.index) }.reduce(0) { $0 + $1.length }
   }
 
   var body: some View {
     let files = info.contentFiles.map {
-      FileSnapshot(index: $0.index, path: $0.path, length: $0.length, progress: 0, priority: skipped.contains($0.index) ? .skip : .normal)
+      FileSnapshot(index: $0.index, path: $0.path, length: $0.length, progress: 0, priority: skipped.contains($0.index) ? .skip : priorities[$0.index] ?? .normal)
     }
     NavigationStack {
       Form {
@@ -56,10 +69,12 @@ struct AddTorrentSheet: View {
                   HStack {
                     Text(node.name).lineLimit(1).truncationMode(.middle)
                     Spacer()
+                    if let priority = chosenPriority(of: node) { Text(priority.title).foregroundStyle(.secondary) }
                     Text(Format.bytes(node.length)).foregroundStyle(.secondary).monospacedDigit()
                   }
                 }
                 .toggleStyle(.checkbox)
+                .contextMenu { priorityMenu(for: node) }
               }
             }
             .frame(minHeight: 160, maxHeight: 260)
@@ -75,33 +90,71 @@ struct AddTorrentSheet: View {
         }
 
         Section {
+          AddCategoryPicker(
+            choice: $category, suggestion: suggestion, location: $location, placeIsChosen: $placeIsChosen, info: info, skipped: $skipped,
+            priority: $priority, startNow: $startNow, sequential: $sequential)
+          // Or on a paired server instead: ServerViews.swift.
+          AddOnServerPicker(pending: pending.id)
           DestinationPicker(location: $location)
+          AlsoSendToPicker(copies: $copies, location: location)
+          if let space { TemporarySpaceNote(space: space) }
+          if location.cloud != nil { CloudAddOptions(usesFilesThere: $usesFilesThere, isPrivate: info.isPrivate) }
           Picker("Priority", selection: $priority) {
             ForEach(TransferPriority.ordered) { Text($0.title).tag($0) }
           }
+          .disabled(locks.priority)
+          AddLabelsMenu(labels: $labels)
           Toggle("Start transfer immediately", isOn: $startNow)
+            .disabled(locks.start)
           Toggle("Download sequentially", isOn: $sequential)
             .help("Downloads pieces in order, so files can be previewed sooner. Slightly less efficient for the swarm.")
+            .disabled(locks.sequential)
         } footer: {
           Text("\(Format.bytes(selectedSize)) will be downloaded.")
             .foregroundStyle(.secondary)
         }
       }
       .formStyle(.grouped)
-      .navigationTitle("Add Torrent")
+      .sheetTitle("Add Torrent")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Add") { add() }
-            .disabled(selectedSize == 0 && !info.contentFiles.allSatisfy { $0.length == 0 })
+            .disabled(selectedSize == 0 && !info.contentFiles.allSatisfy { $0.length == 0 } || space?.isEnough == false)
         }
       }
     }
-    .frame(width: 520, height: info.contentFiles.count > 1 ? 630 : 420)
+    .frame(width: 520, height: info.contentFiles.count > 1 ? 660 : 450)
     .onAppear {
       location = settings.downloadLocation
       startNow = settings.startAutomatically
     }
+    .onChange(of: location, initial: true) { measureSpace() }
+    .onChange(of: skipped) { measureSpace() }
+  }
+
+  /// The priority its files have, when it's one and the same and not the usual one.
+  private func chosenPriority(of node: FileNode) -> FilePriority? {
+    let all: Set<FilePriority> = Set(node.indices.map { skipped.contains($0) ? .skip : priorities[$0] ?? .normal })
+    guard all.count == 1, let priority = all.first, priority != .normal, priority != .skip else { return nil }
+    return priority
+  }
+
+  @ViewBuilder private func priorityMenu(for node: FileNode) -> some View {
+    Menu("Priority") {
+      ForEach(FilePriority.downloadable, id: \.self) { priority in
+        Button(priority.title) {
+          for index in node.indices { priorities[index] = priority }
+          skipped.subtract(node.indices)
+        }
+      }
+      Divider()
+      Button("Don’t Download") { skipped.formUnion(node.indices) }
+    }
+  }
+
+  private func measureSpace() {
+    space = location.cloud == nil ? nil : store.session.temporarySpace(for: info, files: Set(info.contentFiles.map(\.index)).subtracting(skipped))
   }
 
   private var summary: String {
@@ -113,12 +166,19 @@ struct AddTorrentSheet: View {
   }
 
   private func add() {
-    guard let location = settings.locationForDownload(picked: location, named: info.name) else { return }
+    // A category that decides the place asks nobody.
+    guard let location = placeIsChosen || !locks.place ? settings.locationForDownload(picked: location, named: info.name) : location else { return }
     var options = AddTorrentOptions()
     options.save(to: location)
+    options.category = category
+    options.placeIsChosen = placeIsChosen
+    options.alsoSendTo = copies.map(\.text)
     options.startPaused = !startNow
     options.sequential = sequential
     options.priority = priority
+    options.labels = labels.sorted()
+    options.usesFilesThere = usesFilesThere && location.cloud != nil
+    options.filePriorities = priorities.filter { $0.value != .normal }
     for index in skipped { options.filePriorities[index] = .skip }
     store.add(data: pending.data, options: options)
     dismiss()
@@ -131,13 +191,26 @@ struct AddMagnetSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var text = ""
   @State private var location: SaveLocation = .folder(FolderAccess.defaultDownloadsFolder)
+  /// More cloud folders that get the files too.
+  @State private var copies: [CloudLocation] = []
   @State private var startNow = true
   @State private var sequential = false
   @State private var priority: TransferPriority = .normal
+  @State private var labels: Set<String> = []
+  /// Its files may be in the cloud folder already.
+  @State private var usesFilesThere = false
+  /// The rules' choice of category unless the person picks another, and whether they chose the place.
+  @State private var category: CategoryChoice = .automatic
+  @State private var placeIsChosen = false
 
   private var links: [String] {
     text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
+  private var suggestion: CategoryDecision {
+    guard links.count == 1, let link = try? MagnetLink(links[0]) else { return .undecided }
+    return store.categories.suggestion(forLink: link)
+  }
+  private var locks: AddCategoryPicker.Locks { AddCategoryPicker.locks(category, suggestion, store.categories) }
   private var isValid: Bool { !links.isEmpty && links.allSatisfy { (try? MagnetLink($0)) != nil } }
 
   var body: some View {
@@ -149,36 +222,64 @@ struct AddMagnetSheet: View {
             .font(.body.monospaced())
             .labelsHidden()
         } footer: {
-          if !text.isEmpty, !isValid {
+          if WebLinksNotice.applies(to: text) {
+            WebLinksNotice(text: text) { dismiss() }
+          } else if !text.isEmpty, !isValid {
             Label("One of these isn’t a valid magnet link.", systemImage: "exclamationmark.triangle")
               .foregroundStyle(.orange)
           } else {
-            Text("Paste one link per line.")
-              .foregroundStyle(.secondary)
+            HStack {
+              Text("Paste one link per line.")
+                .foregroundStyle(.secondary)
+              Spacer()
+              // The clipboard is only read when the person asks for it.
+              if text.isEmpty {
+                PasteLinksButton { result in
+                  if case .text(let pasted) = result { text = pasted.trimmingCharacters(in: .whitespacesAndNewlines) }
+                }
+              }
+            }
           }
         }
         Section {
+          AddCategoryPicker(
+            choice: $category, suggestion: suggestion, isForMany: links.count > 1, location: $location, placeIsChosen: $placeIsChosen,
+            skipped: .constant([]), priority: $priority, startNow: $startNow, sequential: $sequential)
+          AddOnServerPicker()
           DestinationPicker(location: $location)
+          AlsoSendToPicker(copies: $copies, location: location)
+          // Whether it's private is only known once its file list arrived.
+          if location.cloud != nil { CloudAddOptions(usesFilesThere: $usesFilesThere) }
           Picker("Priority", selection: $priority) {
             ForEach(TransferPriority.ordered) { Text($0.title).tag($0) }
           }
+          .disabled(locks.priority)
+          AddLabelsMenu(labels: $labels)
           Toggle("Start transfer immediately", isOn: $startNow)
+            .disabled(locks.start)
           Toggle("Download sequentially", isOn: $sequential)
+            .disabled(locks.sequential)
         }
       }
       .formStyle(.grouped)
-      .navigationTitle("Add Magnet Link")
+      .sheetTitle("Add Magnet Link")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Add") {
             let name = links.count == 1 ? (try? MagnetLink(links[0]))?.displayName : nil
-            guard let location = settings.locationForDownload(picked: location, named: name) else { return }
+            // A category that decides the place asks nobody.
+            guard let location = placeIsChosen || !locks.place ? settings.locationForDownload(picked: location, named: name) : location else { return }
             var options = AddTorrentOptions()
             options.save(to: location)
+            options.category = category
+            options.placeIsChosen = placeIsChosen
+            options.alsoSendTo = copies.map(\.text)
             options.startPaused = !startNow
             options.sequential = sequential
             options.priority = priority
+            options.labels = labels.sorted()
+            options.usesFilesThere = usesFilesThere && location.cloud != nil
             store.addMagnet(text, options: options)
             dismiss()
           }
@@ -186,7 +287,7 @@ struct AddMagnetSheet: View {
         }
       }
     }
-    .frame(width: 520, height: 420)
+    .frame(width: 520, height: 450)
     .onAppear {
       location = settings.downloadLocation
       startNow = settings.startAutomatically
@@ -194,9 +295,47 @@ struct AddMagnetSheet: View {
         text = store.magnetDraft
         store.magnetDraft = ""
       }
-      if text.isEmpty, let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("magnet:?") {
-        text = clip
+    }
+  }
+}
+
+/// Labels for what's being added: those there are, and new ones.
+private struct AddLabelsMenu: View {
+  @Environment(TorrentStore.self) private var store
+  @Binding var labels: Set<String>
+  @State private var isNaming = false
+  @State private var newLabel = ""
+
+  private var names: [String] { Self.sorted(Set(store.labels.map(\.name)).union(labels)) }
+  private var chosen: String { labels.isEmpty ? String(localized: "None") : Self.sorted(labels).joined(separator: ", ") }
+
+  private static func sorted(_ names: Set<String>) -> [String] { names.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+  var body: some View {
+    LabeledContent("Labels") {
+      Menu {
+        ForEach(names, id: \.self) { name in
+          Toggle(name, isOn: Binding(get: { labels.contains(name) }, set: { if $0 { labels.formUnion([name]) } else { labels.subtract([name]) } }))
+        }
+        if !names.isEmpty { Divider() }
+        Button("New Label…") { isNaming = true }
+      } label: {
+        // Many labels would make the button wider than the sheet.
+        Text(verbatim: chosen.count > 40 ? String(chosen.prefix(39)) + "…" : chosen)
       }
+      .fixedSize()
+      .help(chosen)
+      .accessibilityLabel("Labels")
+      .accessibilityValue(chosen)
+    }
+    .alert("New Label", isPresented: $isNaming) {
+      TextField("Label Name", text: $newLabel, prompt: Text("Linux ISOs"))
+      Button("Add") {
+        let name = newLabel.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty { labels.formUnion([name]) }
+        newLabel = ""
+      }
+      Button("Cancel", role: .cancel) { newLabel = "" }
     }
   }
 }
@@ -208,6 +347,8 @@ struct CreateTorrentSheet: View {
   @State private var format: TorrentCreator.Format = .hybrid
   @State private var pieceLength = 0
   @State private var trackers = ""
+  /// Web servers with the same files (BEP 19), one per line.
+  @State private var webSeeds = ""
   @State private var comment = ""
   @State private var isPrivate = false
   @State private var startSeeding = true
@@ -258,6 +399,16 @@ struct CreateTorrentSheet: View {
             .foregroundStyle(.secondary)
         }
 
+        Section("Web Seeds") {
+          TextField("Web Seeds", text: $webSeeds, prompt: Text(verbatim: "https://example.org/files/"), axis: .vertical)
+            .lineLimit(2...4)
+            .font(.body.monospaced())
+            .labelsHidden()
+          Text("Web servers that have the same files, one per line. For several files, the address of the folder that holds the torrent’s folder.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+
         Section {
           TextField("Comment", text: $comment)
           Toggle("Private torrent", isOn: $isPrivate)
@@ -272,7 +423,7 @@ struct CreateTorrentSheet: View {
         }
       }
       .formStyle(.grouped)
-      .navigationTitle("Create Torrent")
+      .sheetTitle("Create Torrent")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") {
@@ -313,6 +464,7 @@ struct CreateTorrentSheet: View {
     options.pieceLength = pieceLength == 0 ? nil : pieceLength * 1024
     options.comment = comment.isEmpty ? nil : comment
     options.isPrivate = isPrivate
+    options.webSeeds = webSeeds.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     options.trackerTiers = trackers.components(separatedBy: "\n\n").map {
       $0.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }.filter { !$0.isEmpty }

@@ -3,10 +3,10 @@ package app.bitrig.swirl.system
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Patterns
+import app.bitrig.swirl.engine.TrafficKind
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 
@@ -65,31 +65,43 @@ object Links {
     data object Page : Answer
   }
 
-  /** Looks at what's behind a link. Call it on another thread. */
-  fun fetch(link: String): Answer {
+  /** One step of following a link: what's there, or where it leads. */
+  private sealed interface Step {
+    class Found(val answer: Answer) : Step
+    class Moved(val to: URL) : Step
+  }
+
+  /** Looks at what's behind a link, the way the route says for looking at links, and waits while that isn't there. */
+  suspend fun fetch(context: Context, link: String): Answer {
     var address = URL(link)
+    val isOnThisDevice = RoutedHttp.isOnThisDevice(link)
     // Followed here, because Java doesn't go from http to https by itself.
     repeat(8) {
-      val connection = address.openConnection() as HttpURLConnection
-      connection.connectTimeout = 20_000
-      connection.readTimeout = 30_000
-      connection.instanceFollowRedirects = false
-      connection.setRequestProperty("User-Agent", "Swirl")
-      try {
+      val here = address
+      val step = RoutedHttp.load<Step>(context, TrafficKind.LinkPreviews, here) { connection ->
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 30_000
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("User-Agent", "Swirl")
         val code = connection.responseCode
         if (code in 300..399) {
           val next = connection.getHeaderField("Location") ?: throw IOException("HTTP $code")
-          if (next.startsWith("magnet:", true)) return Answer.Torrent(next.toByteArray(), "magnet")
-          address = URL(address, next)
-          return@repeat
+          if (next.startsWith("magnet:", true)) return@load Step.Found(Answer.Torrent(next.toByteArray(), "magnet"))
+          return@load Step.Moved(URL(here, next))
         }
         if (code !in 200..299) throw IOException("HTTP $code")
         val type = connection.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-        if (type == "text/html" || type.startsWith("video/") || type.startsWith("audio/")) return Answer.Page
+        if (type == "text/html" || type.startsWith("video/") || type.startsWith("audio/")) return@load Step.Found(Answer.Page)
         val data = connection.inputStream.use { it.readUpTo(LARGEST) }
-        return Answer.Torrent(data, address.path.substringAfterLast('/').ifEmpty { address.host })
-      } finally {
-        connection.disconnect()
+        Step.Found(Answer.Torrent(data, here.path.substringAfterLast('/').ifEmpty { here.host }))
+      }
+      when (step) {
+        is Step.Found -> return step.answer
+        is Step.Moved -> {
+          // A server out there can't send Swirl on to this device itself.
+          if (!isOnThisDevice && RoutedHttp.isOnThisDevice(step.to.toString())) throw IOException("Redirect to this device")
+          address = step.to
+        }
       }
     }
     throw IOException("Too many redirects")

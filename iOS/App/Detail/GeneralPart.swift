@@ -18,6 +18,8 @@ struct GeneralPart: View {
 
   var body: some View {
     VStack(spacing: 24) {
+      // Why it waits, and what can be done about it: WaitLine.swift.
+      if let reason = torrent.waitReason { WaitingCard(torrent: torrent, reason: reason) }
       transfer
       options
       location
@@ -38,6 +40,16 @@ struct GeneralPart: View {
       InfoRow("Downloaded", Format.bytes(torrent.downloadedTotal))
       InfoRow("Uploaded", Format.bytes(torrent.uploadedTotal))
       InfoRow("Ratio", Format.ratio(torrent.ratio))
+      // The upload half of a transfer to the cloud.
+      if let sending = torrent.sending {
+        VStack(alignment: .leading, spacing: 8) {
+          // The line says it to VoiceOver itself.
+          Text("Upload to the cloud").accessibilityHidden(true)
+          SendingLine(sending: sending)
+        }
+      }
+      // What it shares, from this device and from the cloud.
+      if let seeding = torrent.cloudSeeding { InfoRow("Shared with others", CloudSeedingLine.details(seeding)) }
       InfoRow("Availability", torrent.availability.formatted(.number.precision(.fractionLength(2))))
       if details.wastedBytes > 0 {
         InfoRow("Wasted", String(localized: "\(Format.bytes(details.wastedBytes)) (\(details.hashFailures) failed pieces)"))
@@ -71,6 +83,7 @@ struct GeneralPart: View {
         .accessibilityLabel("Labels")
         .accessibilityValue(labels)
       }
+      TransferCategoryRow(torrent: torrent)
       Toggle("Download Sequentially", isOn: Binding(get: { torrent.isSequential }, set: { store.setSequential([torrent.id], $0) }))
       Toggle("Limit Download Speed", isOn: $limitsDownload.animation(Motion.considerate(Motion.regular)))
       if limitsDownload { KilobyteRow(title: "Download Limit", value: $downloadKB) }
@@ -83,6 +96,8 @@ struct GeneralPart: View {
       Toggle("Stop Seeding After a Time", isOn: $stopsAfterTime.animation(Motion.considerate(Motion.regular)))
       if stopsAfterTime { Stepper("\(hours) hours", value: $hours.felt, in: 1...720) }
     }
+    // A server's transfer that this device may only look at shows its options without changing them.
+    .disabled(!store.canControlShown)
   }
 
   private var labels: String { torrent.labels.isEmpty ? String(localized: "None") : torrent.labels.joined(separator: ", ") }
@@ -102,14 +117,17 @@ struct GeneralPart: View {
         HStack {
           Text("Save To").foregroundStyle(Color.primary)
           Spacer(minLength: 12)
-          Text(torrent.cloud.map { store.cloud?.title(of: $0) ?? "" } ?? FilesApp.name(of: URL(filePath: torrent.savePath)))
+          // A server's cloud connections are in its copy of the store.
+          Text(torrent.cloud.map { (store.servers?.mirror?.cloud ?? store.cloud)?.title(of: $0) ?? "" } ?? FilesApp.name(of: URL(filePath: torrent.savePath)))
             .lineLimit(1)
             .truncationMode(.middle)
           Image(systemName: "arrow.up.forward").imageScale(.small)
         }
       }
+      .disabled(store.remote != nil)
       if torrent.destination == nil {
         Button("Move Files To…") { store.chooseDestination(for: [torrent.id]) }.frame(maxWidth: .infinity, alignment: .leading)
+          .disabled(!store.canControlShown)
       }
       InfoRow("Added", torrent.addedDate.formatted(date: .abbreviated, time: .shortened))
       if let completed = torrent.completedDate { InfoRow("Completed", completed.formatted(date: .abbreviated, time: .shortened)) }
@@ -140,19 +158,22 @@ struct GeneralPart: View {
     uploadKB = (torrent.uploadLimit ?? 102_400) / 1024
     stopsAtRatio = torrent.ratioLimit != nil
     ratio = torrent.ratioLimit ?? 2
+    stopsAfterTime = torrent.seedTimeLimitMinutes != nil
+    hours = min(max((torrent.seedTimeLimitMinutes ?? 24 * 60) / 60, 1), 720)
   }
 
   private func applyLimits() {
     let down = limitsDownload ? max(downloadKB, 1) * 1024 : nil, up = limitsUpload ? max(uploadKB, 1) * 1024 : nil
     guard down != torrent.downloadLimit || up != torrent.uploadLimit else { return }
-    let session = store.session, id = torrent.id
-    Task { await session.setLimits(id, download: down, upload: up) }
+    store.setLimits(torrent.id, download: down, upload: up)
   }
 
   private func applyGoals() {
-    let session = store.session, id = torrent.id, ratio = stopsAtRatio ? ratio : nil, minutes = stopsAfterTime ? hours * 60 : nil
-    guard ratio != torrent.ratioLimit || stopsAfterTime else { return }
-    Task { await session.setSeedingGoals(id, ratio: ratio, minutes: minutes) }
+    // A goal that isn't a whole number of hours stays as it is until the hours are changed.
+    let kept = torrent.seedTimeLimitMinutes.flatMap { min(max($0 / 60, 1), 720) == hours ? $0 : nil }
+    let ratio = stopsAtRatio ? ratio : nil, minutes = stopsAfterTime ? kept ?? hours * 60 : nil
+    guard ratio != torrent.ratioLimit || minutes != torrent.seedTimeLimitMinutes else { return }
+    store.setSeedingGoals(torrent.id, ratio: ratio, minutes: minutes)
   }
 }
 

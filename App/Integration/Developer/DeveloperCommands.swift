@@ -1,13 +1,17 @@
 #if DEBUG
 import SwiftUI
+import TorrentEngine
 
 /// Debug-only tools for exercising system integrations without a live transfer.
 /// Compiled out of Release builds.
 struct DeveloperCommands: Commands {
   let dockProgress: DockProgressController
+  let session: TorrentSession
 
   var body: some Commands {
     CommandMenu("Developer") {
+      Button("Memory") { MemoryWindow.show(session) }
+      Divider()
       Button("Preview Dock Progress") {
         Task { @MainActor in
           dockProgress.update(.transferring(fraction: nil))

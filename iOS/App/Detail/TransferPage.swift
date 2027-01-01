@@ -79,7 +79,8 @@ struct TransferPage: View {
   private var top: CGFloat {
     if rail != nil { return isInspector ? 24 : Metrics.margin }
     // The system leaves a little more room below tabs at the top than below the status bar.
-    return isInspector && hasRow ? (safeTop > 64 ? -10 : 0) : 4
+    let isBelowTabs = safeTop > (UIDevice.current.userInterfaceIdiom == .pad ? 40 : 64)
+    return isInspector && hasRow ? (isBelowTabs ? -10 : 0) : 4
   }
   private static let barHeight: CGFloat = 62
   private static var homeIndicator: CGFloat {
@@ -177,7 +178,12 @@ struct TransferPage: View {
                 case .general: GeneralPart(torrent: torrent, details: details)
                 case .files: FilesPart(torrent: torrent, files: details.files)
                 case .peers: PeersPart(torrent: torrent, peers: details.peers)
-                case .trackers: TrackersPart(torrent: torrent, trackers: details.trackers)
+                case .trackers:
+                  VStack(spacing: 20) {
+                    TrackersPart(torrent: torrent, trackers: details.trackers)
+                    // Web servers with the torrent's files: WebSeedParts.swift.
+                    WebSeedsPart(torrent: torrent, seeds: details.webSeeds, isOff: details.webSeedsAreOff)
+                  }
                 case .pieces: PiecesPart(torrent: torrent, pieces: details.pieces)
                 case .activity: ActivityPart(details: details)
                 }
@@ -365,12 +371,19 @@ private struct DetailActions: View {
 
   private var others: [TransferAction] {
     let isInCloud = torrent.destination != nil
-    var all = [
-      TransferAction(id: "files", title: isInCloud ? "Show in Cloud Storage" : "Show in Files", symbol: isInCloud ? "externaldrive.badge.icloud" : "folder") { store.revealInFinder(ids) }
-    ]
-    if !isInCloud { all.append(TransferAction(id: "verify", title: "Verify Local Data", symbol: "checkmark.circle") { store.recheck(ids) }) }
+    // A server's transfer that this device may only look at gets nothing that changes it, and its files are on the server.
+    let canControl = store.canControlShown
+    var all: [TransferAction] = []
+    if store.remote == nil {
+      all.append(
+        TransferAction(id: "files", title: isInCloud ? "Show in Cloud Storage" : "Show in Files", symbol: isInCloud ? "externaldrive.badge.icloud" : "folder") {
+          store.revealInFinder(ids)
+        })
+    }
+    if canControl, !isInCloud { all.append(TransferAction(id: "verify", title: "Verify Local Data", symbol: "checkmark.circle") { store.recheck(ids) }) }
+    if canControl, isInCloud { all.append(TransferAction(id: "verify", title: "Check Files in the Cloud", symbol: "checkmark.icloud") { store.recheck(ids) }) }
     all.append(TransferAction(id: "share", title: "Share…", symbol: "square.and.arrow.up") { app.share(ids) })
-    all.append(TransferAction(id: "remove", title: "Remove", symbol: "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) })
+    if canControl { all.append(TransferAction(id: "remove", title: "Remove", symbol: "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }) }
     return all
   }
 
@@ -399,6 +412,7 @@ private struct DetailActions: View {
           .frame(width: 48, height: 48)
           .contentShape(.rect)
       }
+      .disabled(!store.canControlShown)
     }
     .labelStyle(.iconOnly)
     .font(.system(size: 20, weight: .medium))
@@ -455,6 +469,7 @@ private struct DetailActions: View {
     }
     .buttonStyle(.plain)
     .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+    .disabled(!store.canControlShown)
   }
 }
 

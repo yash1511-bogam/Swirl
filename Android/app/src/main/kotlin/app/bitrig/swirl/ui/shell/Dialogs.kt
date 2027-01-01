@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.flowWithLifecycle
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.MediaItem
@@ -27,13 +29,18 @@ import app.bitrig.swirl.system.Folders
 import app.bitrig.swirl.system.attempt
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.RemovalRequest
+import app.bitrig.swirl.ui.RemovalRights
 import app.bitrig.swirl.ui.SheetContent
 import app.bitrig.swirl.ui.add.AddFeedSheet
 import app.bitrig.swirl.ui.add.AddMagnetSheet
 import app.bitrig.swirl.ui.add.AddTorrentSheet
 import app.bitrig.swirl.ui.add.CreateTorrentSheet
+import app.bitrig.swirl.ui.categories.CategorySheet
+import app.bitrig.swirl.ui.categories.EditTransfersSheet
 import app.bitrig.swirl.ui.parts.AlertDialog
 import app.bitrig.swirl.ui.parts.TextButton
+import app.bitrig.swirl.ui.remote.rememberServerFolderPicker
+import app.bitrig.swirl.ui.remote.shownRight
 import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.settings.UpdateAsker
 import app.bitrig.swirl.ui.transfers.ActionsSheet
@@ -57,6 +64,8 @@ fun Dialogs(app: AppModel) {
     SheetContent.Sort -> SortSheet(app, app::closeSheet)
     is SheetContent.Actions -> ActionsSheet(app, sheet.ids, app::closeSheet)
     is SheetContent.Labels -> LabelsSheet(app, sheet.ids, app::closeSheet)
+    is SheetContent.Category -> CategorySheet(app, sheet.ids, app::closeSheet)
+    is SheetContent.EditTransfers -> EditTransfersSheet(app, sheet.ids, app::closeSheet)
   }
   app.removal?.let { RemovalDialog(app, it) }
   app.mediaRemoval?.let { MediaRemovalDialog(app, it) }
@@ -88,6 +97,8 @@ fun Dialogs(app: AppModel) {
 @Composable
 private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
   val isInCloud = app.isInCloud(request.ids)
+  val rights = RemovalRights.of(shownRight(app), isInCloud)
+  val chosen by app.swirl.remote.chosen.collectAsStateWithLifecycle()
   val reachesCloud = app.reachesCloud(request.ids)
   val haptics = LocalHaptics.current
   // Removing a transfer can be made good again. Its files are gone.
@@ -100,8 +111,8 @@ private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
   val name = request.ids.singleOrNull()?.let { app.transfers.find(it)?.name }
   val answers = @Composable {
     // An unfinished file in the cloud goes either way: nothing could continue it.
-    if (!request.deleteData) TextButton({ remove(isInCloud, false) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
-    TextButton({ remove(true, reachesCloud) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
+    if (!request.deleteData && rights.canRemove) TextButton({ remove(rights.takesUnfinished, false) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+    if (rights.canDeleteData) TextButton({ remove(true, reachesCloud) }) { Text(stringResource(R.string.remove_and_delete), color = MaterialTheme.colorScheme.error) }
     TextButton(close) { Text(stringResource(R.string.cancel)) }
   }
   AlertDialog(
@@ -111,7 +122,9 @@ private fun RemovalDialog(app: AppModel, request: RemovalRequest) {
     icon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
     title = { Text(if (name != null) stringResource(R.string.remove_one_title, name) else pluralStringResource(R.plurals.remove_many_title, request.ids.size, request.ids.size)) },
     text = {
-      Text(stringResource(when {
+      // A server's files are there, and not on this device.
+      if (chosen != null) Text(stringResource(if (request.deleteData) R.string.remove_server_delete else R.string.remove_server_keep, app.swirl.remote.chosenServer?.name.orEmpty()))
+      else Text(stringResource(when {
         isInCloud -> if (request.deleteData) R.string.remove_cloud_delete else R.string.remove_cloud
         !request.deleteData -> R.string.remove_keep
         reachesCloud -> R.string.remove_mixed_delete
@@ -145,12 +158,16 @@ private fun FolderAsker(app: AppModel) {
   LaunchedEffect(app.folderRequest) { if (app.folderRequest != null) pick() }
 }
 
-/** Opens Android's folder picker and gives back a path that the engine can write to, or null. Says why when it can't. */
+/**
+ * Opens Android's folder picker and gives back a path that the engine can write to, or null. Says why when it can't. With [server], a
+ * folder for the server that's shown while one is, which is typed instead (ServerFolders.kt).
+ */
 @Composable
-fun rememberFolderPicker(app: AppModel, picked: (String?) -> Unit): () -> Unit {
+fun rememberFolderPicker(app: AppModel, server: Boolean = false, picked: (String?) -> Unit): () -> Unit {
   val context = LocalContext.current
   val notAllowed = stringResource(R.string.folder_not_allowed)
   val noPath = stringResource(R.string.folder_no_path)
+  val typed = rememberServerFolderPicker(app, picked)
   val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
     if (tree == null) return@rememberLauncherForActivityResult picked(null)
     val folder = Folders.path(tree)
@@ -162,5 +179,5 @@ fun rememberFolderPicker(app: AppModel, picked: (String?) -> Unit): () -> Unit {
     app.swirl.prefs.update { copy(folders = (listOf(folder.path) + folders).distinct().take(6)) }
     picked(folder.path)
   }
-  return { launcher.launch(null) }
+  return { if (server && app.swirl.remote.chosen.value != null) typed() else launcher.launch(null) }
 }

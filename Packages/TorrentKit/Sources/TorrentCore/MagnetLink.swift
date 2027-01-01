@@ -7,7 +7,7 @@ public struct MagnetLink: Sendable, Hashable {
   public var trackers: [String]
   public var peers: [String]
   public var webSeeds: [String]
-  /// BEP 53 file selection (`so=`), as zero-based file indices.
+  /// BEP 53 file selection (`so=`), as zero-based file indices, counted as the torrent lists its files, padding files included.
   public var selectedFiles: Set<Int>?
 
   private static let maximumSelection = 100_000
@@ -96,7 +96,26 @@ public struct MagnetLink: Sendable, Hashable {
     for tracker in trackers {
       if let encoded = tracker.addingPercentEncoding(withAllowedCharacters: allowed) { parts.append("tr=\(encoded)") }
     }
+    for seed in webSeeds {
+      if let encoded = seed.addingPercentEncoding(withAllowedCharacters: allowed) { parts.append("ws=\(encoded)") }
+    }
+    // BEP 53: the files of the torrent that the link is for, when it's for some of them.
+    if let selectedFiles, !selectedFiles.isEmpty { parts.append("so=\(Self.ranges(selectedFiles))") }
     return "magnet:?" + parts.joined(separator: "&")
+  }
+
+  /// File numbers as BEP 53 writes them: in order, with runs as ranges, such as "0,2,4-7".
+  public static func ranges(_ indices: Set<Int>) -> String {
+    let sorted = indices.filter { $0 >= 0 }.sorted()
+    var parts: [String] = []
+    var start = 0
+    while start < sorted.count {
+      var end = start
+      while end + 1 < sorted.count, sorted[end + 1] == sorted[end] + 1 { end += 1 }
+      parts.append(end == start ? "\(sorted[start])" : "\(sorted[start])-\(sorted[end])")
+      start = end + 1
+    }
+    return parts.joined(separator: ",")
   }
 
   public static func magnetURI(for info: TorrentInfo, trackers: [String]) -> String {

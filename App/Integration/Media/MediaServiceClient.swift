@@ -32,12 +32,14 @@ final class MediaServiceClient {
     connection = nil
   }
 
-  func info(for link: String) async throws -> MediaInfo {
-    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaInfo, any Error>) in
+  func info(for link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
+    // The service has no route of its own: the tools go out through this app's relay, which applies the app's.
+    let way = try JSONEncoder().encode(try await MediaWay.current(keepingToTheInternet: keepingToTheInternet))
+    return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaInfo, any Error>) in
       guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
         return continuation.resume(throwing: Self.stopped(nil))
       }
-      service.info(for: link) { info, error in
+      service.info(for: link, way: way) { info, error in
         if let info, let decoded = try? JSONDecoder().decode(MediaInfo.self, from: info) {
           continuation.resume(returning: decoded)
         } else {
@@ -49,12 +51,12 @@ final class MediaServiceClient {
 
   /// Downloads and returns the finished file, open for reading.
   func download(_ job: MediaJob) async throws -> (file: FileHandle, name: String) {
-    let data = try JSONEncoder().encode(job)
+    let data = try JSONEncoder().encode(job), way = try JSONEncoder().encode(try await MediaWay.current(keepingToTheInternet: job.keepsToTheInternet == true))
     return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(file: FileHandle, name: String), any Error>) in
       guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
         return continuation.resume(throwing: Self.stopped(nil))
       }
-      service.download(data) { file, name, error in
+      service.download(data, way: way) { file, name, error in
         if let file, let name {
           continuation.resume(returning: (file, name))
         } else {
@@ -66,13 +68,13 @@ final class MediaServiceClient {
 
   /// Starts a download that's read while it's made and never saved on this Mac.
   func stream(_ job: MediaJob) async throws -> (file: FileHandle, name: String, size: Int64?) {
-    let data = try JSONEncoder().encode(job)
+    let data = try JSONEncoder().encode(job), way = try JSONEncoder().encode(try await MediaWay.current(keepingToTheInternet: job.keepsToTheInternet == true))
     return try await withCheckedThrowingContinuation {
       (continuation: CheckedContinuation<(file: FileHandle, name: String, size: Int64?), any Error>) in
       guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
         return continuation.resume(throwing: Self.stopped(nil))
       }
-      service.stream(data) { file, name, size, error in
+      service.stream(data, way: way) { file, name, size, error in
         if let file, let name {
           continuation.resume(returning: (file, name, size >= 0 ? size : nil))
         } else {
@@ -105,13 +107,22 @@ final class MediaServiceClient {
     }
   }
 
-  /// What's in a file that the app serves on this Mac.
+  /// What's in a file that the app serves on this Mac. A task that's cancelled stops the look, with its FFmpeg.
   func look(at address: URL) async throws -> MediaShape {
+    let id = "look-" + UUID().uuidString
+    return try await withTaskCancellationHandler {
+      try await look(at: address, id: id)
+    } onCancel: {
+      Task { @MainActor in self.cancel(id) }
+    }
+  }
+
+  private func look(at address: URL, id: String) async throws -> MediaShape {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaShape, any Error>) in
       guard let service = service(onFailure: { continuation.resume(throwing: Self.stopped($0)) }) else {
         return continuation.resume(throwing: Self.stopped(nil))
       }
-      service.look(at: address.absoluteString) { shape, error in
+      service.look(at: address.absoluteString, id: id) { shape, error in
         if let shape, let decoded = try? JSONDecoder().decode(MediaShape.self, from: shape) {
           continuation.resume(returning: decoded)
         } else {

@@ -1,0 +1,322 @@
+# Tests Swirl's engine against other BitTorrent clients in a closed network of containers (Packages/TorrentKit/Interop,
+# Docs/COMPATIBILITY.md): a small set with every change to the engine, everything at night.
+#
+# The network job runs on GitHub's Linux machines: it checks that everything downloaded is pinned, tests the gateway's own
+# code, builds the images, starts the network, proves that it has no way out, and waits until every client answers.
+#
+# The inside job runs the cells there too, with Swirl's engine for Linux in a container of the network (--placement network),
+# where the DHT, peer exchange, Local Peer Discovery and holepunching behind the routers work as well: the small set as one
+# job, everything at night as a job for each client and direction, which the last job puts together into one table.
+#
+# The swirl job runs the cells with the Mac's own build of the engine, beside the network (--placement host). It needs a Mac
+# with Docker, which GitHub doesn't offer. Register one as a runner and put its labels as JSON in the repository variable
+# INTEROP_RUNNER, for example ["self-hosted", "macOS", "ARM64", "docker"]. Without it, the job is skipped. Pull requests from
+# forks never run on it: it's someone's computer.
+name: Interop
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["Packages/TorrentKit/**", ".github/workflows/interop.yml"]
+  push:
+    branches: [main]
+    paths: ["Packages/TorrentKit/**", ".github/workflows/interop.yml"]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Which cells
+        type: choice
+        options: [quick, nightly]
+        default: quick
+
+# A newer commit replaces a check that's still running; the nightly run is never cut short.
+concurrency:
+  group: interop-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NETWORK: Packages/TorrentKit/Interop/Network
+
+jobs:
+  network:
+    name: Closed network
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that everything downloaded is pinned
+        run: |
+          set -euo pipefail
+          status=0
+          while read -r image; do
+            case "$image" in swirl-interop/*|*@sha256:*) ;; *) echo "Not pinned by digest: $image"; status=1 ;; esac
+          done < <(grep -E '^\s+image:' "$NETWORK/compose.yaml" | sed -E 's/^\s+image:\s*//')
+          for file in "$NETWORK"/images/*/Dockerfile; do
+            grep -E '^FROM ' "$file" | grep -v '@sha256:' && { echo "Base image not pinned in $file"; status=1; }
+            grep -E '^ADD ' "$file" | grep -v -- '--checksum=sha256:' && { echo "Download without checksum in $file"; status=1; }
+          done
+          exit "$status"
+
+      - name: Test the gateway and the DHT router
+        working-directory: ${{ env.NETWORK }}/images/relay
+        run: python3 -m unittest -v test_relay
+
+      - name: Start the network
+        run: |
+          set -euo pipefail
+          mkdir -p Packages/TorrentKit/Interop/build/work Packages/TorrentKit/Interop/build/content
+          export INTEROP_UID=$(id -u) INTEROP_GID=$(id -g)
+          # With the proxies, so that their images are built and proven closed too.
+          compose=(docker compose --project-name swirl-interop --file "$NETWORK/compose.yaml" --profile proxy)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" build --pull
+          "${compose[@]}" up --detach --remove-orphans
+
+      - name: Prove that nothing gets out
+        run: |
+          docker run --rm --network swirl-interop_interop --entrypoint python3 swirl-interop/relay:local -c '
+          import socket, sys
+          for host in ("1.1.1.1", "8.8.8.8", "2606:4700:4700::1111"):
+              try:
+                  socket.create_connection((host, 53), timeout=5)
+                  sys.exit("reached " + host)
+              except OSError:
+                  pass
+          print("closed")'
+
+      - name: Wait until every client answers through the gateway
+        run: |
+          set -euo pipefail
+          ready() {
+            for attempt in $(seq 1 120); do
+              if "$@" > /dev/null 2>&1; then return 0; fi
+              sleep 2
+            done
+            echo "No answer: $*"
+            return 1
+          }
+          ready curl -fsS http://127.0.0.1:47000/relays
+          ready curl -fsS http://127.0.0.1:47001/api/v2/app/version
+          ready curl -fsS http://127.0.0.1:47007/api/v2/app/version
+          # Transmission and BiglyBT answer 409 first, with the session's token.
+          ready sh -c 'curl -sS -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:47002/transmission/rpc | grep -qE "409|200"'
+          ready curl -fsS -H 'Content-Type: application/json' -d '{"method":"auth.login","params":["deluge"],"id":1}' http://127.0.0.1:47003/json
+          ready sh -c 'curl -sS -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:47005/transmission/rpc | grep -qE "409|200"'
+          ready curl -fsS -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":"1","method":"aria2.getVersion","params":["token:interop"]}' http://127.0.0.1:47006/jsonrpc
+          # rTorrent speaks SCGI: an XML-RPC call through the gateway answers with its version.
+          ready python3 -c '
+          import socket
+          body = b"<?xml version=\"1.0\"?><methodCall><methodName>system.client_version</methodName><params><param><value><string></string></value></param></params></methodCall>"
+          headers = b"CONTENT_LENGTH\x00%d\x00SCGI\x001\x00REQUEST_METHOD\x00POST\x00REQUEST_URI\x00/RPC2\x00" % len(body)
+          connection = socket.create_connection(("127.0.0.1", 47004), timeout=10)
+          connection.sendall(b"%d:%s," % (len(headers), headers) + body)
+          answer = b""
+          while chunk := connection.recv(65536):
+              answer += chunk
+          assert b"<string>" in answer, answer'
+
+      # Each proxy reaches the web server inside the network from here, through the gateway: SOCKS5 and HTTP CONNECT only with
+      # their sign-in, and the HTTPS one with its certificate from the network's own authority.
+      - name: Reach the web server through each proxy
+        run: |
+          set -euo pipefail
+          ready() {
+            for attempt in $(seq 1 60); do
+              if "$@" > /dev/null 2>&1; then return 0; fi
+              sleep 2
+            done
+            echo "No answer: $*"
+            return 1
+          }
+          ready curl -fsS --proxy socks5://interop:interop@127.0.0.1:47014 http://10.66.0.26/
+          ready curl -fsS --proxy http://interop:interop@127.0.0.1:47015 --proxytunnel http://10.66.0.26/
+          ready test -s Packages/TorrentKit/Interop/build/work/proxy-authority/ca.pem
+          ready curl -fsS --proxy https://127.0.0.1:47016 --proxy-cacert Packages/TorrentKit/Interop/build/work/proxy-authority/ca.pem --proxytunnel http://10.66.0.26/
+          test "$(curl -sS -o /dev/null -w '%{http_connect}' --proxy http://127.0.0.1:47015 --proxytunnel http://10.66.0.26/ || true)" = 407
+
+      - name: Show what the containers said
+        if: failure()
+        run: docker compose --project-name swirl-interop --file "$NETWORK/compose.yaml" --profile proxy logs --no-color --tail 200
+
+      - name: Stop the network
+        if: always()
+        run: docker compose --project-name swirl-interop --file "$NETWORK/compose.yaml" --profile proxy down --volumes --remove-orphans
+
+  inside:
+    name: Swirl inside the network (${{ matrix.client }}, ${{ matrix.direction }})
+    needs: network
+    # The machine's system is the toolchain's, so that the driver built in its image runs here.
+    runs-on: ubuntu-24.04
+    # Hosted machines stop after six hours; at night each job has a client and a direction.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.set == 'nightly') && 340 || 120 }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON((github.event_name == 'schedule' || inputs.set == 'nightly') && '{"client":["qbittorrent","transmission","deluge","rtorrent","biglybt","aria2"],"direction":["sends","receives"]}' || '{"client":["all"],"direction":["both"]}') }}
+    env:
+      SET: ${{ github.event_name == 'schedule' && 'nightly' || inputs.set || 'quick' }}
+      CLIENT: ${{ matrix.client }}
+      DIRECTION: ${{ matrix.direction }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The containers shape lines and translate addresses with this machine's kernel. Where these are built in, there's
+      # nothing to load.
+      - name: Load what the bad lines and the routers need
+        run: sudo modprobe -a sch_netem sch_ingress cls_u32 act_police nf_tables nft_chain_nat nf_nat nf_conntrack || true
+
+      # One build of the engine for both: the driver comes out of the image's build stage, and `interop run` makes
+      # swirl-node's image from the same layers.
+      - name: Build the driver and Swirl's engine
+        working-directory: Packages/TorrentKit
+        run: |
+          set -euo pipefail
+          docker build --file Interop/Network/images/swirl/Dockerfile --target build --tag swirl-interop/build:local .
+          mkdir -p Interop/build/driver
+          id=$(docker create swirl-interop/build:local)
+          docker cp "$id:/usr/local/bin/interop" Interop/build/driver/interop
+          docker rm "$id"
+          Interop/build/driver/interop list --set "$SET" --placement network > /dev/null
+
+      # In the image of the build above, which has the sources and the toolchain with OpenSSL's headers, which remote control's
+      # TLS on Linux needs (Linux/COpenSSL). Nothing of it is written to this machine.
+      - name: Test the driver
+        if: matrix.client == 'all'
+        run: docker run --rm --workdir /src/Interop swirl-interop/build:local swift test
+
+      - name: Run the cells
+        working-directory: Packages/TorrentKit/Interop
+        run: |
+          set -euo pipefail
+          arguments=(--set "$SET" --placement network --docs)
+          if [ "$CLIENT" != all ]; then arguments+=(--client "$CLIENT"); fi
+          if [ "$DIRECTION" != both ]; then arguments+=(--filter ".$DIRECTION."); fi
+          build/driver/interop run "${arguments[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: interop-inside-${{ env.SET }}-${{ matrix.client }}-${{ matrix.direction }}
+          path: |
+            Packages/TorrentKit/Interop/build/results
+            Packages/TorrentKit/Interop/build/driver/interop
+            Docs/COMPATIBILITY.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Show what the containers said
+        if: failure()
+        run: docker compose --project-name swirl-interop --file "$NETWORK/compose.yaml" --profile routers logs --no-color --tail 200
+
+      - name: Stop the network
+        if: always()
+        working-directory: Packages/TorrentKit/Interop
+        run: |
+          build/driver/interop down || true
+          docker ps --all --quiet --filter name=swirl-interop-lane- | xargs --no-run-if-empty docker rm --force
+          rm -rf build/work
+
+  # The night's jobs as one run: one table for Docs/COMPATIBILITY.md, with the job's summary.
+  inside-results:
+    name: Swirl inside the network, every client
+    needs: inside
+    if: always() && needs.inside.result != 'skipped' && (github.event_name == 'schedule' || inputs.set == 'nightly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Only to read this run's artifacts.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Put the parts together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" --repo "$REPOSITORY" --pattern 'interop-inside-nightly-*' --dir build/inside
+          driver=$(find build/inside -path '*/build/driver/interop' -type f | head -n 1)
+          [ -n "$driver" ] || { echo "No job got as far as building the driver" >&2; exit 1; }
+          # Artifacts don't keep the executable bit.
+          chmod +x "$driver"
+          arguments=()
+          while IFS= read -r file; do arguments+=(--results "$file"); done < <(find build/inside -path '*/build/results/latest.json' -type f | sort)
+          [ ${#arguments[@]} -gt 0 ] || { echo "No job finished its cells" >&2; exit 1; }
+          echo "Parts: $(( ${#arguments[@]} / 2 )) of 12"
+          "$driver" report --root Packages/TorrentKit/Interop "${arguments[@]}" --docs > build/inside/results.md
+          cat build/inside/results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: interop-inside-nightly
+          path: |
+            build/inside/results.md
+            Docs/COMPATIBILITY.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  swirl:
+    name: Swirl with the others
+    if: vars.INTEROP_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.INTEROP_RUNNER || '["self-hosted", "macOS", "ARM64", "docker"]') }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 480 || 90 }}
+    env:
+      SET: ${{ github.event_name == 'schedule' && 'nightly' || inputs.set || 'quick' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without sudo, which a machine of one's own needn't give a runner, and with an Xcode named as on GitHub's or as from the App Store.
+      - name: Choose the newest Xcode
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_27.*.app /Applications/Xcode.app | grep -E '/Xcode(_27\.[0-9]+)?\.app$' | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
+          docker version
+
+      - name: Build the driver and Swirl's engine
+        working-directory: Packages/TorrentKit/Interop
+        run: swift build -c release
+
+      - name: Test the driver
+        working-directory: Packages/TorrentKit/Interop
+        run: swift test
+
+      - name: Run the cells
+        working-directory: Packages/TorrentKit/Interop
+        run: |
+          "$(swift build -c release --show-bin-path)/interop" run --set "$SET" --docs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: interop-${{ env.SET }}
+          path: |
+            Packages/TorrentKit/Interop/build/results
+            Docs/COMPATIBILITY.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop the network
+        if: always()
+        working-directory: Packages/TorrentKit/Interop
+        run: |
+          "$(swift build -c release --show-bin-path)/interop" down || true
+          rm -rf build/work

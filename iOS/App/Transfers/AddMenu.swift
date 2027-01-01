@@ -31,7 +31,7 @@ struct AddMenu: View {
       Choice(title: "Open Torrent File…", symbol: "document.badge.plus") { app.navigator.isPickingTorrent = true },
       Choice(title: "Add Magnet Link…", symbol: "link.badge.plus") { store.isAddingMagnet = true },
       Choice(title: "Paste Link", symbol: "document.on.clipboard") { pasteLink() },
-      Choice(title: "Download Video or Audio…", symbol: "play.rectangle.on.rectangle") { store.downloadMedia() },
+      Choice(title: "Download from a Link…", symbol: "arrow.down.circle") { store.downloadMedia() },
       Choice(title: "Add RSS Feed…", symbol: "dot.radiowaves.up.forward") {
         app.navigator.open(.feeds)
         store.isAddingFeed = true
@@ -183,7 +183,8 @@ struct AddMenu: View {
   private func pasteLink() {
     guard UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs else {
       Haptics.play(.failure)
-      return app.navigator.say(String(localized: "There’s nothing to paste. Copy a web link first."), symbol: "document.on.clipboard")
+      app.navigator.say(String(localized: "There’s nothing to paste. Copy a web link first."), symbol: "document.on.clipboard")
+      return
     }
     store.paste()
   }

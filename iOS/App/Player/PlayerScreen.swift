@@ -83,13 +83,14 @@ struct PlayerScreen: View {
       .task {
         let model = PlayerModel(request, app: app)
         self.model = model
-        UIApplication.shared.isIdleTimerDisabled = phone.keepsScreenOn
+        app.screen.isPlaying = phone.keepsScreenOn
         await model.open()
         hideSoon()
       }
       .onChange(of: model?.isListed) { was, now in if was == true, now == false { dismiss() } }
       .onDisappear {
-        UIApplication.shared.isIdleTimerDisabled = false
+        // The screen may still stay on for transfers, if the person wants that.
+        app.screen.isPlaying = false
         model?.close()
       }
   }
@@ -113,7 +114,9 @@ struct PlayerScreen: View {
       VStack(spacing: 8) {
         // With the controls showing, the middle one turns instead.
         ProgressView().controlSize(.large).tint(.white).opacity(showsControls ? 0 : 1).padding(.bottom, showsControls ? 72 : 0)
-        if case .torrent = request.source {
+        if model.conversion?.isStarting == true {
+          Text("Converting…").font(.callout).foregroundStyle(.white.opacity(0.8))
+        } else if case .torrent = request.source, model.conversion?.playing == nil {
           Text("Buffering… \(Format.bytes(model.buffered)) ready").font(.callout).monospacedDigit().foregroundStyle(.white.opacity(0.8))
         }
       }
@@ -368,6 +371,9 @@ struct PlayerScreen: View {
         ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
       }
       .pickerStyle(.menu)
+      if let conversion = model.conversion, conversion.canConvert {
+        ServerQualityPicker(conversion: conversion) { quality in Task { await model.convert(quality) } }
+      }
       if !model.subtitles.isEmpty {
         Picker("Subtitles", systemImage: "captions.bubble", selection: Binding(get: { model.subtitle }, set: { model.choose(subtitle: $0) })) {
           Text("Off").tag(AVMediaSelectionOption?.none)
@@ -404,11 +410,22 @@ struct PlayerScreen: View {
         Label(trouble == .format ? "Can’t Play This Format" : "Playback Stopped", systemImage: trouble == .format ? "play.rectangle" : "exclamationmark.triangle")
       } description: {
         switch trouble {
-        case .format: Text("iOS can’t play this kind of file, but apps such as VLC can. Share it with one of them once it’s finished.")
+        case .format:
+          if let conversion = model.conversion {
+            // A file of a paired server, which the server may convert (ServerMirror+Converting.swift).
+            Text(
+              conversion.canConvert
+                ? "iOS can’t play this format as it is. The server can convert it while you watch or listen, in the quality you choose."
+                : "iOS can’t play this kind of file, and this server can’t convert it.")
+          } else {
+            Text("iOS can’t play this kind of file, but apps such as VLC can. Share it with one of them once it’s finished.")
+          }
         case .stopped(let reason): Text(reason)
         }
       } actions: {
-        if trouble == .format, let url = model.address {
+        if trouble == .format, let conversion = model.conversion, conversion.canConvert {
+          ServerConversionChoice(conversion: conversion) { quality in Task { await model.convert(quality) } }
+        } else if trouble == .format, let url = model.address {
           if url.isFileURL {
             Button("Open With") { OpenIn.present(url) }.buttonStyle(.borderedProminent)
           } else {

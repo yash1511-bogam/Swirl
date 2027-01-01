@@ -44,7 +44,7 @@ final class LandscapeTests: XCTestCase {
     for side in [UIDeviceOrientation.portrait, .landscapeLeft] {
       XCUIDevice.shared.orientation = side
       var lowest: CGFloat?, line: CGFloat?, start: CGFloat?
-      let titles = ["transfers": "Transfers", "detail": "Transfers", "media": "Video & Audio", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
+      let titles = ["transfers": "Transfers", "detail": "Transfers", "media": "Downloads", "cloud": "Cloud", "feeds": "Feeds", "settings": "Settings"]
       for look in [["-screen", "transfers"], ["-screen", "detail"], ["-tab", "media"], ["-tab", "cloud"], ["-tab", "feeds"], ["-tab", "settings"]] {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-haptics", "NO"] + look
@@ -146,7 +146,7 @@ final class LandscapeTests: XCTestCase {
     app.launch()
     sleep(5)
     note(app, "start")
-    for name in ["Video & Audio", "Cloud", "Feeds", "Transfers"] {
+    for name in ["Downloads", "Cloud", "Feeds", "Transfers"] {
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.tap()
       note(app, name)
     }
@@ -162,7 +162,9 @@ final class LandscapeTests: XCTestCase {
     note(app, "Cloud again")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Backblaze'")).firstMatch.tap()
     note(app, "a connection")
-    try notes.write(to: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build/helpers/ios/tabs.txt").standardized, atomically: true, encoding: .utf8)
+    let list = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../build/helpers/ios/tabs.txt").standardized
+    try FileManager.default.createDirectory(at: list.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try notes.write(to: list, atomically: true, encoding: .utf8)
   }
   // SCENES END
 

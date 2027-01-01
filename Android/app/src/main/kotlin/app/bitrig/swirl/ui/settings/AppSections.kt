@@ -68,7 +68,9 @@ import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.parts.title
 import app.bitrig.swirl.ui.theme.isFoldable
 import app.bitrig.swirl.ui.theme.isMaterial
+import app.bitrig.swirl.widget.RemainingWidgetReceiver
 import app.bitrig.swirl.widget.SlowWidgetReceiver
+import app.bitrig.swirl.widget.SpeedsWidgetReceiver
 import app.bitrig.swirl.widget.TransfersWidgetReceiver
 import app.bitrig.swirl.widget.Widgets
 import kotlinx.coroutines.launch
@@ -81,11 +83,13 @@ fun GeneralSettings(app: AppModel, back: (() -> Unit)?) {
   val scope = rememberCoroutineScope()
   val update by Updates.available.collectAsStateWithLifecycle()
   var isChecking by remember { mutableStateOf(false) }
+  // The first two are the server's while one is shown, the others this phone's.
+  val lookOnly = lookOnlySettingsWords(app, mayChangeSettings(app))
   ListPage(stringResource(Pane.general.title), back) {
     item {
-      Group(modifier = Modifier.readable()) {
-        row { SwitchRow(stringResource(R.string.show_add_options), settings.showAddOptions) { app.settings.set(EngineSettings::showAddOptions, it) } }
-        row { SwitchRow(stringResource(R.string.confirm_removal), settings.confirmRemoval) { app.settings.set(EngineSettings::confirmRemoval, it) } }
+      Group(modifier = Modifier.readable(), footer = lookOnly) {
+        row { ServerSettings(app) { SwitchRow(stringResource(R.string.show_add_options), settings.showAddOptions) { app.settings.set(EngineSettings::showAddOptions, it) } } }
+        row { ServerSettings(app) { SwitchRow(stringResource(R.string.confirm_removal), settings.confirmRemoval) { app.settings.set(EngineSettings::confirmRemoval, it) } } }
         row { ChoiceRow(stringResource(R.string.first_tab_title), Tab.entries, prefs.firstTab, { stringResource(it.title) }) { app.swirl.prefs.update { copy(firstTab = it) } } }
         row {
           ChoiceRow(stringResource(R.string.language), listOf<String?>(null) + Languages.all, Languages.chosen(context), { if (it == null) stringResource(R.string.system) else Languages.name(it) }, icon = R.drawable.ic_language) {
@@ -288,6 +292,8 @@ fun WidgetSettings(app: AppModel, back: (() -> Unit)?) {
         row { SwitchRow(stringResource(R.string.include_completed), settings.widgetsIncludeCompleted) { app.settings.set(EngineSettings::widgetsIncludeCompleted, it) } }
         if (manager.isRequestPinAppWidgetSupported) {
           row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.transfers), R.drawable.ic_sign_widgets) { manager.requestPinAppWidget(ComponentName(context, TransfersWidgetReceiver::class.java), null, null) } }
+          row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.widget_speeds), R.drawable.ic_speed) { manager.requestPinAppWidget(ComponentName(context, SpeedsWidgetReceiver::class.java), null, null) } }
+          row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.widget_remaining), R.drawable.ic_timer) { manager.requestPinAppWidget(ComponentName(context, RemainingWidgetReceiver::class.java), null, null) } }
           row { LinkRow(stringResource(R.string.add_widget), stringResource(R.string.alternative_speeds), R.drawable.ic_turtle) { manager.requestPinAppWidget(ComponentName(context, SlowWidgetReceiver::class.java), null, null) } }
         }
         row { LinkRow(stringResource(R.string.refresh_widgets), icon = R.drawable.ic_refresh) { scope.launch { Widgets.refresh(context) } } }

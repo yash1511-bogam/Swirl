@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import Crypto
 import CryptoExtras
 #else
@@ -82,7 +82,7 @@ enum ReleaseSignature {
   }
 
   private static func isSigned(_ digest: SHA512.Digest, _ signature: Data) -> Bool {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     guard let key = try? _RSA.Signing.PublicKey(derRepresentation: Self.key) else { return false }
     return key.isValidSignature(_RSA.Signing.RSASignature(rawRepresentation: signature), for: digest, padding: .insecurePKCS1v1_5)
     #else

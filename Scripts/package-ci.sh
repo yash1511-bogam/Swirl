@@ -42,6 +42,9 @@ mkdir -p "$work/staging"
 app="$work/staging/Swirl.app"
 ditto "$products/Swirl.app" "$app"
 "$root/Scripts/thin-arm64.sh" "$app"
+# The command line comes inside, so that it's signed and updated with the app (Docs/BUILDING.md, "The command line on a Mac").
+"$root/Scripts/build-command-line.sh" "$app"
+helper="$app/Contents/Helpers/swirl"
 
 # All of it gets the hardened runtime, which keeps other programs from putting code into the app. Xcode leaves that out
 # without a developer account.
@@ -52,6 +55,8 @@ for item in "$service" "$app"/Contents/PlugIns/*.appex "$sparkle"/Versions/B/XPC
   "$sparkle/Versions/B/Updater.app" "$sparkle"; do
   codesign --force --sign - --options runtime --preserve-metadata=entitlements "$item"
 done
+# The command line has no entitlements. Its identifier stays from version to version, as the keychain knows it by that.
+codesign --force --sign - --options runtime --identifier app.bitrig.swirl.command-line "$helper"
 # Frameworks have to come from the same developer as the app, which nobody can tell without an account. So this app may load
 # its Sparkle all the same.
 codesign -d --entitlements - --xml "$app" > "$work/entitlements.plist" 2> /dev/null
@@ -60,7 +65,7 @@ codesign --force --sign - --options runtime --entitlements "$work/entitlements.p
 
 echo "▸ Checking…"
 codesign --verify --deep --strict "$app"
-for item in "$app" "$service" "$app"/Contents/PlugIns/*.appex "$sparkle"; do
+for item in "$app" "$service" "$app"/Contents/PlugIns/*.appex "$sparkle" "$helper"; do
   about=$(codesign -d --verbose=2 "$item" 2>&1)
   grep -q 'flags=.*runtime' <<< "$about" || { echo "✗ No hardened runtime: $item" >&2; exit 1; }
 done
@@ -70,6 +75,8 @@ echo "  yt-dlp $("$tools/yt-dlp/yt-dlp_macos" --version), $("$tools/ffmpeg" -ver
 
 [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version" ]
 [ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = "$number" ]
+# It starts, and says the app's version, which it reads from the app around it.
+[ "$("$helper" version)" = "$version" ] || { echo "✗ The command line doesn't say $version" >&2; exit 1; }
 name="Swirl-$version-arm64.dmg"
 
 echo "▸ Creating ${name}…"

@@ -118,8 +118,11 @@ public actor MediaRunner {
   private let downloads: URL
   private let cache: URL
   private let lookups: URL
+  /// Folders of yt-dlp's runs on Android and Linux, one each: its home, where it unpacks itself and writes for a moment.
+  private let scratches: URL
   private var running: [String: ProcessHandle] = [:]
   private var chains: [String: ProcessChain] = [:]
+  private var chainScratches: [String: URL] = [:]
   #if os(macOS)
   private var players: [String: Process] = [:]
   #endif
@@ -132,32 +135,51 @@ public actor MediaRunner {
     downloads = folder.appending(path: "Unfinished")
     cache = folder.appending(path: "Cache")
     lookups = folder.appending(path: "Lookups")
+    scratches = folder.appending(path: "Scratch")
+    // What runs left behind when the app ended before them, before any run makes a folder there.
+    try? FileManager.default.removeItem(at: scratches)
   }
 
   public var isBusy: Bool { !running.isEmpty || !chains.isEmpty }
 
-  /// What FFmpeg may do on a Mac, where it runs outside the app's sandbox.
-  private enum Rights {
+  /// What FFmpeg may do on a Mac, where it runs outside the app's sandbox, and on Swirl Server, where Swirl's guard starts it.
+  enum Rights {
     /// Read and write what it's handed, and nothing else.
     case none
-    /// Fetch things from the web, as yt-dlp asks it to, and save them in a folder.
-    case web(URL?)
+    /// Fetch things from the web, as yt-dlp asks it to, through the relay, and save them in a folder.
+    case web(URL?, MediaWay)
     /// Read a file that the app serves.
     case local(URL)
   }
 
-  private func environment(_ rights: Rights) -> [String: String] {
+  /// What yt-dlp and FFmpeg are started with. Fetching from the web, that's the relay's proxy variables, and on a Mac FFmpeg's
+  /// sandbox lets it reach the relay and nothing else. On Linux the same variables tell Swirl's guard for FFmpeg
+  /// (Packages/TorrentKit/Linux/CLinux/ToolGuard.c) its folder and its one address, which yt-dlp passes on.
+  func environment(_ rights: Rights) -> [String: String] {
     var values = environment
-    #if os(macOS)
+    if case .web(_, let way) = rights { values.merge(way.environment) { $1 } }
+    #if os(macOS) || os(Linux)
     switch rights {
     case .none: break
-    case .web(let folder):
-      values["SWIRL_ADDRESS"] = "web"
+    case .web(let folder, let way):
+      values["SWIRL_ADDRESS"] = way.sandboxAddress
+      // Sites' certificates are checked by the system, through the relay too.
+      values["SWIRL_SECURE"] = "yes"
       values["SWIRL_FOLDER"] = folder?.path
     case .local(let url): values["SWIRL_ADDRESS"] = "localhost:\(url.port ?? 80)"
     }
     #endif
     return values
+  }
+
+  /// What yt-dlp is told before anything else. Inside the app on iOS there's no environment of its own, so the relay comes as
+  /// an argument there.
+  static func wayArguments(_ way: MediaWay) -> [String] {
+    #if os(iOS)
+    return way.arguments
+    #else
+    return []
+    #endif
   }
 
   private var environment: [String: String] {
@@ -169,6 +191,8 @@ public actor MediaRunner {
     values["ANDROID_DATA"] = "/data"
     // Where the app runs scripts for sites: see javascript.c.
     values["SWIRL_SCRIPTS"] = Self.scripts
+    // Where the app runs FFmpeg in its sandbox: see sandbox.c.
+    values["SWIRL_SANDBOX"] = Self.sandbox
     values["SSL_CERT_FILE"] = ProcessInfo.processInfo.environment["URLSessionCertificateAuthorityInfoFile"]
     #endif
     return values
@@ -176,31 +200,79 @@ public actor MediaRunner {
   #if os(Android)
   /// The name of the socket that runs scripts. Only processes of this app are answered.
   public static let scripts = "app.bitrig.swirl.scripts"
+  /// The name of the socket that runs FFmpeg in an isolated process (ToolSandbox.kt). Only processes of this app are answered.
+  public static let sandbox = "app.bitrig.swirl.sandbox"
   #endif
 
+  /// Processor time for a run of yt-dlp that only looks a link up, in seconds. Downloads get the guard's own limit.
+  static let lookupSeconds = 600
+
+  /// What yt-dlp is started with. On Android and Linux, the program that starts it (`MediaTools.safeYTDLP`) gives it only what
+  /// these name: its own folder, the download's, its cache, the one lookup it reads, and on Linux its processor time. Its home and
+  /// temporary folder are its own, so nothing names where the engine keeps its library, its keys or the downloads.
+  func ytdlpEnvironment(folder: URL?, way: MediaWay, scratch: URL?, reading lookup: URL?, seconds: Int?) -> [String: String] {
+    #if os(Android) || os(Linux)
+    var values = environment(.web(folder, way))
+    if let scratch {
+      values["HOME"] = scratch.path
+      values["TMPDIR"] = scratch.path
+      values["SWIRL_SCRATCH"] = scratch.path
+    }
+    values["SWIRL_FOLDER"] = folder?.path
+    values["SWIRL_CACHE"] = cache.path
+    values["SWIRL_READ"] = lookup?.path
+    values["SWIRL_TIME"] = seconds.map { String($0) }
+    return values
+    #else
+    return environment(.web(folder, way))
+    #endif
+  }
+
+  /// A new folder for one run of yt-dlp, which only this app's user can open, and the cache it shares with the others. Nil where
+  /// yt-dlp needs none of its own.
+  private func makeScratch() throws -> URL? {
+    #if os(Android) || os(Linux)
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: scratches, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let scratch = scratches.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    return scratch
+    #else
+    return nil
+    #endif
+  }
+
   /// Runs yt-dlp. If it fails in a way that a newer version might fix, and there is one, tries again.
+  /// - Parameters:
+  ///   - lookup: A saved lookup it reads (`--load-info-json`).
+  ///   - seconds: Its processor time, where it's limited.
   private func ytdlp(
-    _ arguments: [String], folder: URL?, handle: ProcessHandle, line: (@Sendable (String) -> Void)?
+    _ arguments: [String], way: MediaWay, folder: URL?, reading lookup: URL? = nil, seconds: Int? = nil, handle: ProcessHandle,
+    line: (@Sendable (String) -> Void)?
   ) async throws -> Command.Result {
-    let all = YTDLP.common(tools: tools, cache: cache) + arguments
+    let all = Self.wayArguments(way) + YTDLP.common(tools: tools, cache: cache) + arguments
+    let scratch = try makeScratch()
+    defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+    let environment = ytdlpEnvironment(folder: folder, way: way, scratch: scratch, reading: lookup, seconds: seconds)
     func run() async throws -> Command.Result {
       let ytdlp = try await tools.ytdlp()
-      return try await Command.start(ytdlp.tool, ytdlp.arguments + all, environment: environment(.web(folder)), folder: folder, handle: handle, line: line)
+      return try await Command.start(ytdlp.tool, ytdlp.arguments + all, environment: environment, folder: folder, handle: handle, line: line)
     }
     var result = try await run()
-    if result.status != 0, !handle.wasCancelled, case .other = YTDLP.error(from: result.errors), await tools.updateAfterFailure() {
+    if result.status != 0, !handle.wasCancelled, case .other = YTDLP.error(from: result.errors), await tools.updateAfterFailure(through: way) {
       result = try await run()
     }
     if handle.wasCancelled { throw MediaError.cancelled }
     return result
   }
 
-  public func info(for link: String) async throws -> MediaInfo {
+  /// - Parameter way: How the tools go out, from the app: see `MediaWay`.
+  public func info(for link: String, through way: MediaWay) async throws -> MediaInfo {
     guard let url = YTDLP.webURL(link) else { throw MediaError.invalidURL }
     let id = "info-" + UUID().uuidString
     let handle = begin(id)
     defer { running[id] = nil }
-    let result = try await ytdlp(YTDLP.infoArguments(url), folder: nil, handle: handle, line: nil)
+    let result = try await ytdlp(YTDLP.infoArguments(url), way: way, folder: nil, seconds: Self.lookupSeconds, handle: handle, line: nil)
     guard result.status == 0 else { throw YTDLP.error(from: result.errors) }
     var info = try YTDLP.info(from: result.output)
     if info.entries.isEmpty, !info.isLive {
@@ -229,7 +301,7 @@ public actor MediaRunner {
 
   /// Downloads into a folder of its own and returns the finished file. Starting the same job again
   /// continues where it stopped.
-  public func download(_ job: MediaJob, events: @escaping @Sendable (MediaEvent) -> Void) async throws -> URL {
+  public func download(_ job: MediaJob, through way: MediaWay, events: @escaping @Sendable (MediaEvent) -> Void) async throws -> URL {
     guard let url = YTDLP.webURL(job.url) else { throw MediaError.invalidURL }
     let id = job.id
     let folder = try self.folder(for: id)
@@ -246,7 +318,8 @@ public actor MediaRunner {
     }
     func run(_ job: MediaJob, details: URL?) async throws -> Command.Result {
       try await ytdlp(
-        YTDLP.downloadArguments(job, url: url, folder: folder, details: details), folder: folder, handle: handle, line: { output.read($0) })
+        YTDLP.downloadArguments(job, url: url, folder: folder, details: details), way: way, folder: folder, reading: details, handle: handle,
+        line: { output.read($0) })
     }
     let saved = details(job.lookup)
     var job = job, result = try await run(job, details: saved)
@@ -269,7 +342,9 @@ public actor MediaRunner {
 
   /// Starts a download whose file is read from the returned handle while it's made, and never saved here.
   /// When the handle ends, `finishStream` tells whether that was the whole file.
-  public func stream(_ job: MediaJob, events: @escaping @Sendable (MediaEvent) -> Void) async throws -> (file: FileHandle, name: String, size: Int64?) {
+  public func stream(_ job: MediaJob, through way: MediaWay, events: @escaping @Sendable (MediaEvent) -> Void) async throws
+    -> (file: FileHandle, name: String, size: Int64?)
+  {
     guard let url = YTDLP.webURL(job.url) else { throw MediaError.invalidURL }
     guard UUID(uuidString: job.id) != nil else { throw MediaError.other("Invalid download.") }
     let id = job.id
@@ -280,8 +355,11 @@ public actor MediaRunner {
     let choose = MediaPipeline.selection(job) + ["--no-playlist", "--playlist-items", "1", "--dump-single-json"]
     let saved = details(job.lookup)
     var chosen = try await ytdlp(
-      choose + (saved.map { ["--load-info-json", $0.path] } ?? ["--", url.absoluteString]), folder: nil, handle: handle, line: nil)
-    if saved != nil, chosen.status != 0 { chosen = try await ytdlp(choose + ["--", url.absoluteString], folder: nil, handle: handle, line: nil) }
+      choose + (saved.map { ["--load-info-json", $0.path] } ?? ["--", url.absoluteString]), way: way, folder: nil, reading: saved,
+      seconds: Self.lookupSeconds, handle: handle, line: nil)
+    if saved != nil, chosen.status != 0 {
+      chosen = try await ytdlp(choose + ["--", url.absoluteString], way: way, folder: nil, seconds: Self.lookupSeconds, handle: handle, line: nil)
+    }
     guard chosen.status == 0 else { throw YTDLP.error(from: chosen.errors) }
     guard let selection = try? JSONDecoder().decode(MediaPipeline.Selection.self, from: chosen.output) else {
       throw MediaError.other("yt-dlp returned something unexpected.")
@@ -296,8 +374,11 @@ public actor MediaRunner {
     }
     let total = selection.parts.compactMap { Int64(claimed: $0.filesize) }.reduce(0, +)
     if total > 0 { output.read(OutputParser.total + "\(total)") }
-    let common = YTDLP.common(tools: tools, cache: cache) + YTDLP.progressArguments(job)
+    let common = Self.wayArguments(way) + YTDLP.common(tools: tools, cache: cache) + YTDLP.progressArguments(job)
     let ytdlp = try await tools.ytdlp()
+    // The sources share one folder of their own, which goes when the stream is over.
+    let scratch = try makeScratch()
+    let sourceEnvironment = ytdlpEnvironment(folder: nil, way: way, scratch: scratch, reading: details, seconds: nil)
     #if os(iOS)
     // There, FFmpeg does one thing at a time, and that's joining them.
     let fragments: [String] = []
@@ -309,7 +390,7 @@ public actor MediaRunner {
       ProcessChain.Step(
         tool: ytdlp.tool,
         arguments: ytdlp.arguments + common + fragments + ["--format", format, "--output", "-", "--load-info-json", details.path],
-        environment: environment(.web(nil)))
+        environment: sourceEnvironment)
     }
     let join = pipeline.conversion.map { conversion in
       ProcessChain.Step(
@@ -317,10 +398,19 @@ public actor MediaRunner {
         arguments: ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] + pipeline.formats.indices.flatMap { ["-i", "pipe:\(3 + $0)"] }
           + conversion + ["pipe:1"], environment: environment(.none))
     }
-    if handle.wasCancelled { throw MediaError.cancelled }
-    let chain = try ProcessChain(
-      sources: sources, join: join, folder: FileManager.default.temporaryDirectory, line: { output.read($0) })
+    if handle.wasCancelled {
+      if let scratch { try? FileManager.default.removeItem(at: scratch) }
+      throw MediaError.cancelled
+    }
+    let chain: ProcessChain
+    do {
+      chain = try ProcessChain(sources: sources, join: join, folder: scratch ?? FileManager.default.temporaryDirectory, line: { output.read($0) })
+    } catch {
+      if let scratch { try? FileManager.default.removeItem(at: scratch) }
+      throw error
+    }
     chains[id] = chain
+    chainScratches[id] = scratch
     return (chain.output, pipeline.name, pipeline.size)
   }
 
@@ -330,6 +420,7 @@ public actor MediaRunner {
     let problem = await chain.problem()
     chains[id] = nil
     try? FileManager.default.removeItem(at: lookups.appending(path: id))
+    if let scratch = chainScratches.removeValue(forKey: id) { try? FileManager.default.removeItem(at: scratch) }
     guard let problem else { return }
     if problem.wasCancelled { throw MediaError.cancelled }
     // yt-dlp's reason explains more than FFmpeg's, unless it only noticed that FFmpeg was gone.
@@ -362,12 +453,16 @@ public actor MediaRunner {
   #if os(macOS)
   // MARK: Playing
 
-  /// What's in a file that the app serves on this Mac.
-  public func look(at address: String) async throws -> MediaShape {
+  /// What's in a file that the app serves on this Mac. `cancel(id)` stops it, with its FFmpeg.
+  public func look(at address: String, id: String) async throws -> MediaShape {
     guard let url = URL(string: address), url.scheme == "http", url.host() == "127.0.0.1" else { throw MediaError.invalidURL }
+    let handle = begin(id)
+    defer { if running[id] === handle { running[id] = nil } }
     // It says so and then complains that there's nothing to do.
     let result = try await Command.start(
-      tools.safeFFmpeg, ["-hide_banner", "-nostdin"] + MediaShape.input + ["-i", url.absoluteString], environment: environment(.local(url)), folder: nil, handle: nil, line: nil)
+      tools.safeFFmpeg, ["-hide_banner", "-nostdin"] + MediaShape.input + ["-i", url.absoluteString], environment: environment(.local(url)), folder: nil,
+      handle: handle, line: nil)
+    if handle.wasCancelled { throw MediaError.cancelled }
     let shape = MediaShape(description: result.errors)
     guard shape.picture != nil || shape.sound != nil else { throw MediaError.notMedia }
     return shape
@@ -375,7 +470,7 @@ public actor MediaRunner {
 
   /// Starts to put part of a file into a wrapper that Apple's player knows, as fast as it's read.
   public func play(_ job: PlaybackJob) throws -> FileHandle {
-    guard job.isLocal else { throw MediaError.invalidURL }
+    guard job.isLocal, job.hasKnownFit else { throw MediaError.invalidURL }
     let process = Process(), output = Pipe(), id = job.id
     process.executableURL = tools.safeFFmpeg
     process.arguments = job.arguments

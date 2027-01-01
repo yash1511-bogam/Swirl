@@ -84,9 +84,8 @@ struct PermissionsOnboardingView: View {
         .padding(.bottom, 20)
     }
     .frame(width: shape.size.width + 140)
-    .background(Color.canvas)
     .interactiveDismissDisabled()
-    .sheet(item: $reading) { LegalSheet(kind: $0) }
+    .appSheet(item: $reading) { LegalSheet(kind: $0) }
     .task {
       await refreshNotificationStatus()
       isDefaultApp = DefaultTorrentApp.isDefault
@@ -233,8 +232,8 @@ struct LegalSheet: View {
 
   var body: some View {
     NavigationStack {
-      LegalText(kind: kind, card: Color(nsColor: .controlBackgroundColor), margin: 20)
-        .navigationTitle(Legal.current.document(kind).title)
+      LegalText(kind: kind, card: Color(nsColor: .quaternarySystemFill), margin: 20)
+        .sheetTitle(Legal.current.document(kind).title)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
     .frame(width: 600, height: 560)

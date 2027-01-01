@@ -12,6 +12,8 @@ final class CloudFolder {
   private(set) var path = ""
   private(set) var items: [CloudItem] = []
   private(set) var isLoading = false
+  /// In an encrypted connection, how many items the service has here that its passwords don't decrypt, which aren't shown.
+  private(set) var hidden = 0
   var problem: String?
   @ObservationIgnored private var loading: Task<Void, Never>?
   /// Folders that were already seen show at once while they're looked at again.
@@ -22,10 +24,12 @@ final class CloudFolder {
     self.path = path
     items = seen[path] ?? []
     problem = nil
+    hidden = 0
     guard let drive else {
       problem = CloudError.connectionRemoved.localizedDescription
       return
     }
+    hidden = (drive as? CryptDrive)?.hiddenCount(in: path) ?? 0
     isLoading = true
     loading = Task {
       do {
@@ -35,6 +39,7 @@ final class CloudFolder {
         guard !Task.isCancelled else { return }
         seen[path] = found
         items = found
+        hidden = (drive as? CryptDrive)?.hiddenCount(in: path) ?? 0
       } catch {
         guard !Task.isCancelled else { return }
         problem = error.localizedDescription

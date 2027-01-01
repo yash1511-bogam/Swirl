@@ -8,10 +8,12 @@ are the Mac app's own (`../App/Model`), with `#if os(macOS)` where the systems d
 | `App/Feel` | Springs, haptics, press style, pans and swipe rows. Everything that moves uses these. |
 | `App/Look` | Colours, cards, the progress dial and other pieces. |
 | `App/Store` | What only a phone has: `Navigator`, `PhoneSettings`, and stores the Mac keeps beside AppKit views. |
-| `App/Transfers`, `Detail`, `Add`, `Media`, `Cloud`, `Feeds`, `Settings`, `Player`, `Welcome` | The screens. |
-| `App/Integration` | Live Activity, background time, notifications, widgets' data, Wi-Fi and battery conditions. |
+| `App/Transfers`, `Detail`, `Add`, `Media`, `Cloud`, `Feeds`, `Categories`, `Backup`, `Settings`, `Player`, `Welcome` | The screens. |
+| `App/Remote` | A paired server's screens: pairing with the camera or the code, its devices and folders. |
+| `App/Integration` | Live Activity, background time, background uploads and downloads, notifications, widgets' data, Wi-Fi and battery conditions, updates. |
 | `Widgets` | Home and Lock Screen widgets, Control Center controls, the Live Activity and Dynamic Island. |
 | `Share` | The Share sheet. It leaves things in the App Group (`Shared/SharedInbox.swift`), and the app takes them. |
+| `Safari` | Safari's "Download with Swirl" button: the target's `Info.plist` and words. Its script and handler are the Mac's (`../Safari Web Extension`, `../Safari Extension/SafariWebExtensionHandler.swift`), and it leaves the page in the App Group too. |
 | `Tools` | yt-dlp and FFmpeg inside the app. |
 | `UITests` | Real touches on the simulator, with sample data. |
 
@@ -30,7 +32,8 @@ the hinge, and an iPhone Duo.
 in the strip beside the page. `LandscapeTests.testRow` and `FoldTests` read the frames, compare them, and write them to
 `build/screens/ios/measures.txt`.
 
-**Words.** After adding text, build once and run `Scripts/strings.py <derived data>`. It fills the catalogs from the Mac
-app's translations and lists what's missing. Add that to `Scripts/new-strings.json` and run it again.
+**Words.** After adding text, build once: Xcode adds the new keys to `App/Localizable.xcstrings`. Give each of them all 11
+languages there; messages of the package and of `../App/Model` are added by hand, marked
+`"extractionState" : "manual"`, because Xcode doesn't find them.
 
 **Paths.** iOS moves the app's folder with every update, so `AppContainer` corrects saved paths before the engine starts.

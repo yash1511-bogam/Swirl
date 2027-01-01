@@ -1,4 +1,5 @@
 import AppKit
+import NetworkRoute
 import OSLog
 import Observation
 import Sparkle
@@ -14,6 +15,10 @@ import SwiftUI
 ///
 /// Builds without a signing key can't install updates by themselves, so they look at the project's releases on
 /// GitHub and offer the download. See Docs/RELEASE.md for publishing an update.
+///
+/// Sparkle loads by itself, and nothing can make it go the way the route says. So it only checks and downloads while app
+/// updates go directly. Otherwise it stops at once, and Swirl looks at the releases itself, the way the route says, as builds
+/// without a key do; the new version is then downloaded in the browser.
 @Observable
 @MainActor
 final class UpdateController: NSObject {
@@ -47,6 +52,10 @@ final class UpdateController: NSObject {
 
   /// Whether updates can install themselves, which takes a signing key.
   let installsUpdates: Bool
+  /// Why Sparkle waits, in words, or nil while it may load: see `holdReason(for:)`.
+  private(set) var heldBack: String?
+  /// Whether Sparkle looks for updates and installs them: with a signing key, while app updates go directly.
+  var usesSparkle: Bool { installsUpdates && heldBack == nil }
   private(set) var available: AvailableUpdate?
   private(set) var answer: Answer?
   private(set) var lastCheck: Date?
@@ -55,14 +64,14 @@ final class UpdateController: NSObject {
   var checksAutomatically: Bool {
     didSet {
       updater?.automaticallyChecksForUpdates = checksAutomatically
-      if !installsUpdates { scheduleChecks() }
+      if !usesSparkle { scheduleChecks() }
     }
   }
   /// Downloads a new version as soon as it's found. Installing it is still asked, or happens when Swirl quits.
   var downloadsAutomatically: Bool {
     didSet {
       UserDefaults.standard.set(downloadsAutomatically, forKey: Self.downloadsKey)
-      if downloadsAutomatically, available?.stage == .found { download() }
+      if downloadsAutomatically, usesSparkle, available?.stage == .found { download() }
     }
   }
 
@@ -72,9 +81,12 @@ final class UpdateController: NSObject {
   /// The project on GitHub, such as "owner/name".
   @ObservationIgnored private let repository: String
   @ObservationIgnored private var scheduled: Task<Void, Never>?
+  @ObservationIgnored private var following: Task<Void, Never>?
   private static let logger = Logger(subsystem: "Swirl", category: "Updates")
   private static let lastCheckKey = "lastReleaseCheck"
   private static let downloadsKey = "downloadsUpdatesAutomatically"
+  /// Of the error that keeps Sparkle from checking.
+  nonisolated static let heldDomain = "Swirl.Route"
   /// The same as `SUScheduledCheckInterval` in Info.plist.
   private static let interval: TimeInterval = 60 * 60
 
@@ -130,8 +142,12 @@ final class UpdateController: NSObject {
       return
     }
     lastCheck = updater.lastUpdateCheckDate
-    do { try updater.start() } catch { return Self.logger.error("Updates can't start: \(String(describing: error), privacy: .public)") }
-    if checksAutomatically { updater.checkForUpdatesInBackground() }
+    // Before Sparkle starts, which may check at once.
+    followRoute()
+    do { try updater.start() } catch {
+      return Self.logger.error("Updates can't start: \(error.kindForLog, privacy: .public) \(String(describing: error), privacy: .private)")
+    }
+    if checksAutomatically, usesSparkle { updater.checkForUpdatesInBackground() }
   }
 
   // MARK: What people can do
@@ -142,7 +158,7 @@ final class UpdateController: NSObject {
     isAsked = true
     answer = .checking
     showWindow()
-    if !installsUpdates { Task { await checkReleases() } } else if updater?.canCheckForUpdates == true { updater?.checkForUpdates() }
+    if !usesSparkle { Task { await checkReleases() } } else if updater?.canCheckForUpdates == true { updater?.checkForUpdates() }
     // Otherwise it's looking already, and answers then.
   }
 
@@ -208,8 +224,9 @@ final class UpdateController: NSObject {
 
   private func download() {
     guard var update = available else { return }
-    guard installsUpdates else {
-      if let download = update.download { NSWorkspace.shared.open(download) }
+    // In the browser: without a key it can't be installed here, and Sparkle can't go the way app updates have to.
+    guard usesSparkle else {
+      if let download = update.download ?? releasesPage { NSWorkspace.shared.open(download) }
       return closeWindow()
     }
     stoppedVersion = nil
@@ -251,11 +268,17 @@ final class UpdateController: NSObject {
   }
   var installedVersion: String { installed.version }
 
+  /// The newest release, for a version that was found without its address.
+  private var releasesPage: URL? { repository.isEmpty ? nil : URL(string: "https://github.com/\(repository)/releases/latest") }
+
   /// Looks every hour while the app is open. Only an answer someone asked for opens the window.
-  private func scheduleChecks() {
+  /// - Parameter soon: Whether it looks now, or only once an hour has passed since the last time, such as when the VPN came and went.
+  private func scheduleChecks(soon: Bool = true) {
     scheduled?.cancel()
     guard checksAutomatically, !repository.isEmpty else { return }
+    let wait = soon ? 0 : Self.interval - Date.now.timeIntervalSince(lastCheck ?? .distantPast)
     scheduled = Task { [weak self] in
+      if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
       while !Task.isCancelled {
         await self?.checkReleases()
         try? await Task.sleep(for: .seconds(Self.interval))
@@ -271,25 +294,34 @@ final class UpdateController: NSObject {
       lastCheck = .now
       UserDefaults.standard.set(lastCheck, forKey: Self.lastCheckKey)
       let installed = installed
+      // One that Sparkle has on its way, or ready to install, stays as it is.
+      let isFree = available.map { $0.stage == .found } ?? true
       if release.isNewer(than: installed.version, build: installed.build) {
-        available = AvailableUpdate(version: release.version, download: release.download)
+        if isFree { available = AvailableUpdate(version: release.version, download: release.download) }
         if isAsked { answer = nil }
       } else {
-        available = nil
+        if isFree { available = nil }
         if isAsked { answer = .current }
       }
     case .failure(let error):
-      Self.logger.error("Couldn't check for updates: \(String(describing: error), privacy: .public)")
+      Self.logger.error("Couldn't check for updates: \(error.kindForLog, privacy: .public) \(String(describing: error), privacy: .private)")
       if isAsked { failedToCheck(error) }
     }
   }
 
   private func failedToCheck(_ error: any Error) {
-    fail(
-      String(localized: "Couldn’t Check for Updates"),
-      Self.isOffline(error)
-        ? String(localized: "Check your internet connection and try again.")
-        : String(localized: "Swirl’s releases couldn’t be reached. Try again later."))
+    let message =
+      if let route = error as? RouteError {
+        // The privacy settings say why: it's off, or the way it has to go isn't there.
+        route.errorDescription ?? ""
+      } else if (error as NSError).domain == Self.heldDomain {
+        error.localizedDescription
+      } else if Self.isOffline(error) {
+        String(localized: "Check your internet connection and try again.")
+      } else {
+        String(localized: "Swirl’s releases couldn’t be reached. Try again later.")
+      }
+    fail(String(localized: "Couldn’t Check for Updates"), message)
   }
 
   private static func isOffline(_ error: any Error) -> Bool {
@@ -299,10 +331,72 @@ final class UpdateController: NSObject {
   }
 
   fileprivate func finishedCheck() {
-    lastCheck = updater?.lastUpdateCheckDate
+    // Sparkle notes a check that the route refused as well, and then Swirl's own is the one that counts.
+    if usesSparkle { lastCheck = updater?.lastUpdateCheckDate }
     // Someone asked while it was only looking in the background, which says nothing if it fails.
     let waits = answer == .checking || (isWanted && available?.stage == .downloading(received: 0, total: 0))
-    if waits, updater?.canCheckForUpdates == true { updater?.checkForUpdates() }
+    if waits, usesSparkle, updater?.canCheckForUpdates == true { updater?.checkForUpdates() }
+  }
+
+  // MARK: The route
+
+  /// Follows the way of app updates from the start: Sparkle stops at once when it can't go directly anymore, and takes over again
+  /// when it can.
+  private func followRoute() {
+    guard following == nil else { return }
+    let changes = NetworkRouter.shared.changes()
+    following = Task { [weak self] in
+      for await change in changes where change.kinds.contains(.appUpdates) { self?.routeChanged(isStarting: false) }
+    }
+    routeChanged(isStarting: true)
+  }
+
+  private func routeChanged(isStarting: Bool) {
+    let held = Self.holdReason(for: NetworkRouter.shared.decide(for: .appUpdates))
+    guard held != heldBack else { return }
+    let wasHeld = heldBack != nil
+    heldBack = held
+    if held != nil { holdSparkle(isStarting: isStarting) } else if wasHeld { releaseSparkle() }
+  }
+
+  /// What the way of app updates means for Sparkle: nil while they go directly, and otherwise why it waits.
+  nonisolated static func holdReason(for decision: RouteDecision) -> String? {
+    switch decision {
+    case .direct: nil
+    case .off: String(localized: "App updates are turned off in the privacy settings, so Swirl doesn’t look for new versions.")
+    case .interface, .proxy, .waiting:
+      String(
+        localized:
+          "Swirl can’t update itself while app updates go through a VPN, a proxy or one network: Sparkle, which installs updates, can’t follow that way. Swirl still looks for new versions that way, and you download them in your browser."
+      )
+    }
+  }
+
+  /// Sparkle can't go the way app updates have to: what it loads stops now, and Swirl looks at the releases itself.
+  private func holdSparkle(isStarting: Bool) {
+    if case .downloading = available?.stage {
+      // It starts again by itself once it may, unless someone stops it.
+      isWanted = false
+      let cancel = cancel
+      self.cancel = nil
+      available?.stage = .found
+      cancel?()
+    } else if answer == .checking {
+      let cancel = cancel
+      self.cancel = nil
+      cancel?()
+      Task { await checkReleases() }
+    }
+    scheduleChecks(soon: isStarting)
+  }
+
+  /// App updates go directly again: Sparkle takes over, and looks now if it hasn't for a while or Swirl found a version meanwhile.
+  private func releaseSparkle() {
+    scheduled?.cancel()
+    scheduled = nil
+    guard checksAutomatically, let updater, updater.canCheckForUpdates else { return }
+    let isDue = Date.now.timeIntervalSince(updater.lastUpdateCheckDate ?? .distantPast) > Self.interval
+    if isDue || available?.stage == .found { updater.checkForUpdatesInBackground() }
   }
 }
 
@@ -325,7 +419,8 @@ extension UpdateController: SPUUserDriver {
       (available, answer, installReply) = (update, nil, reply)
       return isWanted ? install() : ask()
     }
-    if isWanted || (downloadsAutomatically && !isAsked && stoppedVersion != update.version) {
+    // Sparkle may have looked just before its way changed: then it doesn't download.
+    if heldBack == nil, isWanted || (downloadsAutomatically && !isAsked && stoppedVersion != update.version) {
       update.stage = .downloading(received: 0, total: 0)
       (available, answer) = (update, nil)
       reply(.install)
@@ -351,7 +446,7 @@ extension UpdateController: SPUUserDriver {
   }
 
   func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
-    Self.logger.error("The update failed: \(String(describing: error), privacy: .public)")
+    Self.logger.error("The update failed: \(error.kindForLog, privacy: .public) \(String(describing: error), privacy: .private)")
     let wasUpdating = available.map { $0.stage != .found } ?? false
     cancel = nil
     installReply = nil
@@ -425,6 +520,14 @@ private final class UpdateDelegate: NSObject, SPUUpdaterDelegate {
 
   func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
     owner?.finishedCheck()
+  }
+
+  /// Sparkle loads by itself and can't be sent the way the route says, so it only checks while app updates go directly. It's
+  /// asked here before every check, also those it starts by itself. One that's downloaded already is only resumed, which loads nothing.
+  func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+    if let stage = owner?.available?.stage, stage == .ready || stage == .installing { return }
+    guard let why = UpdateController.holdReason(for: NetworkRouter.shared.decide(for: .appUpdates)) else { return }
+    throw NSError(domain: UpdateController.heldDomain, code: 1, userInfo: [NSLocalizedDescriptionKey: why])
   }
 }
 

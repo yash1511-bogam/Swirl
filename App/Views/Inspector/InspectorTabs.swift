@@ -82,7 +82,7 @@ struct FilesTab: View {
       } else {
         List {
           OutlineGroup(nodes, children: \.children) { node in
-            FileRow(node: node, priorities: priorities, setPriority: { set(node.indices, $0) })
+            FileRow(node: node, priorities: priorities, canChange: store.canControlShown, setPriority: { set(node.indices, $0) })
               .contextMenu { menu(for: node) }
           }
         }
@@ -94,7 +94,9 @@ struct FilesTab: View {
       if !files.isEmpty {
         HStack {
           Button("Download All") { set(files.map(\.index), .normal) }
+            .disabled(!store.canControlShown)
           Button("Skip All") { set(files.map(\.index), .skip) }
+            .disabled(!store.canControlShown)
           Spacer()
           Text("\(files.filter { $0.priority != .skip }.count) of \(files.count) files")
             .foregroundStyle(.secondary)
@@ -114,6 +116,8 @@ struct FilesTab: View {
 
   @ViewBuilder
   private func menu(for node: FileNode) -> some View {
+    // A server's transfers that this device may only look at get no buttons that change them.
+    let canControl = store.canControlShown
     Menu("Priority") {
       ForEach(FilePriority.downloadable, id: \.self) { priority in
         Button(priority.title) { set(node.indices, priority) }
@@ -121,43 +125,45 @@ struct FilesTab: View {
       Divider()
       Button("Don’t Download") { set(node.indices, .skip) }
     }
+    .disabled(!canControl)
     if let file = node.file {
-      if file.isPlayable, torrent.destination == nil {
+      // Also while it's on its way to the cloud, and from there once it arrived. A server's files play through the connection.
+      if file.isPlayable {
         Button("Play", systemImage: "play.rectangle") {
           openWindow(value: StreamRequest(torrentID: torrent.id.rawValue, fileIndex: file.index, name: file.name))
         }
+        .disabled(!canControl)
       }
       Button("Rename…") {
         newName = file.name
         renaming = file
       }
+      .disabled(!canControl)
       Button(torrent.destination == nil ? "Show in Finder" : "Show in Cloud Storage") {
         if torrent.destination != nil { return store.revealInFinder([torrent.id]) }
         Task {
-          if let url = await store.session.fileURL(for: torrent.id, file: file.index) {
+          if let url = await store.fileURL(for: torrent.id, file: file.index) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
           }
         }
       }
+      // A server's files are on the server.
+      .disabled(store.remote != nil)
     }
   }
 
   private func set(_ indices: [Int], _ priority: FilePriority) {
-    let session = store.session
-    let id = torrent.id
-    let changes = Dictionary(uniqueKeysWithValues: indices.map { ($0, priority) })
-    Task { await session.setFilePriorities(id, changes) }
+    store.setFilePriorities(torrent.id, Dictionary(uniqueKeysWithValues: indices.map { ($0, priority) }))
   }
 
   private func rename() {
     guard let file = renaming else { return }
     let name = newName
-    let session = store.session
     let id = torrent.id
     renaming = nil
     Task {
       do {
-        try await session.renameFile(id, index: file.index, to: name)
+        try await store.renameFile(id, index: file.index, to: name)
       } catch {
         store.presentedError = PresentedError(title: String(localized: "Couldn’t Rename the File"), message: error.localizedDescription)
       }
@@ -168,6 +174,7 @@ struct FilesTab: View {
 private struct FileRow: View {
   let node: FileNode
   let priorities: [Int: FilePriority]
+  let canChange: Bool
   let setPriority: (FilePriority) -> Void
 
   var body: some View {
@@ -180,6 +187,7 @@ private struct FileRow: View {
         .labelsHidden()
         .accessibilityLabel(wanted ? "Download \(node.name)" : "Skip \(node.name)")
         .opacity(mixed ? 0.6 : 1)
+        .disabled(!canChange)
       Image(systemName: node.children != nil ? "folder.fill" : node.file?.symbol ?? "document")
         .foregroundStyle(node.children != nil ? Color.accentColor : .secondary)
         .frame(width: 16)
@@ -197,6 +205,10 @@ private struct FileRow: View {
           if let priority = states.count == 1 ? states.first : nil, priority != .normal, priority != .skip {
             Text("·")
             Text(priority.title)
+          }
+          if let check = node.file?.check {
+            Text("·")
+            VerificationLabel(check.verification)
           }
         }
         .font(.caption)
@@ -268,6 +280,9 @@ struct PeersTab: View {
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+              Text(verbatim: peer.transportName)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
               Text(peer.flags)
                 .font(.caption.monospaced())
                 .foregroundStyle(.tertiary)
@@ -281,6 +296,7 @@ struct PeersTab: View {
           .font(.callout)
           .monospacedDigit()
           .accessibilityElement(children: .combine)
+          .contextMenu { PeerBanMenu(address: peer.address.host, torrent: torrent.id) }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
@@ -290,9 +306,17 @@ struct PeersTab: View {
       HStack {
         Text("\(peers.count) connected · \(peers.filter(\.isSeed).count) seeds")
           .foregroundStyle(.secondary)
+        // Partial seeds (BEP 21) and super seeding (BEP 16): SeedingItems.swift.
+        SeedingNote(torrent: torrent, peers: peers)
+          .foregroundStyle(.secondary)
+        // Counted by the DHT (BEP 33), only while the trackers don't count the swarm.
+        if let estimate = torrent.swarmEstimate {
+          Text("DHT estimate · Seeds: \(estimate.seeds) · Peers: \(estimate.peers)")
+            .foregroundStyle(.secondary)
+        }
         Spacer()
         Button("Add Peer…") { isAddingPeer = true }
-          .disabled(!torrent.activity.isActive)
+          .disabled(!torrent.activity.isActive || !store.canControlShown)
       }
       .font(.caption)
       .buttonStyle(.borderless)
@@ -312,9 +336,7 @@ struct PeersTab: View {
     let parts = peerAddress.trimmingCharacters(in: .whitespaces).split(separator: ":")
     guard parts.count >= 2, let port = UInt16(parts.last!) else { return }
     let host = parts.dropLast().joined(separator: ":").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-    let session = store.session
-    let id = torrent.id
-    Task { await session.addPeer(id, address: PeerAddress(host: host, port: port)) }
+    store.addPeer(torrent.id, address: PeerAddress(host: host, port: port))
     peerAddress = ""
   }
 }
@@ -326,6 +348,8 @@ struct TrackersTab: View {
   let torrent: TorrentSnapshot
   let trackers: [TrackerStatus]
   @State private var newTracker = ""
+  /// The tracker whose address is being changed in every transfer.
+  @State private var changing: TrackerStatus?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -343,15 +367,22 @@ struct TrackersTab: View {
                 .accessibilityHidden(true)
               Text(URL(string: tracker.url)?.host ?? tracker.url)
                 .lineLimit(1)
+              if tracker.hasLogin {
+                Image(systemName: "lock.fill")
+                  .font(.caption2)
+                  .foregroundStyle(.secondary)
+                  .help("Has a login")
+                  .accessibilityLabel("Has a login")
+              }
               Spacer()
               Text("Tier \(tracker.tier + 1)")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
             }
-            Text(summary(tracker))
+            Text(([summary(tracker)] + tracker.familyLines).joined(separator: "\n"))
               .font(.caption)
               .foregroundStyle(tracker.state == .failed ? .red : .secondary)
-              .lineLimit(2)
+              .lineLimit(4)
           }
           .help(tracker.url)
           .accessibilityElement(children: .combine)
@@ -360,10 +391,10 @@ struct TrackersTab: View {
               NSPasteboard.general.clearContents()
               NSPasteboard.general.setString(tracker.url, forType: .string)
             }
-            Button("Remove Tracker", role: .destructive) {
-              let session = store.session
-              let id = torrent.id
-              Task { await session.removeTracker(id, url: tracker.url) }
+            // It changes every transfer that has it, which on a server needs the right to manage.
+            if store.allowsShown("trackers.replace") { Button("Change Address…") { changing = tracker } }
+            if store.canControlShown {
+              Button("Remove Tracker", role: .destructive) { store.removeTracker(torrent.id, url: tracker.url) }
             }
           }
         }
@@ -374,22 +405,22 @@ struct TrackersTab: View {
         TextField("Add Tracker", text: $newTracker, prompt: Text("udp://tracker.example.org:1337/announce"))
           .textFieldStyle(.roundedBorder)
           .onSubmit(add)
+          .disabled(!store.canControlShown)
         Button("Reannounce", systemImage: "arrow.clockwise") { store.reannounce([torrent.id]) }
           .labelStyle(.iconOnly)
           .help("Ask trackers for more peers")
-          .disabled(!torrent.activity.isActive)
+          .disabled(!torrent.activity.isActive || !store.canControlShown)
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 10)
     }
+    .appSheet(item: $changing) { tracker in TrackerAddressSheet(tracker: tracker) }
   }
 
   private func add() {
     let url = newTracker.trimmingCharacters(in: .whitespaces)
-    guard TrackerURL.isSupported(url) else { return }
-    let session = store.session
-    let id = torrent.id
-    Task { await session.addTracker(id, url: url) }
+    guard store.canControlShown, TrackerURL.isSupported(url) else { return }
+    store.addTracker(torrent.id, url: url)
     newTracker = ""
   }
 
@@ -403,20 +434,22 @@ struct TrackersTab: View {
   }
 
   private func summary(_ t: TrackerStatus) -> String {
+    // A paused transfer's trackers were only asked for numbers.
+    if t.hasCountsOnly { return t.countWords.joined(separator: " · ") }
     switch t.state {
     case .notContacted: return String(localized: "Not contacted yet")
     case .updating: return String(localized: "Announcing…")
     case .disabled: return String(localized: "Disabled")
     case .failed: return t.message ?? String(localized: "Couldn’t reach the tracker")
     case .working:
-      var parts: [String] = []
-      if let s = t.seeders { parts.append(String(localized: "\(s) seeds")) }
-      if let l = t.leechers { parts.append(String(localized: "\(l) leechers")) }
+      var parts = t.countWords
       parts.append(String(localized: "\(t.peersReceived) peers received"))
       if let r = t.responseTime { parts.append(String(localized: "\(Int(r * 1000)) ms")) }
       if let next = t.nextAnnounce, next > Date() {
         parts.append(String(localized: "next \(next.formatted(.relative(presentation: .named)))"))
       }
+      // What the tracker warns about is its own words.
+      if let warning = t.warning { parts.append(warning) }
       return parts.joined(separator: " · ")
     }
   }

@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import Crypto
 import CryptoExtras
 #else
@@ -90,7 +90,7 @@ protocol VaultKeys: Sendable {
   func open(_ encapsulated: Data, with key: Data) throws -> SymmetricKey
 }
 
-#if !os(Android)
+#if canImport(Darwin)
 /// ML-KEM-1024 in the Secure Enclave. There's no fallback: without one, nothing is saved.
 struct DeviceKeys: VaultKeys {
   func make() throws -> (key: Data, encapsulated: Data, secret: SymmetricKey) {

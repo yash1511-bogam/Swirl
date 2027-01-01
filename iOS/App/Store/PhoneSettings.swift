@@ -38,7 +38,7 @@ enum SwipeChoice: String, CaseIterable, Identifiable {
 
 /// How transfers are ordered, in place of the Mac's column headers.
 enum TransferSort: String, CaseIterable, Identifiable {
-  case queue, name, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added
+  case queue, name, progress, priority, status, size, downloadRate, uploadRate, eta, seeds, peers, ratio, uploaded, added, labels, category
 
   var id: String { rawValue }
 
@@ -58,6 +58,8 @@ enum TransferSort: String, CaseIterable, Identifiable {
     case .ratio: String(localized: "Ratio")
     case .uploaded: String(localized: "Uploaded")
     case .added: String(localized: "Added")
+    case .labels: String(localized: "Labels")
+    case .category: String(localized: "Category")
     }
   }
 
@@ -77,6 +79,8 @@ enum TransferSort: String, CaseIterable, Identifiable {
     case .ratio: "arrow.up.arrow.down"
     case .uploaded: "square.and.arrow.up"
     case .added: "calendar"
+    case .labels: "tag"
+    case .category: "folder"
     }
   }
 }
@@ -87,8 +91,7 @@ enum TransferSort: String, CaseIterable, Identifiable {
 final class PhoneSettings {
   @ObservationIgnored private let defaults = UserDefaults.standard
 
-  var usesMobileData: Bool { didSet { defaults.set(usesMobileData, forKey: "usesMobileData") } }
-  var pausesOnLowBattery: Bool { didSet { defaults.set(pausesOnLowBattery, forKey: "pausesOnLowBattery") } }
+  // "Use mobile data" and "pause when the battery is low" are conditions of the engine now, in `AppSettings.queue`.
   var continuesInBackground: Bool { didSet { defaults.set(continuesInBackground, forKey: "continuesInBackground") } }
   var keepsScreenOn: Bool { didSet { defaults.set(keepsScreenOn, forKey: "keepsScreenOn") } }
   var showsBadge: Bool { didSet { defaults.set(showsBadge, forKey: "showsBadge") } }
@@ -114,8 +117,6 @@ final class PhoneSettings {
     func choice<Value: RawRepresentable<String>>(_ key: String, _ fallback: Value) -> Value {
       defaults.string(forKey: key).flatMap { Value(rawValue: $0) } ?? fallback
     }
-    usesMobileData = bool("usesMobileData", true)
-    pausesOnLowBattery = bool("pausesOnLowBattery", false)
     continuesInBackground = bool("continuesInBackground", true)
     keepsScreenOn = bool("keepsScreenOn", true)
     showsBadge = bool("showsBadge", true)

@@ -11,6 +11,8 @@ final class CloudFolder {
   private(set) var path = ""
   private(set) var items: [CloudItem] = []
   private(set) var isLoading = false
+  /// In an encrypted connection, how many items the service has here that its passwords don't decrypt, which aren't shown.
+  private(set) var hidden = 0
   var problem: String?
   @ObservationIgnored private var loading: Task<Void, Never>?
   /// Folders that were already seen show at once while they're looked at again.
@@ -21,10 +23,12 @@ final class CloudFolder {
     self.path = path
     items = seen[path] ?? []
     problem = nil
+    hidden = 0
     guard let drive else {
       problem = CloudError.connectionRemoved.localizedDescription
       return
     }
+    hidden = (drive as? CryptDrive)?.hiddenCount(in: path) ?? 0
     isLoading = true
     loading = Task {
       do {
@@ -34,6 +38,7 @@ final class CloudFolder {
         guard !Task.isCancelled else { return }
         seen[path] = found
         items = found
+        hidden = (drive as? CryptDrive)?.hiddenCount(in: path) ?? 0
       } catch {
         guard !Task.isCancelled else { return }
         problem = error.localizedDescription
@@ -85,6 +90,8 @@ struct CloudBrowser: View {
   @State private var deleting: [CloudItem] = []
   @State private var isDeleting = false
   @State private var problem: (title: String, message: String)?
+  /// Renaming, moving, copying, links, searching inside folders and the free space: CloudManage.swift.
+  @State private var manage = CloudManagement()
 
   private var drive: (any CloudDrive)? { cloud.drive(account.id) }
   private var shown: [CloudItem] {
@@ -94,13 +101,23 @@ struct CloudBrowser: View {
   var body: some View {
     VStack(spacing: 0) {
       header
+      CloudSearchScope(manage: manage, isSearching: !store.searchText.isEmpty, canSearchInside: drive?.capabilities.contains(.search) == true)
       // A message is only as tall as its text. Without this, the header would move down to it in an empty folder.
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
-      if !uploads.items(in: account.id).isEmpty { UploadList(account: account.id) }
+      if folder.hidden > 0, folder.problem == nil, !manage.searchesInside || store.searchText.isEmpty { UndecryptedNote(count: folder.hidden) }
+      if !uploads.items(in: account.id).isEmpty || !uploads.done(in: account.id).isEmpty { UploadList(account: account.id) }
+      UnfinishedUploadsBar(account: account)
     }
     .onAppear { open(cloud.shownFolder?.account == account.id ? cloud.shownFolder?.path ?? "" : "") }
     .onChange(of: cloud.shownFolder) { _, new in if let new, new.account == account.id { open(new.path) } }
     .onChange(of: uploads.finished + cloud.changes) { folder.reload(on: drive) }
+    .onChange(of: "\(manage.searchesInside) \(folder.path) \(store.searchText)") {
+      if manage.searchesInside { manage.search(store.searchText, in: folder.path, on: drive) } else { manage.stopSearching() }
+    }
+    .task(id: account.id) { manage.loadSpace(on: drive) }
+    // A server says what its service can do a moment after its connection shows.
+    .onChange(of: drive?.capabilities) { manage.loadSpace(on: drive) }
+    .cloudManagement(manage, account: account, folder: folder.path) { folder.reload(on: drive) }
     .dropDestination(for: URL.self) { urls, _ in
       let files = urls.filter(\.isFileURL)
       uploads.add(files, to: CloudLocation(account: account.id, path: folder.path))
@@ -137,7 +154,9 @@ struct CloudBrowser: View {
         .help("Go to the enclosing folder")
       CloudPathBar(root: account.name, path: folder.path, open: open)
         .frame(maxWidth: .infinity, alignment: .leading)
-      if folder.isLoading || isDeleting { ProgressView().controlSize(.small) }
+      if folder.isLoading || isDeleting || manage.isWorking { ProgressView().controlSize(.small) }
+      CloudSpaceLabel(manage: manage)
+      Button("Keep in Step…", systemImage: "arrow.triangle.2.circlepath") { manage.sheet = .sync }.help("Keep a folder on this Mac in step with this one")
       Button("New Folder", systemImage: "folder.badge.plus") {
         folderName = ""
         isNamingFolder = true
@@ -160,7 +179,9 @@ struct CloudBrowser: View {
   }
 
   @ViewBuilder private var content: some View {
-    if let text = folder.problem {
+    if manage.searchesInside, !store.searchText.isEmpty {
+      CloudSearchResults(manage: manage, text: store.searchText, open: open, play: play, selection: $selection)
+    } else if let text = folder.problem {
       ContentUnavailableView {
         Label("Couldn’t Open This Folder", systemImage: "exclamationmark.icloud")
       } description: {
@@ -199,6 +220,7 @@ struct CloudBrowser: View {
           if item.isFolder { Button("Open", systemImage: "folder") { open(item.path) } }
           if item.isPlayable { Button("Play", systemImage: "play") { play(item) } }
         }
+        CloudItemMenu(items: chosen, capabilities: drive?.capabilities ?? [], manage: manage)
         if !chosen.isEmpty { Button("Delete…", systemImage: "trash", role: .destructive) { deleting = chosen } }
       } primaryAction: { ids in
         guard let item = folder.items.first(where: { ids.contains($0.id) }) else { return }
@@ -304,6 +326,11 @@ private struct UploadList: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
           }
+          if uploads.isHeld, !uploads.items(in: account).isEmpty {
+            Label("Uploads wait until the conditions you chose for transfers allow them.", systemImage: "pause.circle")
+              .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          FinishedUploadRows(account: account)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)

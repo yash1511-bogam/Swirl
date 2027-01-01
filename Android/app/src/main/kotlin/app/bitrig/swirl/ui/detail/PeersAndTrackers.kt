@@ -42,6 +42,7 @@ import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.Peer
 import app.bitrig.swirl.engine.Torrent
 import app.bitrig.swirl.engine.Tracker
+import app.bitrig.swirl.engine.WebSeed
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.AppModel
@@ -49,6 +50,7 @@ import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.Centered
 import app.bitrig.swirl.ui.parts.Empty
 import app.bitrig.swirl.ui.parts.Group
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.TextDialog
 import app.bitrig.swirl.ui.parts.readable
 import app.bitrig.swirl.ui.theme.LocalStatusColors
@@ -71,7 +73,17 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
         Text(
           peers.count { it.isSeed }.let { pluralStringResource(R.plurals.connected_seeds, it, peers.size, it) }, Modifier.weight(1f).padding(start = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium)
-        FilledTonalButton({ isAdding = true }, enabled = torrent.activity.isActive) { Text(stringResource(R.string.add_peer_dots)) }
+        FilledTonalButton({ isAdding = true }, enabled = torrent.activity.isActive && LocalMayChange.current) { Text(stringResource(R.string.add_peer_dots)) }
+      }
+    }
+    // Partial seeds (BEP 21) and super seeding (BEP 16): SeedingNote.kt.
+    if (hasSeedingNote(torrent, peers)) item { SeedingNote(torrent, peers, Modifier.readable().padding(horizontal = 8.dp)) }
+    // Counted by the DHT (BEP 33), only while the trackers don't count the swarm.
+    torrent.swarmEstimate?.let { estimate ->
+      item {
+        Text(
+          stringResource(R.string.dht_estimate, estimate.seeds, estimate.peers), Modifier.readable().padding(horizontal = 8.dp),
+          MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
     }
     if (peers.isEmpty()) item {
@@ -80,18 +92,22 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
       Group(modifier = Modifier.readable(), footer = stringResource(R.string.flags_help)) {
         peers.forEach { peer ->
           row {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (peer.isEncrypted) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.encrypted), Modifier.size(15.dp), MaterialTheme.colorScheme.outline)
-                Text(peer.client, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (peer.downloadRate >= 1) Speed(R.drawable.ic_arrow_down, peer.downloadRate, status.download, stringResource(R.string.download_speed))
-                if (peer.uploadRate >= 1) Speed(R.drawable.ic_arrow_up, peer.uploadRate, status.upload, stringResource(R.string.upload_speed))
+            PeerBanBox(app, torrent.id, peer) {
+              Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  if (peer.isEncrypted) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.encrypted), Modifier.size(15.dp), MaterialTheme.colorScheme.outline)
+                  Text(peer.client, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  if (peer.downloadRate >= 1) Speed(R.drawable.ic_arrow_down, peer.downloadRate, status.download, stringResource(R.string.download_speed))
+                  if (peer.uploadRate >= 1) Speed(R.drawable.ic_arrow_up, peer.uploadRate, status.upload, stringResource(R.string.upload_speed))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Text(peer.place, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                  // Protocol names, the same in every language.
+                  Text(if (peer.isUTP) "uTP" else "TCP", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                  Text(peer.flags, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+                Bar(peer.progress, if (peer.isSeed) status.upload else status.download)
               }
-              Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(peer.place, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                Text(peer.flags, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-              }
-              Bar(peer.progress, if (peer.isSeed) status.upload else status.download)
             }
           }
         }
@@ -109,9 +125,11 @@ fun PeersSection(app: AppModel, torrent: Torrent, peers: List<Peer>) {
 internal val trackerAddress = Regex("^(https?|udp)://[^\\s/]+.*", RegexOption.IGNORE_CASE)
 
 @Composable
-fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
+fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>, webSeeds: List<WebSeed> = emptyList(), webSeedsAreOff: Boolean = false) {
   val haptics = LocalHaptics.current
   var new by remember { mutableStateOf("") }
+  // The tracker whose address is being changed in every transfer.
+  var changing by remember { mutableStateOf<Tracker?>(null) }
   fun add() {
     val url = new.trim()
     if (!trackerAddress.matches(url)) return haptics.failure()
@@ -119,8 +137,10 @@ fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
     app.transfers.addTracker(torrent.id, url)
     new = ""
   }
+  // A server's trackers only change for a device that may control the transfer there.
+  val rights = transferRights(app)
   SectionList {
-    item {
+    if (rights.controls) item {
       Row(Modifier.readable(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         OutlinedTextField(
           new, { new = it }, Modifier.weight(1f), label = { Text(stringResource(R.string.add_tracker)) }, placeholder = { Text("udp://tracker.example.org:1337/announce", maxLines = 1) },
@@ -135,13 +155,26 @@ fun TrackersSection(app: AppModel, torrent: Torrent, trackers: List<Tracker>) {
     if (trackers.isEmpty()) item {
       Centered(80.dp) { Empty(stringResource(R.string.no_trackers), if (torrent.isPrivate) "" else stringResource(R.string.no_trackers_detail), icon = R.drawable.ic_tracker) }
     } else item {
-      Group(modifier = Modifier.readable()) { trackers.forEach { tracker -> row { TrackerRow(tracker, { app.copy(tracker.url) }) { app.transfers.removeTracker(torrent.id, tracker.url) } } } }
+      Group(modifier = Modifier.readable()) {
+        trackers.forEach { tracker ->
+          // Changing an address everywhere acts on every transfer of the device that's shown: on a server, with the right to manage it.
+          row {
+            TrackerRow(
+              tracker, { app.copy(tracker.url) }, change = if (rights.manages) { { changing = tracker } } else null,
+              remove = if (rights.controls) { { app.transfers.removeTracker(torrent.id, tracker.url) } } else null)
+          }
+        }
+      }
     }
+    // Web servers with the torrent's files: WebSeeds.kt.
+    webSeedItems(app, torrent, webSeeds, webSeedsAreOff)
   }
+  changing?.let { tracker -> TrackerAddressDialog(app, tracker) { changing = null } }
 }
 
+/** Without `change` or `remove`, they aren't offered. */
 @Composable
-private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
+private fun TrackerRow(tracker: Tracker, copy: () -> Unit, change: (() -> Unit)?, remove: (() -> Unit)?) {
   var hasMenu by remember { mutableStateOf(false) }
   val status = LocalStatusColors.current
   Row(
@@ -155,7 +188,12 @@ private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
       else -> status.resting
     }))
     Column(Modifier.weight(1f)) {
-      Text(tracker.url.substringAfter("://").substringBefore('/').substringBeforeLast(':'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          tracker.url.substringAfter("://").substringBefore('/').substringBeforeLast(':'), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge,
+          maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (tracker.hasLogin) LoginMark()
+      }
       Text(summary(tracker), color = if (tracker.state == Tracker.State.failed) status.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     Text(stringResource(R.string.tier, tracker.tier + 1), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelMedium)
@@ -163,7 +201,10 @@ private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
       IconButton({ hasMenu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       DropdownMenu(hasMenu, { hasMenu = false }, shape = MaterialTheme.shapes.large) {
         DropdownMenuItem({ Text(stringResource(R.string.copy_url)) }, { hasMenu = false; copy() }, leadingIcon = { Icon(painterResource(R.drawable.ic_copy), null) })
-        DropdownMenuItem(
+        if (change != null) {
+          DropdownMenuItem({ Text(stringResource(R.string.change_tracker_address_dots)) }, { hasMenu = false; change() }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) })
+        }
+        if (remove != null) DropdownMenuItem(
           { Text(stringResource(R.string.remove_tracker), color = MaterialTheme.colorScheme.error) }, { hasMenu = false; remove() },
           leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) })
       }
@@ -172,13 +213,20 @@ private fun TrackerRow(tracker: Tracker, copy: () -> Unit, remove: () -> Unit) {
 }
 
 @Composable
-internal fun summary(tracker: Tracker): String = when (tracker.state) {
-  Tracker.State.notContacted -> stringResource(R.string.not_contacted)
-  Tracker.State.updating -> stringResource(R.string.announcing)
-  Tracker.State.disabled -> stringResource(R.string.disabled)
-  Tracker.State.failed -> tracker.message ?: stringResource(R.string.tracker_failed)
-  Tracker.State.working -> listOfNotNull(
+internal fun summary(tracker: Tracker): String {
+  val counts = listOfNotNull(
     tracker.seeders?.let { pluralStringResource(R.plurals.seeds_count, it, it) }, tracker.leechers?.let { pluralStringResource(R.plurals.leechers_count, it, it) },
-    pluralStringResource(R.plurals.peers_received, tracker.peersReceived, tracker.peersReceived), tracker.responseTime?.let { stringResource(R.string.milliseconds, (it * 1000).toInt()) },
-    tracker.nextAnnounce?.takeIf { it > System.currentTimeMillis() / 1000.0 }?.let { stringResource(R.string.next_announce, Format.agoInside(it)) }).joinToString(" · ")
+    tracker.downloaded?.let { stringResource(R.string.tracker_downloads, it) })
+  // A paused transfer's trackers were only asked for numbers.
+  val main = if (tracker.hasCountsOnly) counts.joinToString(" · ") else when (tracker.state) {
+    Tracker.State.notContacted -> stringResource(R.string.not_contacted)
+    Tracker.State.updating -> stringResource(R.string.announcing)
+    Tracker.State.disabled -> stringResource(R.string.disabled)
+    Tracker.State.failed -> tracker.message ?: stringResource(R.string.tracker_failed)
+    Tracker.State.working -> (counts + listOfNotNull(
+      pluralStringResource(R.plurals.peers_received, tracker.peersReceived, tracker.peersReceived), tracker.responseTime?.let { stringResource(R.string.milliseconds, (it * 1000).toInt()) },
+      tracker.nextAnnounce?.takeIf { it > System.currentTimeMillis() / 1000.0 }?.let { stringResource(R.string.next_announce, Format.agoInside(it)) },
+      tracker.warning)).joinToString(" · ")
+  }
+  return (listOf(main) + familyLines(tracker)).joinToString("\n")
 }

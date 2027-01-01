@@ -12,19 +12,31 @@ struct DestinationRow: View {
   var isForSettings = false
   @State private var isPicking = false
   @State private var browsing: CloudAccount?
+  /// Set while the place is a paired server's, whose folders are typed rather than picked (ServerFolders.swift).
+  @Environment(\.serverFolders) private var serverFolders
 
   private var home: URL { isForSettings ? FolderAccess.defaultDownloadsFolder : settings.downloadFolder }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Menu {
-        Section(String(localized: "On this \(UIDevice.current.model)")) {
-          Button(FilesApp.name(of: home), systemImage: "folder") { location = .folder(home) }
-          Button("Choose Folder…", systemImage: "folder.badge.questionmark") { isPicking = true }
+        if let serverFolders {
+          // The server's own folders, which this device can't browse.
+          Section(String(localized: "On “\(serverFolders.name)”")) {
+            Button(URL(filePath: serverFolders.suggestion).lastPathComponent, systemImage: "folder") {
+              location = .folder(URL(filePath: serverFolders.suggestion, directoryHint: .isDirectory))
+            }
+            Button("Type a Folder…", systemImage: "folder.badge.questionmark") { isPicking = true }
+          }
+        } else {
+          Section(String(localized: "On this \(UIDevice.current.model)")) {
+            Button(FilesApp.name(of: home), systemImage: "folder") { location = .folder(home) }
+            Button("Choose Folder…", systemImage: "folder.badge.questionmark") { isPicking = true }
+          }
         }
-        if !cloud.accounts.isEmpty {
+        if cloud.canChooseFolders, !cloud.places.isEmpty {
           Section("In the Cloud") {
-            ForEach(cloud.accounts) { account in
+            ForEach(cloud.places) { account in
               Button { browsing = account } label: { Label { Text("\(account.name)…") } icon: { account.provider.logo } }
             }
           }
@@ -42,16 +54,21 @@ struct DestinationRow: View {
         if cloud.account(place.account) == nil {
           NoticeLabel(text: String(localized: "This cloud connection was removed. Choose another place."))
         } else {
-          Text("Files go straight there without being saved on this device, so torrents can’t be shared with others afterwards.")
+          Text("Files go straight there without being saved on this device. Once they’ve arrived, torrents are shared from there only with seeding from the cloud.")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
+      } else if let note = cloud.folderNote {
+        Text(note).font(.footnote).foregroundStyle(.secondary)
       }
     }
-    .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+    .fileImporter(isPresented: Binding(get: { isPicking && serverFolders == nil }, set: { isPicking = $0 }), allowedContentTypes: [.folder]) { result in
       guard case .success(let url) = result else { return }
       FolderAccess.remember(url)
       location = .folder(url)
+    }
+    .serverFolderPrompt(isPresented: Binding(get: { isPicking && serverFolders != nil }, set: { isPicking = $0 }), folders: serverFolders, start: location.folder?.path) {
+      location = .folder(URL(filePath: $0, directoryHint: .isDirectory))
     }
     .sheet(item: $browsing) { account in
       CloudFolderPicker(account: account, start: location.cloud?.account == account.id ? location.cloud?.path ?? "" : "") {
@@ -84,6 +101,10 @@ struct CloudFolderPicker: View {
   @Environment(\.dismiss) private var dismiss
   let account: CloudAccount
   let start: String
+  /// What the button says, such as "Move Here".
+  var action: LocalizedStringKey = "Save Here"
+  /// The connection to browse where it isn't one of the cloud that's shown, such as a paired server's that isn't shown.
+  var drive: (any CloudDrive)? = nil
   let choose: (String) -> Void
   @State private var path: [String] = []
 
@@ -99,13 +120,13 @@ struct CloudFolderPicker: View {
   }
 
   private func page(_ folder: String) -> some View {
-    CloudFolderPage(account: account, path: folder) { path.append($0) }
+    CloudFolderPage(account: account, path: folder, drive: drive) { path.append($0) }
       .navigationTitle(folder.isEmpty ? account.name : CloudPath.name(folder))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save Here") {
+          Button(action) {
             choose(folder)
             dismiss()
           }
@@ -119,6 +140,7 @@ private struct CloudFolderPage: View {
   @Environment(CloudStore.self) private var cloud
   let account: CloudAccount
   let path: String
+  var drive: (any CloudDrive)?
   let open: (String) -> Void
   @State private var folder = CloudFolder()
   @State private var isNaming = false
@@ -171,7 +193,7 @@ private struct CloudFolderPage: View {
 
   private func load() {
     problem = nil
-    folder.show(path, on: cloud.drive(account.id))
+    folder.show(path, on: drive ?? cloud.drive(account.id))
   }
 
   private func create() {
@@ -179,7 +201,7 @@ private struct CloudFolderPage: View {
     Task {
       do {
         guard CloudPath.isValidName(name) else { throw CloudError.invalidName }
-        guard let drive = cloud.drive(account.id) else { throw CloudError.connectionRemoved }
+        guard let drive = self.drive ?? cloud.drive(account.id) else { throw CloudError.connectionRemoved }
         try await drive.createFolder(CloudPath.join(path, name))
         load()
       } catch {

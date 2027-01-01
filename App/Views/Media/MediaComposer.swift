@@ -1,12 +1,15 @@
+import DownloadKit
 import MediaKit
 import SwiftUI
 
-/// The top of Video & Audio: paste one or more links, choose a format and quality, and download.
+/// The top of Downloads: paste one or more links. What they are is found out first (`LinkDraft`), and can be changed: video
+/// and audio get a format and quality, files their name, mirrors, checksum and sign-in, a page its files by kind.
 struct MediaComposer: View {
   /// Larger and with an introduction, for when there's nothing below it yet.
   let isWelcoming: Bool
   @Environment(TorrentStore.self) private var store
   @Environment(MediaStore.self) private var media
+  @Environment(WebDownloadStore.self) private var web
   @Environment(AppSettings.self) private var settings
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -20,6 +23,10 @@ struct MediaComposer: View {
   /// Whether it was only a song that made it audio.
   @State private var wasVideo = false
   @State private var lookup: Task<Void, Never>?
+  /// What the links are, and the choices for those that aren't video or audio.
+  @State private var draft = LinkDraft()
+  /// The text as it was looked at, so that other text is looked at again.
+  @State private var lookedAt = ""
 
   private enum Notice: Equatable {
     case problem(String)
@@ -32,17 +39,29 @@ struct MediaComposer: View {
     links.compactMap { entry in entry.info.map { (entry.link, $0) } }
   }
   private var isLooking: Bool { links.contains { $0.state == .looking } }
+  /// Video and audio, or nothing found out yet: the media downloader's choices are shown.
+  private var isMedia: Bool { !draft.isStarted || draft.handler == .media }
+  private var showsContinue: Bool {
+    if draft.isInspecting { return true }
+    return isMedia && (links.isEmpty || isLooking || info == nil)
+  }
   private var failures: Int { links.count { $0.message != nil } }
   /// What there is to choose from: one link's details, or several combined.
   private var info: MediaInfo? { ready.isEmpty ? nil : MediaInfo(combining: ready.map(\.info)) }
 
   var body: some View {
     VStack(spacing: 16) {
-      if isWelcoming, links.isEmpty { introduction }
+      if isWelcoming, links.isEmpty, !draft.isStarted { introduction }
       linkBar
       if let notice { noticeLabel(notice) }
-      if links.count > 1 || info != nil {
+      if draft.facts != nil { LinkKindBar(draft: draft, choose: take) }
+      if isMedia, links.count > 1 || info != nil {
         card
+          .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : -8)))
+      } else if !isMedia, let handler = draft.handler {
+        // While a paired server is shown, its folders, connections and categories are the places (ServerFolders.swift).
+        WebLinkCard(draft: draft, handler: handler, choose: take, add: addWeb)
+          .serverCategoryPlaces()
           .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : -8)))
       } else {
         status
@@ -50,6 +69,7 @@ struct MediaComposer: View {
     }
     .animation(.smooth(duration: 0.3), value: links)
     .animation(.smooth(duration: 0.3), value: notice)
+    .animation(.smooth(duration: 0.3), value: draft.handler)
     .onAppear {
       location = settings.downloadLocation
       options = media.options
@@ -58,23 +78,30 @@ struct MediaComposer: View {
     // `initial` covers requests from the menus, which show this section first.
     .onChange(of: store.mediaRequest, initial: true) {
       isLinkFocused = true
+      if !store.linksDraft.isEmpty {
+        text = store.linksDraft
+        store.linksDraft = ""
+        lookUp()
+        return
+      }
       guard !store.mediaDraft.isEmpty else { return }
       text = store.mediaDraft
       store.mediaDraft = ""
-      lookUp()
+      // What comes this way was found to be video or audio already.
+      if !text.allSatisfy(\.isWhitespace) { use(text, asMedia: true) }
     }
   }
 
   private var introduction: some View {
     VStack(spacing: 8) {
-      Image(systemName: "play.rectangle.on.rectangle.fill")
+      Image(systemName: "arrow.down.circle.fill")
         .font(.system(size: 40))
         .foregroundStyle(.tint)
         .padding(.bottom, 4)
         .accessibilityHidden(true)
-      Text("Download Video & Audio")
+      Text("Download from the Web")
         .font(.title.weight(.semibold))
-      Text("Save videos, music and playlists from the web in the format you want.")
+      Text("Save files, videos, music and playlists, and the files a page links to.")
         .font(.title3)
         .foregroundStyle(.secondary)
     }
@@ -96,9 +123,17 @@ struct MediaComposer: View {
         .font(.title3)
         .lineLimit(1...5)
         .focused($isLinkFocused)
-        .onSubmit { if info == nil || isLooking { lookUp() } else { download() } }
+        .onSubmit {
+          if !isMedia, !draft.isInspecting { addWeb() } else if info == nil || isLooking || draft.isInspecting { lookUp() } else { download() }
+        }
         // Different links need looking up again.
-        .onChange(of: text) { if !links.isEmpty, text != shown(links), PastedLinks(text).links != links.map(\.link) { reset() } }
+        .onChange(of: text) {
+          if draft.isStarted, text.trimmingCharacters(in: .whitespacesAndNewlines) != lookedAt {
+            reset()
+          } else if !draft.isStarted, !links.isEmpty, text != shown(links), PastedLinks(text).links != links.map(\.link) {
+            reset()
+          }
+        }
       if text.isEmpty {
         PasteLinksButton(paste: paste)
       } else {
@@ -107,9 +142,9 @@ struct MediaComposer: View {
           .buttonStyle(.plain)
           .foregroundStyle(.secondary)
           .help("Clear")
-        if links.isEmpty || isLooking || info == nil {
+        if showsContinue {
           Button(action: lookUp) {
-            if isLooking {
+            if isLooking || draft.isInspecting {
               ProgressView().controlSize(.small)
             } else {
               Image(systemName: "arrow.right").fontWeight(.semibold)
@@ -117,7 +152,7 @@ struct MediaComposer: View {
           }
           .buttonStyle(.borderedProminent)
           .buttonBorderShape(.circle)
-          .disabled(isLooking)
+          .disabled(isLooking || draft.isInspecting)
           .accessibilityLabel("Continue")
           .help("Continue")
         }
@@ -137,11 +172,12 @@ struct MediaComposer: View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
           .foregroundStyle(.orange)
           .textSelection(.enabled)
-      } else if isLooking {
+      } else if isLooking || draft.isInspecting {
         Text("Looking up the link…").foregroundStyle(.secondary)
       } else if isWelcoming, notice == nil {
         VStack(spacing: 4) {
           Text("To download several at once, paste one link per line.")
+          Text("A numbered series like file[001-100].zip becomes one download for each.")
           Text("Works with YouTube, Vimeo, SoundCloud and many other sites. Only download what you have the right to.")
         }
         .foregroundStyle(.secondary)
@@ -283,14 +319,52 @@ struct MediaComposer: View {
     // Links that failed stay, so they can be read, fixed or tried again.
     let failed = links.filter { $0.info == nil }
     links = failed
-    text = shown(failed)
-    if failed.isEmpty { isLinkFocused = true }
+    show(shown(failed))
+    if failed.isEmpty {
+      draft.reset()
+      isLinkFocused = true
+    }
+  }
+
+  /// Files, a page's files or torrents, the way the person chose them.
+  private func addWeb() {
+    guard draft.canAdd, let handler = draft.handler else { return }
+    var location = draft.location == settings.downloadLocation ? nil : draft.location
+    // Asked where to save only where the person wants that, and no category of their choice decides it. A server's folders
+    // can't be browsed from here, so its own place or the one picked on the card is taken.
+    if location == nil, store.remote == nil, handler != .torrents, draft.category == nil, settings.asksWhereToSave, settings.downloadCloud == nil {
+      guard let asked = settings.locationForDownload(named: draft.isSingle ? draft.facts?.name : nil) else { return }
+      location = asked
+    }
+    Task {
+      guard await draft.add(on: web, store: store, location: location) else { return }
+      clear()
+    }
+  }
+
+  /// Takes the links as something else than what they were found to be.
+  private func take(_ kind: LinkFacts.Kind) {
+    let wasMedia = draft.handler == .media
+    draft.choose(kind, on: web)
+    if draft.handler == .media, !wasMedia {
+      goOnAsMedia(PastedLinks(text))
+    } else if draft.handler != .media, wasMedia {
+      lookup?.cancel()
+      for entry in links where SharedMedia.isShared(entry.link) { media.forget(entry.link) }
+      links = []
+    }
   }
 
   private func clear() {
-    text = ""
+    show("")
     reset()
     isLinkFocused = true
+  }
+
+  /// Puts text in the field that needs no looking at again.
+  private func show(_ shown: String) {
+    lookedAt = shown.trimmingCharacters(in: .whitespacesAndNewlines)
+    text = shown
   }
 
   /// What the field says about links.
@@ -302,12 +376,13 @@ struct MediaComposer: View {
     for entry in links where SharedMedia.isShared(entry.link) { media.forget(entry.link) }
     links = []
     notice = nil
+    draft.reset()
   }
 
   private func remove(_ id: String) {
     links.removeAll { $0.id == id }
     if SharedMedia.isShared(id) { media.forget(id) }
-    text = shown(links)
+    show(shown(links))
   }
 
   private func retry(_ id: String) {
@@ -328,21 +403,22 @@ struct MediaComposer: View {
     }
   }
 
-  private func use(_ pasted: String) {
+  /// - Parameter asMedia: For links that were found to be video or audio already, which go to the media downloader as before.
+  /// - Parameter typed: Whether the person put it in the field themselves, rather than with Paste.
+  private func use(_ pasted: String, asMedia: Bool = false, typed: Bool = false) {
     let files = SharedMedia.links(in: pasted)
     if !files.isEmpty {
       reset()
       startLookingUp(files)
-      text = shown(links)
+      show(shown(links))
       return
     }
     let found = PastedLinks(pasted)
-    guard !found.links.isEmpty else {
+    let batch = asMedia ? LinkBatch(links: []) : LinkBatch(text: pasted)
+    guard !found.links.isEmpty || !batch.isEmpty else {
       reset()
-      if found.hasMagnetLink {
-        notice = .problem(String(localized: "That’s a magnet link. Choose Add Magnet Link instead."))
-      } else if found.hasOtherText {
-        notice = .problem(String(localized: "There are no web links in this text. Copy the address of a video or song and try again."))
+      if found.hasOtherText {
+        notice = .problem(String(localized: "There are no links in this text. Copy the address of a file, a page, a video or a song and try again."))
       } else {
         notice = .problem(String(localized: "There’s nothing to paste. Copy a web link first."))
       }
@@ -350,13 +426,27 @@ struct MediaComposer: View {
     }
     // What was there before makes room for them.
     reset()
-    text = found.links.joined(separator: "\n")
+    guard !batch.isEmpty else { return goOnAsMedia(found) }
+    show(pasted.trimmingCharacters(in: .whitespacesAndNewlines))
+    lookup = Task {
+      guard let handler = await draft.start(batch, typed: typed, on: web), !Task.isCancelled else { return }
+      if handler == .media { goOnAsMedia(found) }
+    }
+  }
+
+  /// The media downloader looks the links up, as it always did.
+  private func goOnAsMedia(_ found: PastedLinks) {
+    guard !found.links.isEmpty else {
+      notice = .problem(String(localized: "There are no web links in this text. Copy the address of a video or song and try again."))
+      return
+    }
+    show(found.links.joined(separator: "\n"))
     startLookingUp(found.links)
     notice = found.hasOtherText ? .note(String(localized: "Only the links were used. Other text was left out.")) : nil
   }
 
   private func lookUp() {
-    if !text.allSatisfy(\.isWhitespace) { use(text) }
+    if !text.allSatisfy(\.isWhitespace) { use(text, typed: true) }
   }
 
   private func startLookingUp(_ found: [String]) {
@@ -524,7 +614,7 @@ private struct ChoiceRow<Value: Hashable>: View {
 }
 
 /// Shows where downloads go, and changes it.
-private struct LocationButton: View {
+struct LocationButton: View {
   @Binding var location: SaveLocation
   /// The person is asked when the download starts, unless they pick a place here.
   let asksLater: Bool

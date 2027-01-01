@@ -1,11 +1,35 @@
 import Foundation
 
-/// The services files can be saved to. Each one works with keys the person creates for Swirl.
-/// Services that only offer a sign-in page aren't included.
+/// The services files can be saved to. Each one works with keys the person creates for Swirl, or a server's address and
+/// password, so none needs an app that's registered with the service.
 public enum CloudProvider: String, Codable, Sendable, CaseIterable, Identifiable {
-  case backblaze, r2, s3, azure, gcs, sftp, ftp, box, oneDrive
+  case backblaze, r2, s3, azure, gcs, sftp, ftp
+  /// A shared folder on a computer or NAS in the home network.
+  case smb
+  /// Nextcloud, ownCloud, a NAS or any other WebDAV server, at the address in `host`.
+  case webdav
+  /// A service that an earlier version saved connections for, and this one doesn't work with (`RetiredService`). Only such a
+  /// connection has it, so that it can be shown and removed. It's never one to add, so it isn't among `allCases`.
+  case retired
+
+  /// The services a connection can be added for, in the order they're shown.
+  public static let allCases: [CloudProvider] = [.backblaze, .r2, .s3, .azure, .gcs, .sftp, .ftp, .smb, .webdav]
 
   public var id: String { rawValue }
+
+  /// A connection that an earlier version saved for a service this one doesn't work with reads as `retired`, so that the
+  /// others still open. Nothing is ever saved as "retired" (`CloudAccount.encode(to:)`), and other names are refused as before.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let text = try container.decode(String.self)
+    if let provider = CloudProvider(rawValue: text), provider != .retired {
+      self = provider
+    } else if RetiredService.kinds.contains(text) {
+      self = .retired
+    } else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "No cloud service is called \(text).")
+    }
+  }
 
   /// What it needs to connect, in the order it's asked for.
   public var fields: [CloudField] {
@@ -17,8 +41,9 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable, Identifiable
     case .azure: [.accountName, .secretKey, .bucket]
     case .ftp: [.host, .port, .security, .username, .password]
     case .sftp: [.host, .port, .username, .password, .privateKey]
-    case .box: [.clientID, .clientSecret, .enterpriseID]
-    case .oneDrive: [.tenantID, .clientID, .clientSecret, .userEmail]
+    case .smb: [.host, .port, .share, .folder, .security, .username, .password, .domain]
+    case .webdav: [.host, .username, .password]
+    case .retired: []
     }
   }
 
@@ -26,6 +51,8 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable, Identifiable
   public func isOptional(_ field: CloudField) -> Bool {
     switch (self, field) {
     case (_, .port), (.sftp, .password), (.sftp, .privateKey): true
+    // Some servers have accounts without a password, and only companies have domains.
+    case (.smb, .folder), (.smb, .password), (.smb, .domain): true
     default: false
     }
   }
@@ -35,14 +62,15 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable, Identifiable
 public enum CloudField: String, Codable, Sendable, CaseIterable, Identifiable {
   case keyID, secretKey, accountID, accountName, region, bucket
   case host, port, security, username, password, privateKey
-  case clientID, clientSecret, enterpriseID, tenantID, userEmail
+  /// SMB's shared folder, a folder inside it, and the domain the user belongs to.
+  case share, folder, domain
 
   public var id: String { rawValue }
 
   /// Hidden while it's typed, and never shown again.
   public var isSecret: Bool {
     switch self {
-    case .secretKey, .password, .privateKey, .clientSecret: true
+    case .secretKey, .password, .privateKey: true
     default: false
     }
   }
@@ -50,7 +78,7 @@ public enum CloudField: String, Codable, Sendable, CaseIterable, Identifiable {
   /// Part of what signs in, so it isn't shown again once it's saved. The rest only says where files go.
   public var isCredential: Bool {
     switch self {
-    case .region, .bucket, .host, .port, .security: false
+    case .region, .bucket, .host, .port, .security, .share, .folder: false
     default: true
     }
   }
@@ -72,9 +100,68 @@ public struct CloudAccount: Codable, Sendable, Identifiable, Hashable {
   public var provider: CloudProvider
   public var name: String
   private var values: [String: String]
-  /// The SFTP server's key, saved the first time it's seen so an impostor can be told apart later.
+  /// The SFTP server's key, saved the first time it's seen so an impostor can be told apart later. For WebDAV, the
+  /// fingerprint of a certificate that no authority signed, such as a NAS's, once the person said yes to it.
   public var hostKey: String?
   public var added: Date
+  /// Files are encrypted on this device before the service gets them, in rclone's format. Its passwords are only ever
+  /// written with the rest, encrypted. Connections from before don't have it, and stay as they were.
+  public var encryption: CloudEncryption?
+  /// An SFTP connection's key in this device's secure hardware, its certificate, the authorities that vouch for its server, and
+  /// the server it's reached through. Only ever written with the rest, encrypted. Connections from before don't have it.
+  public var ssh: SSHOptions?
+  /// The service of a connection whose `provider` is `retired`, with what only it had, which is saved again as it was.
+  public private(set) var retired: RetiredService?
+  /// For a paired server's connection, of which this device learns no more than this (ServerMirror): whether the server
+  /// encrypts its files before the service gets them. Never saved.
+  public var isEncryptedOnServer = false
+
+  /// Whether its files are encrypted before the service gets them, on this device or on the paired server whose it is.
+  public var isEncrypted: Bool { encryption != nil || isEncryptedOnServer }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, provider, name, values, hostKey, added, encryption, ssh
+    /// What earlier versions kept of a person's sign-in at Box, OneDrive, Google Drive or Dropbox. Only a retired
+    /// connection still has it.
+    case signIn
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(UUID.self, forKey: .id)
+    provider = try container.decode(CloudProvider.self, forKey: .provider)
+    name = try container.decode(String.self, forKey: .name)
+    values = try container.decode([String: String].self, forKey: .values)
+    hostKey = try container.decodeIfPresent(String.self, forKey: .hostKey)
+    added = try container.decode(Date.self, forKey: .added)
+    encryption = try container.decodeIfPresent(CloudEncryption.self, forKey: .encryption)
+    ssh = try container.decodeIfPresent(SSHOptions.self, forKey: .ssh)
+    if provider == .retired {
+      retired = RetiredService(kind: try container.decode(String.self, forKey: .provider), signIn: try container.decodeIfPresent(SavedValue.self, forKey: .signIn))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    // A retired connection keeps the name it was saved with, so that the version that saved it can still open it.
+    try container.encode(retired?.kind ?? provider.rawValue, forKey: .provider)
+    try container.encode(name, forKey: .name)
+    try container.encode(values, forKey: .values)
+    try container.encodeIfPresent(hostKey, forKey: .hostKey)
+    try container.encode(added, forKey: .added)
+    try container.encodeIfPresent(encryption, forKey: .encryption)
+    try container.encodeIfPresent(ssh, forKey: .ssh)
+    try container.encodeIfPresent(retired?.signIn, forKey: .signIn)
+  }
+
+  /// One of a paired server's connections to a service this version doesn't work with, as the server sent it. Nil for any
+  /// other kind.
+  public init?(retired kind: String, id: UUID, name: String, added: Date) {
+    guard RetiredService.kinds.contains(kind) else { return nil }
+    self.init(id: id, provider: .retired, name: name, added: added)
+    retired = RetiredService(kind: kind, signIn: nil)
+  }
 
   public init(
     id: UUID = UUID(), provider: CloudProvider, name: String, values: [CloudField: String] = [:], hostKey: String? = nil, added: Date = .now
@@ -94,8 +181,10 @@ public struct CloudAccount: Codable, Sendable, Identifiable, Hashable {
 
   /// The first field that's needed but empty.
   public var missingField: CloudField? {
+    // A guest share needs no user name.
+    if provider == .smb, SMBSecurity(self) == .guest { return [CloudField.host, .share].first { self[$0].isEmpty } }
     if let field = provider.fields.first(where: { self[$0].isEmpty && !provider.isOptional($0) && $0 != .security }) { return field }
-    if provider == .sftp, self[.password].isEmpty, self[.privateKey].isEmpty { return .password }
+    if provider == .sftp, self[.password].isEmpty, self[.privateKey].isEmpty, ssh?.deviceKey == nil { return .password }
     return nil
   }
 }
@@ -122,6 +211,60 @@ public struct CloudItem: Codable, Sendable, Hashable, Identifiable {
   }
 }
 
+/// How sure it is that a file in the cloud is the one that was sent. A writer knows it once `finish()` has returned.
+public enum CloudVerification: String, Codable, Sendable {
+  /// The service's own checksum of the file, or of each of its parts, is the one that was worked out while sending, and the
+  /// file is as large as what was sent.
+  case checked
+  /// The service states no checksum that could be compared, but the file there is as large as what was sent.
+  case sizeMatches
+  /// Nothing could be compared.
+  case notChecked
+
+  /// One that a later version knows, and this one doesn't, says nothing.
+  public init(from decoder: any Decoder) throws {
+    let text = try decoder.singleValueContainer().decode(String.self)
+    self = CloudVerification(rawValue: text) ?? .notChecked
+  }
+
+  /// What's shown with each file.
+  public var title: String {
+    switch self {
+    case .checked: String(localized: "Checked")
+    case .sizeMatches: String(localized: "Size matches")
+    case .notChecked: String(localized: "Not checked")
+    }
+  }
+
+  /// What it means, for help and for VoiceOver and TalkBack.
+  public var explanation: String {
+    switch self {
+    case .checked: String(localized: "The service’s own checksum is the same as the one Swirl worked out while sending.")
+    case .sizeMatches: String(localized: "The file there is as large as what was sent, but the service states no checksum to compare.")
+    case .notChecked: String(localized: "The service told nothing that could be compared.")
+    }
+  }
+}
+
+/// What's known about a file once it has arrived.
+public struct CloudReceipt: Codable, Sendable, Hashable {
+  /// Where it is. Another name than the one that was asked for, when that was taken by the time it was finished and the
+  /// service could give it another one without sending it again.
+  public var path: String
+  public var size: Int64
+  public var verification: CloudVerification
+  /// SHA-256 of everything that was sent, where the writer worked it out: for files sent in one go, and for services that
+  /// may state no checksum of their own, when one writer sent all of it. Reading the file back can be compared with it.
+  public var sha256: Data?
+
+  public init(path: String, size: Int64, verification: CloudVerification, sha256: Data? = nil) {
+    self.path = path
+    self.size = size
+    self.verification = verification
+    self.sha256 = sha256
+  }
+}
+
 /// Paths in cloud storage: names separated by "/", without one at either end.
 public enum CloudPath {
   public static func join(_ folder: String, _ name: String) -> String {
@@ -138,6 +281,12 @@ public enum CloudPath {
 
   /// What a file is called on servers that would show it before it's complete. Nobody should take a part for the whole.
   static func unfinished(_ path: String) -> String { path + ".part" }
+
+  /// The names a new file can't have among these: theirs, and those of files still on their way, which end in ".part"
+  /// until they're complete.
+  public static func taken(_ items: some Sequence<CloudItem>) -> [String] {
+    items.flatMap { item in item.isFolder || !item.name.hasSuffix(".part") ? [item.name] : [item.name, String(item.name.dropLast(5))] }
+  }
 
   /// A name that isn't taken: like Finder, a second "Clip.mp4" becomes "Clip 2.mp4".
   public static func available(_ name: String, among taken: some Sequence<String>) -> String {

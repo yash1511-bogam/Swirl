@@ -1,0 +1,326 @@
+# The tests that need more than one machine on its own, every night and when started by hand: Swirl's SSH and FTP clients against
+# real servers in containers, the iPhone and iPad app with its screens on the simulator, and Android's tests on a phone, among them
+# the proof that a manipulated video can't read a saved password (MediaSandboxTest). It only reads the repository and publishes
+# nothing. Pull requests never run it: two of its jobs run on someone's computer.
+#
+# The servers' tests are the engine's own on a Mac (CloudStorageTests, which Linux doesn't build), so they need a Mac with Docker,
+# which GitHub doesn't offer: the one interop.yml runs on, whose labels are in the repository variable INTEROP_RUNNER. FTP over TLS
+# is only tested where that Mac trusts the servers' test authority: keep it in a folder of its own on the Mac, named by the
+# repository variable SWIRL_FTP_CERTS, and trust it there once (Docs/BUILDING.md, "FTP servers"). Until then, only the server
+# without TLS is used, and the run says so.
+#
+# Android's native parts are only for arm64 phones, and none of GitHub's machines can start an emulator that runs them: the Linux
+# ones have x86_64, and the Macs no virtualization. That job runs on a machine of the owner's with an arm64 phone or emulator that
+# adb sees, whose labels are in the repository variable ANDROID_DEVICE_RUNNER, for example ["self-hosted", "macOS", "ARM64",
+# "android"]. Without INTEROP_RUNNER or ANDROID_DEVICE_RUNNER, its job is skipped, and Docs/RELEASE.md's checklist has it by hand.
+name: Integration
+
+on:
+  schedule:
+    - cron: "53 3 * * *"
+  workflow_dispatch:
+
+# A night that runs long isn't cut short by the next one.
+concurrency:
+  group: integration
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  servers:
+    name: SSH and FTP servers
+    if: vars.INTEROP_RUNNER != ''
+    runs-on: ${{ fromJSON(vars.INTEROP_RUNNER || '["self-hosted", "macOS", "ARM64", "docker"]') }}
+    timeout-minutes: 120
+    env:
+      SSH: Packages/TorrentKit/Interop/SSH
+      FTP: Packages/TorrentKit/Interop/FTP
+      # The folder of the FTP servers' authority on that Mac, or empty for one of this run's own, which nobody trusts.
+      SWIRL_FTP_CERTS: ${{ vars.SWIRL_FTP_CERTS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without sudo, which a machine of one's own needn't give a runner, and with an Xcode named as on GitHub's or as from the App Store.
+      - name: Choose the newest Xcode
+        id: xcode
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_27.*.app /Applications/Xcode.app | grep -E '/Xcode(_27\.[0-9]+)?\.app$' | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
+          echo "build=$(DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+          docker version
+
+      # SSH's servers write the keys they show once they're ready, and both kinds greet whoever connects. Docker's own port takes a
+      # connection before the server behind it is there, so the greeting is what counts.
+      - name: Start the servers
+        run: |
+          set -euo pipefail
+          rm -rf "$SSH/build/keys"
+          docker compose -f "$SSH/compose.yaml" up --detach --build
+          docker compose -f "$FTP/compose.yaml" up --detach --build
+          greets() { # port, the start of its greeting
+            local answer
+            for attempt in $(seq 1 60); do
+              answer=$(nc -w 3 127.0.0.1 "$1" < /dev/null 2> /dev/null || true)
+              case "$answer" in "$2"*) return 0 ;; esac
+              sleep 1
+            done
+            echo "Nothing greets on port $1" >&2
+            return 1
+          }
+          for name in openssh-9 openssh-8 openssh-7 dropbear proftpd; do
+            for attempt in $(seq 1 120); do if [ -s "$SSH/build/keys/$name.pub" ]; then break; fi; sleep 1; done
+            test -s "$SSH/build/keys/$name.pub" || { echo "$name didn't start" >&2; exit 1; }
+          done
+          for port in 2221 2222 2223 2224 2225; do greets "$port" SSH-; done
+          # The one with TLS from the first byte greets only inside TLS; it's the same vsftpd as on 2121.
+          for port in 2120 2121 2122 2123; do greets "$port" 220; done
+          running=$(docker compose -f "$FTP/compose.yaml" ps --status running --services)
+          grep -qx vsftpd-implicit <<< "$running" || { echo "vsftpd-implicit didn't start" >&2; exit 1; }
+
+      # Swirl's SSH client against each server, and its FTP client with macOS's libcurl, as the Mac app has it, against the server
+      # without TLS.
+      - name: Test against the servers
+        working-directory: Packages/TorrentKit
+        env:
+          SWIRL_SSH_SERVERS: "1"
+          FTP_TEST_SERVERS: plain=ftp://swirl:swirl-test@127.0.0.1:2120
+        run: swift test --filter 'SSHServersTests|FTPServerTests'
+
+      - name: Look at the FTP servers' authority
+        id: trust
+        run: |
+          certs="${SWIRL_FTP_CERTS:-$FTP/build/certs}"
+          if security verify-cert -q -L -p ssl -n 127.0.0.1 -c "$certs/server.pem" -c "$certs/ca.pem"; then
+            echo "trusted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::This Mac doesn't trust the FTP servers' test authority, so FTP over TLS wasn't tested. Set the repository variable SWIRL_FTP_CERTS to a folder on this Mac, run this once, and trust its ca.pem there (Docs/BUILDING.md, \"FTP servers\")."
+          fi
+
+      # FTP over TLS 1.2 and 1.3 with the client that iPhones and iPads have (Scripts/build-curl.sh), since macOS's libcurl can't
+      # continue TLS 1.3 sessions, and checks certificates against its own list rather than the Mac's.
+      - name: Restore curl
+        id: curl
+        if: steps.trust.outputs.trusted == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: curl-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-curl.sh') }}
+
+      - name: Build curl
+        if: steps.trust.outputs.trusted == 'true' && steps.curl.outputs.cache-hit != 'true'
+        run: Scripts/build-curl.sh
+
+      # Each checkout clears Vendor, and building it takes ten minutes.
+      - name: Save curl
+        if: steps.trust.outputs.trusted == 'true' && steps.curl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: ${{ steps.curl.outputs.cache-primary-key }}
+
+      - name: Test FTP over TLS
+        if: steps.trust.outputs.trusted == 'true'
+        working-directory: Packages/TorrentKit
+        env:
+          SWIRL_CURL_OPENSSL: "1"
+          FTP_TEST_SERVERS: >-
+            vsftpd=ftpes://swirl:swirl-test@127.0.0.1:2121 vsftpd-implicit=ftps://swirl:swirl-test@127.0.0.1:2990
+            proftpd=ftpes://swirl:swirl-test@127.0.0.1:2122 pure-ftpd=ftpes://swirl:swirl-test@127.0.0.1:2123
+        run: swift test --filter FTPServerTests
+
+      - name: Show what the servers said
+        if: failure()
+        run: |
+          docker compose -f "$SSH/compose.yaml" logs --no-color --tail 100 || true
+          docker compose -f "$FTP/compose.yaml" logs --no-color --tail 100 || true
+
+      - name: Stop the servers
+        if: always()
+        run: |
+          docker compose -f "$SSH/compose.yaml" down --volumes --remove-orphans || true
+          docker compose -f "$FTP/compose.yaml" down --volumes --remove-orphans || true
+
+  # The app with sample data (-demo), as people touch it, on an iPhone, an iPad and, where Xcode has one, an iPhone that folds,
+  # with the app's own tests inside it. Left out: what needs the public network (VideoTests, sharing a page), a video in Photos,
+  # the pictures for the stores and their scene lists, and PerformanceTests, which measure and belong on a machine of their own
+  # (Docs/PERFORMANCE.md). BackgroundTests skip themselves on the simulator: they're for a real iPhone.
+  screens:
+    name: iPhone and iPad, on the simulator
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
+      - name: Choose the newest Xcode that has its iOS
+        id: xcode
+        run: |
+          xcode=
+          for each in $(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -rV); do
+            sdk=$(DEVELOPER_DIR=$each xcrun --sdk iphonesimulator --show-sdk-version)
+            runtimes=$(xcrun simctl list runtimes)
+            if grep -q "^iOS $sdk " <<< "$runtimes"; then xcode=$each; break; fi
+            echo "$each has no iOS $sdk"
+          done
+          sudo xcode-select --switch "${xcode:?No Xcode has its iOS}"
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+          echo "sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)" >> "$GITHUB_OUTPUT"
+
+      # The same as build.yml's. FTP links it, so it has to be there before the package is opened.
+      - name: Restore curl
+        id: curl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: curl-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-curl.sh') }}
+
+      - name: Build curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        run: Scripts/build-curl.sh
+
+      - name: Save curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: ${{ steps.curl.outputs.cache-primary-key }}
+
+      # The first iPhone and iPad this Xcode has for its iOS, whichever they are this year.
+      - name: Choose the simulators
+        id: devices
+        env:
+          SDK: ${{ steps.xcode.outputs.sdk }}
+        run: |
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
+          python3 - "$RUNNER_TEMP/devices.json" >> "$GITHUB_OUTPUT" <<'END'
+          import json, os, sys
+          runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os.environ["SDK"].replace(".", "-")
+          with open(sys.argv[1], encoding="utf-8") as file:
+              devices = json.load(file).get("devices", {}).get(runtime, [])
+          def first(wanted):
+              return next((device["udid"] for device in devices if wanted(device.get("name", ""))), "")
+          phone = first(lambda name: name.startswith("iPhone") and "Duo" not in name)
+          pad = first(lambda name: name.startswith("iPad"))
+          if not phone or not pad:
+              sys.exit(f"No iPhone or no iPad for {runtime}: {[device.get('name') for device in devices]}")
+          print(f"phone={phone}")
+          print(f"pad={pad}")
+          print(f"duo={first(lambda name: 'Duo' in name)}")
+          END
+
+      - name: Build the app and its tests
+        env:
+          PHONE: ${{ steps.devices.outputs.phone }}
+        run: |
+          xcodebuild build-for-testing -project iOS/Swirl.xcodeproj -scheme Swirl -configuration Debug -destination "id=$PHONE" \
+            -derivedDataPath build/ios-screens SWIRL_VIDEO_TOOLS=NO LM_SKIP_METADATA_EXTRACTION=YES -quiet
+
+      # Started before the tests, which give the app's first start only so long.
+      - name: Start the simulators
+        env:
+          DEVICES: ${{ steps.devices.outputs.phone }} ${{ steps.devices.outputs.pad }} ${{ steps.devices.outputs.duo }}
+        run: for device in $DEVICES; do xcrun simctl bootstatus "$device" -b; done
+
+      - name: Test
+        env:
+          PHONE: ${{ steps.devices.outputs.phone }}
+          PAD: ${{ steps.devices.outputs.pad }}
+          DUO: ${{ steps.devices.outputs.duo }}
+        run: |
+          destinations=(-destination "id=$PHONE" -destination "id=$PAD")
+          if [ -n "$DUO" ]; then destinations+=(-destination "id=$DUO"); fi
+          xcodebuild test-without-building -project iOS/Swirl.xcodeproj -scheme Swirl "${destinations[@]}" \
+            -derivedDataPath build/ios-screens -resultBundlePath build/ios-screens/Results.xcresult -disable-concurrent-destination-testing \
+            -skip-testing:"Swirl UI Tests/VideoTests" -skip-testing:"Swirl UI Tests/PerformanceTests" \
+            -skip-testing:"Swirl UI Tests/SystemTests/testSharingAPage" -skip-testing:"Swirl UI Tests/SystemTests/testSharingAVideo" \
+            -skip-testing:"Swirl UI Tests/SystemTests/testWidgets" -skip-testing:"Swirl UI Tests/LandscapeTests/testScenes" \
+            -skip-testing:"Swirl UI Tests/FoldTests/testScenes"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-screens
+          path: |
+            build/ios-screens/Results.xcresult
+            build/screens/ios
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-device:
+    name: Android, on a device
+    if: vars.ANDROID_DEVICE_RUNNER != ''
+    runs-on: ${{ fromJSON(vars.ANDROID_DEVICE_RUNNER || '["self-hosted", "macOS", "ARM64", "android"]') }}
+    timeout-minutes: 180
+    env:
+      # The magnet link of a torrent that a computer on the same network seeds, for PowerSavingTest, which is skipped without one.
+      SWIRL_LINK: ${{ vars.ANDROID_TEST_LINK }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without sudo, and with the NDK where Scripts/setup-android-build.sh puts it, whatever the machine's own settings say.
+      - name: Choose the newest Xcode and the NDK
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_27.*.app /Applications/Xcode.app | grep -E '/Xcode(_27\.[0-9]+)?\.app$' | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$HOME/Library/Android/ndk/android-ndk-r30" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$HOME/Library/Android/ndk/android-ndk-r30" >> "$GITHUB_ENV"
+
+      # The engine, Python and FFmpeg that build.yml made for main from the same sources: the same key as there.
+      - name: Restore the native part
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Android/app/src/main/jniLibs
+          key: native-android-${{ hashFiles('Android/Bridge/**', 'App/Model/**', 'App/Integration/Cloud/CloudPump.swift', 'Packages/TorrentKit/Package.*', 'Packages/TorrentKit/Sources/**', 'Packages/TorrentKit/Android/**', 'Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/fetch-media-tools.sh', 'Scripts/mobile-tools/**', 'Scripts/setup-android-build.sh') }}
+
+      - name: Build the engine, Python, yt-dlp and FFmpeg
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          Scripts/setup-android-build.sh
+          Scripts/mobile-tools/prepare.sh android
+          Android/Bridge/build.sh release
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # One phone or emulator, or ANDROID_SERIAL set for the runner to choose among several.
+      - name: Find the device
+        run: |
+          adb="${ANDROID_HOME:?The runner needs ANDROID_HOME: the Android SDK, with its platform tools}/platform-tools/adb"
+          for attempt in $(seq 1 60); do if [ "$("$adb" get-state 2> /dev/null)" = device ]; then break; fi; sleep 1; done
+          "$adb" devices -l
+          [ "$("$adb" get-state 2> /dev/null)" = device ] || { echo "No phone or emulator is ready" >&2; exit 1; }
+          abis=$("$adb" shell getprop ro.product.cpu.abilist | tr -d '\r')
+          case "$abis" in *arm64-v8a*) echo "Abis: $abis" ;; *) echo "It runs $abis, and Swirl's native parts are for arm64-v8a" >&2; exit 1 ;; esac
+
+      # MediaSandboxTest, PowerSavingTest and FoldingTest, which put the device's power state and posture back afterwards.
+      - name: Test on the device
+        working-directory: Android
+        run: |
+          arguments=()
+          if [ -n "$SWIRL_LINK" ]; then arguments+=("-Pandroid.testInstrumentationRunnerArguments.swirl.link=$SWIRL_LINK"); fi
+          ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest ${arguments[@]+"${arguments[@]}"}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-device-tests
+          path: |
+            Android/app/build/reports/androidTests
+            Android/app/build/outputs/androidTest-results
+          if-no-files-found: ignore
+          retention-days: 14

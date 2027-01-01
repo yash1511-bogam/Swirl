@@ -4,7 +4,9 @@ inside.c, has them.
 """
 import contextvars
 import io
+import ipaddress
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -12,6 +14,53 @@ import threading
 import _swirl
 
 current = contextvars.ContextVar("run")
+
+# How FFmpeg tells a protocol from a file: letters, digits and "+-." up to a colon.
+SCHEME = re.compile(rb"([A-Za-z0-9+.-]*):")
+
+
+def on_this_device(url):
+    """Whether an http or https address is this device, which needs no relay: by its number, or as localhost."""
+    authority = re.split(rb"[/?#]", url.partition(b"://")[2], maxsplit=1)[0].rpartition(b"@")[2]
+    host = authority[1:].partition(b"]")[0] if authority.startswith(b"[") else authority.partition(b":")[0]
+    name = host.decode("ascii", "replace").lower()
+    # Only the name itself: a stranger's "x.localhost" would be looked up by the system, past the relay.
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def through_relay(args, env):
+    """FFmpeg runs inside the app, whose environment is everyone's and mustn't change, so the relay that yt-dlp hands it as
+    http_proxy becomes an option of each input from the web. FFmpeg passes it on to the parts of HLS and DASH. An input
+    that the relay can't carry, such as tcp: or tls:, is refused, and so is the web without the relay."""
+    env = env or {}
+    proxy = env.get("http_proxy") or env.get("HTTP_PROXY")
+    proxy = os.fsencode(proxy) if isinstance(proxy, str) else proxy
+    if proxy and not proxy.startswith(b"http://"):
+        proxy = None
+    result, index = list(args[:1]), 1
+    while index < len(args):
+        if args[index] != b"-i" or index + 1 == len(args):
+            result.append(args[index])
+            index += 1
+            continue
+        source = args[index + 1]
+        match = SCHEME.match(source)
+        scheme = match.group(1).lower() if match else b"file"
+        if scheme in (b"http", b"https"):
+            if not on_this_device(source):
+                if not proxy:
+                    raise PermissionError(13, "Video and audio only go out through Swirl's relay", os.fsdecode(source))
+                result += [b"-http_proxy", proxy]
+        elif scheme not in (b"file", b"pipe", b"data"):
+            raise PermissionError(13, "Swirl's relay can't carry this", os.fsdecode(source))
+        result += [b"-i", source]
+        index += 2
+    return result
 
 
 class Run:
@@ -65,6 +114,13 @@ class Inside:
             os.close(out)
             os.close(err)
             raise FileNotFoundError(2, "No such program", os.fsdecode(args[0]))
+        if tool == b"ffmpeg":
+            try:
+                args = through_relay(args, env)
+            except PermissionError:
+                os.close(out)
+                os.close(err)
+                raise
 
         def work():
             try:

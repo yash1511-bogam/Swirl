@@ -6,7 +6,11 @@ enum Format {
     value.formatted(.byteCount(style: .file, allowedUnits: .all, spellsOutZero: false))
   }
 
-  static func bytes(_ value: Double) -> String { bytes(Int64(max(value, 0))) }
+  /// Numbers from a server can be anything: what isn't a number counts as nothing, and what's too large as the largest.
+  static func bytes(_ value: Double) -> String {
+    guard !value.isNaN, value > 0 else { return bytes(Int64(0)) }
+    return bytes(Int64(min(value, 9.2e18)))
+  }
 
   /// A transfer rate, or an em dash when idle.
   static func rate(_ bytesPerSecond: Double, idle: String = "—") -> String {

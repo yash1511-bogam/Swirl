@@ -3,11 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The Share menu's "Swirl": takes films, songs, web links, torrent files and magnet links from other apps, and opens Swirl with them.
+/// With paired servers that let this Mac add, it first asks where torrents go. It doesn't hold this Mac's key for
+/// them, so the app sends them there.
 final class ShareViewController: NSViewController {
   private let state = ShareState()
 
   override func loadView() {
-    view = NSHostingView(rootView: ShareView(state: state) { [weak self] in self?.close() })
+    view = NSHostingView(rootView: ShareView(state: state, add: { [weak self] in self?.hand(over: $0) }) { [weak self] in self?.close() })
   }
 
   override func viewDidAppear() {
@@ -15,14 +17,27 @@ final class ShareViewController: NSViewController {
     let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
     Task {
       let items = await ShareTypes.read(providers)
-      do {
-        guard !items.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
-        for item in items { try SharedInbox.add(item) }
-        if let app = URL(string: "swirl://shared") { NSWorkspace.shared.open(app) }
-        close()
-      } catch {
+      guard !items.isEmpty else {
         state.problem = String(localized: "Share a video, a song, a web address, a torrent file or a magnet link.")
+        return
       }
+      state.items = items
+      if let list = SharedServers.read(), list.servers.contains(where: \.takesShared), items.contains(where: SharedInbox.canGoToServer) {
+        state.destinations = Destination.all(list)
+      } else {
+        hand(over: nil)
+      }
+    }
+  }
+
+  /// - Parameter target: Nil for what Swirl shows, "device", or a server's ID. What a server can't take stays on this Mac.
+  private func hand(over target: String?) {
+    do {
+      for item in state.items { try SharedInbox.add(item, for: target == nil || SharedInbox.canGoToServer(item) ? target : "device") }
+      if let app = URL(string: "swirl://shared") { NSWorkspace.shared.open(app) }
+      close()
+    } catch {
+      state.problem = String(localized: "Share a video, a song, a web address, a torrent file or a magnet link.")
     }
   }
 
@@ -33,11 +48,31 @@ final class ShareViewController: NSViewController {
 @MainActor
 private final class ShareState {
   var problem: String?
+  var items: [SharedInbox.Item] = []
+  /// Offered when there are servers to choose from, and something they could take.
+  var destinations: [Destination] = []
+}
+
+/// Where what's shared can go: what Swirl shows, this Mac, or a paired server that lets this Mac add.
+private struct Destination: Identifiable, Hashable {
+  /// Nil for what Swirl shows, "device", or the server's ID (`SharedInbox.Parcel.target`).
+  var target: String?
+  var name: String
+  var id: String { target ?? "shown" }
+
+  static func all(_ list: SharedServers) -> [Destination] {
+    let device = list.device.isEmpty ? String(localized: "This Mac") : list.device
+    let shown = list.shownName.isEmpty ? device : list.shownName
+    return [Destination(target: nil, name: String(localized: "Shown in Swirl: \(shown)")), Destination(target: "device", name: device)]
+      + list.servers.filter(\.takesShared).map { Destination(target: $0.id, name: $0.name) }
+  }
 }
 
 private struct ShareView: View {
   let state: ShareState
+  let add: (String?) -> Void
   let close: () -> Void
+  @State private var chosen = "shown"
 
   var body: some View {
     VStack(spacing: 10) {
@@ -46,6 +81,21 @@ private struct ShareView: View {
         Text("Nothing to Add").font(.headline)
         Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         Button("Close", action: close).keyboardShortcut(.defaultAction).padding(.top, 4)
+      } else if !state.destinations.isEmpty {
+        Text("Add to Swirl").font(.headline)
+        Picker("Add To", selection: $chosen) {
+          ForEach(state.destinations) { Text(verbatim: $0.name).tag($0.id) }
+        }
+        .fixedSize()
+        if state.items.contains(where: { !SharedInbox.canGoToServer($0) }), chosen != "shown", chosen != "device" {
+          Text("Videos, songs and web addresses stay on this Mac.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        HStack {
+          Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+          Button("Add") { add(state.destinations.first { $0.id == chosen }?.target) }.keyboardShortcut(.defaultAction)
+        }
+        .padding(.top, 4)
       } else {
         Text("Adding to Swirl…").font(.headline)
         ProgressView().controlSize(.small)
@@ -67,7 +117,8 @@ private enum ShareTypes {
       let types = provider.registeredContentTypes
       if let file = await file(from: provider) {
         if file.pathExtension.lowercased() == "torrent" {
-          if let data = try? Data(contentsOf: file) { items.append(.torrent(data, name: file.lastPathComponent)) }
+          // Larger than any torrent file the app opens: it isn't read at all.
+          if let data = SharedFolder.data(at: file, limit: SharedInbox.torrentLimit) { items.append(.torrent(data, name: file.lastPathComponent)) }
         } else if (try? file.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .audiovisualContent) == true,
           let item = try? SharedInbox.keep(file, named: file.lastPathComponent)
         {
@@ -98,7 +149,7 @@ private enum ShareTypes {
         if type.conforms(to: .audiovisualContent) {
           continuation.resume(returning: try? SharedInbox.keep(url, named: name.replacingOccurrences(of: "/", with: " ")))
         } else {
-          continuation.resume(returning: (try? Data(contentsOf: url)).map { .torrent($0, name: name) })
+          continuation.resume(returning: SharedFolder.data(at: url, limit: SharedInbox.torrentLimit).map { .torrent($0, name: name) })
         }
       }
     }

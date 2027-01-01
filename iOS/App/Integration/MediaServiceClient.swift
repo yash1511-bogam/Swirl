@@ -14,7 +14,9 @@ final class MediaServiceClient {
     set { service.onEvent = newValue }
   }
 
-  func info(for link: String) async throws -> MediaInfo { try await service.info(for: link) }
+  func info(for link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
+    try await service.info(for: link, keepingToTheInternet: keepingToTheInternet)
+  }
   func download(_ job: MediaJob) async throws -> (file: FileHandle, name: String) { try await service.download(job) }
   func stream(_ job: MediaJob) async throws -> (file: FileHandle, name: String, size: Int64?) { try await service.stream(job) }
   func finishStream(_ id: String) async throws { try await service.finishStream(id) }

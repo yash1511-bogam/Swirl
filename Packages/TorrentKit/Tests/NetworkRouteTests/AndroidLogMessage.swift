@@ -1,0 +1,1 @@
+../../Android/OSLog/LogMessage.swift

@@ -56,6 +56,7 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.ui.add.GroupTitle
 import app.bitrig.swirl.ui.add.Line
 import app.bitrig.swirl.ui.add.takes
+import app.bitrig.swirl.ui.parts.LocalMayChange
 import app.bitrig.swirl.ui.parts.NumberDialog
 import app.bitrig.swirl.ui.parts.Slider
 import app.bitrig.swirl.ui.parts.Toggle
@@ -118,11 +119,12 @@ internal fun ActLine(title: String, color: Color = MaterialTheme.colorScheme.onS
 @Composable
 internal fun SwitchLine(title: String, isOn: Boolean, change: (Boolean) -> Unit) {
   val haptics = LocalHaptics.current
+  val mayChange = LocalMayChange.current
   Row(
-    Modifier.fillMaxWidth().toggleable(isOn, null, null, role = Role.Switch) {
+    Modifier.fillMaxWidth().toggleable(isOn, null, null, mayChange, Role.Switch) {
       change(it)
       haptics.switched(it)
-    }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    }.heightIn(min = 52.dp).alpha(if (mayChange) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     Toggle(isOn, null)
@@ -132,6 +134,7 @@ internal fun SwitchLine(title: String, isOn: Boolean, change: (Boolean) -> Unit)
 /** A value with the iPhone's two buttons for one step less or more. Holding one of them goes on. */
 @Composable
 internal fun StepLine(title: String, value: String, canLess: Boolean, canMore: Boolean, step: (Int) -> Unit) {
+  val mayChange = LocalMayChange.current
   Row(Modifier.fillMaxWidth().semantics { stateDescription = value }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     if (hasLargeText) Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -141,9 +144,9 @@ internal fun StepLine(title: String, value: String, canLess: Boolean, canMore: B
       Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
     }
     Row(Modifier.background(LocalTones.current.well, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-      StepButton(R.drawable.ic_remove, stringResource(R.string.less), canLess) { step(-1) }
+      StepButton(R.drawable.ic_remove, stringResource(R.string.less), canLess && mayChange) { step(-1) }
       Box(Modifier.size(1.dp, 18.dp).background(LocalTones.current.separator))
-      StepButton(R.drawable.ic_add, stringResource(R.string.add_more), canMore) { step(1) }
+      StepButton(R.drawable.ic_add, stringResource(R.string.add_more), canMore && mayChange) { step(1) }
     }
   }
 }
@@ -185,12 +188,13 @@ internal fun SpeedLimitLine(title: String, value: Int, side: Dp = 16.dp, change:
   var isTyping by remember { mutableStateOf(false) }
   var tick by remember { mutableIntStateOf(0) }
   val unit = stringResource(R.string.kbps_unit)
-  Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 4.dp)) {
+  val mayChange = LocalMayChange.current
+  Column(Modifier.fillMaxWidth().alpha(if (mayChange) 1f else 0.45f).padding(horizontal = side, vertical = 4.dp)) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
       Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
       Text(
         Format.number(shown),
-        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { isTyping = true }.background(LocalTones.current.well).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable(mayChange, role = Role.Button) { isTyping = true }.background(LocalTones.current.well).padding(horizontal = 10.dp, vertical = 6.dp),
         style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
       Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     }

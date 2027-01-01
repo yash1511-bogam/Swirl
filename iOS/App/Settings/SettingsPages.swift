@@ -248,6 +248,7 @@ struct WidgetSettings: View {
 
 struct DownloadSettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
@@ -255,7 +256,10 @@ struct DownloadSettings: View {
       Section {
         DestinationRow(title: "Downloads folder", location: $settings.downloadLocation, isForSettings: true)
         Toggle("Ask where to save each download", isOn: $settings.asksWhereToSave).disabled(settings.downloadCloud != nil)
-        Button("Show in Files", systemImage: "folder") { FilesApp.show(settings.downloadFolder) }.disabled(settings.downloadCloud != nil)
+        // A server's folder is on the server, where the Files app can't show it.
+        if store.remote == nil {
+          Button("Show in Files", systemImage: "folder") { FilesApp.show(settings.downloadFolder) }.disabled(settings.downloadCloud != nil)
+        }
       } footer: {
         Text(
           settings.asksWhereToSave
@@ -263,6 +267,11 @@ struct DownloadSettings: View {
             : "New transfers save here unless you choose another folder when adding them.")
       }
       Section { Toggle("Start transfers automatically", isOn: $settings.startAutomatically) }
+      DiskSettingsSection()
+      // A shown server's folders are its own, which it watches itself.
+      if let mirror = store.shownMirror { ServerWatchedFoldersSection(mirror: mirror) } else { WatchedFoldersSection() }
+      CloudTransferSection()
+      CloudSeedingSection()
       Section { StorageBar().listRowInsets(.init()).listRowBackground(Color.clear) }
     }
   }
@@ -283,6 +292,8 @@ struct QueueSettings: View {
       } footer: {
         Text("Transfers beyond these limits wait in the queue. Force Start bypasses the queue.")
       }
+      // Slow transfers and the order of seeds: QueueRulesSections.swift.
+      QueueRulesSections()
       Section("Seeding Goals") {
         Toggle("Stop Seeding at Ratio", isOn: $settings.ratioLimitEnabled.animation())
         if settings.ratioLimitEnabled {
@@ -295,6 +306,7 @@ struct QueueSettings: View {
           Stepper("\(settings.seedTimeLimitMinutes / 60) hours", value: $settings.seedTimeLimitMinutes.felt, in: 60...(24 * 60 * 30), step: 60)
         }
       }
+      SuperSeedingSection()
     }
   }
 }
@@ -320,31 +332,17 @@ struct BandwidthSettings: View {
       } footer: {
         Text(
           settings.alternativeSpeedsFromSchedule
-            ? "On now because of the schedule below." : "Turn these on with the tortoise above your transfers, in Control Center or on a widget.")
+            ? "On now because of a time plan below." : "Turn these on with the tortoise above your transfers, in Control Center or on a widget.")
       }
-      Section("Schedule") {
-        Toggle("Use alternative limits on a schedule", isOn: $settings.scheduleEnabled.animation())
-        if settings.scheduleEnabled {
-          DatePicker("From", selection: minutes(\.scheduleStart), displayedComponents: .hourAndMinute)
-          DatePicker("To", selection: minutes(\.scheduleEnd), displayedComponents: .hourAndMinute)
-          DayPicker(days: $settings.scheduleDays)
-        }
-      }
-    }
-  }
-
-  private func minutes(_ keyPath: ReferenceWritableKeyPath<AppSettings, Int>) -> Binding<Date> {
-    Binding {
-      Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(settings[keyPath: keyPath] * 60))
-    } set: { date in
-      let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-      settings[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+      // Several plans a day, of which the schedule from before is the first: TimePlansSection.swift.
+      TimePlansSection()
+      UploadSpeedSection()
     }
   }
 }
 
 /// A week of round buttons. A finger can run over them to switch several.
-private struct DayPicker: View {
+struct DayPicker: View {
   @Binding var days: Set<Int>
   @State private var width: CGFloat = 300
   @State private var sets: Bool?
@@ -386,6 +384,7 @@ private struct DayPicker: View {
 
 struct PowerSettings: View {
   @Environment(PhoneSettings.self) private var phone
+  @Environment(TorrentStore.self) private var store
   @Environment(\.scenePhase) private var phase
   @State private var canRefresh = true
 
@@ -398,16 +397,11 @@ struct PowerSettings: View {
       } footer: {
         Text("Downloads carry on when you leave Swirl, for as long as iOS allows. If it stops them, they continue the next time you open the app. Seeding only happens while Swirl is open.")
       }
-      Section {
-        Toggle("Use mobile data", isOn: $phone.usesMobileData)
-      } footer: {
-        Text("When this is off, transfers wait for Wi-Fi.")
-      }
-      Section {
-        Toggle("Pause when the battery is low", isOn: $phone.pausesOnLowBattery)
-      } footer: {
-        Text("Below 20 percent, until you charge.")
-      }
+      WebDownloadsInBackground()
+      // Mobile data, power, heat and the Wi-Fi networks: ConditionsSections.swift. A shown server's conditions are about the
+      // server, which measures itself.
+      if let mirror = store.shownMirror { ServerConditionsSections(mirror: mirror) } else { ConditionsSections() }
+      ScreenAwakeSection()
       Section { Toggle("Keep the screen on while playing", isOn: $phone.keepsScreenOn) }
     }
     .onChange(of: phase, initial: true) { canRefresh = UIApplication.shared.backgroundRefreshStatus == .available }
@@ -416,7 +410,6 @@ struct PowerSettings: View {
 
 struct ConnectionSettings: View {
   @Environment(AppSettings.self) private var settings
-  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
@@ -433,21 +426,18 @@ struct ConnectionSettings: View {
           settings.listenPort = Int.random(in: 49152...65000)
         }
         Toggle("Pick a random port at launch", isOn: $settings.randomizePort)
-        Label(
-          store.statistics.isListening ? "Accepting connections on \(store.statistics.listenPort.formatted(.number.grouping(.never)))" : "Not listening",
-          systemImage: store.statistics.isListening ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-        )
-        .foregroundStyle(store.statistics.isListening ? .green : .orange)
       }
+      ReachabilitySection()
+      PortMappingSection()
       Section("Connections") {
         NumberRow(title: "Maximum connections", value: $settings.maxConnections, range: 20...2000, step: 20)
         NumberRow(title: "Per transfer", value: $settings.maxConnectionsPerTorrent, range: 5...500, step: 5)
-        NumberRow(title: "Upload slots per transfer", value: $settings.uploadSlots, range: 1...50)
       }
+      UploadSlotsSection()
       Section {
         Picker("Encryption", selection: $settings.encryption) { ForEach([EncryptionMode.prefer, .require, .disabled], id: \.self) { Text($0.title).tag($0) } }
       } footer: {
-        Text("Encrypted connections obscure BitTorrent traffic from network middleboxes. Requiring encryption may reduce available peers.")
+        Text("Encryption hides BitTorrent traffic from simple filters on the network. It doesn’t make you anonymous, and it doesn’t prove who’s on the other end. Requiring it can mean fewer peers.")
       }
     }
   }
@@ -455,30 +445,43 @@ struct ConnectionSettings: View {
 
 struct PrivacySettings: View {
   @Environment(AppSettings.self) private var settings
+  @Environment(TorrentStore.self) private var store
 
   var body: some View {
     @Bindable var settings = settings
+    // A server's own switch asks nothing of this device's local network.
+    let isServers = store.remote != nil
     SettingsForm {
+      if let mirror = store.shownMirror { ServerRouteSections(mirror: mirror) } else { RouteSections() }
       Section {
         Toggle("Distributed Hash Table (DHT)", isOn: $settings.dhtEnabled)
         Toggle("Peer Exchange (PEX)", isOn: $settings.pexEnabled)
         Toggle(
           "Local Peer Discovery",
           isOn: Binding {
-            settings.lpdEnabled && settings.localNetworkRequested
+            settings.lpdEnabled && (isServers || settings.localNetworkRequested)
           } set: { isOn in
             settings.lpdEnabled = isOn
-            if isOn { settings.localNetworkRequested = true }
+            if isOn, !isServers { settings.localNetworkRequested = true }
           })
       } header: {
         Text("Peer Discovery")
       } footer: {
-        Text("These find peers without trackers. They’re always off for private torrents.")
+        VStack(alignment: .leading, spacing: 6) {
+          Text("These find peers without trackers. They’re always off for private torrents.")
+          // A paired server's own switch works there; on this device iOS keeps multicast away from the app.
+          if !isServers, !MulticastPermission.isGranted {
+            Text("Local Peer Discovery doesn’t work on iPhone and iPad: it uses multicast on the local network, which iOS allows only with a permission from Apple that Swirl doesn’t have.")
+          }
+        }
       }
+      BlocklistSections()
+      AppLockSection()
+      DeviceBackupSection()
       Section {
         LabeledContent("Peer encryption", value: settings.encryption.title)
       } footer: {
-        Text("Your IP address is visible to peers in the swarm and to trackers. Swirl doesn’t collect analytics or send data anywhere else.")
+        Text("Peer encryption hides BitTorrent traffic from simple filters, but it doesn’t make you anonymous or prove who’s on the other end. Your IP address is visible to peers in the swarm and to trackers. Swirl doesn’t collect analytics or send data anywhere else.")
       }
     }
   }
@@ -492,12 +495,24 @@ struct AdvancedSettings: View {
     @Bindable var settings = settings
     SettingsForm {
       Section { Toggle("Announce to every tracker tier", isOn: $settings.announceToAllTiers) }
-      Section("Statistics") {
+      TrackerSettingsSection()
+      CheckingSection()
+      PeerConnectionsSection()
+      Section {
         LabeledContent("Downloaded (all time)", value: Format.bytes(store.statistics.allTimeDownloaded))
         LabeledContent("Uploaded (all time)", value: Format.bytes(store.statistics.allTimeUploaded))
         LabeledContent("DHT nodes", value: store.statistics.dhtNodes.formatted())
+        LabeledContent("IPv4 and IPv6 nodes", value: "\(store.statistics.dhtNodesIPv4.formatted()) · \(store.statistics.dhtNodesIPv6.formatted())")
         LabeledContent("Connected peers", value: store.statistics.connectedPeers.formatted())
+      } header: {
+        Text("Statistics")
+      } footer: {
+        if store.statistics.dhtReadOnly { Text("On mobile data or while saving power, the DHT only asks and answers no one.") }
       }
+      DiagnosticsSection()
+      #if DEBUG
+      Section { NavigationLink { MemoryPage(session: store.session) } label: { Text(verbatim: "Memory") } }
+      #endif
     }
   }
 }

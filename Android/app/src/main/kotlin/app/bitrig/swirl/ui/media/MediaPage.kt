@@ -75,6 +75,7 @@ import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.MediaKind
 import app.bitrig.swirl.engine.MediaOptions
 import app.bitrig.swirl.engine.VideoFormat
+import app.bitrig.swirl.engine.WebDownload
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.SwipeOption
 import app.bitrig.swirl.feel.SwipeRow
@@ -101,9 +102,7 @@ import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.PageFrame
 import app.bitrig.swirl.ui.parts.SearchField
-import app.bitrig.swirl.ui.parts.SectionTitle
 import app.bitrig.swirl.ui.parts.SwitchRow
-import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.canvas
 import app.bitrig.swirl.ui.parts.card
 import app.bitrig.swirl.ui.parts.detail
@@ -121,48 +120,56 @@ import app.bitrig.swirl.ui.theme.isMaterial
 import app.bitrig.swirl.ui.theme.isTinyWindow
 import java.io.File
 
-/** Downloads from the web: a place to paste links, with everything downloaded so far below it. */
+/** Downloads from the web: a place to paste links, with everything downloaded so far below it, videos and songs and files together. */
 @Composable
 fun MediaPage(app: AppModel) {
   val items by app.swirl.media.items.collectAsStateWithLifecycle()
+  val web by app.swirl.web.state.collectAsStateWithLifecycle()
   val composer = viewModel<ComposerModel>()
   var query by rememberSaveable { mutableStateOf<String?>(null) }
+  var filter by rememberSaveable { mutableStateOf(DownloadsFilter.all) }
   LaunchedEffect(app.mediaRequest) { composer.start(app) }
-  if (!isMaterial) return AppleMedia(app, items, composer, query.orEmpty()) { query = it }
-  val shown = items.matching(query.orEmpty())
-  val isWelcoming = items.isEmpty()
+  if (!isMaterial) return AppleMedia(app, items, web, composer, query.orEmpty(), filter, { filter = it }) { query = it }
+  val shown = DownloadEntry.list(items, web.downloads, filter, query.orEmpty())
+  val isWelcoming = items.isEmpty() && web.downloads.isEmpty()
+  val hasFinished = filter != DownloadsFilter.files && items.any { it.state == MediaItem.State.finished } || filter != DownloadsFilter.media && web.downloads.any { it.state == WebDownload.State.done }
 
   // On both sides of a fold, what's wanted is on the first one, and what's there on the second.
   val fold = LocalSides.current
   val list = rememberLazyListState()
-  val welcome = @Composable { place: Modifier -> Empty(stringResource(R.string.media_title), stringResource(R.string.media_detail), place, R.drawable.ic_video_library) }
+  val welcome = @Composable { place: Modifier -> Empty(stringResource(R.string.downloads_title), stringResource(R.string.downloads_detail), place, R.drawable.ic_download) }
   val downloads: LazyListScope.(Int) -> Unit = { lines ->
-    item("title") {
-      SectionTitle(stringResource(R.string.downloads), Modifier.readable()) {
-        if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished)) }
+    item("title") { DownloadsHeader(app, filter, hasFinished, { filter = it }, Modifier.readable()) }
+    query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
+    if (shown.isEmpty()) item("none") {
+      if (query.isNullOrBlank()) Empty(stringResource(R.string.web_no_downloads), stringResource(R.string.web_none_of_kind), icon = R.drawable.ic_download)
+      else Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search)
+    }
+    items(shown, { it.key }) { entry ->
+      when (entry) {
+        is DownloadEntry.Media -> MediaCard(app, entry.item, Modifier.readable().animateItem(), lines)
+        is DownloadEntry.Web -> WebCard(app, entry.download, Modifier.readable().animateItem(), lines)
       }
     }
-    query?.let { text -> item("search") { SearchField(text, { query = it }, stringResource(R.string.search), Modifier.readable()) { query = null } } }
-    if (shown.isEmpty()) item("none") { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query.orEmpty()), icon = R.drawable.ic_search) }
-    items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.readable().animateItem(), lines) }
   }
 
   Split({
     SidePage { padding ->
       if (isWelcoming) Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), Alignment.Center) { welcome(Modifier) }
-      else MediaList(list, padding, sideTop, shown, Arrangement.spacedBy(8.dp)) { downloads(it) }
+      else MediaList(list, padding, sideTop, shown.map { it.title }, Arrangement.spacedBy(8.dp)) { downloads(it) }
     }
   }) {
     PageFrame(
-      stringResource(R.string.video_audio),
-      actions = { if (items.isNotEmpty()) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
+      stringResource(R.string.downloads),
+      actions = { if (!isWelcoming) ActionIcon(R.drawable.ic_search, stringResource(R.string.search)) { query = if (query == null) "" else null } },
     ) { padding ->
       // With nothing else on the page, what's there is in the middle.
-      val isAlone = isWelcoming && composer.links.isEmpty() && fold == null
-      MediaList(if (fold == null) list else rememberLazyListState(), padding, 0.dp, shown, Arrangement.spacedBy(8.dp, if (isAlone) Alignment.CenterVertically else Alignment.Top)) { lines ->
+      val isAlone = isWelcoming && !composer.isComposing && web.pageOffer == null && fold == null
+      MediaList(if (fold == null) list else rememberLazyListState(), padding, 0.dp, shown.map { it.title }, Arrangement.spacedBy(8.dp, if (isAlone) Alignment.CenterVertically else Alignment.Top)) { lines ->
         if (isAlone) item("welcome") { welcome(Modifier.animateItem()) }
+        web.pageOffer?.let { offer -> item("offer") { PageOfferCard(app, offer, Modifier.readable().animateItem()) } }
         item("composer") { Composer(app, composer, isWelcoming || fold != null, Modifier.readable()) }
-        if (items.isNotEmpty() && fold == null) downloads(lines)
+        if (!isWelcoming && fold == null) downloads(lines)
       }
     }
   }
@@ -170,10 +177,10 @@ fun MediaPage(app: AppModel) {
 
 /** @param content What's in it, with how many lines every title gets. */
 @Composable
-private fun MediaList(list: LazyListState, padding: PaddingValues, top: Dp, shown: List<MediaItem>, spacing: Arrangement.Vertical, content: LazyListScope.(Int) -> Unit) = BoxWithConstraints {
+private fun MediaList(list: LazyListState, padding: PaddingValues, top: Dp, titles: List<String>, spacing: Arrangement.Vertical, content: LazyListScope.(Int) -> Unit) = BoxWithConstraints {
   // Every card has room for as many lines as the longest title needs, beside its picture and two buttons.
   val room = (maxWidth - 32.dp).coerceAtMost(readableWidth) - 252.dp
-  val lines = titleLines(shown.map { it.title.keepingUnits() }, MaterialTheme.typography.titleSmall, room, if (hasLargeText) 4 else 2)
+  val lines = titleLines(titles.map { it.keepingUnits() }, MaterialTheme.typography.titleSmall, room, if (hasLargeText) 4 else 2)
   LazyColumn(Modifier.fillMaxSize(), list, roomAround(padding, padding.calculateTopPadding() + top), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally) { content(lines) }
 }
 
@@ -191,7 +198,7 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
   }
   fun go() {
     manager.clearFocus()
-    if (composer.info == null || composer.isLooking) composer.lookUp() else composer.download()
+    if (!composer.isMedia && !composer.web.isInspecting) composer.addFiles() else if (composer.info == null || composer.isLooking || composer.web.isInspecting) composer.lookUp() else composer.download()
   }
   Column(modifier.animateContentSize(), Arrangement.spacedBy(12.dp)) {
     TextField(
@@ -202,8 +209,8 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
           if (composer.text.isEmpty()) FilledTonalButton({ composer.paste(context) }) { Text(stringResource(R.string.paste)) }
           else {
             IconButton(composer::clear) { Icon(painterResource(R.drawable.ic_cancel), stringResource(R.string.clear)) }
-            if (composer.isLooking) LoadingIndicator(Modifier.size(40.dp))
-            else if (composer.info == null) FilledIconButton(::go) { Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.continue_button)) }
+            if (composer.isLooking || composer.web.isInspecting) LoadingIndicator(Modifier.size(40.dp))
+            else if (composer.isMedia && composer.info == null) FilledIconButton(::go) { Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.continue_button)) }
           }
         }
       },
@@ -211,14 +218,17 @@ private fun Composer(app: AppModel, composer: ComposerModel, isWelcoming: Boolea
       colors = TextFieldDefaults.colors(focusedContainerColor = card, unfocusedContainerColor = card, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
 
     composer.note?.let { Note(stringResource(it.text), isWarning = it.isProblem) }
+    if (composer.web.facts != null) KindRow(composer)
     val info = composer.info
-    if (composer.links.size > 1 || info != null) Choices(app, composer, info)
+    if (!composer.isMedia) WebChoices(app, composer)
+    else if (composer.links.size > 1 || info != null) Choices(app, composer, info)
     else {
       val problem = composer.links.firstOrNull()?.problem
       when {
         problem != null -> Note(problem, isWarning = true)
-        composer.isLooking -> Quiet(stringResource(R.string.looking_up))
-        isWelcoming && composer.note == null -> Quiet(stringResource(R.string.media_hint_several) + "\n" + stringResource(R.string.media_hint_sites))
+        composer.isLooking || composer.web.isInspecting -> Quiet(stringResource(R.string.looking_up))
+        isWelcoming && composer.note == null ->
+          Quiet(stringResource(R.string.media_hint_several) + "\n" + stringResource(R.string.downloads_hint_series) + "\n" + stringResource(R.string.media_hint_sites))
       }
     }
   }
@@ -263,7 +273,7 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val place = composer.place ?: app.settings.downloadLocation
     Column(Modifier.clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainer)) {
-      PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder) { composer.place = it }
+      PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder, server = true) { composer.place = it }
     }
     // Elsewhere the button floats at the end of the page, where it's always seen.
     if (!isTinyWindow) return@Column
@@ -386,7 +396,9 @@ private fun MediaCard(app: AppModel, item: MediaItem, modifier: Modifier, lines:
 internal fun MediaMenu(app: AppModel, item: MediaItem, isOpen: Boolean, canPlay: Boolean, resume: () -> Unit, close: () -> Unit) {
   val context = LocalContext.current
   val store = app.swirl.media
-  val file = item.file?.let(::File)?.takeIf { item.state == MediaItem.State.finished && item.cloud == null }
+  // A server's file is on the server: this phone can't hand it to another app.
+  val shownServer by app.swirl.remote.chosen.collectAsStateWithLifecycle()
+  val file = item.file?.let(::File)?.takeIf { item.state == MediaItem.State.finished && item.cloud == null && shownServer == null }
   DropdownMenu(isOpen, close, shape = MaterialTheme.shapes.large) {
     @Composable
     fun item(icon: Int, title: String, color: Color = MaterialTheme.colorScheme.onSurface, act: () -> Unit) =

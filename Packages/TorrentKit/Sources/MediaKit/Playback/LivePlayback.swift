@@ -1,6 +1,8 @@
 #if os(macOS)
 import Foundation
 import Network
+import NetworkRoute
+import Synchronization
 
 /// Lets Apple's player play a file it can't open, such as an MKV. FFmpeg takes the picture and sound out of it and puts them into
 /// a wrapper the player knows, a few seconds at a time and only a little ahead of what's being watched. The player gets it as a
@@ -21,7 +23,8 @@ public actor LivePlayback {
   private let plan: PlaybackPlan
   private let open: Open
   private let close: Close
-  private let key = UUID().uuidString
+  /// The random part of its addresses, for this film only.
+  private let key = LocalSecret.random()
 
   private var server: LocalServer?
   private var cuts: [Double] = []
@@ -50,6 +53,8 @@ public actor LivePlayback {
 
   /// Returns an address for the player, once there's something to play.
   public func start() async throws -> URL {
+    // Only what the app serves on this Mac, which is all that FFmpeg may read here: nothing goes to the web from this.
+    guard source.scheme == "http", source.host() == "127.0.0.1" else { throw MediaError.invalidURL }
     let isKept = plan.picture != nil && plan.pictureWork == .keep
     let index = isKept ? await Self.index(of: source) : nil
     duration = index?.duration ?? shape.duration ?? 0
@@ -117,7 +122,7 @@ public actor LivePlayback {
 
   private func answer(_ path: String) async -> LocalServer.Answer? {
     let steps = path.split(separator: "/")
-    guard steps.count == 2, steps[0] == key else { return nil }
+    guard steps.count == 2, LocalSecret.same(steps[0], key) else { return nil }
     switch steps[1] {
     case "index.m3u8": return .init(type: "application/vnd.apple.mpegurl", data: Data(Self.playlist(cuts: cuts, duration: duration).utf8))
     case "begin.mp4": return beginning.map { .init(type: "video/mp4", data: $0) }
@@ -242,8 +247,19 @@ private final class LocalServer: Sendable {
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
     let listener = try NWListener(using: parameters)
+    // A player uses a few. Any app on this Mac can connect, also without knowing an address, and whoever keeps guessing waits.
+    let open = Mutex(0), guesses = GuessLimit()
     listener.newConnectionHandler = { connection in
-      Task.detached(priority: .userInitiated) { await Self.serve(connection, answer) }
+      let hasRoom = open.withLock { count in
+        guard count < 32 else { return false }
+        count += 1
+        return true
+      }
+      guard hasRoom else { return connection.cancel() }
+      Task.detached(priority: .userInitiated) {
+        await Self.serve(connection, guesses, answer)
+        open.withLock { $0 -= 1 }
+      }
     }
     let ready = AsyncStream<UInt16?>.makeStream()
     listener.stateUpdateHandler = { [weak listener] state in
@@ -269,7 +285,7 @@ private final class LocalServer: Sendable {
 
   func stop() { listener.cancel() }
 
-  private static func serve(_ connection: NWConnection, _ answer: @Sendable (String) async -> Answer?) async {
+  private static func serve(_ connection: NWConnection, _ guesses: GuessLimit, _ answer: @Sendable (String) async -> Answer?) async {
     connection.start(queue: DispatchQueue(label: "Swirl.live-playback.connection"))
     defer { connection.cancel() }
     var received = Data()
@@ -280,9 +296,16 @@ private final class LocalServer: Sendable {
         received += more
       }
       let head = received.range(of: end)!
-      let request = String(decoding: received[..<head.lowerBound], as: UTF8.self).split(separator: "\r\n").first?.split(separator: " ") ?? []
+      let lines = String(decoding: received[..<head.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+      let request = lines.first?.split(separator: " ") ?? []
       received = Data(received[head.upperBound...])
-      guard request.count >= 2, let found = await answer(String(request[1])) else {
+      // A web page that calls itself this device still sends its own name along.
+      let host = lines.dropFirst().first { $0.lowercased().hasPrefix("host:") }?.dropFirst(5).trimmingCharacters(in: .whitespaces) ?? ""
+      await guesses.pause()
+      var answered: Answer?
+      if request.count >= 2 { answered = await answer(String(request[1])) }
+      if answered == nil { guesses.wrong() }
+      guard host == "127.0.0.1" || host.hasPrefix("127.0.0.1:"), let found = answered else {
         _ = await send(connection, Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
         return
       }

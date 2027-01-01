@@ -10,14 +10,17 @@ set -euo pipefail
 platform=$1
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 out="$root/Vendor/Mobile/$platform"
-stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" "$0" "$root"/Scripts/mobile-tools/ffmpeg-inside.* | shasum -a 256 | cut -c1-16)
+stamp=$(cat "$root/Scripts/build-ffmpeg.sh" "$root/Scripts/requirements/ffmpeg.txt" "$0" "$root"/Scripts/mobile-tools/ffmpeg-inside.* "$root"/Scripts/mobile-tools/ffmpeg-sandbox.* | shasum -a 256 | cut -c1-16)
 [ "$(cat "$out/version" 2>/dev/null || true)" = "$stamp" ] && exit 0
 
 # The versions, checksums and formats are the Mac's.
 eval "$(sed -n '/^FFMPEG=/,/^"$/p' "$root/Scripts/build-ffmpeg.sh")"
 sources="$root/Vendor/Mobile/sources"
 mkdir -p "$sources"
-work=$(mktemp -d /tmp/ffmpeg-$platform.XXXXXX)
+# Named after what's built and the same on every Mac, as for Scripts/build-ffmpeg.sh, because FFmpeg keeps the folder in what it builds.
+work="/tmp/ffmpeg-$platform-$stamp"
+rm -rf "$work"
+mkdir -m 700 "$work"
 # Some steps write everything into a log. What went wrong has to be said here all the same.
 exec 3>&2
 finish() {
@@ -142,6 +145,8 @@ fi
 echo "ffmpeg…"
 unpack ffmpeg
 python3 "$root/Scripts/mobile-tools/ffmpeg-inside.patch.py" "$platform" .
+# On Android it runs in an isolated process, and finds its files and connections the way sandbox.c hands them over.
+[ $platform != android ] || python3 "$root/Scripts/mobile-tools/ffmpeg-sandbox.patch.py" .
 ./configure --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --nm="$NM" --strip="$STRIP" --arch=arm64 --enable-cross-compile $special \
   --pkg-config="$work/tools/bin/pkgconf" --pkg-config-flags=--static --optflags=-Os \
   --disable-shared --enable-static --disable-debug --disable-doc --disable-ffplay --disable-ffprobe --disable-autodetect \
@@ -162,6 +167,8 @@ if grep "did not match anything" "$work/ffmpeg.log"; then exit 1; fi
 # FFmpeg remembers how it was configured, with every path on this Mac.
 sed -i '' -E 's|^(#define FFMPEG_CONFIGURATION) .*|\1 "for Swirl"|' config.h
 sed -n '/^\$(addprefix/,/^libavutil\/tx/p' "$root/Scripts/build-ffmpeg.sh" >> ffbuild/config.mak
+# Its TLS lies next to it. The isolated process it runs in says nothing about where that is. For make, and then for the shell.
+[ $platform != android ] || printf '%s\n' 'LDFLAGS += -Wl,-rpath,\$$ORIGIN' >> ffbuild/config.mak
 if [ $platform = android ]; then make -sj"$jobs" ffmpeg; else
   # Its parts, but not the program: that has no main anymore.
   # Asked from make itself, since the list names other lists. It can also say what it's making first, on lines of its own.

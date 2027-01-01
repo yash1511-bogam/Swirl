@@ -7,8 +7,10 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -34,7 +36,11 @@ class PlaybackService : MediaSessionService() {
     super.onCreate()
     // What's being played may come from the engine, piece by piece.
     Swirl.get(this).hold("player")
+    // Files are read as they are, streams of the server that's shown through its connection (ServerStreams.kt), and everything
+    // from a web address the way the route says for playing from the web.
+    val sources = DefaultDataSource.Factory(this, ServerStreams.Factory(this, RoutedDataSource.Factory(this)))
     val player = ExoPlayer.Builder(this)
+      .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
       .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
       .setHandleAudioBecomingNoisy(true)
       .setWakeMode(C.WAKE_MODE_NETWORK)

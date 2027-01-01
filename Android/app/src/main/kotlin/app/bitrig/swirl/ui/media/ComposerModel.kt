@@ -41,9 +41,16 @@ data class LinkEntry(val link: String, val info: MediaInfo? = null, val problem:
 
 data class ComposerNote(val text: Int, val isProblem: Boolean)
 
-/** Looks up pasted links and holds the choices for them, also while the person is in another section. */
+/**
+ * Looks up pasted links and holds the choices for them, also while the person is in another section. What they are is found out
+ * first (`WebDraft`): video and audio are looked up here as before, files, a page's files and torrents have choices of their own.
+ */
 class ComposerModel : ViewModel() {
   private var app: AppModel? = null
+  /** What the links are, and the choices for those that aren't video or audio. */
+  val web = WebDraft()
+  /** The text as it was looked at, so that other text is looked at again. */
+  private var lookedAt = ""
   var text by mutableStateOf("")
     private set
   var links by mutableStateOf(emptyList<LinkEntry>())
@@ -61,26 +68,42 @@ class ComposerModel : ViewModel() {
   val isLooking by derivedStateOf { links.any { it.isLooking } }
   /** What there is to choose from: one link's details, or several combined. */
   val info by derivedStateOf { ready.mapNotNull { it.info }.takeIf { it.isNotEmpty() }?.let(MediaInfo::combining) }
+  /** Video and audio, or nothing found out yet: the media downloader's choices are shown. */
+  val isMedia get() = !web.isStarted || web.handler == "media"
+  /** While there are choices to make, everything else is out of the way. */
+  val isComposing get() = links.isNotEmpty() || web.isStarted
 
   fun start(app: AppModel) {
     if (this.app == null) options = app.swirl.prefs.values.mediaOptions
     this.app = app
+    // Pages whose files are chosen by kind are shown here.
+    app.swirl.web.showsOffers = true
     if (app.mediaFiles.isNotEmpty()) {
       val files = app.mediaFiles
       app.mediaFiles = emptyList()
       app.mediaDraft = ""
       receive(files)
+    } else if (app.linksDraft.isNotEmpty()) {
+      // Links that are asked about first, such as from the sheet for magnet links.
+      val draft = app.linksDraft
+      app.linksDraft = ""
+      use(draft, typed = true)
     } else if (app.mediaDraft.isNotEmpty()) {
+      // What comes this way was found to be video or audio already.
       val draft = app.mediaDraft
       app.mediaDraft = ""
-      use(draft)
+      use(draft, asMedia = true)
     }
   }
 
   fun type(new: String) {
     text = new
     // Different links need looking up again.
-    if (links.isNotEmpty() && (hasFiles || PastedLinks(new).links != links.map { it.link })) reset()
+    if (web.isStarted) {
+      if (new.trim() != lookedAt) reset()
+    } else if (links.isNotEmpty() && (hasFiles || PastedLinks(new).links != links.map { it.link })) {
+      reset()
+    }
   }
 
   private val hasFiles get() = links.any { it.name != null }
@@ -91,16 +114,91 @@ class ComposerModel : ViewModel() {
     if (isLooking) app?.swirl?.media?.cancelLookups()
     links = emptyList()
     note = null
+    web.reset()
   }
 
   fun clear() {
     text = ""
+    lookedAt = ""
     reset()
   }
 
-  /** Takes the links from some text and leaves everything else. */
-  fun use(pasted: String?) {
-    val found = PastedLinks(pasted.orEmpty())
+  /**
+   * Takes the links from some text and leaves everything else.
+   * @param asMedia For links that were found to be video or audio already, which go to the media downloader as before.
+   * @param typed Whether the person put the link in the field themselves, rather than with Paste.
+   */
+  fun use(pasted: String?, asMedia: Boolean = false, typed: Boolean = false) {
+    val pastedText = pasted.orEmpty()
+    val found = PastedLinks(pastedText)
+    if (asMedia || found.links.isEmpty() && found.magnets.isEmpty() && "://" !in pastedText) return useAsMedia(found)
+    val app = app ?: return
+    reset()
+    text = pastedText.trim()
+    lookedAt = text
+    looking = viewModelScope.launch {
+      when (web.start(pastedText, typed, app.swirl.web)) {
+        null -> {
+          app.felt.tryEmit(Haptic.Failure)
+          note = ComposerNote(if (found.hasOtherText) R.string.no_links_at_all else R.string.nothing_to_paste, true)
+        }
+        "media" -> goOnAsMedia(found)
+      }
+    }
+  }
+
+  /** Takes the links as something else than what they were found to be. */
+  fun take(kind: String) {
+    val app = app ?: return
+    val wasMedia = web.handler == "media"
+    viewModelScope.launch {
+      web.choose(kind, app.swirl.web)
+      if (web.handler == "media" && !wasMedia) {
+        goOnAsMedia(PastedLinks(web.source))
+      } else if (web.handler != "media" && wasMedia) {
+        looking?.cancel()
+        links.forEach(::letGo)
+        if (isLooking) app.swirl.media.cancelLookups()
+        links = emptyList()
+        note = null
+      }
+    }
+  }
+
+  /** Files, a page's files or torrents, the way the person chose them. */
+  fun addFiles() {
+    val app = app ?: return
+    if (!web.canAdd) return
+    val add: (SaveLocation?) -> Unit = { place ->
+      viewModelScope.launch {
+        if (web.add(app, place)) {
+          app.felt.tryEmit(Haptic.Success)
+          clear()
+        } else {
+          app.felt.tryEmit(Haptic.Failure)
+        }
+      }
+    }
+    // Asked where to save only where the person wants that, and no category of their choice decides it.
+    if (web.handler == "torrents" || web.place != null || web.category != null) add(web.place)
+    else app.place(null) { add(if (it == app.settings.downloadLocation) null else it) }
+  }
+
+  /** The media downloader looks the links up, as it always did. */
+  private fun goOnAsMedia(found: PastedLinks) {
+    if (found.links.isEmpty()) {
+      app?.felt?.tryEmit(Haptic.Failure)
+      note = ComposerNote(R.string.no_web_links, true)
+      return
+    }
+    text = found.links.joinToString("\n")
+    lookedAt = text
+    note = if (found.hasOtherText) ComposerNote(R.string.only_links_used, false) else null
+    lookUpMedia(found.links)
+  }
+
+  /** Links the media downloader was chosen for already, as before. */
+  private fun useAsMedia(found: PastedLinks) {
     if (found.links.isEmpty()) {
       reset()
       app?.felt?.tryEmit(Haptic.Failure)
@@ -111,18 +209,22 @@ class ComposerModel : ViewModel() {
     reset()
     text = found.links.joinToString("\n")
     note = if (found.hasOtherText) ComposerNote(R.string.only_links_used, false) else null
+    lookUpMedia(found.links)
+  }
+
+  private fun lookUpMedia(found: List<String>) {
     looking?.cancel()
-    links = found.links.map { LinkEntry(it) }
+    links = found.map { LinkEntry(it) }
     looking = viewModelScope.launch {
       // A few at a time: each of them runs a copy of the downloader.
       val few = Semaphore(3)
-      found.links.map { link -> launch { few.withPermit { check(link) } } }.joinAll()
+      found.map { link -> launch { few.withPermit { check(link) } } }.joinAll()
       adapt()
     }
   }
 
   fun lookUp() {
-    if (text.isNotBlank() && !hasFiles) use(text)
+    if (text.isNotBlank() && !hasFiles) use(text, typed = true)
   }
 
   /** Films and songs from another app are looked at like links. Swirl keeps a copy of each until it's saved. */
@@ -200,6 +302,7 @@ class ComposerModel : ViewModel() {
     links.firstOrNull { it.link == link }?.let(::letGo)
     links = links.filter { it.link != link }
     text = links.joinToString("\n") { it.label }
+    lookedAt = text
   }
 
   fun download() {
@@ -215,7 +318,9 @@ class ComposerModel : ViewModel() {
       // Links that failed stay, so they can be read, fixed or tried again.
       links = links.filter { it.info == null }
       text = links.joinToString("\n") { it.label }
+      lookedAt = text
       note = null
+      if (links.isEmpty()) web.reset()
     }
   }
 

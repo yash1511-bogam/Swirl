@@ -1,0 +1,133 @@
+# Swirl Server's settings (Docs/SERVER.md, "Settings"). Everything here can be left out: then it's as written beside it.
+# `swirl-server check` says what's wrong, with its line; `systemctl reload swirl` applies changed [settings] at once, and
+# everything else at the next start.
+
+[server]
+# Shown to devices that connect.
+#name = "Swirl Server"
+# Libraries, settings and keys, one folder for each person under users/.
+#data = "/var/lib/swirl"
+# Downloads. With several people, each has a folder of their own under it.
+#downloads = "/var/lib/swirl/downloads"
+#cache = "/var/cache/swirl"
+# yt-dlp, QuickJS and Swirl's guard for them and FFmpeg, and the engine's messages in each language: beside the program.
+#tools = "/opt/swirl/current/lib/swirl/tools"
+#strings = "/opt/swirl/current/share/swirl/strings"
+# The messages people see in the apps, and the time zone for schedules.
+#language = "en"
+#time-zone = "Europe/Berlin"
+# Memory for what's on its way, for everyone together: a quarter of what's free, at most 512 MB, unless this says.
+#memory = "256 MB"
+# Seconds that stopping may take, from the signal to the end.
+#stop-within = 8
+# trace, debug, info, notice, warning or error. Names, addresses and passwords never reach the log.
+#log-level = "notice"
+
+[status]
+# Health, version, uptime, and the numbers for Prometheus at /metrics. Only this computer, unless this says otherwise.
+#listen = ["127.0.0.1:8471"]
+
+[streaming]
+# Playing files on other devices while they download, each with a secret of its own. Off until it listens somewhere. It
+# isn't encrypted: only for the home network, or behind a VPN such as Tailscale.
+#listen = ["0.0.0.0:8472"]
+# Where devices reach it, for addresses that work as they are.
+#address = "http://nas.local:8472"
+# Conversions to a size that suits the device and its line, at once, and FFmpeg's threads for each.
+#conversions = 1
+#threads = 2
+
+[keys]
+# Where the key of the saved passwords comes from: "file", "system" (systemd's credentials, sealed by the TPM), "password"
+# (asked at each start), or "none" (nothing is saved). Choose before adding cloud accounts.
+#kind = "file"
+#file = "/var/lib/swirl/keys/vault.key"
+#credential = "swirl-vault-key"
+
+[remote]
+# Remote control from Swirl's apps on phones, tablets and computers (Docs/SERVER.md, "Remote control"): off until this turns it
+# on. Devices pair with `swirl-server pair --user <name>`, each with its own rights, and every connection is TLS 1.3 with both
+# keys checked. Changes here apply at the next start.
+#enabled = true
+# Both kinds of address on every interface, unless this says. Open the port for the home network only.
+#listen = ["0.0.0.0:7443", "[::]:7443"]
+# Who may connect: "homeNetwork" (the start), "homeAndVPN" (also Tailscale), or "anywhere", such as through a forwarded port.
+#reach = "homeNetwork"
+# Whether the server announces itself in the home network (_swirl._tcp), so that devices find it by its name.
+#announce = true
+# Where devices reach it from outside, for the QR code and the devices: a Tailscale name, or a forwarded port.
+#addresses = ["nas.tail1234.ts.net:7443"]
+# What a new device may do unless `pair --rights` says: "look", "add", "control" or "manage".
+#rights = "control"
+
+[web]
+# Swirl's web page for every other device's browser (Docs/SERVER.md, "The web page"), over HTTPS on a port of its own: off until
+# this turns it on. It lets in whom [remote] reach lets in, also while [remote] is off. Browsers set themselves up from an
+# invitation (`swirl-server invite <name>`) with a passkey, or a password and a code. Changes here apply at the next start.
+#enabled = true
+# Both kinds of address on every interface, unless this says.
+#listen = ["0.0.0.0:7444", "[::]:7444"]
+# Names the page is reached at, without the port, besides the computer's own name and addresses: a Tailscale name, your own
+# domain, or the computer's address in a container. Invitations name the first. Passkeys need a name with a certificate the
+# browsers trust; with an address or the server's own certificate, browsers warn, and it's the password and the code.
+#names = ["nas.tail1234.ts.net"]
+# The certificate chain and its private key, as PEM files, such as `tailscale cert` makes them. Without them, the server's own.
+#certificate = "/var/lib/swirl/keys/web.crt"
+#key = "/var/lib/swirl/keys/web.key"
+
+[control]
+# The command line `swirl` on this computer talks to the server through this socket, which only the server's user and its
+# group can open. "" turns it off.
+#socket = "/var/lib/swirl/control.sock"
+
+# Programs made for Transmission or qBittorrent, such as Sonarr, Radarr, browser extensions and phone apps (Docs/SERVER.md,
+# "Programs made for Transmission or qBittorrent"). They're less protected than Swirl's own remote control, so each is off
+# until it's enabled, answers only the home network or a reverse proxy with HTTPS, always wants its password, and may never
+# manage the server.
+#[compatibility.transmission]
+#enabled = true
+#address = "0.0.0.0"
+#port = 9091
+#user = "swirl"
+# What `swirl hash-password` prints.
+#password-hash = "$scrypt$ln=17,r=8,p=1$…$…"
+# Whose transfers, with several [[users]]: the first one's otherwise.
+#person = "anna"
+# Besides looking: "add", "control" and "delete" (deleting downloaded files with a transfer).
+#rights = ["add", "control"]
+# "home", or "home-and-vpn" for Tailscale's addresses too.
+#reach = "home"
+# Reverse proxies whose X-Forwarded-For and X-Forwarded-Proto are believed: list every one in front of it.
+#proxies = ["127.0.0.1"]
+# Names it's reached by besides addresses, localhost and this computer's own name, such as the proxy's.
+#hosts = ["nas.local", "swirl.example.org"]
+#
+#[compatibility.qbittorrent]
+#enabled = true
+#port = 8080
+#password-hash = "$scrypt$ln=17,r=8,p=1$…$…"
+# Origins besides its own that may send requests, such as a browser extension's.
+#origins = ["chrome-extension://abcdefghijklmnopabcdefghijklmnop"]
+
+# Every setting the apps have, by the names of the Android bridge's settings.set (Docs/MOBILE.md), for everyone.
+[settings]
+#downloadLimitEnabled = true
+#downloadLimit = 10000
+#listenPort = 51413
+#portMapping = false
+# Upload slots are Automatic unless the file sets uploadSlots without this: then that number is the most, as before.
+#uploadSlotsAutomatic = true
+#uploadSlots = 6
+
+# People with transfers, folders, limits and space of their own. Without any, the server is its owner's.
+#[[users]]
+#name = "anna"
+#space = "500 GB"
+#downloads = "/srv/media/anna"
+#[users.settings]
+#uploadLimitEnabled = true
+#uploadLimit = 2000
+#
+#[[users]]
+#name = "ben"
+#space = "200 GB"

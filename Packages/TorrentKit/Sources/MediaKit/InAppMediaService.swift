@@ -1,7 +1,8 @@
 #if !os(macOS)
 import Foundation
 
-/// Looks up and downloads videos within the app. On the Mac a helper does this instead: see `MediaServiceListener`.
+/// Looks up and downloads videos within the app. On the Mac a helper does this instead: see `MediaServiceListener`. The tools
+/// go out through the relay, the way of `.mediaTools` (`MediaWay`).
 @MainActor
 public final class InAppMediaService {
   public var onEvent: ((MediaEvent) -> Void)?
@@ -22,17 +23,23 @@ public final class InAppMediaService {
     { [weak self] event in Task { @MainActor in self?.onEvent?(event) } }
   }
 
-  public func info(for link: String) async throws -> MediaInfo { try await runner.info(for: link) }
+  /// - Parameter keepingToTheInternet: The link came from a paired device that doesn't manage this one: see `MediaWay`.
+  public func info(for link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
+    let way = try await MediaWay.current(keepingToTheInternet: keepingToTheInternet)
+    return try await runner.info(for: link, through: way)
+  }
 
   /// Downloads and returns the finished file, open for reading.
   public func download(_ job: MediaJob) async throws -> (file: FileHandle, name: String) {
-    let url = try await runner.download(job, events: report)
+    let way = try await MediaWay.current(keepingToTheInternet: job.keepsToTheInternet == true)
+    let url = try await runner.download(job, through: way, events: report)
     return (try FileHandle(forReadingFrom: url), url.lastPathComponent)
   }
 
   /// Starts a download that's read while it's made and never saved.
   public func stream(_ job: MediaJob) async throws -> (file: FileHandle, name: String, size: Int64?) {
-    let stream = try await runner.stream(job, events: report)
+    let way = try await MediaWay.current(keepingToTheInternet: job.keepsToTheInternet == true)
+    let stream = try await runner.stream(job, through: way, events: report)
     return (stream.file, stream.name, stream.size)
   }
 

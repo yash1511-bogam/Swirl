@@ -9,6 +9,14 @@ struct AddOptions {
   var isSequential = false
   var priority: TransferPriority = .normal
   var labels: Set<String> = []
+  /// More cloud folders that get the files too.
+  var copies: [CloudLocation] = []
+  /// Its files may be in the cloud folder already.
+  var usesFilesThere = false
+  /// `.automatic` lets the categories' rules choose.
+  var category: CategoryChoice = .automatic
+  /// The person chose the place, so a category's own doesn't replace it.
+  var placeIsChosen = false
 
   @MainActor init(_ settings: AppSettings? = nil) {
     guard let settings else { return }
@@ -19,10 +27,14 @@ struct AddOptions {
   func engineOptions(at location: SaveLocation) -> AddTorrentOptions {
     var options = AddTorrentOptions()
     options.save(to: location)
+    options.alsoSendTo = copies.map(\.text)
     options.startPaused = !startsNow
     options.sequential = isSequential
     options.priority = priority
     options.labels = labels.sorted()
+    options.usesFilesThere = usesFilesThere && location.cloud != nil
+    options.category = category
+    options.placeIsChosen = placeIsChosen
     return options
   }
 }
@@ -30,12 +42,19 @@ struct AddOptions {
 private struct AddOptionsSection: View {
   @Environment(TorrentStore.self) private var store
   @Binding var options: AddOptions
+  /// A private torrent gives nothing back from the cloud while seeding from there is off. A link doesn't say yet.
+  var isPrivate = false
+  /// What the categories' rules choose for it, or nil for several links that could each go elsewhere.
+  var suggestion: CategoryDecision?
   @State private var isNaming = false
   @State private var newLabel = ""
 
   var body: some View {
     Section {
-      DestinationRow(location: $options.location)
+      CategoryChoiceRow(options: $options, suggestion: suggestion)
+      DestinationRow(location: Binding(get: { options.location }, set: { options.location = $0; options.placeIsChosen = true }))
+      AlsoSendToRow(copies: $options.copies, location: options.location)
+      if options.location.cloud != nil { CloudAddOptions(usesFilesThere: $options.usesFilesThere, isPrivate: isPrivate) }
       Picker("Priority", selection: $options.priority) {
         ForEach(TransferPriority.ordered) { Label($0.title, systemImage: $0.symbol).tag($0) }
       }
@@ -96,8 +115,12 @@ struct AddTorrentSheet: View {
   @State private var options = AddOptions()
   @State private var skipped: Set<Int> = []
   @State private var priorities: [Int: FilePriority] = [:]
+  /// The files its category leaves out, while the person hasn't chosen others.
+  @State private var autoSkipped: Set<Int> = []
   @State private var isAsking = false
   @State private var closed: Set<String> = []
+  /// What its pieces need on this device on their way to the cloud, if they're too large for memory.
+  @State private var space: TemporarySpace?
 
   private var info: TorrentInfo { pending.metainfo.info }
   private var selectedSize: Int64 { info.contentFiles.filter { !skipped.contains($0.index) }.reduce(0) { $0 + $1.length } }
@@ -122,7 +145,10 @@ struct AddTorrentSheet: View {
           .padding(.vertical, 4)
         }
         .listRowBackground(Color.cardFill)
-        AddOptionsSection(options: $options)
+        AddOptionsSection(options: $options, isPrivate: info.isPrivate, suggestion: suggestion)
+        // Or on a paired server instead: Remote/ServerScreens.swift.
+        Section { AddOnServerPicker(pending: pending.id) }
+        if let space { TemporarySpaceSection(space: space) }
         if info.contentFiles.count > 1 { files }
       }
       .canvasForm()
@@ -136,11 +162,27 @@ struct AddTorrentSheet: View {
         BigButton(title: "Add", detail: String(localized: "\(Format.bytes(selectedSize)) will be downloaded."), symbol: "arrow.down") {
           if settings.asks(for: options.location) { isAsking = true } else { add(options.location) }
         }
-        .disabled(selectedSize == 0 && !info.contentFiles.allSatisfy { $0.length == 0 })
+        .disabled(selectedSize == 0 && !info.contentFiles.allSatisfy { $0.length == 0 } || space?.isEnough == false)
       }
     }
     .modifier(AsksForFolder(isAsking: $isAsking, picked: add))
     .whenOpened { options = AddOptions(settings) }
+    .onChange(of: options.location, initial: true) { measureSpace() }
+    .onChange(of: skipped) { measureSpace() }
+    // The category's files to leave out are unchecked, unless the person chose files themselves.
+    .onChange(of: options.chosenCategory(given: suggestion), initial: true) { _, category in
+      guard skipped == autoSkipped else { return }
+      let wanted = store.categories.skippedFiles(of: info, category: category)
+      skipped = wanted
+      autoSkipped = wanted
+    }
+  }
+
+  /// What the categories' rules choose for it.
+  private var suggestion: CategoryDecision { store.categories.suggestion(for: pending.metainfo) }
+
+  private func measureSpace() {
+    space = options.location.cloud == nil ? nil : store.session.temporarySpace(for: info, files: Set(info.contentFiles.map(\.index)).subtracting(skipped))
   }
 
   private var files: some View {
@@ -271,14 +313,17 @@ struct AddMagnetSheet: View {
             ForEach(links.compactMap { (try? MagnetLink($0))?.displayName }, id: \.self) { Label($0, systemImage: "link").lineLimit(2) }
           }
         } footer: {
-          if !text.isEmpty, !isValid {
+          if WebLinksNotice.applies(to: text) {
+            WebLinksNotice(text: text) { dismiss() }
+          } else if !text.isEmpty, !isValid {
             NoticeLabel(text: String(localized: "One of these isn’t a valid magnet link."))
           } else {
             Text("Paste one link per line.")
           }
         }
         .listRowBackground(Color.cardFill)
-        AddOptionsSection(options: $options)
+        AddOptionsSection(options: $options, suggestion: store.categories.suggestion(forLinks: links))
+        Section { AddOnServerPicker() }
       }
       .canvasForm()
       .navigationTitle("Add Magnet Link")
@@ -349,6 +394,8 @@ struct CreateTorrentSheet: View {
   @State private var format: TorrentCreator.Format = .hybrid
   @State private var pieceLength = 0
   @State private var trackers = ""
+  /// Web servers with the same files (BEP 19), one per line.
+  @State private var webSeeds = ""
   @State private var comment = ""
   @State private var isPrivate = false
   @State private var startsSeeding = true
@@ -404,6 +451,20 @@ struct CreateTorrentSheet: View {
         .listRowBackground(Color.cardFill)
 
         Section {
+          TextField("Web Seeds", text: $webSeeds, prompt: Text(verbatim: "https://example.org/files/"), axis: .vertical)
+            .lineLimit(2...4)
+            .font(.callout.monospaced())
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+        } header: {
+          Text("Web Seeds")
+        } footer: {
+          Text("Web servers that have the same files, one per line. For several files, the address of the folder that holds the torrent’s folder.")
+        }
+        .listRowBackground(Color.cardFill)
+
+        Section {
           TextField("Comment", text: $comment)
           Toggle("Private torrent", isOn: $isPrivate)
           Toggle("Start seeding after creating", isOn: $startsSeeding)
@@ -452,6 +513,7 @@ struct CreateTorrentSheet: View {
     options.pieceLength = pieceLength == 0 ? nil : pieceLength * 1024
     options.comment = comment.isEmpty ? nil : comment
     options.isPrivate = isPrivate
+    options.webSeeds = webSeeds.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     options.trackerTiers = trackers.components(separatedBy: "\n\n").map {
       $0.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }.filter { !$0.isEmpty }

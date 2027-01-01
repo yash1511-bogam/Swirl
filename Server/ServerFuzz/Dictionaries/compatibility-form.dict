@@ -1,0 +1,11 @@
+# Forms of programs: their types, boundaries, parts and cookies.
+"multipart/form-data; boundary="
+"application/x-www-form-urlencoded"
+"--b\x0d\x0a"
+"--b--"
+"Content-Disposition: form-data; name=\""
+"; filename=\""
+"\x0d\x0a\x0d\x0a"
+"%E2%9C%93"
+"SID="
+"; "

@@ -75,7 +75,8 @@ extension TorrentDetails {
           address: PeerAddress(host: host, port: port), client: clients[index % clients.count], progress: progress,
           downloadRate: down, uploadRate: up, downloaded: 0, uploaded: 0, isEncrypted: index % 3 != 2,
           isIncoming: index % 4 == 1, source: sources[index % 4], isChokingUs: index > 5, isInterestedInUs: index > 2,
-          amChoking: index < 3, amInterested: index < 6, isSnubbed: false, isSeed: index < 3, connectedSince: since))
+          amChoking: index < 3, amInterested: index < 6, isSnubbed: false, isSeed: index < 3, connectedSince: since,
+          transport: index % 3 == 1 ? .tcp : .utp))
     }
     var trackers = [
       TrackerStatus(url: "udp://tracker.opentrackr.org:1337/announce", tier: 0),
@@ -88,6 +89,16 @@ extension TorrentDetails {
     trackers[0].responseTime = 0.084
     trackers[0].lastAnnounce = Date().addingTimeInterval(-300)
     trackers[0].nextAnnounce = Date().addingTimeInterval(1_500)
+    trackers[0].downloaded = 1_204
+    // Announced to over IPv4 and IPv6 each by itself.
+    for (index, family) in [AddressFamily.ipv4, .ipv6].enumerated() {
+      var shown = TrackerStatus.Family(family: family)
+      shown.state = .working
+      shown.peersReceived = index == 0 ? 61 : 13
+      shown.lastAnnounce = trackers[0].lastAnnounce
+      shown.nextAnnounce = trackers[0].nextAnnounce
+      trackers[0].families.append(shown)
+    }
     trackers[1].state = .failed
     trackers[1].message = "Connection timed out"
 

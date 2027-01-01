@@ -80,6 +80,8 @@ public struct TorrentSnapshot: Sendable, Identifiable, Hashable {
   public var connectedPeers: Int
   public var swarmSeeds: Int?
   public var swarmLeechers: Int?
+  /// The DHT's estimate of the swarm (BEP 33), for torrents whose trackers don't count it.
+  public var swarmEstimate: SwarmEstimate?
   public var uploadedTotal: Int64
   public var downloadedTotal: Int64
   public var ratio: Double
@@ -103,6 +105,8 @@ public struct TorrentSnapshot: Sendable, Identifiable, Hashable {
   public var priority: TransferPriority
   /// The upload ratio at which seeding stops, if the transfer has one.
   public var ratioLimit: Double?
+  /// The minutes of seeding after which it stops, if the transfer has a goal of its own, so that changing the ratio keeps it.
+  public var seedTimeLimitMinutes: Int?
 
   public var isComplete: Bool { hasMetadata && progress >= 1 }
   /// Where files go instead of this Mac.
@@ -110,6 +114,24 @@ public struct TorrentSnapshot: Sendable, Identifiable, Hashable {
   /// Why nothing is moving, when that's expected to pass by itself.
   public var notice: String?
   public var isStalled: Bool { activity == .downloading && downloadRate < 1 && connectedPeers + connectedSeeds == 0 }
+  /// The ID of its category in `SessionConfiguration.categories`, if it's in one.
+  public var category: String?
+  /// What happens now that it's finished, such as unpacking, while that's under way or if something went wrong.
+  public var afterwards: AfterwardsStatus?
+  /// Why it waits in the queue, when `notice` says that for the queue: see `WaitReason`.
+  public var waitReason: WaitReason?
+  /// The check of its files that's under way or paused, also a regular one while it seeds: see TorrentController+Checking.swift.
+  public var check: CheckStatus?
+  /// For files that go to the cloud, how far the upload got next to the download: see CloudTransfers.swift.
+  public var sending: SendingProgress?
+  /// For files that go to the cloud, what peers are offered of them, from this device and from the cloud: see CloudSeeding.swift.
+  public var cloudSeeding: CloudSeedingStatus?
+  /// Super seeding (BEP 16) now, and whether it super seeds while it's the only seed here: the person's choice for this
+  /// transfer, or else the automatic rule. Peers that said they're upload only but lack something (BEP 21) are counted
+  /// apart from seeds, and among `connectedPeers`: see TorrentController+Seeding.swift.
+  public var isSuperSeeding = false
+  public var superSeeds = false
+  public var connectedPartialSeeds = 0
 }
 
 public struct FileSnapshot: Sendable, Identifiable, Hashable {
@@ -119,6 +141,8 @@ public struct FileSnapshot: Sendable, Identifiable, Hashable {
   public var length: Int64
   public var progress: Double
   public var priority: FilePriority
+  /// For a file that arrived at a destination, how sure it is that it arrived whole. Nil on this device, and before.
+  public var check: FileCheck?
   public var name: String { path.last ?? "" }
 
   public init(index: Int, path: [String], length: Int64, progress: Double, priority: FilePriority) {
@@ -149,6 +173,10 @@ public struct PeerSnapshot: Sendable, Identifiable, Hashable {
   public var isSnubbed: Bool
   public var isSeed: Bool
   public var connectedSince: Date
+  /// TCP, uTP, or TCP through a proxy.
+  public var transport: PeerChannelKind = .tcp
+  /// It said it's upload only and lacks something: it skipped files and has all the others (BEP 21).
+  public var isPartialSeed = false
 
   /// The compact status flags shown in the peers table (similar to other clients).
   public var flags: String {
@@ -207,6 +235,10 @@ public struct TorrentDetails: Sendable {
   public var contentURL: URL?
   public var wastedBytes: Int64
   public var hashFailures: Int
+  /// Its web seeds, with their state: see TorrentController+WebSeeds.swift.
+  public var webSeeds: [WebSeedStatus] = []
+  /// Whether the person turned web seeds off for this transfer.
+  public var webSeedsAreOff = false
 }
 
 public struct SessionStatistics: Sendable, Hashable {
@@ -217,12 +249,38 @@ public struct SessionStatistics: Sendable, Hashable {
   public var allTimeDownloaded: Int64 = 0
   public var allTimeUploaded: Int64 = 0
   public var dhtNodes = 0
+  /// The DHT's nodes for IPv4 and for IPv6, which `dhtNodes` adds up.
+  public var dhtNodesIPv4 = 0
+  public var dhtNodesIPv6 = 0
+  /// The DHT only asks now and answers no one (BEP 43): on mobile data, while data is saved, or in battery saving mode.
+  public var dhtReadOnly = false
   public var listenPort: UInt16 = 0
   public var isListening = false
   public var alternativeSpeedsActive = false
-  /// Whether the alternative speed schedule currently applies.
+  /// Whether a time plan with the alternative limits applies now, as the schedule before time plans did.
   public var isScheduleActive = false
   public var connectedPeers = 0
+  /// What holds back every transfer now, if anything does: a condition, or a time plan that pauses them all.
+  public var waiting: WaitReason?
+  /// The time plans that apply now, by their IDs, and when that changes next.
+  public var activePlans: [String] = []
+  public var nextPlanChange: Date?
+  /// The mobile data that Swirl used in this month of the data plan.
+  public var mobileData: MobileDataUse?
+  /// Whether the router keeps the listening port open, and how.
+  public var portMapping = PortMappingStatus()
+  /// What the route lets the session do now, and what waits or is off: see TorrentSession+Route.swift.
+  public var route = SessionRoute()
+  /// What the blocklists and bans do now: see Network/AddressFilter.swift.
+  public var blocklist = BlocklistStatus()
+  /// Whether uTP can be used now, why not, and whether TCP gives way to it: see UTP/PeerTransports.swift.
+  public var utp = UTPStatus()
+  /// Whether peers behind closed routers can be met with another peer's help, and why not: see Peer/Holepunch.swift.
+  public var holepunch = HolepunchStatus()
+  /// What the automatic upload speed does now, or nil while it's off: see TorrentSession+Seeding.swift.
+  public var uploadSpeed: UploadSpeedStatus?
+  /// Whether others can reach this device, line by line, and the check from outside: see Session/Reachability.swift.
+  public var reachability = Reachability()
   public init() {}
 }
 
@@ -234,10 +292,15 @@ public enum SessionEvent: Sendable {
   case failed(TorrentID, name: String, message: String)
   /// The device is online again.
   case networkRestored
+  /// The device went straight to another network, such as from Wi-Fi to mobile data. Connections made over the one before
+  /// may be gone without a word, so what's on its way, such as web downloads and uploads, starts again at once.
+  case networkMoved
   /// The list of transfers, or how far they are, couldn't be read or saved. Sent once, until saving works again.
   case libraryFailed(message: String)
 }
 
+/// The one schedule for the alternative limits from before time plans. `TimePlans.converting(_:isEnabled:)` turns it into
+/// plans that apply at the same times.
 public struct SpeedSchedule: Sendable, Codable, Hashable {
   /// Minutes after midnight.
   public var start: Int
@@ -269,13 +332,17 @@ public struct SessionConfiguration: Sendable, Codable, Hashable {
   public var alternativeDownloadLimit: Int? = 512 * 1024
   public var alternativeUploadLimit: Int? = 64 * 1024
   public var alternativeSpeedsEnabled = false
-  public var schedule: SpeedSchedule?
+  /// Slow transfers, the order of seeds, time plans and conditions: see TorrentSession+Queue.swift.
+  public var queue = QueueRules()
   public var maxActiveDownloads = 5
   public var maxActiveSeeds = 10
   public var maxActiveTorrents = 15
   public var maxConnections = 400
   public var maxConnectionsPerTorrent = 80
   public var uploadSlotsPerTorrent = 6
+  /// Automatic: more upload slots than `uploadSlotsPerTorrent` while the line has room for them, and back once they don't
+  /// make uploads faster. Otherwise that number is the most. See UploadSlots.swift.
+  public var uploadSlotsAutomatic = true
   public var encryption: EncryptionMode = .prefer
   public var dhtEnabled = true
   public var pexEnabled = true
@@ -284,7 +351,28 @@ public struct SessionConfiguration: Sendable, Codable, Hashable {
   public var defaultRatioLimit: Double?
   public var defaultSeedTimeLimitMinutes: Int?
   public var startTorrentsAutomatically = true
-  public var preallocateFiles = false
+  /// Reserving space, what's kept free, the folder for unfinished downloads and their ending: see DiskSettings.swift.
+  public var disk = DiskSettings()
+  public var memory = MemorySettings()
+  public var categories = CategorySettings()
+  /// Opening the listening port on the router: see PortMapping/PortMapper.swift.
+  public var portMapping = PortMappingSettings()
+  /// How much Swirl tells others about itself: see TorrentController+Identity.swift.
+  public var privacy = PrivacySettings()
+  /// Regular checks of finished downloads: see TorrentSession+Checking.swift.
+  public var checking = CheckSettings()
+  /// Blocklists, how often they're loaded, and the rules for clients that only take: see Network/AddressFilter.swift.
+  public var blocklists = BlocklistSettings()
+  /// Extra trackers for new public transfers, and numbers for transfers that don't run: see Trackers/ExtraTrackers.swift.
+  public var trackers = TrackerSettings()
+  /// TCP, uTP or both side by side: see UTP/PeerTransports.swift.
+  public var transports = PeerTransportSettings()
+  /// The buffer between downloading and uploading to the cloud, and the limit for uploads there: see CloudTransfers.swift.
+  public var cloud = CloudTransferSettings()
+  /// Super seeding by itself, and the upload speed that Swirl finds: see SeedingSettings.swift.
+  public var seeding = SeedingSettings()
+  /// Seeding from the cloud once a transfer's files arrived there, and the monthly limit for reading: see CloudSeeding.swift.
+  public var cloudSeeding = CloudSeedingSettings()
 
   public init(downloadDirectory: URL) {
     self.downloadDirectory = downloadDirectory
@@ -292,6 +380,12 @@ public struct SessionConfiguration: Sendable, Codable, Hashable {
 
   public var effectiveDownloadLimit: Int? { alternativeSpeedsEnabled ? alternativeDownloadLimit : downloadLimit }
   public var effectiveUploadLimit: Int? { alternativeSpeedsEnabled ? alternativeUploadLimit : uploadLimit }
+
+  /// The setting from before there were three ways to reserve space: on is the quick way.
+  public var preallocateFiles: Bool {
+    get { disk.reservation != .off }
+    set { disk.reservation = DiskSettings(preallocating: newValue).reservation }
+  }
 }
 
 /// Options when adding a torrent.
@@ -300,11 +394,29 @@ public struct AddTorrentOptions: Sendable {
   /// Somewhere other than this Mac, which `TorrentSession.setDestinations` knows how to reach. Nothing is
   /// saved here then.
   public var destination: String?
+  /// More places for the files. With `destination` they get the same files straight from the download; without it,
+  /// a copy of what's saved on this device.
+  public var alsoSendTo: [String] = []
   public var startPaused = false
   public var sequential = false
   public var filePriorities: [Int: FilePriority] = [:]
   public var labels: [String] = []
   public var priority: TransferPriority = .normal
   public var skipHashCheck = false
+  /// `.automatic` lets the rules of `SessionConfiguration.categories` choose.
+  public var category: CategoryChoice = .automatic
+  /// Who adds it, which rules can ask about.
+  public var source: TransferSource = .person
+  /// The person chose its place, so a category doesn't change it.
+  public var placeIsChosen = false
+  /// Its files may be at its `destination` already: they're read and checked there first, and only what's missing or
+  /// different is sent.
+  public var usesFilesThere = false
+  /// A paired device that doesn't manage this one added it from afar: the trackers of its torrent or link, and the peers its
+  /// link names, may only be on the internet (TorrentSession+FromAfar.swift).
+  public var keepsToTheInternet = false
+  /// Web seeds from where the torrent was found, such as the mirrors a Metalink file lists for its file (BEP 19). Like a
+  /// link's own, they may not be in the same network, and a private torrent doesn't take them (TorrentSession+Metalink.swift).
+  public var webSeeds: [String] = []
   public init() {}
 }

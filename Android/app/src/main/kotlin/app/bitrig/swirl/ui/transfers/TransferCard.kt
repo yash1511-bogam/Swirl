@@ -122,6 +122,10 @@ fun TransferCard(torrent: Torrent, isSelected: Boolean, isSelecting: Boolean, is
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
       }
       if (torrent.downloadRate >= 1 || torrent.uploadRate >= 1 || (!isCompact && torrent.labels.isNotEmpty())) Speeds(torrent, isCompact)
+      // The upload half of a transfer to the cloud, under the download's.
+      if (!isCompact) torrent.sending?.let { SendingLine(it) }
+      // Why it shares less than it could from the cloud.
+      if (!isCompact) torrent.cloudSeeding?.takeIf { it.notice != null }?.let { CloudSeedingLine(it) }
     }
     handle?.invoke()
   }

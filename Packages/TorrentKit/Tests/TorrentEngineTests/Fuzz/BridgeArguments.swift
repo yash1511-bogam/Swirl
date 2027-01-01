@@ -1,0 +1,1 @@
+../../../../../Android/Bridge/Sources/SwirlBridge/Arguments.swift

@@ -45,7 +45,7 @@ final class WrappedMedia {
     let playback = media.play(source, shape, plan)
     playing = (playback, media)
     do {
-      let asset = AVURLAsset(url: try await playback.start())
+      let asset = try await PlayerAsset.make(for: try await playback.start())
       guard try await asset.load(.isPlayable) else { throw MediaError.notStreamable }
       return asset
     } catch {

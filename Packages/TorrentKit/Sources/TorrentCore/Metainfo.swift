@@ -63,7 +63,8 @@ public struct TorrentInfo: Sendable {
   /// Total length of the piece space including padding.
   public var spanLength: Int64
   public var pieceCount: Int
-
+  /// Other torrents this one may share files with, as the info dictionary says (BEP 38).
+  public var hints = ReuseHints()
   /// The size of the content people download, excluding padding.
   public var totalSize: Int64 { files.reduce(0) { $0 + ($1.isPadding ? 0 : $1.length) } }
 
@@ -111,6 +112,7 @@ public struct TorrentInfo: Sendable {
     self.pieceLength = pieceLength
     isPrivate = value["private"]?.integer == 1
     source = value["source"]?.string
+    hints = ReuseHints(value)
 
     let rawName = value["name.utf-8"]?.string ?? value["name"]?.string ?? ""
     let hasV1 = value["pieces"]?.data != nil
@@ -329,12 +331,18 @@ public struct Metainfo: Sendable {
   public var info: TorrentInfo
   public var trackerTiers: [[String]]
   public var webSeeds: [String]
+  /// Scripts that hand out pieces (BEP 17).
+  public var httpSeeds: [String]
   public var comment: String?
   public var createdBy: String?
   public var creationDate: Date?
   public var dhtNodes: [(host: String, port: UInt16)]
   public var pieceLayers: [Data: Data]
+  /// Other torrents this one may share files with, as the file says outside the info dictionary (BEP 38).
+  public var hints = ReuseHints()
 
+  /// The hints inside the info dictionary and outside it.
+  public var allHints: ReuseHints { info.hints.merged(with: hints) }
   public init(data: Data) throws {
     let decoded: (value: BencodeValue, raw: Data?)
     do {
@@ -346,6 +354,7 @@ public struct Metainfo: Sendable {
     guard let infoValue = decoded.value["info"], let raw = decoded.raw else { throw MetainfoError.missingField("info") }
     pieceLayers = decoded.value["piece layers"]?.dictionary?.compactMapValues(\.data) ?? [:]
     info = try TorrentInfo(value: infoValue, raw: raw, pieceLayers: pieceLayers)
+    hints = ReuseHints(decoded.value)
 
     var tiers: [[String]] = []
     if let list = decoded.value["announce-list"]?.list {
@@ -360,12 +369,13 @@ public struct Metainfo: Sendable {
     }
     trackerTiers = tiers
     if let list = decoded.value["url-list"]?.list {
-      webSeeds = list.compactMap(\.string)
+      webSeeds = WebSeedAddress.list(list.prefix(WebSeedAddress.limit * 4).compactMap(\.string), kind: .files).map(\.url)
     } else if let single = decoded.value["url-list"]?.string {
-      webSeeds = [single]
+      webSeeds = WebSeedAddress.list([single], kind: .files).map(\.url)
     } else {
       webSeeds = []
     }
+    httpSeeds = WebSeedAddress.list((decoded.value["httpseeds"]?.list ?? []).prefix(WebSeedAddress.limit * 4).compactMap(\.string), kind: .script).map(\.url)
     comment = decoded.value["comment.utf-8"]?.string ?? decoded.value["comment"]?.string
     createdBy = decoded.value["created by"]?.string
     creationDate = decoded.value["creation date"]?.integer.map { Date(timeIntervalSince1970: TimeInterval($0)) }
@@ -379,6 +389,7 @@ public struct Metainfo: Sendable {
     self.info = info
     self.trackerTiers = trackerTiers
     webSeeds = []
+    httpSeeds = []
     self.comment = comment
     createdBy = nil
     creationDate = nil
@@ -397,6 +408,11 @@ public struct Metainfo: Sendable {
     if let createdBy { root[Data("created by".utf8)] = .string(createdBy) }
     if let creationDate { root[Data("creation date".utf8)] = .integer(Int64(creationDate.timeIntervalSince1970)) }
     if !pieceLayers.isEmpty { root[Data("piece layers".utf8)] = .dictionary(pieceLayers.mapValues { .bytes($0) }) }
+    // Web seeds stay with the torrent, so that they're there again after a restart.
+    if !webSeeds.isEmpty { root[Data("url-list".utf8)] = .list(webSeeds.map(BencodeValue.string)) }
+    if !httpSeeds.isEmpty { root[Data("httpseeds".utf8)] = .list(httpSeeds.map(BencodeValue.string)) }
+    // The hints from outside the info dictionary stay with the torrent (BEP 38).
+    root.merge(hints.encoded) { $1 }
     // Splice the raw info dictionary in (in sorted key order) so the info hash is preserved exactly.
     var output = Data("d".utf8)
     var keys = root.keys.map { $0 }

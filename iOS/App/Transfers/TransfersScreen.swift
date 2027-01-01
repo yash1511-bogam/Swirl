@@ -33,7 +33,7 @@ struct TransfersScreen: View {
   var body: some View {
     @Bindable var store = store
     @Bindable var navigator = navigator
-    let rows = store.visibleTorrents.sorted(by: phone.sort, descending: phone.sortsDescending)
+    let rows = store.visibleTorrents.sorted(by: phone.sort, descending: phone.sortsDescending, categories: store.shownCategories)
     NavigationStack(path: Binding(get: { navigator.opensBeside ? [] : navigator.transfers }, set: { navigator.transfers = $0 })) {
       Group {
         if store.hasLoaded, store.torrents.isEmpty { EmptyTransfers().aboveTheRow() } else { list(rows).softBottomEdge() }
@@ -100,7 +100,12 @@ struct TransfersScreen: View {
       ScrollView {
         LazyVStack(spacing: spacing) {
           if !isReordering {
-            if let reason = conditions.reason { ConditionsNotice(reason: reason).transition(.pop) }
+            // A paired server that can't be reached, or whose transfers may be old.
+            ServerBannerCard().keepsToTheFirstSide()
+            // Above a server's transfers what holds back the server's, which its statistics say; this device's own otherwise.
+            if let reason = store.remote == nil ? conditions.reason : store.statistics.waiting {
+              ConditionsNotice(reason: reason, isHere: store.remote == nil).transition(.pop)
+            }
             if phone.greets, store.searchText.isEmpty, !navigator.isSelecting, store.sidebarSelection == .filter(.all) {
               Greeting().keepsToTheFirstSide().transition(.opacity)
             }
@@ -171,9 +176,12 @@ struct TransfersScreen: View {
   }
 
   @ViewBuilder private func spokenActions(_ torrent: TorrentSnapshot) -> some View {
-    Button(torrent.canResume ? "Resume" : "Pause") { store.togglePause([torrent.id]) }
-    Button("Force Start") { store.forceStart([torrent.id]) }
-    Button("Remove") { store.requestRemoval([torrent.id], deleteData: false) }
+    // A server's transfer that this device may only look at isn't changed from here.
+    if store.canControlShown {
+      Button(torrent.canResume ? "Resume" : "Pause") { store.togglePause([torrent.id]) }
+      Button("Force Start") { store.forceStart([torrent.id]) }
+      Button("Remove") { store.requestRemoval([torrent.id], deleteData: false) }
+    }
   }
 
   private func tap(_ id: TorrentID) {
@@ -194,7 +202,17 @@ struct TransfersScreen: View {
   // MARK: Swiping
 
   private func actions(_ first: SwipeChoice, then second: SwipeChoice, _ torrent: TorrentSnapshot) -> [SwipeAction] {
-    [first, second].filter { $0 != .nothing }.reduce(into: [SwipeChoice]()) { if !$0.contains($1) { $0.append($1) } }.map { action($0, torrent) }
+    // A server's transfer that this device may only look at keeps what doesn't change it, and its files are on the server.
+    let allowed = [first, second].filter { choice in
+      switch choice {
+      case .nothing: false
+      case .copyMagnetLink: true
+      case .showInFiles: store.remote == nil
+      case .removeWithData: store.canDeleteShownData
+      case .pauseResume, .forceStart, .moveToTop, .verify, .remove: store.canControlShown
+      }
+    }
+    return allowed.reduce(into: [SwipeChoice]()) { if !$0.contains($1) { $0.append($1) } }.map { action($0, torrent) }
   }
 
   private func action(_ choice: SwipeChoice, _ torrent: TorrentSnapshot) -> SwipeAction {
@@ -295,6 +313,8 @@ struct TransfersScreen: View {
       }
       .staysInReach()
     } else {
+      // This device or a paired server, whose transfers the list shows: ServerScreens.swift.
+      ToolbarItem(placement: .topBarLeading) { SourceMenu() }
       ToolbarItem(placement: .topBarTrailing) {
         Button {
           Haptics.play(.tick)
@@ -341,12 +361,20 @@ struct TransfersScreen: View {
 }
 
 extension [TorrentSnapshot] {
-  func sorted(by sort: TransferSort, descending: Bool) -> [TorrentSnapshot] {
+  /// - Parameter categories: The shown device's, whose names order the transfers by category.
+  @MainActor func sorted(by sort: TransferSort, descending: Bool, categories: CategoryStore) -> [TorrentSnapshot] {
     func ordered<Value: Comparable>(_ value: (TorrentSnapshot) -> Value) -> [TorrentSnapshot] {
       sorted {
         let a = value($0), b = value($1)
         // The queue keeps equal ones from changing places with every update.
         return a == b ? $0.queuePosition < $1.queuePosition : (descending ? a > b : a < b)
+      }
+    }
+    /// By words, as a person would order them. Without any, transfers come first, as in the Mac's columns.
+    func worded(_ words: (TorrentSnapshot) -> String) -> [TorrentSnapshot] {
+      sorted {
+        let order = words($0).localizedStandardCompare(words($1))
+        return order == .orderedSame ? $0.queuePosition < $1.queuePosition : (order == .orderedAscending) != descending
       }
     }
     switch sort {
@@ -364,6 +392,10 @@ extension [TorrentSnapshot] {
     case .ratio: return ordered(\.ratio)
     case .uploaded: return ordered(\.uploadedTotal)
     case .added: return ordered(\.addedDate)
+    case .labels: return worded { $0.labels.joined(separator: ",") }
+    case .category:
+      let names = categories.names
+      return worded { $0.category.flatMap { names[$0] } ?? "" }
     }
   }
 }
@@ -416,7 +448,7 @@ struct EmptyTransfers: View {
         VStack(spacing: 8) {
           choice("Open Torrent File…", "document.badge.plus") { navigator.isPickingTorrent = true }
           choice("Add Magnet Link…", "link.badge.plus") { store.isAddingMagnet = true }
-          choice("Download Video or Audio…", "play.rectangle.on.rectangle") { store.downloadMedia() }
+          choice("Download from a Link…", "arrow.down.circle") { store.downloadMedia() }
         }
         .frame(maxWidth: 480)
         .frame(width: halves?.trailing)

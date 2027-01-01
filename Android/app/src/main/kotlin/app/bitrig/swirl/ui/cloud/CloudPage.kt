@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -94,7 +95,7 @@ fun CloudPage(app: AppModel) {
   val add: LazyListScope.() -> Unit = {
     item("add") {
       Group(Modifier.readable(), stringResource(R.string.add_storage)) {
-        CloudProvider.entries.forEach { provider ->
+        addable.forEach { provider ->
           row {
             Row(
               Modifier.fillMaxWidth().clickable(role = Role.Button) { app.open("connect/new/${provider.name}") }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -120,6 +121,7 @@ fun CloudPage(app: AppModel) {
         }
       }
       if (fold == null) add()
+      item("work") { CloudWorkNote(Modifier.readable().padding(horizontal = 12.dp)) }
       item("note") {
         Row(Modifier.readable().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
           Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
@@ -130,6 +132,9 @@ fun CloudPage(app: AppModel) {
   }
 }
 
+/** The services that can be added: a retired one is only something an earlier version saved. */
+private val addable = CloudProvider.entries.filter { it != CloudProvider.retired }
+
 /** In Swirl's own look, as many cards beside each other as fit. */
 @Composable
 private fun AppleCloudPage(app: AppModel, state: CloudState) {
@@ -137,7 +142,7 @@ private fun AppleCloudPage(app: AppModel, state: CloudState) {
   val add = @Composable {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       GroupTitle(stringResource(R.string.add_storage))
-      Columns(if (hasLargeText) 280.dp else 150.dp, 12.dp) { CloudProvider.entries.forEach { AddCard(app, it) } }
+      Columns(if (hasLargeText) 280.dp else 150.dp, 12.dp) { addable.forEach { AddCard(app, it) } }
     }
   }
   Split({ SidePage { padding -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(roomAround(padding, padding.calculateTopPadding() + sideTop))) { add() } } }) {
@@ -150,6 +155,7 @@ private fun AppleCloudPage(app: AppModel, state: CloudState) {
           Columns(320.dp, 8.dp) { state.accounts.forEach { account -> key(account.id) { AppleConnectionCard(app, account) } } }
         }
         if (fold == null) add()
+        CloudWorkNote(Modifier.padding(horizontal = 4.dp))
         Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
           Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
           Text(stringResource(R.string.cloud_keys_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -201,8 +207,11 @@ private fun AppleConnectionCard(app: AppModel, account: CloudAccount) {
   val transfers by app.transfers.state.collectAsStateWithLifecycle()
   val count = remember(transfers) { active(app, account.id) }
   val page = "cloud/${account.id}/"
+  val isRetired = account.isRetired
   Row(
-    Modifier.opensInto(page).touchCard(RoundedCornerShape(22.dp)) { app.open(page) }.padding(start = 16.dp, end = 6.dp, top = 16.dp, bottom = 16.dp),
+    // A retired connection opens nothing: it says why and can be removed.
+    (if (isRetired) Modifier.paper(RoundedCornerShape(22.dp)).semantics(mergeDescendants = true) {} else Modifier.opensInto(page).touchCard(RoundedCornerShape(22.dp)) { app.open(page) })
+      .padding(start = 16.dp, end = 6.dp, top = 16.dp, bottom = 16.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
   ) {
     ProviderIcon(account.provider, 46.dp)
@@ -210,11 +219,11 @@ private fun AppleConnectionCard(app: AppModel, account: CloudAccount) {
       val lines = if (hasLargeText) 3 else 1
       Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
       Text(
-        if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = lines,
-        overflow = TextOverflow.Ellipsis)
+        account.retired ?: if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium, maxLines = if (isRetired) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Chevron()
+      if (!isRetired) Chevron()
       Box(Modifier.takes(46.dp)) { ConnectionMenu(app, account) }
     }
   }
@@ -231,16 +240,20 @@ private fun ConnectionCard(app: AppModel, account: CloudAccount) {
   val transfers by app.transfers.state.collectAsStateWithLifecycle()
   val count = remember(transfers) { active(app, account.id) }
   val page = "cloud/${account.id}/"
+  val isRetired = account.isRetired
   Row(
-    Modifier.fillMaxWidth().opensInto(page).clip(RoundedCornerShape(24.dp)).background(card).clickable(role = Role.Button) { app.open(page) }.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+    // A retired connection opens nothing: it says why and can be removed.
+    Modifier.fillMaxWidth().then(if (isRetired) Modifier else Modifier.opensInto(page)).clip(RoundedCornerShape(24.dp)).background(card)
+      .then(if (isRetired) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(role = Role.Button) { app.open(page) })
+      .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
   ) {
     ProviderIcon(account.provider, 48.dp)
     Column(Modifier.weight(1f)) {
       Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Text(
-        if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
+        account.retired ?: if (count > 0) pluralStringResource(R.plurals.on_their_way, count, count) else account.detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium, maxLines = if (isRetired) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
     }
     ConnectionMenu(app, account)
   }
@@ -254,19 +267,28 @@ private fun ConnectionCard(app: AppModel, account: CloudAccount) {
 fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {}, more: (@Composable (close: () -> Unit) -> Unit)? = null) {
   var isOpen by remember { mutableStateOf(false) }
   var isRemoving by remember { mutableStateOf(false) }
+  val unfinished by app.swirl.unfinished.state.collectAsStateWithLifecycle()
   val error = MaterialTheme.colorScheme.error
   Box {
     IconButton({ isOpen = true }) {
       if (isMaterial) Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) else MoreIcon(if (more == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
     }
     DropdownMenu(isOpen, { isOpen = false }, shape = MaterialTheme.shapes.large) {
-      more?.invoke { isOpen = false }
-      DropdownMenuItem(
+      // A retired connection can only be removed.
+      if (!account.isRetired) more?.invoke { isOpen = false }
+      if (!account.isRetired) DropdownMenuItem(
         { Text(stringResource(R.string.edit_connection)) },
         {
           isOpen = false
           app.open("connect/edit/${account.id}")
         }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) })
+      if (!account.isRetired && unfinished.canTidy(account.id)) DropdownMenuItem(
+        { Text(stringResource(R.string.unfinished_uploads_menu)) },
+        {
+          isOpen = false
+          app.swirl.unfinished.review(account.id)
+          app.open("cloud/${account.id}/")
+        }, leadingIcon = { Icon(painterResource(R.drawable.ic_cloud_upload), null) })
       DropdownMenuItem(
         { Text(stringResource(R.string.remove_connection), color = error) },
         {
@@ -297,12 +319,13 @@ fun ConnectionMenu(app: AppModel, account: CloudAccount, removed: () -> Unit = {
 @Composable
 fun ProviderIcon(provider: CloudProvider, size: Dp) {
   val shape = RoundedCornerShape(size * 0.28f)
-  val isServer = provider == CloudProvider.sftp || provider == CloudProvider.ftp
+  // Those without a logo of their own get a symbol, which is white until it's coloured.
+  val isSymbol = provider.logo == R.drawable.ic_storage || provider.logo == R.drawable.ic_cloud_off
   Box(Modifier.size(size).clip(shape).background(Color.White).border(0.5.dp, Color.Black.copy(alpha = 0.12f), shape), Alignment.Center) {
     // Amazon's logo is a tile of its own.
     Icon(
-      painterResource(provider.logo), null, Modifier.size(if (provider == CloudProvider.s3) size else size * if (isServer) 0.56f else 0.68f),
-      if (isServer) Color(0xFF595959) else Color.Unspecified)
+      painterResource(provider.logo), null, Modifier.size(if (provider == CloudProvider.s3) size else size * if (isSymbol) 0.56f else 0.68f),
+      if (isSymbol) Color(0xFF595959) else Color.Unspecified)
   }
 }
 

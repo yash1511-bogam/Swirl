@@ -4,6 +4,8 @@
 //   libmodules.so    a zip with Python's own modules and yt-dlp, compiled
 //   libpy.<name>.so  Python's modules that are written in C
 // Usage: libytdlp.so [--modules <newer yt-dlp>] <yt-dlp's arguments>
+// In the process that Android isolates for it (ytdlp-sandbox.c), SWIRL_BROKER names its channel to the app, and
+// swirl_isolated.py, from libmodules.so, takes the place of what Python can't do there before yt-dlp starts.
 #include <Python.h>
 #include <libgen.h>
 #include <limits.h>
@@ -21,6 +23,8 @@ static const char *start =
   "    except OSError: return None\n"
   "    return ModuleSpec(name, ExtensionFileLoader(name, file), origin=file)\n"
   "sys.meta_path.insert(0, Native)\n"
+  "import os\n"
+  "if 'SWIRL_BROKER' in os.environ: import swirl_isolated\n"
   "import yt_dlp\n"
   "yt_dlp.main(sys.argv[1:])\n";
 

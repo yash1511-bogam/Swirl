@@ -98,6 +98,7 @@ final class WidgetBridge {
 @MainActor
 final class CommandObserver {
   private let handler: ([SharedCommand]) -> Void
+  private var isClosed = false
 
   init(handler: @escaping ([SharedCommand]) -> Void) {
     self.handler = handler
@@ -113,7 +114,19 @@ final class CommandObserver {
     }
   }
 
+  deinit {
+    CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
+  }
+
+  /// Takes no more commands, once the engine ends: what comes then waits in the queue for whoever runs next.
+  func close() {
+    guard !isClosed else { return }
+    isClosed = true
+    CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
+  }
+
   func drain() {
+    guard !isClosed else { return }
     let commands = SharedCommands.drain()
     if !commands.isEmpty { handler(commands) }
   }
@@ -165,6 +178,11 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
 
   func post(title: String, body: String, mediaID: String, sound: Bool) {
     post(title: title, body: body, info: ["media": mediaID], sound: sound, category: Self.completedCategory)
+  }
+
+  /// About uploads to the cloud, which have nothing to show in Finder.
+  func post(title: String, body: String, sound: Bool) {
+    post(title: title, body: body, info: [:], sound: sound, category: nil)
   }
 
   private func post(title: String, body: String, info: [String: String], sound: Bool, category: String?) {

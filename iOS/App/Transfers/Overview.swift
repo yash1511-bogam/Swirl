@@ -107,19 +107,22 @@ private struct SelectionActions: View {
   var body: some View {
     let chosen = store.torrents.filter { ids.contains($0.id) }
     HStack(spacing: 0) {
-      if chosen.contains(where: \.canResume) {
-        button("Resume", "play.fill") { store.resume(ids) }
-      } else {
-        button("Pause", "pause.fill") { store.pause(ids) }
+      // A server's transfers that this device may only look at keep what doesn't change them.
+      if store.canControlShown {
+        if chosen.contains(where: \.canResume) {
+          button("Resume", "play.fill") { store.resume(ids) }
+        } else {
+          button("Pause", "pause.fill") { store.pause(ids) }
+        }
+        button("Force Start", "forward.end.fill") { store.forceStart(ids) }
       }
-      button("Force Start", "forward.end.fill") { store.forceStart(ids) }
       button("Copy Magnet Link", "link") {
         store.copyMagnetLinks(ids)
         Haptics.play(.success)
         navigator.say(String(localized: "Magnet link copied"), symbol: "link")
       }
       button("Share…", "square.and.arrow.up") { app.share(ids) }
-      button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) }
+      if store.canControlShown { button("Remove", "trash", tint: .red) { store.requestRemoval(ids, deleteData: false) } }
       more
     }
     .tint(.primary)
@@ -225,7 +228,7 @@ struct SessionOverview: View {
             .card()
             StorageBar()
             Text(stats.isListening
-              ? "Accepting connections on \(stats.listenPort.formatted(.number.grouping(.never)))" : "Not accepting incoming connections")
+              ? "Listening on \(stats.listenPort.formatted(.number.grouping(.never)))" : "Not accepting incoming connections")
               .font(.footnote)
               .foregroundStyle(.secondary)
           }

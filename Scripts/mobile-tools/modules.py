@@ -7,6 +7,7 @@ with the same version of Python (3.15) as the phones', because compiled code onl
 """
 import importlib._bootstrap_external as bootstrap
 import pathlib
+import subprocess
 import sys
 import zipfile
 
@@ -14,12 +15,17 @@ library, ytdlp, version, output = pathlib.Path(sys.argv[1]), sys.argv[2], sys.ar
 wanted = (library / "importlib/util.py").exists() and library.name
 assert wanted == f"python{sys.version_info[0]}.{sys.version_info[1]}", f"needs {wanted}, not {sys.version}"
 
-# Parts that yt-dlp never touches.
+# Parts that yt-dlp never touches. The fewer there are on a phone, the less a manipulated page has to work with, and the
+# smaller the app is.
 UNUSED = {
     "test", "idlelib", "tkinter", "turtledemo", "turtle.py", "ensurepip", "venv", "lib2to3", "pydoc_data", "pydoc.py", "unittest", "doctest.py",
     "pdb.py", "bdb.py", "sqlite3", "dbm", "curses", "wsgiref", "xmlrpc", "_pyrepl", "profile.py", "cProfile.py", "pstats.py", "profiling",
     "site-packages", "__pycache__", "lib-dynload", "config-3.15", "antigravity.py", "this.py", "mailbox.py", "imaplib.py", "smtplib.py", "poplib.py",
     "ftplib.py.old", "_pydecimal.py.old", "__phello__", "__hello__.py",
+    # Tools for people who write Python, and formats yt-dlp doesn't read.
+    "tomllib", "zipapp.py", "pickletools.py", "tabnanny.py", "pyclbr.py", "modulefinder.py", "trace.py", "timeit.py", "rlcompleter.py",
+    "cmd.py", "code.py", "compileall.py", "py_compile.py", "tty.py", "pty.py", "sched.py", "wave.py", "graphlib.py",
+    "statistics.py",
 }
 
 
@@ -48,3 +54,20 @@ with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as out:
         add(f"{file.stem}.pyc", compiled(file.read_bytes(), file.name))
     # Last, where the app looks for it.
     add("yt-dlp.version", version)
+
+# With a newer Python or yt-dlp, something that's left out above can be needed after all, and then no video could be downloaded
+# on any phone. So yt-dlp has to start from the finished file, without anything of this computer's Python but its compiled modules.
+START = """
+import sys
+sys.path[:] = [sys.argv[1]] + [path for path in sys.path if path.endswith("lib-dynload")]
+sys.path_importer_cache.clear()
+import yt_dlp
+yt_dlp.YoutubeDL({"quiet": True, "cachedir": False}).close()
+from yt_dlp.extractor import gen_extractor_classes
+assert sum(1 for _ in gen_extractor_classes()) > 1000
+"""
+try:
+    subprocess.run([sys.executable, "-I", "-S", "-c", START, output], check=True)
+except subprocess.CalledProcessError:
+    pathlib.Path(output).unlink()
+    sys.exit("error: yt-dlp doesn't start with these modules. Is something it needs among the UNUSED ones?")

@@ -3,6 +3,7 @@ package app.bitrig.swirl.widget
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +23,7 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
@@ -80,7 +82,9 @@ class TransfersWidget : GlanceAppWidget() {
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     Format.use(context)
-    val state = Widgets.read(context)?.now()
+    // Whose transfers this one shows: what Swirl shows, this phone, or a paired server (WidgetPlaces.kt).
+    val place = WidgetPlaces.place(context, GlanceAppWidgetManager(context).getAppWidgetId(id))
+    val state = WidgetPlaces.read(context, place)?.now()
     provideContent { WidgetTheme(context) { Content(state) } }
   }
 
@@ -92,10 +96,12 @@ class TransfersWidget : GlanceAppWidget() {
   @Composable
   private fun Content(state: WidgetState?) {
     val size = LocalSize.current
-    val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+    // The app opens at the place the widget shows.
+    val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra(Actions.SERVER, state?.let { it.place ?: WidgetPlaces.DEVICE }))
     Box(GlanceModifier.fillMaxSize().background(widgetBack()).rounded().clickable(open).padding(if (LocalIsMaterialWidget.current) 12.dp else 14.dp)) {
       when {
         state == null -> Nothing()
+        state.isGone -> Gone()
         size.width < wide.width -> Small(state, size.height >= smallTall.height)
         size.height < large.height -> Wide(state, if (size.height < wideTall.height) 2 else 3, size.height < wideMedium.height)
         else -> Large(state, if (size.height < tall.height) 2 else if (size.height < tallest.height) 3 else 4)
@@ -141,13 +147,32 @@ private fun Nothing() = Column(GlanceModifier.fillMaxSize(), Alignment.CenterVer
   Text(word(R.string.open_to_see), style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 13.sp, textAlign = androidx.glance.text.TextAlign.Center))
 }
 
+/** For a widget whose server was removed: there's nothing of it left to show. */
 @Composable
-private fun Header(isSlow: Boolean, modifier: GlanceModifier = GlanceModifier, isLow: Boolean = false) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+private fun Gone() = Column(GlanceModifier.fillMaxSize(), Alignment.CenterVertically, Alignment.CenterHorizontally) {
+  Text(word(R.string.widget_server_gone), style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 13.sp, textAlign = androidx.glance.text.TextAlign.Center))
+}
+
+/** When a server's summary that isn't current was known. */
+@Composable
+private fun Age(state: WidgetState) {
+  val time = state.asOf ?: return
+  val flags = if (DateUtils.isToday(time)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+  Words(word(R.string.widget_as_of, DateUtils.formatDateTime(LocalContext.current, time, flags)), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+}
+
+/** @param server The name of the paired server whose transfers these are. */
+@Composable
+private fun Header(isSlow: Boolean, modifier: GlanceModifier = GlanceModifier, isLow: Boolean = false, server: String? = null) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
   if (LocalIsMaterialWidget.current) {
     Image(ImageProvider(R.drawable.ic_arrows), null, GlanceModifier.size(20.dp))
     Spacer(GlanceModifier.width(6.dp))
     Words("Swirl", size = 14.sp, weight = FontWeight.Bold)
   } else Box(GlanceModifier.size(if (isLow) 26.dp else 34.dp).cornerRadius(if (isLow) 7.dp else 9.dp).background(Color(0xFF17181B)), Alignment.Center) { Image(ImageProvider(R.drawable.ic_arrows), "Swirl", GlanceModifier.size(if (isLow) 20.dp else 26.dp)) }
+  if (server != null) {
+    Spacer(GlanceModifier.width(6.dp))
+    Words(server, size = 12.sp, weight = FontWeight.Medium, color = GlanceTheme.colors.onSurfaceVariant)
+  }
   if (isSlow) {
     Spacer(GlanceModifier.width(6.dp))
     Image(ImageProvider(R.drawable.ic_turtle_fill), word(R.string.alternative_on), GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
@@ -169,7 +194,7 @@ private fun Line(progress: Double, isPaused: Boolean = false, isComplete: Boolea
 
 @Composable
 private fun Small(state: WidgetState, hasCounts: Boolean) = Column(GlanceModifier.fillMaxSize()) {
-  Header(state.isSlow, isLow = !hasCounts)
+  Header(state.isSlow, isLow = !hasCounts, server = state.server)
   Spacer(GlanceModifier.defaultWeight())
   Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 18.sp)
   Speed(R.drawable.ic_arrow_up, word(R.string.upload_speed), state.upload, 14.sp)
@@ -178,14 +203,16 @@ private fun Small(state: WidgetState, hasCounts: Boolean) = Column(GlanceModifie
     Line(it)
     if (hasCounts) Spacer(GlanceModifier.height(4.dp))
   }
-  if (hasCounts) Words(words(R.plurals.active_done, state.active, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+  if (hasCounts) {
+    if (state.asOf != null) Age(state) else Words(words(R.plurals.active_done, state.active, state.active, state.completed), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+  }
 }
 
 /** @param isLow Without room for a button beside each transfer. There's one for all of them then. */
 @Composable
 private fun Wide(state: WidgetState, room: Int, isLow: Boolean) = Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
   Column(GlanceModifier.width(112.dp).fillMaxHeight()) {
-    Header(state.isSlow, isLow = isLow)
+    Header(state.isSlow, isLow = isLow, server = state.server)
     Spacer(GlanceModifier.defaultWeight())
     Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 17.sp)
     Speed(R.drawable.ic_arrow_up, word(R.string.upload_speed), state.upload, 14.sp)
@@ -196,29 +223,37 @@ private fun Wide(state: WidgetState, room: Int, isLow: Boolean) = Row(GlanceModi
         Words(word(title), GlanceModifier.defaultWeight(), 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
         Words(Format.number(count), size = 12.sp, weight = FontWeight.Bold)
       }
-    } else if (!isLow) Words(words(R.plurals.count_active, state.active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    } else if (!isLow) {
+      if (state.asOf != null) Age(state) else Words(words(R.plurals.count_active, state.active, state.active), size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    }
+    if (room > 2) Age(state)
   }
   Spacer(GlanceModifier.width(12.dp))
   Column(GlanceModifier.defaultWeight().fillMaxHeight(), Alignment.CenterVertically) {
     val rows = state.transfers.filter { !it.isComplete || room > 2 }.take(room)
     if (rows.isEmpty()) Words(word(R.string.nothing_downloading), size = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)
-    rows.forEach { TransferRow(it, hasButton = !isLow) }
+    rows.forEach { TransferRow(it, state, hasButton = !isLow) }
   }
-  if (isLow && state.transfers.any { !it.isComplete }) {
+  // A server that only lets this phone look gets nothing that would change it.
+  if (isLow && state.mayControl && state.transfers.any { !it.isComplete }) {
     val isRunning = state.transfers.any { !it.isComplete && !it.isPaused }
     Spacer(GlanceModifier.width(10.dp))
     CircleIconButton(
       ImageProvider(if (isRunning) R.drawable.ic_pause else R.drawable.ic_play), word(if (isRunning) R.string.pause_all else R.string.resume_all),
-      actionSendBroadcast(CommandReceiver.plain(LocalContext.current, if (isRunning) Command.PauseAll else Command.ResumeAll)), GlanceModifier.size(48.dp),
+      actionSendBroadcast(CommandReceiver.plain(LocalContext.current, if (isRunning) Command.PauseAll else Command.ResumeAll, place = state.where)), GlanceModifier.size(48.dp),
       backgroundColor = GlanceTheme.colors.secondaryContainer, contentColor = GlanceTheme.colors.onSecondaryContainer)
   }
 }
 
+/** Where the widget's buttons act: the place it shows, rather than whatever the screens show by the time one is pressed. */
+private val WidgetState.where get() = place ?: WidgetPlaces.DEVICE
+
 @Composable
-private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
+private fun TransferRow(row: WidgetState.Row, state: WidgetState, hasButton: Boolean = true) {
   val context = LocalContext.current
+  val opens = Intent(context, MainActivity::class.java).setAction(if (row.isMedia) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER).putExtra(Actions.ID, row.id).putExtra(Actions.SERVER, state.where)
   Row(
-    GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java).setAction(if (row.isMedia) Actions.SHOW_MEDIA else Actions.SHOW_TRANSFER).putExtra(Actions.ID, row.id))),
+    GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(actionStartActivity(opens)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(GlanceModifier.defaultWeight()) {
@@ -242,11 +277,11 @@ private fun TransferRow(row: WidgetState.Row, hasButton: Boolean = true) {
       Spacer(GlanceModifier.height(5.dp))
       Line(row.progress, row.isPaused, row.isComplete)
     }
-    if (hasButton && !row.isComplete) {
+    if (hasButton && !row.isComplete && state.mayControl) {
       Spacer(GlanceModifier.width(8.dp))
       CircleIconButton(
         ImageProvider(if (row.isPaused) R.drawable.ic_play else R.drawable.ic_pause), word(if (row.isPaused) R.string.resume_named else R.string.pause_named, row.name),
-        actionSendBroadcast(CommandReceiver.plain(context, command(row), row.id)), GlanceModifier.size(40.dp),
+        actionSendBroadcast(CommandReceiver.plain(context, command(row), row.id, place = state.where)), GlanceModifier.size(40.dp),
         backgroundColor = GlanceTheme.colors.secondaryContainer, contentColor = GlanceTheme.colors.onSecondaryContainer)
     }
   }
@@ -257,7 +292,7 @@ private fun command(row: WidgetState.Row) = if (row.isMedia) { if (row.isPaused)
 @Composable
 private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMaxSize()) {
   Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Header(state.isSlow, GlanceModifier.defaultWeight())
+    Header(state.isSlow, GlanceModifier.defaultWeight(), server = state.server)
     Speed(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, 14.sp)
     Spacer(GlanceModifier.width(10.dp))
     Speed(R.drawable.ic_arrow_up, word(R.string.upload_speed), state.upload, 14.sp)
@@ -278,7 +313,7 @@ private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMax
     rows.forEachIndexed { index, row ->
       // What's left over is shared between them, rather than lying above or below them.
       if (index > 0) Spacer(GlanceModifier.defaultWeight())
-      TransferRow(row)
+      TransferRow(row, state)
     }
     // There's only room for what finished when little else is going on.
     if (rows.size < room - 1) state.finished.take(2).forEach { name ->
@@ -290,18 +325,26 @@ private fun Large(state: WidgetState, room: Int) = Column(GlanceModifier.fillMax
     }
   }
   Spacer(GlanceModifier.height(6.dp))
-  Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Pill(R.drawable.ic_pause, word(R.string.pause_all), Command.PauseAll, GlanceModifier.defaultWeight())
-    Spacer(GlanceModifier.width(8.dp))
-    Pill(R.drawable.ic_play, word(R.string.resume_all), Command.ResumeAll, GlanceModifier.defaultWeight())
-    Spacer(GlanceModifier.width(8.dp))
-    SlowButton(state.isSlow)
+  if (state.asOf != null) Age(state)
+  // Only what this phone may do there: a server's speed limits are its settings.
+  if (state.mayControl || state.mayManage) Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    if (state.mayControl) {
+      Pill(R.drawable.ic_pause, word(R.string.pause_all), Command.PauseAll, state.where, GlanceModifier.defaultWeight())
+      Spacer(GlanceModifier.width(8.dp))
+      Pill(R.drawable.ic_play, word(R.string.resume_all), Command.ResumeAll, state.where, GlanceModifier.defaultWeight())
+    } else {
+      Spacer(GlanceModifier.defaultWeight())
+    }
+    if (state.mayManage) {
+      Spacer(GlanceModifier.width(8.dp))
+      SlowButton(state.isSlow, state.where)
+    }
   }
 }
 
 @Composable
-private fun Pill(@DrawableRes icon: Int, title: String, command: Command, modifier: GlanceModifier) = Row(
-  modifier.height(44.dp).cornerRadius(22.dp).background(GlanceTheme.colors.secondaryContainer).clickable(actionSendBroadcast(CommandReceiver.plain(LocalContext.current, command))).padding(horizontal = 10.dp),
+private fun Pill(@DrawableRes icon: Int, title: String, command: Command, place: String, modifier: GlanceModifier) = Row(
+  modifier.height(44.dp).cornerRadius(22.dp).background(GlanceTheme.colors.secondaryContainer).clickable(actionSendBroadcast(CommandReceiver.plain(LocalContext.current, command, place = place))).padding(horizontal = 10.dp),
   Alignment.CenterHorizontally, Alignment.CenterVertically,
 ) {
   Image(ImageProvider(icon), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer))
@@ -310,36 +353,123 @@ private fun Pill(@DrawableRes icon: Int, title: String, command: Command, modifi
 }
 
 @Composable
-private fun SlowButton(isOn: Boolean) = CircleIconButton(
-  ImageProvider(if (isOn) R.drawable.ic_turtle_fill else R.drawable.ic_turtle), word(R.string.alternative_speeds), actionSendBroadcast(CommandReceiver.plain(LocalContext.current, Command.ToggleSlow)),
+private fun SlowButton(isOn: Boolean, place: String) = CircleIconButton(
+  ImageProvider(if (isOn) R.drawable.ic_turtle_fill else R.drawable.ic_turtle), word(R.string.alternative_speeds), actionSendBroadcast(CommandReceiver.plain(LocalContext.current, Command.ToggleSlow, place = place)),
   GlanceModifier.size(44.dp), backgroundColor = if (isOn) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
   contentColor = if (isOn) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSecondaryContainer)
 
-class TransfersWidgetReceiver : GlanceAppWidgetReceiver() {
-  override val glanceAppWidget = TransfersWidget()
+class TransfersWidgetReceiver : PlacedWidgetReceiver(TransfersWidget())
+
+/** A small widget about one thing, of what Swirl shows, this phone, or a paired server. The same as the iPhone's and the Mac's (Shared/MoreWidgets.swift). */
+abstract class SmallWidget : GlanceAppWidget() {
+  override val sizeMode = SizeMode.Single
+
+  @Composable
+  protected abstract fun Content(state: WidgetState)
+
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+    Format.use(context)
+    val place = WidgetPlaces.place(context, GlanceAppWidgetManager(context).getAppWidgetId(id))
+    val state = WidgetPlaces.read(context, place)?.now()
+    provideContent { WidgetTheme(context) { Frame(state) } }
+  }
+
+  override suspend fun providePreview(context: Context, widgetCategory: Int) {
+    Format.use(context)
+    provideContent { WidgetTheme(context) { Frame(WidgetState.sample) } }
+  }
+
+  @Composable
+  private fun Frame(state: WidgetState?) {
+    val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra(Actions.SERVER, state?.where ?: WidgetPlaces.DEVICE))
+    Box(GlanceModifier.fillMaxSize().background(widgetBack()).rounded().clickable(open).padding(12.dp), Alignment.CenterStart) {
+      if (state == null) Nothing() else if (state.isGone) Gone() else Content(state)
+    }
+  }
+
+  /** Whose it is, where that's a paired server, and how old, where it isn't current. */
+  @Composable
+  protected fun Place(state: WidgetState) {
+    if (state.asOf != null) Age(state) else state.server?.let { Words(it, size = 11.sp, color = GlanceTheme.colors.onSurfaceVariant) }
+  }
 }
+
+/** How fast things are arriving and leaving, and nothing else. */
+class SpeedsWidget : SmallWidget() {
+  @Composable
+  override fun Content(state: WidgetState) = Column(GlanceModifier.fillMaxSize(), Alignment.CenterVertically) {
+    Rate(R.drawable.ic_arrow_down, word(R.string.download_speed), state.download, GlanceTheme.colors.primary)
+    Spacer(GlanceModifier.height(8.dp))
+    Rate(R.drawable.ic_arrow_up, word(R.string.upload_speed), state.upload, GlanceTheme.colors.tertiary)
+    Place(state)
+  }
+
+  @Composable
+  private fun Rate(@DrawableRes icon: Int, label: String, rate: Double, tint: ColorProvider) {
+    val parts = Format.rate(rate, Format.zeroRate).split(' ', '\u00A0', '\u202F', limit = 2)
+    Row(GlanceModifier.semantics { contentDescription = "$label ${Format.rate(rate, Format.zeroRate)}" }, verticalAlignment = Alignment.CenterVertically) {
+      Image(ImageProvider(icon), null, GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(tint))
+      Spacer(GlanceModifier.width(6.dp))
+      Words(parts[0], size = 26.sp, weight = FontWeight.Bold)
+      Spacer(GlanceModifier.width(4.dp))
+      Words(parts.getOrElse(1) { "" }, size = 12.sp, weight = FontWeight.Medium, color = GlanceTheme.colors.onSurfaceVariant)
+    }
+  }
+}
+
+/** How long until everything has arrived. */
+class RemainingWidget : SmallWidget() {
+  @Composable
+  override fun Content(state: WidgetState) {
+    val last = state.transfers.filter { !it.isComplete && !it.isPaused && it.eta != null }.maxByOrNull { it.eta ?: 0.0 }
+    Column(GlanceModifier.fillMaxSize(), Alignment.CenterVertically) {
+      Words(word(R.string.widget_remaining), size = 12.sp, weight = FontWeight.Medium, color = GlanceTheme.colors.onSurfaceVariant)
+      Words(last?.let { Format.eta(it.eta) } ?: "—", size = 26.sp, weight = FontWeight.Bold)
+      Words(last?.name ?: word(R.string.nothing_downloading), size = 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
+      state.progress?.let {
+        Spacer(GlanceModifier.height(8.dp))
+        Line(it)
+      }
+      Place(state)
+    }
+  }
+}
+
+/** Each forgets whose transfers it showed once it's removed. */
+abstract class PlacedWidgetReceiver(override val glanceAppWidget: GlanceAppWidget) : GlanceAppWidgetReceiver() {
+  override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+    super.onDeleted(context, appWidgetIds)
+    WidgetPlaces.removed(context, appWidgetIds)
+  }
+}
+
+class SpeedsWidgetReceiver : PlacedWidgetReceiver(SpeedsWidget())
+
+class RemainingWidgetReceiver : PlacedWidgetReceiver(RemainingWidget())
 
 /** One button for the alternative speeds. */
 class SlowWidget : GlanceAppWidget() {
   override val sizeMode = SizeMode.Single
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
-    val isSlow = Widgets.read(context)?.isSlow == true
-    provideContent { WidgetTheme(context) { Content(isSlow) } }
+    val state = Widgets.read(context)
+    // A server's speed limits are its settings, which only a phone that manages it may change: then it opens the app, which says so.
+    provideContent { WidgetTheme(context) { Content(state?.isSlow == true, state?.mayManage != false) } }
   }
 
   override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { WidgetTheme(context) { Content(true) } }
 
   @Composable
-  private fun Content(isSlow: Boolean) {
+  private fun Content(isSlow: Boolean, mayChange: Boolean = true) {
+    val context = LocalContext.current
     val text = if (isSlow) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface
+    val press = if (mayChange) actionSendBroadcast(CommandReceiver.plain(context, Command.ToggleSlow)) else actionStartActivity(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     Column(
-      GlanceModifier.fillMaxSize().background(if (isSlow) GlanceTheme.colors.primary else widgetBack()).rounded()
-        .clickable(actionSendBroadcast(CommandReceiver.plain(LocalContext.current, Command.ToggleSlow))).padding(6.dp),
+      GlanceModifier.fillMaxSize().background(if (isSlow) GlanceTheme.colors.primary else widgetBack()).rounded().clickable(press).padding(6.dp),
       Alignment.CenterVertically, Alignment.CenterHorizontally,
     ) {
       Image(ImageProvider(if (isSlow) R.drawable.ic_turtle_fill else R.drawable.ic_turtle), word(R.string.alternative_speeds), GlanceModifier.size(30.dp), colorFilter = ColorFilter.tint(text))
-      Words(word(if (isSlow) R.string.on else R.string.off), size = 12.sp, weight = FontWeight.Medium, color = text)
+      Words(word(if (!mayChange) R.string.widget_not_allowed else if (isSlow) R.string.on else R.string.off), size = 12.sp, weight = FontWeight.Medium, color = text)
     }
   }
 }

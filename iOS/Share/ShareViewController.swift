@@ -25,6 +25,27 @@ private struct Shared: Identifiable {
   var symbol: String
   /// Goes to Video & Audio, where its format is chosen.
   var isMedia = false
+  /// A web address, which the app looks at to see what it is: a file, a page with a video, or a torrent.
+  var isLink = false
+}
+
+/// Where what's shared can go: what Swirl shows, this device, or a paired server that lets this device add. The
+/// extension doesn't hold this device's key, so the app sends it there.
+private struct Destination: Identifiable, Hashable {
+  /// Nil for what Swirl shows, "device", or the server's ID (`SharedInbox.Parcel.target`).
+  var target: String?
+  var name: String
+  var detail: String?
+  var symbol: String
+  var id: String { target ?? "shown" }
+
+  @MainActor static func all(_ list: SharedServers) -> [Destination] {
+    let device = list.device.isEmpty ? String(localized: "This Device") : list.device
+    return [
+      Destination(target: nil, name: String(localized: "Shown in Swirl"), detail: list.shownName.isEmpty ? device : list.shownName, symbol: "arrow.left.arrow.right"),
+      Destination(target: "device", name: device, symbol: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"),
+    ] + list.servers.filter(\.takesShared).map { Destination(target: $0.id, name: $0.name, symbol: "server.rack") }
+  }
 }
 
 private struct ShareView: View {
@@ -34,6 +55,9 @@ private struct ShareView: View {
   @State private var isLoading = true
   @State private var isAdded = false
   @State private var problem: String?
+  /// Offered when there are servers to choose from, and something they could take.
+  @State private var destinations: [Destination] = []
+  @State private var chosen: String?
 
   var body: some View {
     NavigationStack {
@@ -43,8 +67,16 @@ private struct ShareView: View {
           Text(title).font(.title2.weight(.bold)).multilineTextAlignment(.center).contentTransition(.opacity)
           if let problem {
             Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
+          } else if isAdded, let server = chosenServer {
+            Text(found.allSatisfy { SharedInbox.canGoToServer($0.item) }
+              ? "Swirl sends it to “\(server)” as soon as you open it."
+              : "Swirl sends torrents to “\(server)” as soon as you open it. Videos, songs and web addresses stay on this device.")
+              .foregroundStyle(.secondary).multilineTextAlignment(.center)
           } else if isAdded {
-            Text(found.contains(where: \.isMedia) ? "Open Swirl to choose the format and quality." : "It starts as soon as you open Swirl.")
+            Text(
+              found.contains(where: \.isMedia)
+                ? "Open Swirl to choose the format and quality."
+                : found.contains(where: \.isLink) ? "Swirl sees what it is as soon as you open it: a file, a video or a torrent." : "It starts as soon as you open Swirl.")
               .foregroundStyle(.secondary).multilineTextAlignment(.center)
           } else if isLoading {
             ProgressView()
@@ -64,6 +96,7 @@ private struct ShareView: View {
               .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 20, style: .continuous))
             }
           }
+          if !destinations.isEmpty, !isAdded { choice }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
@@ -76,7 +109,45 @@ private struct ShareView: View {
     }
     .task {
       await load()
-      if !found.isEmpty { add() }
+      guard !found.isEmpty else { return }
+      // With paired servers that could take it, the person says where it goes. Otherwise it's added at once, as always.
+      if let list = SharedServers.read(), list.servers.contains(where: \.takesShared), found.contains(where: { SharedInbox.canGoToServer($0.item) }) {
+        destinations = Destination.all(list)
+      } else {
+        add()
+      }
+    }
+  }
+
+  private var chosenServer: String? { chosen.flatMap { id in destinations.first { $0.target == id && id != "device" }?.name } }
+
+  private var choice: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Add To").font(.headline).padding(.top, 8)
+      ForEach(destinations) { place in
+        Button {
+          chosen = place.target
+        } label: {
+          HStack(spacing: 12) {
+            Image(systemName: place.symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(verbatim: place.name).foregroundStyle(.primary)
+              if let detail = place.detail { Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+            if chosen == place.target { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
+          }
+          .padding(14)
+          .frame(minHeight: 44)
+          .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 18, style: .continuous))
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen == place.target ? .isSelected : [])
+      }
+      Button(action: add) { Text("Add").frame(maxWidth: .infinity).padding(.vertical, 6) }
+        .buttonStyle(.borderedProminent)
+        .padding(.top, 8)
     }
   }
 
@@ -101,7 +172,7 @@ private struct ShareView: View {
         if link.lowercased().hasPrefix("magnet:") {
           found.append(Shared(item: .link(link), title: Self.name(ofMagnet: link) ?? String(localized: "Magnet Link"), symbol: "link"))
         } else {
-          found.append(Shared(item: .link(link), title: link, symbol: link.hasSuffix(".torrent") ? "document.fill" : "play.rectangle", isMedia: !link.hasSuffix(".torrent")))
+          found.append(Shared(item: .link(link), title: link, symbol: link.hasSuffix(".torrent") ? "document.fill" : "link", isLink: true))
         }
       }
     }
@@ -111,7 +182,11 @@ private struct ShareView: View {
 
   private func add() {
     do {
-      for item in found { try SharedInbox.add(item.item) }
+      // What a server can't take stays on this device, wherever the rest goes.
+      let target = chosen
+      for item in found {
+        try SharedInbox.add(item.item, for: target == nil || SharedInbox.canGoToServer(item.item) ? target : "device")
+      }
       withAnimation(.spring(duration: 0.4, bounce: 0.3)) { isAdded = true }
       Task {
         await offerToOpen()
@@ -129,7 +204,11 @@ private struct ShareView: View {
     guard status == .authorized || status == .provisional, let first = found.first else { return }
     let content = UNMutableNotificationContent()
     content.title = String(localized: "Added to Swirl")
-    content.body = first.isMedia ? String(localized: "\(first.title): tap to choose the format and quality.") : first.title
+    if let server = chosenServer, SharedInbox.canGoToServer(first.item) {
+      content.body = String(localized: "\(first.title): tap to send it to “\(server)”.")
+    } else {
+      content.body = first.isMedia ? String(localized: "\(first.title): tap to choose the format and quality.") : first.title
+    }
     content.threadIdentifier = "shared"
     try? await center.add(UNNotificationRequest(identifier: "shared", content: content, trigger: nil))
   }
@@ -146,7 +225,8 @@ private enum ShareTypes {
   static func file(from provider: NSItemProvider) async -> (Data, String)? {
     await withCheckedContinuation { continuation in
       _ = provider.loadFileRepresentation(forTypeIdentifier: torrent.identifier) { url, _ in
-        guard let url, let data = try? Data(contentsOf: url) else { return continuation.resume(returning: nil) }
+        // Larger than any torrent file the app opens: it isn't read at all.
+        guard let url, let data = SharedFolder.data(at: url, limit: SharedInbox.torrentLimit) else { return continuation.resume(returning: nil) }
         continuation.resume(returning: (data, url.lastPathComponent))
       }
     }

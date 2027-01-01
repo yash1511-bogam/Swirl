@@ -1,4 +1,9 @@
+#if os(Android)
 import Android
+#else
+import CLinux
+import Glibc
+#endif
 import Foundation
 
 public struct IPv4Address: Hashable, Sendable {
@@ -25,7 +30,7 @@ public struct IPv6Address: Hashable, Sendable {
 public enum NWEndpoint: Hashable, Sendable {
   case hostPort(host: Host, port: Port)
 
-  public enum Host: Hashable, Sendable {
+  public enum Host: Hashable, Sendable, ExpressibleByStringLiteral {
     case ipv4(IPv4Address)
     case ipv6(IPv6Address)
     case name(String, NWInterface?)
@@ -40,16 +45,16 @@ public enum NWEndpoint: Hashable, Sendable {
         self = .name(text, nil)
       }
     }
+    public init(stringLiteral text: String) { self.init(text) }
   }
 
-  public struct Port: Hashable, Sendable {
+  public struct Port: Hashable, Sendable, ExpressibleByIntegerLiteral {
     public let rawValue: UInt16
     public init?(rawValue: UInt16) { self.rawValue = rawValue }
+    public init(integerLiteral value: UInt16) { rawValue = value }
     public static let any = Port(rawValue: 0)!
   }
 }
-
-public struct NWInterface: Hashable, Sendable {}
 
 public enum NWError: Error, LocalizedError, Equatable, Sendable {
   case posix(Int32)
@@ -78,6 +83,8 @@ public final class NWParameters {
   let isDatagram: Bool
   let options: NWProtocolTCP.Options
   public var requiredLocalEndpoint: NWEndpoint?
+  /// The only network a connection may use, names included. See `AndroidNetwork` and `LinuxNetwork`.
+  public var requiredInterface: NWInterface?
 
   /// - Parameter tls: Always nil. The engine's own connections aren't TLS.
   public init(tls: Never?, tcp: NWProtocolTCP.Options) {
@@ -148,7 +155,8 @@ struct SocketAddress: Sendable {
   }
 
   /// Looks a host up. It can take a while.
-  static func resolve(_ endpoint: NWEndpoint) -> Result<[SocketAddress], NWError> {
+  /// - Parameter interface: Whose network's name servers to ask, and no others.
+  static func resolve(_ endpoint: NWEndpoint, on interface: NWInterface? = nil) -> Result<[SocketAddress], NWError> {
     guard case .hostPort(let host, let port) = endpoint else { return .success([]) }
     switch host {
     case .ipv4(let four): return .success([SocketAddress(four, port.rawValue)])
@@ -159,7 +167,18 @@ struct SocketAddress: Sendable {
       hints.ai_socktype = Int32(SOCK_STREAM)
       hints.ai_flags = AI_ADDRCONFIG
       var list: UnsafeMutablePointer<addrinfo>?
+      #if os(Android)
+      let code =
+        if let interface {
+          AndroidNetwork.getaddrinfo(name, String(port.rawValue), &hints, &list, on: interface)
+        } else {
+          getaddrinfo(name, String(port.rawValue), &hints, &list)
+        }
+      #else
+      // The system's lookup can't be bound to an interface, so a bound one asks the name servers itself.
+      if let interface { return LinuxNameLookup.addresses(of: name, port: port.rawValue, on: interface) }
       let code = getaddrinfo(name, String(port.rawValue), &hints, &list)
+      #endif
       guard code == 0 else { return .failure(.dns(code)) }
       defer { freeaddrinfo(list) }
       var addresses: [SocketAddress] = []

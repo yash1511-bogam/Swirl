@@ -27,6 +27,10 @@ struct LoopbackTransferTests {
       configuration.dhtEnabled = false
       configuration.lpdEnabled = false
       configuration.encryption = encryption
+      // What the computer has left in memory can't change what a test measures.
+      configuration.memory = MemorySettings(followsSystem: false)
+      // Nor what's left on its disk, which transfers would wait for (DiskSettings.reserve).
+      configuration.disk.reserve = 0
       return TorrentSession(configuration: configuration, databaseURL: root.appending(path: "\(name).sqlite"))
     }
 
@@ -74,6 +78,8 @@ struct LoopbackTransferTests {
 
     let seeder = workspace.session("seed", directory: workspace.seedDirectory, encryption: encryption)
     let leecher = workspace.session("leech", directory: workspace.leechDirectory, encryption: encryption)
+    defer { Task { await seeder.shutdown() } }
+    defer { Task { await leecher.shutdown() } }
     await seeder.start()
     await leecher.start()
 
@@ -102,6 +108,8 @@ struct LoopbackTransferTests {
 
     let seeder = workspace.session("seed", directory: workspace.seedDirectory, encryption: .prefer)
     let leecher = workspace.session("leech", directory: workspace.leechDirectory, encryption: .prefer)
+    defer { Task { await seeder.shutdown() } }
+    defer { Task { await leecher.shutdown() } }
     await seeder.start()
     await leecher.start()
     let id = try await seeder.add(torrentFile: torrent)
@@ -124,6 +132,7 @@ struct LoopbackTransferTests {
 
     // A session starts the download, then dies without shutting down (crash or power loss).
     var interrupted: TorrentSession? = workspace.session("leech", directory: workspace.leechDirectory, encryption: .prefer)
+    defer { Task { [interrupted] in await interrupted?.shutdown() } }
     await interrupted?.start()
     let id = try #require(try await interrupted?.add(torrentFile: torrent))
     try await Task.sleep(for: .seconds(2))
@@ -135,6 +144,7 @@ struct LoopbackTransferTests {
 
     // On relaunch the data is recovered instead of downloaded again.
     let relaunched = workspace.session("leech", directory: workspace.leechDirectory, encryption: .prefer)
+    defer { Task { await relaunched.shutdown() } }
     await relaunched.start()
     try await Self.waitForCompletion(relaunched, id: id)
     let details = try #require(await relaunched.details(for: id))
@@ -149,6 +159,7 @@ struct LoopbackTransferTests {
     let content = try workspace.makeContent()
     let torrent = try TorrentCreator().create(from: content, options: TorrentCreator.Options())
     var session = workspace.session("seed", directory: workspace.seedDirectory, encryption: .prefer)
+    defer { Task { [session] in await session.shutdown() } }
     await session.start()
     let id = try await session.add(torrentFile: torrent)
     try await Self.waitForCompletion(session, id: id)

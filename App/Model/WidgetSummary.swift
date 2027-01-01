@@ -66,6 +66,14 @@ final class WidgetPace {
   private var signature = ""
   private var shown: SharedTransferState?
   private var lastWrite = Date.distantPast
+  private let server: String?
+
+  /// - Parameter server: For a paired server's widgets, which read a file of their own (SharedServers.swift).
+  init(server: String? = nil) { self.server = server }
+
+  private func write(_ state: SharedTransferState) {
+    if let server { state.write(server: server) } else { state.write() }
+  }
 
   /// - Parameter pause: The shortest time between two corrections, in seconds.
   /// - Returns: Whether the widgets have to be drawn anew. What they read is written here.
@@ -73,16 +81,17 @@ final class WidgetPace {
     let now = Date.now
     let new = state.transfers.map { "\($0.id):\($0.activity):\($0.isPaused):\($0.isComplete)" }.joined(separator: ",")
       + "|\(state.completedCount)|\(state.totalCount)|\(state.recentlyCompleted.map(\.id))|\(state.alternativeSpeeds)|\(state.downloadRate >= 1)|\(state.uploadRate >= 1)"
+      + "|\(state.appIsRunning)|\(state.asOf?.timeIntervalSince1970 ?? 0)"
     let isNews = new != signature
     if isNews || now.timeIntervalSince(lastWrite) > 10 {
-      state.write()
+      write(state)
       lastWrite = now
     }
     if !isNews {
       guard let shown, state.downloadRate >= 1 || state.uploadRate >= 1 || state.activeCount > 0 else { return false }
       let age = now.timeIntervalSince(shown.updated)
       guard age > 5 * 60 || age > pause && state.isFar(from: shown.advanced(by: age)) else { return false }
-      state.write()
+      write(state)
       lastWrite = now
     }
     signature = new

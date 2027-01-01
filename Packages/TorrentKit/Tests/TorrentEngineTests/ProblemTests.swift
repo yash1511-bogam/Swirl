@@ -35,6 +35,13 @@ struct ProblemTests {
     throw CancellationError()
   }
 
+  /// Moves its files the way the apps do, as a batch, and waits until that's done. Throws why they weren't moved.
+  private func move(_ session: TorrentSession, _ id: TorrentID, to folder: URL) async throws {
+    let batch = await session.move([id], to: folder)
+    try await CategoryJournalTests.until("the move") { await session.batches().first { $0.id == batch }?.isFinished == true }
+    if let failure = await session.batches().first(where: { $0.id == batch })?.failures[id.rawValue] { throw StorageError.io(failure, path: folder.path) }
+  }
+
   /// The messages about the library that arrive within a moment.
   private func messages(_ session: TorrentSession) async -> [String] {
     let events = session.events
@@ -84,16 +91,17 @@ struct ProblemTests {
     defer { workspace.cleanup() }
     let first = try torrent(), second = try torrent()
     let session = await open(), elsewhere = workspace.root.appending(path: "elsewhere")
+    defer { Task { await session.shutdown() } }
     var options = AddTorrentOptions()
     options.startPaused = true
     let one = try await session.add(torrentFile: first, options: options)
     options.saveDirectory = elsewhere
     let two = try await session.add(torrentFile: second, options: options)
-    await #expect(throws: StorageError.self) { try await session.move(two, to: workspace.leechDirectory) }
-    #expect(await session.details(for: two)?.contentURL?.standardizedFileURL.path == elsewhere.appending(path: "Holiday Album").standardizedFileURL.path)
-    try await session.rename(two, to: "Winter")
-    try await session.move(two, to: workspace.leechDirectory)
+    // Moved to where the other one has its place, it gets a name of its own there rather than the other's.
+    try await move(session, two, to: workspace.leechDirectory)
+    #expect(await session.details(for: two)?.contentURL?.lastPathComponent == "Holiday Album 2")
     await #expect(throws: StorageError.self) { try await session.rename(two, to: "holiday album") }
+    try await session.rename(two, to: "Winter")
     #expect(await session.details(for: two)?.contentURL?.lastPathComponent == "Winter")
     #expect(await session.details(for: one)?.contentURL?.lastPathComponent == "Holiday Album")
     await session.shutdown()
@@ -104,11 +112,12 @@ struct ProblemTests {
   @Test func movesAsideForSomethingElseInTheNewFolder() async throws {
     defer { workspace.cleanup() }
     let session = await open(), elsewhere = workspace.root.appending(path: "elsewhere")
+    defer { Task { await session.shutdown() } }
     var options = AddTorrentOptions()
     options.startPaused = true
     let id = try await session.add(torrentFile: try torrent(), options: options)
     try write("My own notes", to: elsewhere.appending(path: "Holiday Album/notes.txt"))
-    try await session.move(id, to: elsewhere)
+    try await move(session, id, to: elsewhere)
     try await wait(session, id) { $0.contentURL?.lastPathComponent == "Holiday Album 2" }
     await session.remove([id], deleteData: true)
     #expect(try text(elsewhere.appending(path: "Holiday Album/notes.txt")) == "My own notes")
@@ -119,12 +128,13 @@ struct ProblemTests {
     defer { workspace.cleanup() }
     let torrent = try torrent(), elsewhere = workspace.root.appending(path: "elsewhere")
     let session = await open()
+    defer { Task { await session.shutdown() } }
     var options = AddTorrentOptions()
     options.startPaused = true
     let id = try await session.add(torrentFile: torrent, options: options)
     try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
     try fm.moveItem(at: workspace.seedDirectory.appending(path: "Holiday Album"), to: elsewhere.appending(path: "Holiday Album"))
-    try await session.move(id, to: elsewhere)
+    try await move(session, id, to: elsewhere)
     try await wait(session, id) { $0.snapshot.isComplete }
     #expect(await session.details(for: id)?.contentURL?.lastPathComponent == "Holiday Album")
     await session.shutdown()
@@ -135,10 +145,11 @@ struct ProblemTests {
     defer { workspace.cleanup() }
     try write("My own notes", to: album.appending(path: "notes.txt"))
     let session = await open(), elsewhere = workspace.root.appending(path: "elsewhere")
+    defer { Task { await session.shutdown() } }
     var options = AddTorrentOptions()
     options.startPaused = true
     let id = try await session.add(torrentFile: try torrent(), options: options)
-    if renaming { try await session.rename(id, to: "Summer") } else { try await session.move(id, to: elsewhere) }
+    if renaming { try await session.rename(id, to: "Summer") } else { try await move(session, id, to: elsewhere) }
     #expect(try text(album.appending(path: "notes.txt")) == "My own notes")
     #expect(!fm.fileExists(atPath: elsewhere.appending(path: "Holiday Album").path))
     let content = await session.details(for: id)?.contentURL
@@ -161,7 +172,11 @@ struct ProblemTests {
     for name in ["a.raw", "notes.txt"] {
       let file = try #require(info.files.first { $0.path.last == name })
       let piece = Int(file.offset / Int64(info.pieceLength)), offset = Int(file.offset % Int64(info.pieceLength))
-      await #expect(throws: StorageError.self) { try await storage.write(piece: piece, offset: offset, data: Data(repeating: 1, count: 100)) }
+      let failure = await #expect(throws: DiskWriteFailure.self) { try await storage.write(piece: piece, offset: offset, data: Data(repeating: 1, count: 100)) }
+      guard case .outsideRoot? = failure?.underlying as? StorageError else {
+        Issue.record("Refused for another reason: \(String(describing: failure))")
+        continue
+      }
       #expect(try await storage.read(piece: piece, offset: offset, length: 4) == nil)
     }
     await storage.deleteData()
@@ -190,6 +205,7 @@ struct ProblemTests {
     let url = workspace.root.appending(path: "leech.sqlite"), damaged = String(repeating: "This isn't a database. ", count: 500)
     try write(damaged, to: url)
     let session = await open()
+    defer { Task { await session.shutdown() } }
     let torrent = try torrent()
     await #expect(throws: StorageError.self) { try await session.add(torrentFile: torrent) }
     await #expect(throws: StorageError.self) { try await session.add(magnet: "magnet:?xt=urn:btih:\(String(repeating: "ab", count: 20))") }
@@ -202,6 +218,7 @@ struct ProblemTests {
   @Test func namesATransferThatCannotBeReadOnce() async throws {
     defer { workspace.cleanup() }
     var session = await open()
+    defer { Task { [session] in await session.shutdown() } }
     var options = AddTorrentOptions()
     options.startPaused = true
     let id = try await session.add(torrentFile: try torrent(), options: options)
@@ -253,6 +270,8 @@ struct ProblemTests {
     #expect(await storage.flush().failures == 0)
 
     let seeder = await open("seed", workspace.seedDirectory), leecher = await open("leech", mount)
+    defer { Task { await seeder.shutdown() } }
+    defer { Task { await leecher.shutdown() } }
     let id = try await seeder.add(torrentFile: torrent)
     try await LoopbackTransferTests.waitForCompletion(seeder, id: id)
     var options = AddTorrentOptions()
@@ -282,17 +301,21 @@ struct ProblemTests {
   // MARK: Memory and connections
 
   @Test func sharesMemoryBetweenTransfers() {
-    let memory = StreamingMemory(), ids = (0..<4).map { TorrentID(rawValue: "\($0)") }
-    #expect(memory.share == StreamingMemory.total)
-    for id in ids + ids { memory.join(id) }
-    #expect(memory.share == StreamingMemory.total / 4)
-    for id in ids { memory.leave(id) }
-    #expect(memory.share == StreamingMemory.total)
+    // Each is promised what it needs at least, and what isn't promised goes to whoever asks first, never beyond the limit.
+    let budget = MemoryBudget(limit: 64 << 20), ids = (0..<4).map { "\($0)" }
+    for id in ids { #expect(budget.open(id, guaranteed: 8 << 20)) }
+    #expect(!budget.open("4", guaranteed: 40 << 20))
+    let taken = ids.compactMap { budget.takeNow(12 << 20, for: $0, as: .pieces) }
+    #expect(taken.count == 4 && budget.reserved == 48 << 20)
+    #expect(budget.takeNow(20 << 20, for: "0", as: .pieces) == nil)
+    for id in ids { budget.close(id) }
+    #expect(budget.reserved == 0 && budget.usage.promised == 0)
   }
 
   /// Any app can connect to the player's address, so it can't be allowed to use up everything.
   @Test func limitsConnectionsToThePlayer() async throws {
     let server = StreamServer { _ in nil }
+    defer { Task { await server.stop() } }
     await server.start()
     let port = try #require(await server.port)
     var channels: [TCPChannel] = []

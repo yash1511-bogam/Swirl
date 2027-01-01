@@ -21,10 +21,13 @@ struct StreamRequest: Hashable, Identifiable {
     self.isAudio = isAudio
   }
 
-  init(media item: MediaItem) {
+  /// - Parameter fromServer: One of the paired server's, which the server plays whatever it is there (ServerMirror.swift).
+  init(media item: MediaItem, fromServer: Bool = false) {
     name = item.title
     isAudio = item.options.kind == .audio
-    if item.state == .finished, let location = item.cloud {
+    if fromServer {
+      source = .media(item.id)
+    } else if item.state == .finished, let location = item.cloud {
       source = .cloud(location, size: item.totalBytes)
     } else if item.state == .finished, let url = item.fileURL {
       source = .file(url)

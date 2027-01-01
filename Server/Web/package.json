@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Tells Node that the page's files are JavaScript modules, for node --test Server/Web/tests/*.test.js. Nothing is installed; the server doesn't serve this file."
+}

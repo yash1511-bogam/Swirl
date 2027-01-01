@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.Activity
 import app.bitrig.swirl.engine.Torrent
+import app.bitrig.swirl.engine.TransferCategory
 import app.bitrig.swirl.store.SortKey
 
 /** Which transfers are shown. */
@@ -42,6 +43,11 @@ sealed interface Filter {
   data class Tracker(val host: String) : Filter {
     override fun matches(torrent: Torrent) = host in torrent.trackerHosts
   }
+
+  /** A category, by its ID, so that a renamed one stays the same filter. */
+  data class Category(val id: String) : Filter {
+    override fun matches(torrent: Torrent) = torrent.category == id
+  }
 }
 
 val SortKey.title: Int
@@ -61,10 +67,15 @@ val SortKey.title: Int
     SortKey.uploaded -> R.string.sort_uploaded
     SortKey.added -> R.string.sort_added
     SortKey.labels -> R.string.labels
+    SortKey.category -> R.string.watch_category
   }
 
-/** Largest, fastest and newest first, but names and the queue from the start. */
-fun List<Torrent>.sorted(by: SortKey, isReversed: Boolean): List<Torrent> {
+/**
+ * Largest, fastest and newest first, but names and the queue from the start.
+ * @param categories The names go by these, since a transfer only has its category's ID.
+ */
+fun List<Torrent>.sorted(by: SortKey, isReversed: Boolean, categories: List<TransferCategory> = emptyList()): List<Torrent> {
+  val names = if (by == SortKey.category) categories.associate { it.id to it.name } else emptyMap()
   val order: Comparator<Torrent> = when (by) {
     SortKey.queue -> compareBy { it.queuePosition }
     SortKey.title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -81,6 +92,8 @@ fun List<Torrent>.sorted(by: SortKey, isReversed: Boolean): List<Torrent> {
     SortKey.uploaded -> compareByDescending { it.uploadedTotal }
     SortKey.added -> compareByDescending { it.addedDate }
     SortKey.labels -> compareBy { it.labels.joinToString(",").ifEmpty { "\uFFFF" } }
+    // Those in none come last, as those without labels do.
+    SortKey.category -> compareBy(String.CASE_INSENSITIVE_ORDER) { torrent -> names[torrent.category].orEmpty().ifEmpty { "\uFFFF" } }
   }
   // The queue decides between equals, so rows don't jump around.
   val whole = order.thenBy { it.queuePosition }

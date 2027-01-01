@@ -13,6 +13,9 @@ struct OpenSourceSettings: View {
       name: "QuickJS-ng", purpose: "Runs the scripts some sites need", license: "MIT", symbol: "curlybraces",
       website: "https://github.com/quickjs-ng/quickjs", file: "License-QuickJS"),
     OpenSourceProject(
+      name: "curl", purpose: "Connects to FTP servers", license: "curl", symbol: "server.rack", website: "https://curl.se",
+      file: "License-curl"),
+    OpenSourceProject(
       name: "Sparkle", purpose: "Installs updates to Swirl", license: "MIT", symbol: "sparkles",
       website: "https://sparkle-project.org", file: "License-Sparkle"),
     OpenSourceProject(
@@ -40,7 +43,7 @@ struct OpenSourceSettings: View {
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .cardSections()
-    .sheet(item: $shown) { LicenseSheet(project: $0) }
+    .appSheet(item: $shown) { LicenseSheet(project: $0) }
   }
 }
 
@@ -112,7 +115,7 @@ private struct LicenseSheet: View {
         .textSelection(.enabled)
         .padding(20)
       }
-      .navigationTitle(project.name)
+      .sheetTitle(project.name)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
     .frame(width: 640, height: 500)

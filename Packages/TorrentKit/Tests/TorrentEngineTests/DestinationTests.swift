@@ -6,13 +6,13 @@ import Testing
 /// Downloads that go straight to a destination, such as cloud storage, and never touch this Mac.
 @Suite("Destinations", .serialized, .timeLimit(.minutes(2)))
 struct DestinationTests {
-  private struct Problem: Error, LocalizedError {
+  struct Problem: Error, LocalizedError {
     var isTemporary: Bool
     var errorDescription: String? { isTemporary ? "The connection was lost." : "The storage is full." }
   }
 
-  /// Keeps files in memory. Like cloud storage, it only counts what arrived in whole parts.
-  private final class Destination: TorrentDestination {
+  /// Keeps files in memory. Like cloud storage, it only counts what arrived in whole parts. MemoryTests use it too.
+  final class Destination: TorrentDestination {
     struct State {
       var files: [String: Data] = [:]
       var unfinished: [String: Data] = [:]
@@ -72,6 +72,8 @@ struct DestinationTests {
         }
         while owner.state.withLock({ $0.written + data.count > $0.limit }) { try await Task.sleep(for: .milliseconds(5)) }
         try owner.state.withLock {
+          // On a busy Mac, one that was stopped can get here only once the limit was raised for the next one.
+          try Task.checkCancellation()
           if let failure = $0.failure, $0.written + data.count > failure.after {
             $0.failure = nil
             throw failure.problem
@@ -94,7 +96,7 @@ struct DestinationTests {
     }
   }
 
-  private struct Setup {
+  struct Setup {
     let workspace = LoopbackTransferTests.Workspace()
     let content: URL
     let torrent: Data
@@ -107,10 +109,16 @@ struct DestinationTests {
       options.format = format
       options.pieceLength = 32 * 1024
       torrent = try TorrentCreator().create(from: content, options: options)
-      seeder = workspace.session("seed", directory: workspace.seedDirectory, encryption: .prefer)
+      let seeder = workspace.session("seed", directory: workspace.seedDirectory, encryption: .prefer)
+      self.seeder = seeder
       await seeder.start()
-      id = try await seeder.add(torrentFile: torrent)
-      try await LoopbackTransferTests.waitForCompletion(seeder, id: id)
+      do {
+        id = try await seeder.add(torrentFile: torrent)
+        try await LoopbackTransferTests.waitForCompletion(seeder, id: id)
+      } catch {
+        await seeder.shutdown()
+        throw error
+      }
     }
 
     func leecher(_ destination: Destination?) async -> TorrentSession {
@@ -138,7 +146,7 @@ struct DestinationTests {
     }
   }
 
-  private static func wait(_ session: TorrentSession, _ id: TorrentID, until condition: (TorrentSnapshot) -> Bool) async throws -> TorrentSnapshot {
+  static func wait(_ session: TorrentSession, _ id: TorrentID, until condition: (TorrentSnapshot) -> Bool) async throws -> TorrentSnapshot {
     for _ in 0..<600 {
       if let snapshot = await session.details(for: id)?.snapshot, condition(snapshot) { return snapshot }
       try await Task.sleep(for: .milliseconds(50))
@@ -148,7 +156,7 @@ struct DestinationTests {
     throw CancellationError()
   }
 
-  private static func added() -> AddTorrentOptions {
+  static func added() -> AddTorrentOptions {
     var options = AddTorrentOptions()
     options.destination = "my cloud"
     return options
@@ -157,7 +165,9 @@ struct DestinationTests {
   @Test(arguments: [TorrentCreator.Format.v1, .v2, .hybrid]) func sendsEverything(_ format: TorrentCreator.Format) async throws {
     let setup = try await Setup(format: format), destination = Destination()
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     let session = await setup.leecher(destination)
+    defer { Task { await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     let done = try await Self.wait(session, setup.id) { $0.isComplete }
@@ -171,7 +181,9 @@ struct DestinationTests {
   @Test func startsFromAMagnetLinkAndSkipsFiles() async throws {
     let setup = try await Setup(), destination = Destination()
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     let session = await setup.leecher(destination)
+    defer { Task { await session.shutdown() } }
     let magnet = MagnetLink.magnetURI(for: try Metainfo(data: setup.torrent).info, trackers: [])
     _ = try await session.add(magnet: magnet, options: Self.added())
     await session.setLimits(setup.id, download: 200_000, upload: nil)
@@ -189,12 +201,16 @@ struct DestinationTests {
   @Test func continuesWhenTheConnectionComesBack() async throws {
     let setup = try await Setup(), destination = Destination()
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     destination.state.withLock { $0.failure = (400_000, Problem(isTemporary: true)) }
     let session = await setup.leecher(destination)
+    defer { Task { await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     let waiting = try await Self.wait(session, setup.id) { $0.notice != nil }
-    #expect(waiting.notice == "The connection was lost." && waiting.activity == .downloading && !waiting.isComplete)
+    // And when it tries again.
+    #expect(waiting.notice?.hasPrefix("The connection was lost. ") == true)
+    #expect(waiting.activity == .downloading && !waiting.isComplete)
     _ = try await Self.wait(session, setup.id) { $0.isComplete && $0.notice == nil }
     #expect(destination.state.withLock { $0.continuedAt.first ?? 0 } >= 100_000)
     try setup.check(destination)
@@ -205,6 +221,7 @@ struct DestinationTests {
   @Test func continuesAfterPausingAndQuitting() async throws {
     let setup = try await Setup(), destination = Destination(delay: .milliseconds(1))
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     // Each stop comes in the middle of the first file, which has 700,000 bytes.
     func arrive(_ bytes: Int) async throws {
       for _ in 0..<600 {
@@ -216,6 +233,7 @@ struct DestinationTests {
     }
     destination.state.withLock { $0.limit = 300_000 }
     var session = await setup.leecher(destination)
+    defer { Task { [session] in await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     try await arrive(200_000)
@@ -247,8 +265,10 @@ struct DestinationTests {
   @Test func startsAFileAgainThatTheServiceForgot() async throws {
     let setup = try await Setup(), destination = Destination(delay: .milliseconds(1))
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     destination.state.withLock { $0.limit = 300_000 }
     var session = await setup.leecher(destination)
+    defer { Task { [session] in await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     for _ in 0..<600 where destination.state.withLock({ $0.written < 200_000 }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -269,7 +289,9 @@ struct DestinationTests {
   @Test func stopsWhenItsDestinationIsRemoved() async throws {
     let setup = try await Setup(), destination = Destination(delay: .milliseconds(3))
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     let session = await setup.leecher(destination), removal = Removal()
+    defer { Task { await session.shutdown() } }
     session.setDestinations { _ in
       removal.isDone ? .unavailable(message: "The connection was removed.") : .ready(destination) { _ in false }
     }
@@ -294,7 +316,9 @@ struct DestinationTests {
   @Test(arguments: [false, true]) func deletesWhatArrived(reopening: Bool) async throws {
     let setup = try await Setup(), destination = Destination()
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     var session = await setup.leecher(destination)
+    defer { Task { [session] in await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     _ = try await Self.wait(session, setup.id) { $0.isComplete && $0.activity == .stopped }
@@ -317,8 +341,10 @@ struct DestinationTests {
   @Test(arguments: [false, true]) func removesTheUnfinishedFile(reopening: Bool) async throws {
     let setup = try await Setup(), destination = Destination(delay: .milliseconds(1))
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     destination.state.withLock { $0.limit = 300_000 }
     var session = await setup.leecher(destination)
+    defer { Task { [session] in await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     for _ in 0..<600 where destination.state.withLock({ $0.written < 200_000 }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -345,8 +371,10 @@ struct DestinationTests {
   @Test func explainsWhatStoppedIt() async throws {
     let setup = try await Setup(), destination = Destination()
     defer { setup.workspace.cleanup() }
+    defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     destination.state.withLock { $0.failure = (300_000, Problem(isTemporary: false)) }
     var session = await setup.leecher(destination)
+    defer { Task { [session] in await session.shutdown() } }
     _ = try await session.add(torrentFile: setup.torrent, options: Self.added())
     await setup.connect(session)
     #expect(try await Self.wait(session, setup.id) { $0.activity == .error }.errorMessage == "The storage is full.")

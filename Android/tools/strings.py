@@ -46,6 +46,11 @@ def placeholders(text):
     return sorted(set(found))
 
 
+def is_broken(text):
+    """A "%" that's meant as a sign, in a text with a placeholder, which stops the app when it's filled in."""
+    return bool(placeholders(text)) and "%" in re.sub(r"%(?:\d+\$)?(?:@|lld|d|s)", "", text)
+
+
 def android(text):
     count = 0
 
@@ -56,6 +61,8 @@ def android(text):
 
     text = re.sub(r"%(?:(\d+)\$)?(@|lld|d|s)", replace, text)
     text = text.replace("\\", "\\\\").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
+    # Examples to type, such as "file[001-100].zip" or "2024-03-01", stay as they are in every language, with their hyphens.
+    text = re.sub(r"[\w.\[]*\d-\d[\w.\]-]*\w", r"<xliff:g>\g<0></xliff:g>", text)
     return "\\" + text if text[:1] in "@?" else text
 
 
@@ -76,7 +83,7 @@ problems = []
 def write(folder, language, texts, code):
     path = MAIN / "res" / folder / "strings.xml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    lines = ['<?xml version="1.0" encoding="utf-8"?>', "<!-- Made by Android/tools/strings.py. Change the texts there. -->", "<resources>"]
+    lines = ['<?xml version="1.0" encoding="utf-8"?>', "<!-- Made by Android/tools/strings.py. Change the texts there. -->", '<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">']
     if language is None:
         lines.append('  <string name="app_name" translatable="false">Swirl</string>')
     lines.append(f'  <string name="language_code">{code}</string>')
@@ -122,6 +129,8 @@ for language, folder in LANGUAGES.items():
                 # Forms are written one by one, as in "name.few". Only the English ones have a bar between them.
                 if "|" in value:
                     problems.append(f"{language}: {name}: several forms in one: {value}")
+                if is_broken(value):
+                    problems.append(f"{language}: {name}: a % that isn't a placeholder: {value}")
                 if placeholders(value) != placeholders(other):
                     problems.append(f"{language}: {name}: different placeholders: {value}")
             texts[name] = found
@@ -132,6 +141,8 @@ for language, folder in LANGUAGES.items():
             if not found:
                 problems.append(f"{language}: {name}: {text}")
                 continue
+            if is_broken(found):
+                problems.append(f"{language}: {name}: a % that isn't a placeholder: {found}")
             if placeholders(found) != placeholders(text):
                 problems.append(f"{language}: {name}: different placeholders: {found}")
             texts[name] = found
@@ -140,9 +151,11 @@ for language, folder in LANGUAGES.items():
         problems.append(f"{language}: not in strings.txt: {', '.join(sorted(unknown))}")
     write(f"values-{folder}", language, texts, language)
 
-# The engine's own words, by the English that's in its code.
+# The engine's own words, by the English that's in its code. The shared model and the bridge are compiled into Android's
+# library too, so their words are the engine's there.
 engine = set()
-for file in (ROOT / "Packages/TorrentKit/Sources").rglob("*.swift"):
+sources = [ROOT / "Packages/TorrentKit/Sources", ROOT / "App/Model", ROOT / "Android/Bridge/Sources/SwirlBridge"]
+for file in sorted({path.resolve() for folder in sources for path in folder.rglob("*.swift")}):
     for match in re.finditer(r'String\(localized: "((?:[^"\\]|\\.|\\\((?:[^()]|\([^()]*\))*\))*)"', file.read_text()):
         engine.add(re.sub(r"\\\((?:[^()]|\([^()]*\))*\)", "%@", match[1]).replace('\\"', '"'))
 phone = pairs(HERE / "strings/engine-en.txt")

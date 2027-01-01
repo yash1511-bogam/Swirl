@@ -42,10 +42,24 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- Remote control announces and finds Swirl servers in the home network (Packages/TorrentKit/Sources/RemoteKit, Docs/REMOTE.md). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_swirl._tcp</string>
+	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Swirl. All rights reserved.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Swirl discovers and exchanges data with peers on your local network to speed up transfers.</string>
+	<!-- Only asked when the conditions name Wi-Fi networks: macOS tells the Wi-Fi's name only to apps that may know the location. -->
+	<key>NSLocationUsageDescription</key>
+	<string>Swirl uses the name of your Wi-Fi network to decide whether transfers may run on it. Your location isn’t used for anything else.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Swirl uses the name of your Wi-Fi network to decide whether transfers may run on it. Your location isn’t used for anything else.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Swirl asks macOS to put the Mac to sleep or shut it down when everything is done, if you chose that.</string>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
 	<key>SUBundleName</key>
 	<string>Swirl</string>
 	<key>SUEnableAutomaticChecks</key>
@@ -58,12 +72,16 @@
 	<string>$(UPDATE_PUBLIC_KEY)</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
 	<key>UpdateRepository</key>
 	<string>$(UPDATE_GITHUB_REPOSITORY)</string>
+	<key>ConnectionCheckService</key>
+	<string>$(CONNECTION_CHECK_SERVICE)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -76,7 +94,9 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.bittorrent.torrent</string>
-				<!-- For "Open With" in the Finder. Their usual app stays what it is. -->
+			</array>
+		</dict>
+		<!-- For "Open With" in the Finder. Their usual app stays what it is. -->
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Video or Audio</string>
@@ -89,8 +109,6 @@
 				<string>public.movie</string>
 				<string>public.audio</string>
 			</array>
-		</dict>
-	</array>
 		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>

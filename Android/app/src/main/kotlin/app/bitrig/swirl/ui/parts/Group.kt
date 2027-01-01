@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,13 @@ import app.bitrig.swirl.ui.theme.isMaterial
 /** Behind everything, a little darker than the cards on it. */
 val canvas: Color @Composable get() = if (LocalIsDark.current) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
 val card: Color @Composable get() = if (LocalIsDark.current) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceBright
+
+/**
+ * Whether what's shown here may be changed from this device: false where a page shows a server's transfers or settings that its rights
+ * don't let this device change. Switches, choices, steps, sliders and checkboxes follow it by themselves, and show their values
+ * without taking a touch. Buttons that do something say it each.
+ */
+val LocalMayChange = compositionLocalOf { true }
 
 /** Rows that belong together: one rounded container, with a thin gap between the rows, as in Android's own settings. */
 @Composable
@@ -184,6 +192,7 @@ fun LinkRow(title: String, detail: String? = null, @DrawableRes icon: Int? = nul
 @Composable
 fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes icon: Int? = null, isEnabled: Boolean = true, change: (Boolean) -> Unit) {
   val haptics = LocalHaptics.current
+  val mayChange = isEnabled && LocalMayChange.current
   val set = { on: Boolean ->
     // In this order, so that turning haptics on is felt and turning them off isn't.
     change(on)
@@ -191,18 +200,19 @@ fun SwitchRow(title: String, isOn: Boolean, detail: String? = null, @DrawableRes
   }
   val interaction = remember { MutableInteractionSource() }
   Row(
-    title, Modifier.toggleable(isOn, interaction, androidx.compose.foundation.LocalIndication.current, isEnabled, Role.Switch, set), detail, icon, isEnabled = isEnabled,
+    title, Modifier.toggleable(isOn, interaction, androidx.compose.foundation.LocalIndication.current, mayChange, Role.Switch, set), detail, icon, isEnabled = mayChange,
   ) {
-    Toggle(isOn, null, isEnabled = isEnabled, interaction = interaction)
+    Toggle(isOn, null, isEnabled = mayChange, interaction = interaction)
   }
 }
 
 /** Every switch in the app. */
 @Composable
 fun Toggle(isOn: Boolean, change: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, isEnabled: Boolean = true, interaction: MutableInteractionSource? = null) {
-  if (!isMaterial) return AppleSwitch(isOn, isEnabled, if (change == null) modifier else modifier.toggleable(isOn, null, null, isEnabled, Role.Switch, change))
+  val mayChange = isEnabled && LocalMayChange.current
+  if (!isMaterial) return AppleSwitch(isOn, mayChange, if (change == null) modifier else modifier.toggleable(isOn, null, null, mayChange, Role.Switch, change))
   Switch(
-    isOn, change, modifier, enabled = isEnabled, interactionSource = interaction,
+    isOn, change, modifier, enabled = mayChange, interactionSource = interaction,
     thumbContent = if (isOn) { { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
 }
 
@@ -223,8 +233,9 @@ fun InfoRow(title: String, value: String, modifier: Modifier = Modifier, valueCo
 fun <T> ChoiceRow(title: String, choices: List<T>, chosen: T, name: @Composable (T) -> String, detail: String? = null, @DrawableRes icon: Int? = null, isEnabled: Boolean = true, choose: (T) -> Unit) {
   var isOpen by remember { mutableStateOf(false) }
   val haptics = LocalHaptics.current
+  val mayChange = isEnabled && LocalMayChange.current
   Box {
-    Row(title, Modifier.clickable(isEnabled, role = Role.DropdownList) { isOpen = true }, detail, icon, isEnabled = isEnabled) {
+    Row(title, Modifier.clickable(mayChange, role = Role.DropdownList) { isOpen = true }, detail, icon, isEnabled = mayChange) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         val color = if (isMaterial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         Text(name(chosen), color = color, style = if (isMaterial) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge)
@@ -256,6 +267,7 @@ fun StepperRow(
 ) {
   val haptics = LocalHaptics.current
   var isTyping by remember { mutableStateOf(false) }
+  val mayChange = isEnabled && LocalMayChange.current
   val shown = (if (isGrouped) Format.number(value) else value.toString()) + (unit?.let { " $it" } ?: "")
   fun set(new: Int) {
     val next = new.coerceIn(range)
@@ -264,15 +276,15 @@ fun StepperRow(
       change(next)
     }
   }
-  Row(title, isEnabled = isEnabled, detail = detail, modifier = Modifier.semantics { stateDescription = shown }) {
+  Row(title, isEnabled = mayChange, detail = detail, modifier = Modifier.semantics { stateDescription = shown }) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      IconButton({ set(value - step) }, enabled = isEnabled && value > range.first) { Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.less)) }
+      IconButton({ set(value - step) }, enabled = mayChange && value > range.first) { Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.less)) }
       Text(
         shown,
         Modifier.clip(RoundedCornerShape(10.dp)).background(if (isMaterial) MaterialTheme.colorScheme.secondaryContainer else LocalTones.current.well)
-          .clickable(isEnabled, role = Role.Button) { isTyping = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+          .clickable(mayChange, role = Role.Button) { isTyping = true }.padding(horizontal = 12.dp, vertical = 8.dp),
         MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-      IconButton({ set(value + step) }, enabled = isEnabled && value < range.last) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_more)) }
+      IconButton({ set(value + step) }, enabled = mayChange && value < range.last) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_more)) }
     }
   }
   if (isTyping) {

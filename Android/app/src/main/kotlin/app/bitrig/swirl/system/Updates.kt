@@ -12,6 +12,7 @@ import androidx.core.content.FileProvider
 import app.bitrig.swirl.BuildConfig
 import app.bitrig.swirl.R
 import app.bitrig.swirl.engine.EngineClient
+import app.bitrig.swirl.engine.TrafficKind
 import app.bitrig.swirl.store.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,8 +30,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLConnection
 import java.security.MessageDigest
 
 /**
@@ -88,11 +89,13 @@ private class Unusable(@param:StringRes val reason: Int) : Exception()
 
 /**
  * Finds Swirl's newest version for Android on GitHub, downloads it and hands it to Android, which asks before it installs anything. A version for a
- * store leaves all of this to the store.
+ * store leaves all of this to the store. Both go the way the route says for app updates, and wait while it isn't there.
  */
 object Updates {
   private const val PAUSE = 6 * 60 * 60 * 1000L
   private const val TYPE = "application/vnd.android.package-archive"
+  /** Twenty releases with their notes are far less. */
+  private const val FEED_LIMIT = 8 * 1024 * 1024
   private val found = MutableStateFlow<Update?>(null)
   private val asking = MutableStateFlow(false)
   private var job: Job? = null
@@ -120,7 +123,7 @@ object Updates {
 
   suspend fun check(context: Context, prefs: Prefs): Result<Release?> = withContext(Dispatchers.IO) {
     runCatching {
-      val newer = all(fetch()).filter { isNewer(it, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
+      val newer = all(fetch(context)).filter { isNewer(it, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
       val newest = newer.firstOrNull()
       prefs.update { copy(lastUpdateCheck = System.currentTimeMillis()) }
       // It may have been downloaded the last time Swirl was open.
@@ -138,21 +141,21 @@ object Updates {
     }
   }
 
-  private fun fetch(): String {
-    val connection = open(BuildConfig.UPDATE_FEED)
+  private suspend fun fetch(context: Context): String = RoutedHttp.load(context, TrafficKind.AppUpdates, URL(BuildConfig.UPDATE_FEED)) { connection ->
+    connection.waitsAtMost()
     connection.setRequestProperty("Accept", "application/vnd.github+json")
-    try {
-      if (connection.responseCode != HttpURLConnection.HTTP_OK) throw Refused(connection.responseCode)
-      return connection.inputStream.bufferedReader().readText()
-    } finally {
-      connection.disconnect()
-    }
+    if (connection.responseCode != 200) throw Refused(connection.responseCode)
+    connection.inputStream.use { it.readUpTo(FEED_LIMIT) }.decodeToString()
   }
 
-  /** Whether something went wrong on the way, which people can do something about, and not at the server or with the storage. */
-  fun isOffline(problem: Throwable) = problem is IOException && problem !is Refused && (problem.cause as? ErrnoException)?.errno != OsConstants.ENOSPC
+  /**
+   * Whether something went wrong on the way, which people can do something about, and not at the server, with the storage or because the
+   * privacy settings don't let it go now, which says why by itself.
+   */
+  fun isOffline(problem: Throwable) =
+    problem is IOException && problem !is Refused && problem !is RouteClosed && (problem.cause as? ErrnoException)?.errno != OsConstants.ENOSPC
 
-  private fun open(address: String) = (URL(address).openConnection() as HttpURLConnection).apply {
+  private fun URLConnection.waitsAtMost() {
     connectTimeout = 15_000
     readTimeout = 15_000
   }
@@ -164,13 +167,15 @@ object Updates {
   internal fun all(json: String): List<Release> =
     EngineClient.json.decodeFromString(ListSerializer(Entry.serializer()), json).filter { !it.draft && !it.prerelease }.mapNotNull { entry ->
       val file = entry.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
-      val version = entry.tag_name.removePrefix("v")
+      // A tag that isn't a version, such as "latest", is no release of Swirl.
+      val version = entry.tag_name.removePrefix("v").takeIf { versioned.matches(it) } ?: return@mapNotNull null
       // The notes say which build it is, in a last line that isn't shown. Up to 0.21.001 it was only in the version.
-      val build = (noted.findAll(entry.body.orEmpty()).lastOrNull() ?: numbered.matchEntire(version))?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+      val build = (noted.findAll(entry.body.orEmpty()).lastOrNull() ?: numbered.matchEntire(version))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
       Release(version, build, file.browser_download_url, file.size, file.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(), Change.all(entry.body.orEmpty()))
     }.sortedWith(compareByDescending<Release> { it.build }.thenByDescending { after(it.version) })
 
   private val noted = Regex("<!-- build (\\d+) -->")
+  private val versioned = Regex("\\d{1,9}(?:\\.\\d{1,9}){0,5}")
   private val numbered = Regex("0\\.(\\d+)(?:\\.(\\d+))?")
 
   /** The last part of a version such as 0.30.001, and 0 for 0.30. */
@@ -191,7 +196,7 @@ object Updates {
         withContext(Dispatchers.IO) {
           tidy(app, release.build)
           val part = File(folder(app), "${release.build}.part")
-          fetch(release, part)
+          fetch(app, release, part)
           show(release, UpdateStep.Checking)
           try {
             verify(app, part, release)
@@ -223,18 +228,19 @@ object Updates {
 
   private fun show(release: Release, step: UpdateStep) = found.update { if (it?.release?.build == release.build) it.copy(step = step) else it }
 
-  private suspend fun fetch(release: Release, part: File) {
+  private suspend fun fetch(context: Context, release: Release, part: File) {
     val had = part.length()
     if (release.size > 0 && had == release.size) return
-    val connection = open(release.download)
-    if (had > 0) connection.setRequestProperty("Range", "bytes=$had-")
-    try {
+    val loading = currentCoroutineContext()[Job]
+    RoutedHttp.load(context, TrafficKind.AppUpdates, URL(release.download)) { connection ->
+      connection.waitsAtMost()
+      if (had > 0) connection.setRequestProperty("Range", "bytes=$had-")
       val answer = connection.responseCode
-      if (answer != HttpURLConnection.HTTP_OK && answer != HttpURLConnection.HTTP_PARTIAL) {
+      if (answer != 200 && answer != 206) {
         part.delete()
         throw Refused(answer)
       }
-      val carriesOn = answer == HttpURLConnection.HTTP_PARTIAL
+      val carriesOn = answer == 206
       var received = if (carriesOn) had else 0
       val total = release.size.takeIf { it > 0 } ?: (received + connection.contentLengthLong.coerceAtLeast(0))
       var shown = 0L
@@ -244,7 +250,7 @@ object Updates {
           while (true) {
             val count = from.read(buffer)
             // Whoever stopped it may have started it again by now, and then the file belongs to that one.
-            currentCoroutineContext().ensureActive()
+            loading?.ensureActive()
             if (count < 0) break
             to.write(buffer, 0, count)
             received += count
@@ -257,8 +263,6 @@ object Updates {
         }
       }
       if (received < total) throw IOException("$received / $total")
-    } finally {
-      connection.disconnect()
     }
   }
 
@@ -268,11 +272,20 @@ object Updates {
   private fun verify(context: Context, file: File, release: Release) {
     if (release.digest != null && digest(file) != release.digest) throw Unusable(R.string.update_damaged)
     val packages = context.packageManager
-    val new = packages.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
-    if (new == null || new.packageName != context.packageName || new.longVersionCode <= BuildConfig.VERSION_CODE) throw Unusable(R.string.update_damaged)
+    val new = packages.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: throw Unusable(R.string.update_damaged)
     val old = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-    val (before, after) = signers(old) to signers(new)
-    if (before.isNotEmpty() && after.isNotEmpty() && before != after) throw Unusable(R.string.update_other_key)
+    refusal(new.packageName, new.longVersionCode, context.packageName, BuildConfig.VERSION_CODE.toLong(), signers(old), signers(new))?.let { throw Unusable(it) }
+  }
+
+  /**
+   * Why a file may not replace this version, or null if it may: it has to be Swirl, have a higher version code, and be signed by the same
+   * maker. Android itself refuses an older version code and another maker, but it would put the same version in again.
+   */
+  @StringRes
+  internal fun refusal(name: String?, code: Long, ownName: String, ownCode: Long, before: Set<String>, after: Set<String>): Int? = when {
+    name != ownName || code <= ownCode -> R.string.update_damaged
+    before.isNotEmpty() && after.isNotEmpty() && before != after -> R.string.update_other_key
+    else -> null
   }
 
   private fun signers(info: PackageInfo): Set<String> = info.signingInfo?.apkContentsSigners.orEmpty().map { it.toCharsString() }.toSet()
@@ -301,6 +314,14 @@ object Updates {
     val update = found.value?.takeIf { it.step == UpdateStep.Ready } ?: return
     val file = file(context, update.release)
     if (!file.exists()) return show(update.release, UpdateStep.Found).let {}
+    // Swirl may have been updated another way since this one arrived. Then it's the same version or an older one: it goes, and so does
+    // the offer. Only its manifest is read, which is quick, and its maker was checked when it arrived.
+    val code = context.packageManager.getPackageArchiveInfo(file.path, 0)?.longVersionCode ?: 0L
+    if (refusal(context.packageName, code, context.packageName, BuildConfig.VERSION_CODE.toLong(), emptySet(), emptySet()) != null) {
+      file.delete()
+      found.update { if (it?.release?.build == update.release.build) null else it }
+      return
+    }
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.files", file), TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // Other apps open these files too. Only Android's own can install one.
     val packages = context.packageManager

@@ -18,11 +18,11 @@ enum ChannelError: Error, Sendable, CustomStringConvertible {
   }
 }
 
-/// An async wrapper around a Network.framework TCP connection.
+/// An async wrapper around a Network.framework TCP connection: the first kind of `PeerChannel`.
 ///
 /// Reads are exact-length, which maps naturally onto length-prefixed protocols. Every
 /// suspension point is cancellation-aware: cancelling the awaiting task cancels the connection.
-final class TCPChannel: Sendable {
+final class TCPChannel: PeerChannel {
   let connection: NWConnection
   private let queue: DispatchQueue
   private let readyState = Mutex<ReadyState>(.pending([]))
@@ -33,19 +33,21 @@ final class TCPChannel: Sendable {
     case failed(String)
   }
 
-  static func parameters(timeout: Int) -> NWParameters {
+  /// - Parameter interface: The only interface the connection may use, if the policy asks for one.
+  static func parameters(timeout: Int, interface: NWInterface? = nil) -> NWParameters {
     let tcp = NWProtocolTCP.Options()
     tcp.noDelay = true
     tcp.connectionTimeout = timeout
     tcp.enableKeepalive = true
     tcp.keepaliveIdle = 120
     let parameters = NWParameters(tls: nil, tcp: tcp)
+    if let interface { parameters.requiredInterface = interface }
     return parameters
   }
 
-  /// An outgoing connection.
-  init(to address: PeerAddress, timeout: Int = 8) {
-    connection = NWConnection(to: address.endpoint, using: Self.parameters(timeout: timeout))
+  /// An outgoing connection. `NetworkFactory` makes them, after asking its policy.
+  init(to address: PeerAddress, timeout: Int = 8, interface: NWInterface? = nil) {
+    connection = NWConnection(to: address.endpoint, using: Self.parameters(timeout: timeout, interface: interface))
     queue = DispatchQueue(label: "Swirl.tcp", qos: .utility)
   }
 
@@ -55,7 +57,9 @@ final class TCPChannel: Sendable {
     queue = DispatchQueue(label: "Swirl.tcp.in", qos: .utility)
   }
 
+  var kind: PeerChannelKind { .tcp }
   var remoteAddress: PeerAddress? { PeerAddress(endpoint: connection.endpoint) }
+  var localAddress: PeerAddress? { connection.currentPath?.localEndpoint.flatMap { PeerAddress(endpoint: $0) } }
 
   /// Starts the connection and waits until it is ready.
   func open(timeout: Duration = .seconds(9)) async throws {
@@ -113,10 +117,10 @@ final class TCPChannel: Sendable {
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
         connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, isComplete, error in
-          if let error {
-            continuation.resume(throwing: ChannelError.refused(error.localizedDescription))
-          } else if let data, data.count == count {
+          if let data, data.count == count {
             continuation.resume(returning: data)
+          } else if let error {
+            continuation.resume(throwing: Self.failure(of: error))
           } else if isComplete {
             continuation.resume(throwing: ChannelError.closed)
           } else {
@@ -129,15 +133,24 @@ final class TCPChannel: Sendable {
     }
   }
 
+  /// Why a read failed. Apple's connections give the last bytes and the end together, and answer a read after that with
+  /// "No message available": that's the end, as an ordinary socket reports it, and no failure.
+  private static func failure(of error: NWError) -> ChannelError {
+    #if canImport(Darwin)
+    if case .posix(.ENODATA) = error { return .closed }
+    #endif
+    return .refused(error.localizedDescription)
+  }
+
   /// Receives whatever is available, between 1 and `maximum` bytes.
   func receive(upTo maximum: Int) async throws -> Data {
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
         connection.receive(minimumIncompleteLength: 1, maximumLength: maximum) { data, _, isComplete, error in
-          if let error {
-            continuation.resume(throwing: ChannelError.refused(error.localizedDescription))
-          } else if let data, !data.isEmpty {
+          if let data, !data.isEmpty {
             continuation.resume(returning: data)
+          } else if let error {
+            continuation.resume(throwing: Self.failure(of: error))
           } else if isComplete {
             continuation.resume(throwing: ChannelError.closed)
           } else {
@@ -148,6 +161,15 @@ final class TCPChannel: Sendable {
     } onCancel: {
       connection.cancel()
     }
+  }
+
+  /// The connection keeps what it's given in the order it was given, so this needs no queue of its own.
+  func enqueue(_ data: Data, completion: @escaping @Sendable ((any Error)?) -> Void) {
+    connection.send(
+      content: data,
+      completion: .contentProcessed { error in
+        completion(error.map { ChannelError.refused($0.localizedDescription) })
+      })
   }
 
   func send(_ data: Data) async throws {

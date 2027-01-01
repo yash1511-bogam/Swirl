@@ -19,6 +19,8 @@
 #   compiled  Xcode's compilation cache. It goes by what's in each file, so a new push only compiles
 #             the parts that changed. iPhones have their own, compiled-ios, and so has Android,
 #             compiled-android, from Gradle
+#   curl      libcurl with OpenSSL for FTP on iPhones, until Scripts/build-curl.sh, which pins its sources,
+#             or Xcode changes
 #   native    What's in the Android app besides Kotlin: the engine, Python and FFmpeg, until something it's
 #             made of changes
 #   gradle    What Gradle downloads for Android, until a version changes
@@ -42,7 +44,7 @@ jobs:
     name: Mac
     # An Apple silicon Mac. The project format and the macOS 27.3 SDK need a recent Xcode 27.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 100
     # To stop the run. Only the last step gets to use it.
     permissions:
       contents: read
@@ -51,6 +53,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Everything in the apps is dated by the commit, not by when it was built, so that others can build it again and get the same
+      # (Docs/RELEASE.md, "Building it again").
+      - name: Date the build by its commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Choose the newest Xcode
         id: xcode
@@ -115,6 +122,9 @@ jobs:
 
       - name: Test
         working-directory: Packages/TorrentKit
+        env:
+          # Whole sessions talk to each other in these tests. All at once, they take each other's time (Docs/BUILDING.md).
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
         run: |
           set -o pipefail
           xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
@@ -173,7 +183,7 @@ jobs:
   ios:
     name: iPhone and iPad
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 100
     # To stop the run. Only the last step gets to use it.
     permissions:
       contents: read
@@ -182,6 +192,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Everything in the apps is dated by the commit, not by when it was built, so that others can build it again and get the same
+      # (Docs/RELEASE.md, "Building it again").
+      - name: Date the build by its commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       # Xcode only builds for iPhones if it has the matching version of iOS, and the newest one often comes without it at first.
       - name: Choose the newest Xcode that has its iOS
@@ -206,7 +221,7 @@ jobs:
           path: |
             Vendor/Mobile/ios
             Vendor/Mobile/libs-ios
-          key: ffmpeg-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*') }}
+          key: ffmpeg-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*', 'Scripts/mobile-tools/ffmpeg-sandbox.*') }}
 
       - name: Prepare Python, yt-dlp and FFmpeg
         run: Scripts/mobile-tools/prepare.sh ios
@@ -219,6 +234,25 @@ jobs:
             Vendor/Mobile/ios
             Vendor/Mobile/libs-ios
           key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      # FTP on iPhones links it (Package.swift), so it has to be there before the package is opened.
+      - name: Restore curl
+        id: curl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: curl-${{ steps.xcode.outputs.build }}-${{ hashFiles('Scripts/build-curl.sh') }}
+
+      - name: Build curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        run: Scripts/build-curl.sh
+
+      - name: Save curl
+        if: steps.curl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Vendor/Curl
+          key: ${{ steps.curl.outputs.cache-primary-key }}
 
       - name: Restore compiled code
         id: compiled
@@ -262,7 +296,7 @@ jobs:
     name: Android
     # The same Mac as for the others, so that it builds just like it does on a developer's.
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 120
     # To stop the run. Only the last step gets to use it.
     permissions:
       contents: read
@@ -275,6 +309,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Everything in the apps is dated by the commit, not by when it was built, so that others can build it again and get the same
+      # (Docs/RELEASE.md, "Building it again").
+      - name: Date the build by its commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       # Everything in the app that isn't Kotlin: the engine, Python with yt-dlp, and FFmpeg. As long as nothing it's made of changes, the
       # next steps have nothing to do, and the tools for it, 3 GB, don't have to be downloaded either.
@@ -304,7 +343,7 @@ jobs:
           path: |
             Vendor/Mobile/android
             Vendor/Mobile/libs-android
-          key: ffmpeg-android-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*') }}
+          key: ffmpeg-android-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/requirements/ffmpeg.txt', 'Scripts/mobile-tools/build-ffmpeg.sh', 'Scripts/mobile-tools/ffmpeg-inside.*', 'Scripts/mobile-tools/ffmpeg-sandbox.*') }}
 
       - name: Prepare Python, yt-dlp and FFmpeg
         if: steps.native.outputs.cache-hit != 'true'
@@ -365,6 +404,14 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: Scripts/sign-android.sh "$RUNNER_TEMP/release"
 
+      # What Gradle put into the app, with the licences from its cache, for the list of everything inside that comes with the release.
+      - name: List what Gradle put in
+        run: |
+          (cd Android && ./gradlew --no-daemon --no-configuration-cache --console=plain -q :app:dependencies --configuration releaseRuntimeClasspath) \
+            > "$RUNNER_TEMP/release/gradle-runtime.txt"
+          python3 Scripts/make-sbom.py --write-gradle-licences "$RUNNER_TEMP/release/gradle-licences.json" \
+            --gradle-runtime "$RUNNER_TEMP/release/gradle-runtime.txt"
+
       - name: Save Gradle's downloads
         if: steps.gradle.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -398,15 +445,105 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
 
+  # Swirl Server for Linux, natively on each kind of processor: its tests, the package for installing without a container,
+  # and the image, which is only pushed by its digest here. The release job gives it its tags, so nothing is published unless
+  # everything succeeded (Docs/RELEASE.md, "Swirl Server").
+  server:
+    name: Server (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    # Pushing the image by its digest, and stopping the run. Only those steps use them.
+    permissions:
+      contents: read
+      packages: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Date the build by its commit, and choose its version
+        run: |
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "VERSION=$(Scripts/version.sh "$GITHUB_RUN_NUMBER")" >> "$GITHUB_ENV"
+
+      # In Swift's own image of the version the package is built with.
+      - name: Test
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src swift:6.4.4-jammy \
+            bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends libssl-dev >/dev/null &&
+              swift build --package-path Server --build-tests && swift test --package-path Server --skip-build'
+
+      - name: Build the package
+        run: |
+          docker buildx create --name swirl --driver docker-container --use
+          docker buildx build --file Server/Dockerfile --target package --platform "${{ matrix.platform }}" \
+            --build-arg VERSION="$VERSION" --build-arg SOURCE_DATE_EPOCH --output type=local,dest=out .
+          mkdir -p "$RUNNER_TEMP/release"
+          mv out/swirl-server-* "$RUNNER_TEMP/release/"
+          cd "$RUNNER_TEMP/release" && sha256sum --check ./*.sha256
+
+      # With the list of what's inside and the proof of how it was built, as BuildKit makes them.
+      - name: Build the image and push it by its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-server"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --file Server/Dockerfile --target runtime --platform "${{ matrix.platform }}" \
+            --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" --build-arg SOURCE_DATE_EPOCH \
+            --provenance=mode=max --sbom=true --metadata-file "$RUNNER_TEMP/image.json" \
+            --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" .
+          python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/image.json" \
+            > "$RUNNER_TEMP/release/server-image-${{ matrix.arch }}.digest"
+          docker logout ghcr.io
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-${{ matrix.arch }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 3
+
+      # One part that fails stops the others, too: nothing is released without all of them.
+      - name: Stop the other builds
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS --retry 3 -o /dev/null -w 'Asked to stop: %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
   release:
     name: Release
-    needs: [mac, ios, android]
+    needs: [mac, ios, android, server]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      # For the signed proof of where each file comes from: a token that names this workflow and commit, and GitHub's place for the proof.
+      id-token: write
+      attestations: write
+      # The server's image gets its tags in the registry next to the apps.
+      packages: write
     steps:
+      # Only for the scripts. It comes first, as it clears the folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: apps
@@ -418,11 +555,29 @@ jobs:
           for app in ios android; do test "$(cat "apps/$app/version")" = "$version"; done
           mkdir release
           mv apps/*/Swirl-"$version"-* apps/mac/appcast.xml release/
+          mv apps/server-*/swirl-server-"$version"-linux-* release/
+          for arch in x86_64 arm64; do test -s "release/swirl-server-$version-linux-$arch.tar.gz"; done
           cd release
           for sum in ./*.sha256; do sha256sum --check "$sum"; done
           files=(./*.dmg ./*.ipa ./*.apk)
           test "${#files[@]}" -eq 3
           for file in "${files[@]}"; do test -s "$file"; done
+
+      # Every part with its version, licence and checksum, and the three files with theirs (Scripts/make-sbom.py).
+      - name: List everything inside
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 Scripts/make-sbom.py --version "$VERSION" \
+            --output "release/Swirl-$VERSION-sbom.cdx.json" \
+            --gradle-runtime apps/android/gradle-runtime.txt --gradle-licences apps/android/gradle-licences.json \
+            --file "release/Swirl-$VERSION-arm64.dmg" --file "release/Swirl-$VERSION-ios.ipa" --file "release/Swirl-$VERSION-android.apk" \
+            --file "release/swirl-server-$VERSION-linux-x86_64.tar.gz" --file "release/swirl-server-$VERSION-linux-arm64.tar.gz"
+
+      # Signed proof of where and from what each published file was made: this workflow, this commit, on GitHub's machines. Anyone can
+      # check a file with `gh attestation verify` (Docs/RELEASE.md).
+      - name: Sign where each file comes from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
 
       - name: Publish the release
         env:
@@ -440,10 +595,15 @@ jobs:
           | **Mac** | \`Swirl-$version-arm64.dmg\` | Apple silicon (M1 or later) and macOS 26 or later |
           | **Android** | \`Swirl-$version-android.apk\` | Android 10 or later |
           | **iPhone and iPad** | \`Swirl-$version-ios.ipa\` | iOS 26 or later, and a tool that signs it for you |
+          | **Swirl Server** | \`ghcr.io/${GITHUB_REPOSITORY,,}-server:$version\`, or \`swirl-server-$version-linux-x86_64.tar.gz\` and \`…-arm64.tar.gz\` | Linux with glibc 2.35 or later, or any system with containers: see Docs/SERVER.md |
 
           **Mac:** this automatic build isn't notarized by Apple. The first time you open it, macOS blocks it: go to System Settings › Privacy & Security and click **Open Anyway**.
 
+          **Command line:** \`swirl\` comes inside the Mac app, and updates with it. \`sudo ln -sf /Applications/Swirl.app/Contents/Helpers/swirl /usr/local/bin/swirl\` puts it on your path. Swirl Server's packages and image have it for Linux.
+
           **Android:** open the file on your phone, and allow your browser to install apps when Android asks.
+
+          **Where it comes from:** each file carries a signed proof of the workflow and commit it was built from: \`gh attestation verify Swirl-$version-android.apk --repo $GITHUB_REPOSITORY\` checks it. \`Swirl-$version-sbom.cdx.json\` lists everything inside, with versions, licences and checksums.
 
           **iPhone and iPad:** Apple only lets an iPhone open apps that are signed for it. Install the file with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple Account. With a free account it has to be renewed every 7 days.
 
@@ -454,3 +614,31 @@ jobs:
           gh release create "v$version" release/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Swirl $version" --notes-file notes.md --latest
+
+      # Both processors' images under one name, tagged with the version and as the latest, once the release exists. Older tags stay,
+      # so going back is pulling the one before (Docs/SERVER.md, "Updating and going back").
+      - name: Publish the server's image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-server"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$image:$VERSION" --tag "$image:latest" \
+            "$image@$(cat apps/server-x86_64/server-image-x86_64.digest)" "$image@$(cat apps/server-arm64/server-image-arm64.digest)"
+          digest="sha256:$(docker buildx imagetools inspect --raw "$image:$VERSION" | sha256sum | cut -d' ' -f1)"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # The same signed proof of origin as for the files, kept in the registry with the image: `gh attestation verify oci://…`.
+      # It pushes with the login of the step before, which it reads from Docker's own settings.
+      - name: Sign where the server's image comes from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+      - name: Sign out of the registry
+        if: always()
+        run: docker logout ghcr.io

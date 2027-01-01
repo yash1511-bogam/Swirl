@@ -7,25 +7,7 @@ import UIKit
 @Observable
 @MainActor
 final class AppUpdates {
-  /// Apps that put others on an iPhone, and do the same with their new versions.
-  enum Helper: String, CaseIterable {
-    case altStore = "altstore", sideStore = "sidestore"
-
-    var name: String {
-      switch self {
-      case .altStore: "AltStore"
-      case .sideStore: "SideStore"
-      }
-    }
-
-    func installs(_ file: URL) -> URL? {
-      var link = URLComponents()
-      link.scheme = rawValue
-      link.host = "install"
-      link.queryItems = [URLQueryItem(name: "url", value: file.absoluteString)]
-      return link.url
-    }
-  }
+  typealias Helper = UpdateHandOver.Helper
 
   enum Answer: Equatable { case current, failed(String) }
 
@@ -64,8 +46,8 @@ final class AppUpdates {
       hasChecked = true
       lastCheck = .now
       UserDefaults.standard.set(lastCheck, forKey: Self.lastCheckKey)
-      let info = Bundle.main.infoDictionary, build = (info?["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0
-      newer = releases.filter { $0.isNewer(than: Bundle.main.shortVersion, build: build) }
+      let installed = Self.installed
+      newer = releases.filter { $0.isNewer(than: installed.version, build: installed.build) }
       available = newer.first
       if isAsked, available == nil { answer = .current }
     } catch {
@@ -73,11 +55,21 @@ final class AppUpdates {
     }
   }
 
-  /// Opens what can install the new version, or the page it's on.
+  /// The version that runs, and its build.
+  private static var installed: (version: String, build: Int) {
+    (Bundle.main.shortVersion, (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0)
+  }
+
+  /// Opens what can install the new version, or the page it's on. One that isn't newer than this one is never handed over.
   func get(_ release: AppRelease) {
-    let page = release.page
-    guard let link = helper?.installs(release.download) else { return UIApplication.shared.open(page) }
-    UIApplication.shared.open(link) { if !$0 { UIApplication.shared.open(page) } }
+    let installed = Self.installed
+    switch UpdateHandOver.way(to: release, installed: installed.version, build: installed.build, helper: helper) {
+    case .helper(let link)?: UIApplication.shared.open(link) { if !$0 { UIApplication.shared.open(release.page) } }
+    case .page(let page)?: UIApplication.shared.open(page)
+    case nil:
+      newer.removeAll { !$0.isNewer(than: installed.version, build: installed.build) }
+      available = newer.first
+    }
   }
 
   #if DEBUG

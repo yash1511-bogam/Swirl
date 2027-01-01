@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +78,8 @@ import app.bitrig.swirl.engine.MediaItem
 import app.bitrig.swirl.engine.MediaKind
 import app.bitrig.swirl.engine.MediaOptions
 import app.bitrig.swirl.engine.VideoFormat
+import app.bitrig.swirl.engine.WebDownload
+import app.bitrig.swirl.engine.WebState
 import app.bitrig.swirl.feel.LocalHaptics
 import app.bitrig.swirl.feel.SwipeOption
 import app.bitrig.swirl.feel.SwipeRow
@@ -87,7 +88,6 @@ import app.bitrig.swirl.system.Format
 import app.bitrig.swirl.system.keepingUnits
 import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.add.FindField
-import app.bitrig.swirl.ui.add.GroupTitle
 import app.bitrig.swirl.ui.add.Introduction
 import app.bitrig.swirl.ui.add.Line
 import app.bitrig.swirl.ui.add.MainButton
@@ -98,7 +98,6 @@ import app.bitrig.swirl.ui.add.PlainField
 import app.bitrig.swirl.ui.add.WidePage
 import app.bitrig.swirl.ui.add.captionStyle
 import app.bitrig.swirl.ui.add.roomAround
-import app.bitrig.swirl.ui.add.takes
 import app.bitrig.swirl.ui.add.touchCard
 import app.bitrig.swirl.ui.parts.Bar
 import app.bitrig.swirl.ui.parts.Card
@@ -110,7 +109,6 @@ import app.bitrig.swirl.ui.parts.FittingText
 import app.bitrig.swirl.ui.parts.IconButton
 import app.bitrig.swirl.ui.parts.LoadingIndicator
 import app.bitrig.swirl.ui.parts.SegmentedControl
-import app.bitrig.swirl.ui.parts.TextButton
 import app.bitrig.swirl.ui.parts.Toggle
 import app.bitrig.swirl.ui.parts.detail
 import app.bitrig.swirl.ui.parts.details
@@ -130,61 +128,65 @@ import app.bitrig.swirl.ui.theme.isTinyWindow
 
 private val wholeLine: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
-/** Video & Audio in Swirl's own look: a search field, a capsule for links, and as many downloads beside each other as fit. */
+/** Downloads in Swirl's own look: a search field, a capsule for links, and as many downloads of both kinds beside each other as fit. */
 @Composable
-internal fun AppleMedia(app: AppModel, items: List<MediaItem>, composer: ComposerModel, query: String, search: (String) -> Unit) {
-  val shown = items.matching(query)
+internal fun AppleMedia(
+  app: AppModel, items: List<MediaItem>, web: WebState, composer: ComposerModel, query: String, filter: DownloadsFilter, chooseFilter: (DownloadsFilter) -> Unit,
+  search: (String) -> Unit,
+) {
+  val shown = DownloadEntry.list(items, web.downloads, filter, query)
+  val isEmpty = items.isEmpty() && web.downloads.isEmpty()
+  val hasFinished = filter != DownloadsFilter.files && items.any { it.state == MediaItem.State.finished } || filter != DownloadsFilter.media && web.downloads.any { it.state == WebDownload.State.done }
   /** The last request for the link field that was followed. Kept here because the field goes away while searching. */
   var handled by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(app.mediaRequest) { if (app.mediaRequest > handled) search("") }
   // While a link is being prepared, its choices come first.
-  val isComposing = composer.links.isNotEmpty()
+  val isComposing = composer.isComposing
   // On both sides of a fold, what's wanted is on the first one, and what's there on the second.
   val fold = LocalSides.current
   val list = rememberLazyGridState()
   val hint = stringResource(R.string.search)
   val links: LazyGridScope.() -> Unit = {
-    if (items.isEmpty() && !isComposing && fold == null) item("welcome", wholeLine) {
-      Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail), Modifier.animateItem())
+    if (isEmpty && !isComposing && web.pageOffer == null && fold == null) item("welcome", wholeLine) {
+      Introduction(R.drawable.ic_download, stringResource(R.string.downloads_title), stringResource(R.string.downloads_detail), Modifier.animateItem())
     }
-    item("links", wholeLine) { LinkBar(app, composer, items.isEmpty() || fold != null, handled) { handled = it } }
+    web.pageOffer?.let { offer -> item("offer", wholeLine) { PageOfferCard(app, offer, Modifier.animateItem()) } }
+    item("links", wholeLine) { LinkBar(app, composer, isEmpty || fold != null, handled) { handled = it } }
+    if (composer.web.facts != null) item("kind", wholeLine) { KindRow(composer, Modifier.animateItem()) }
     val info = composer.info
-    if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
+    if (!composer.isMedia) item("web", wholeLine) { WebChoices(app, composer, Modifier.animateItem()) }
+    else if (composer.links.size > 1 || info != null) item("choices", wholeLine) { Choices(app, composer, info, Modifier.animateItem()) }
   }
   val downloads: LazyGridScope.(Int) -> Unit = { lines ->
-    item("title", wholeLine) {
-      val clear: @Composable () -> Unit = {
-        if (items.any { it.state == MediaItem.State.finished }) TextButton({ app.swirl.media.removeFinished() }) { Text(stringResource(R.string.clear_finished), style = MaterialTheme.typography.bodyMedium) }
-      }
-      // The button has room around its words, which would put them further in than the title's.
-      if (hasLargeText) Column {
-        GroupTitle(stringResource(R.string.downloads))
-        Box(Modifier.offset(x = (-4).dp)) { clear() }
-      } else Row(Modifier.takes(32.dp), verticalAlignment = Alignment.CenterVertically) {
-        GroupTitle(stringResource(R.string.downloads), Modifier.weight(1f))
-        Box(Modifier.offset(x = 4.dp)) { clear() }
+    item("title", wholeLine) { DownloadsHeader(app, filter, hasFinished, chooseFilter) }
+    if (shown.isEmpty()) item("none", wholeLine) {
+      if (query.isBlank()) Empty(stringResource(R.string.web_no_downloads), stringResource(R.string.web_none_of_kind), icon = R.drawable.ic_download)
+      else Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search)
+    }
+    items(shown, { it.key }) { entry ->
+      when (entry) {
+        is DownloadEntry.Media -> MediaCard(app, entry.item, Modifier.animateItem(), lines)
+        is DownloadEntry.Web -> WebCard(app, entry.download, Modifier.animateItem(), lines)
       }
     }
-    if (shown.isEmpty()) item("none", wholeLine) { Empty(stringResource(R.string.no_results), stringResource(R.string.no_results_detail, query), icon = R.drawable.ic_search) }
-    items(shown, { it.id }) { item -> MediaCard(app, item, Modifier.animateItem(), lines) }
   }
 
   Split({
     SidePage { padding ->
-      if (items.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), Alignment.Center) {
-        Introduction(R.drawable.ic_video_library, stringResource(R.string.media_title), stringResource(R.string.media_detail))
-      } else MediaGrid(list, padding, padding.calculateTopPadding() + sideTop, shown) { lines ->
+      if (isEmpty) Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), Alignment.Center) {
+        Introduction(R.drawable.ic_download, stringResource(R.string.downloads_title), stringResource(R.string.downloads_detail))
+      } else MediaGrid(list, padding, padding.calculateTopPadding() + sideTop, shown.map { it.title }) { lines ->
         item("search", wholeLine) { FindField(query, search, hint) }
         downloads(lines)
       }
     }
   }) {
-    WidePage(stringResource(R.string.video_audio)) { padding ->
-      MediaGrid(if (fold == null) list else rememberLazyGridState(), padding, padding.calculateTopPadding() + 4.dp, shown) { lines ->
+    WidePage(stringResource(R.string.downloads)) { padding ->
+      MediaGrid(if (fold == null) list else rememberLazyGridState(), padding, padding.calculateTopPadding() + 4.dp, shown.map { it.title }) { lines ->
         if (fold != null) return@MediaGrid links()
-        if (items.isNotEmpty() && !isComposing) item("search", wholeLine) { FindField(query, search, hint) }
+        if (!isEmpty && !isComposing) item("search", wholeLine) { FindField(query, search, hint) }
         if (query.isBlank()) links()
-        if (items.isNotEmpty()) downloads(lines)
+        if (!isEmpty) downloads(lines)
       }
     }
   }
@@ -195,14 +197,14 @@ internal fun AppleMedia(app: AppModel, items: List<MediaItem>, composer: Compose
  * @param content What's in it, with how many lines every title gets.
  */
 @Composable
-private fun MediaGrid(list: LazyGridState, padding: PaddingValues, top: Dp, shown: List<MediaItem>, content: LazyGridScope.(Int) -> Unit) = BoxWithConstraints {
+private fun MediaGrid(list: LazyGridState, padding: PaddingValues, top: Dp, titles: List<String>, content: LazyGridScope.(Int) -> Unit) = BoxWithConstraints {
   // On both sides of a fold the cards end where everything else does.
   val across = if (isOverFold) foldMargin * 2 else 12.dp
   // All cards are equally tall: each has room for as many lines as the longest title needs, for the bar, and for one line about how it's going.
   val inside = maxWidth - pageMargin * 2
   val columns = ((inside + across) / (320.dp + across)).toInt().coerceAtLeast(1)
   val room = (inside - across * (columns - 1)) / columns - 164.dp
-  val lines = titleLines(shown.map { it.title.keepingUnits() }, mediaTitle, room, if (hasLargeText) 4 else 2)
+  val lines = titleLines(titles.map { it.keepingUnits() }, mediaTitle, room, if (hasLargeText) 4 else 2)
   LazyVerticalGrid(
     // One that's narrower than a card should be still has a column.
     GridCells.Fixed(columns), Modifier.fillMaxSize(), list, contentPadding = roomAround(padding, top), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(across),
@@ -242,8 +244,9 @@ private fun LinkBar(app: AppModel, composer: ComposerModel, isWelcoming: Boolean
   }
   fun go() {
     manager.clearFocus()
-    if (composer.info == null || composer.isLooking) composer.lookUp() else composer.download()
+    if (!composer.isMedia && !composer.web.isInspecting) composer.addFiles() else if (composer.info == null || composer.isLooking || composer.web.isInspecting) composer.lookUp() else composer.download()
   }
+  val isBusy = composer.isLooking || composer.web.isInspecting
   Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
     Row(Modifier.fillMaxWidth().paper(RoundedCornerShape(30.dp)).heightIn(min = 60.dp).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(painterResource(R.drawable.ic_link), null, Modifier.size(26.dp), MaterialTheme.colorScheme.onSurfaceVariant)
@@ -253,20 +256,21 @@ private fun LinkBar(app: AppModel, composer: ComposerModel, isWelcoming: Boolean
       if (composer.text.isEmpty()) FilledIconButton({ composer.paste(context) }) { Icon(painterResource(R.drawable.ic_paste), stringResource(R.string.paste), Modifier.size(22.dp)) }
       else {
         IconButton(composer::clear) { Icon(painterResource(R.drawable.ic_cancel), stringResource(R.string.clear), Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (composer.links.isEmpty() || composer.isLooking || composer.info == null) FilledIconButton(::go, enabled = !composer.isLooking) {
-          if (composer.isLooking) LoadingIndicator(Modifier.size(26.dp)) else Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.continue_button), Modifier.size(24.dp))
+        if (composer.web.isInspecting || composer.isMedia && (composer.links.isEmpty() || composer.isLooking || composer.info == null)) FilledIconButton(::go, enabled = !isBusy) {
+          if (isBusy) LoadingIndicator(Modifier.size(26.dp)) else Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.continue_button), Modifier.size(24.dp))
         }
       }
     }
     composer.note?.let { Notice(stringResource(it.text), it.isProblem) }
-    // Several links get a row each instead.
-    if (composer.links.size <= 1 && composer.info == null) {
+    // Several links get a row each instead, and files their own card.
+    if (composer.isMedia && composer.links.size <= 1 && composer.info == null) {
       val problem = composer.links.firstOrNull()?.problem
       when {
         problem != null -> Notice(problem, true)
-        composer.isLooking -> Quiet(stringResource(R.string.looking_up), isLarge = true)
+        isBusy -> Quiet(stringResource(R.string.looking_up), isLarge = true)
         isWelcoming && composer.note == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Quiet(stringResource(R.string.media_hint_several))
+          Quiet(stringResource(R.string.downloads_hint_series))
           Quiet(stringResource(R.string.media_hint_sites))
         }
       }
@@ -333,7 +337,7 @@ private fun Choices(app: AppModel, composer: ComposerModel, info: MediaInfo?, mo
       val settings by app.settings.state.collectAsStateWithLifecycle()
       val place = composer.place ?: app.settings.downloadLocation
       Line()
-      PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder, sides = 0.dp, hasNote = true) { composer.place = it }
+      PlaceRow(app, place, asksLater = composer.place == null && settings.asksWhereToSave && place is SaveLocation.Folder, sides = 0.dp, hasNote = true, server = true) { composer.place = it }
       // The button floats at the end of the page, where it's always seen. Outside a flip phone there's no room for that.
       if (isTinyWindow) MainButton(
         stringResource(if (composer.ready.size == 1 && info.entries.isEmpty()) R.string.download_file else R.string.download_all), R.drawable.ic_download, !composer.isLooking, R.drawable.ic_arrow_down,

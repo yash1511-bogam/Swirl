@@ -1,7 +1,8 @@
 import Foundation
 import MediaKit
 
-/// The Mac hands videos to a helper. Here it happens inside the app, with the same calls for `MediaStore` to use.
+/// The Mac hands videos to a helper. Here it happens inside the app, with the same calls for `MediaStore` to use. FFmpeg runs
+/// in an isolated process of its own all the same (`libffmpegsandbox.so`, ToolSandbox.kt).
 @MainActor
 final class MediaServiceClient {
   /// Where unfinished downloads and the tools are. Set before the first one is made.
@@ -13,7 +14,9 @@ final class MediaServiceClient {
     set { service.onEvent = newValue }
   }
 
-  func info(for link: String) async throws -> MediaInfo { try await service.info(for: link) }
+  func info(for link: String, keepingToTheInternet: Bool = false) async throws -> MediaInfo {
+    try await service.info(for: link, keepingToTheInternet: keepingToTheInternet)
+  }
   func download(_ job: MediaJob) async throws -> (file: FileHandle, name: String) { try await service.download(job) }
   func stream(_ job: MediaJob) async throws -> (file: FileHandle, name: String, size: Int64?) { try await service.stream(job) }
   func finishStream(_ id: String) async throws { try await service.finishStream(id) }

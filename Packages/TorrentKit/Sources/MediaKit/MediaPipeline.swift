@@ -1,5 +1,7 @@
 #if os(Android)
 import Android
+#elseif os(Linux)
+import Glibc
 #endif
 import Foundation
 import Synchronization

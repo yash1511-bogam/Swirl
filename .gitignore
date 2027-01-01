@@ -110,8 +110,17 @@ build-*/
 !*.xcodeproj/
 !*.xcworkspace/
 
-# yt-dlp, FFmpeg and QuickJS, prepared by Scripts/fetch-media-tools.sh
+# yt-dlp, FFmpeg and QuickJS, prepared by Scripts/fetch-media-tools.sh, and libcurl for iOS by Scripts/build-curl.sh
 Vendor/
 
 # Only made by the Android build, whose versions are exact in Package.swift
 Packages/TorrentKit/Package.resolved
+
+# Working notes, which only mean something to whoever wrote them
+/AGENTS.md
+/CLAUDE.md
+/ROADMAP.md
+/REMAINING.md
+/Docs/STORE.md
+/.work/
+/.claude/

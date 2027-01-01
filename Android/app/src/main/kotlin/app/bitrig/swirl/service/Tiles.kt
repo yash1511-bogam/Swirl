@@ -14,6 +14,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import app.bitrig.swirl.MainActivity
 import app.bitrig.swirl.R
+import app.bitrig.swirl.engine.remote.RemoteRight
 import app.bitrig.swirl.store.Swirl
 import app.bitrig.swirl.system.Languages
 import app.bitrig.swirl.ui.Actions
@@ -41,24 +42,37 @@ enum class Tile(@param:StringRes val title: Int, @param:DrawableRes val icon: In
   }
 }
 
+/** They act on what the screens show: this phone, or the paired server chosen there, whose name they say. */
 abstract class SwirlTile(private val tile: () -> Tile) : TileService() {
   protected val swirl get() = Swirl.get(this)
   protected open val state: Int get() = SystemTile.STATE_INACTIVE
   protected open val detail: String? get() = null
+  /** What it needs on a server. A server that only lets this phone look gets a tile that can't be pressed, and says why. */
+  protected open val needs = RemoteRight.control
   protected abstract fun press()
 
   override fun onStartListening() = show()
 
+  private val isAllowed: Boolean get() = swirl.remote.chosenServer?.let { it.rights >= needs } ?: true
+
   protected fun show() {
     val shown = qsTile ?: return
-    shown.state = state
-    shown.label = Languages.wrap(this).getString(tile().title)
+    val words = Languages.wrap(this)
+    val server = swirl.remote.chosenServer
+    shown.state = if (isAllowed) state else SystemTile.STATE_UNAVAILABLE
+    shown.label = words.getString(tile().title)
     shown.icon = Icon.createWithResource(this, tile().icon)
-    shown.subtitle = detail
+    shown.subtitle = when {
+      server == null -> detail
+      !isAllowed -> words.getString(R.string.tile_not_allowed_on, server.name)
+      else -> listOfNotNull(server.name, detail).joinToString(" · ")
+    }
     shown.updateTile()
   }
 
-  override fun onClick() = press()
+  override fun onClick() {
+    if (isAllowed) press()
+  }
 
   protected fun perform(command: Command) {
     swirl.scope.launch {
@@ -69,6 +83,8 @@ abstract class SwirlTile(private val tile: () -> Tile) : TileService() {
 }
 
 class SlowTile : SwirlTile({ Tile.Slow }) {
+  // A server's speed limits are its settings.
+  override val needs = RemoteRight.manage
   override val state get() = if (swirl.settings.values.alternativeSpeedsEnabled) SystemTile.STATE_ACTIVE else SystemTile.STATE_INACTIVE
   override val detail: String get() = Languages.wrap(this).getString(if (swirl.settings.values.alternativeSpeedsEnabled) R.string.on else R.string.off)
   override fun press() {
@@ -87,6 +103,7 @@ class ResumeTile : SwirlTile({ Tile.Resume }) {
 
 /** Reading the clipboard is only allowed in a window of the app's own, so this opens it. */
 class PasteTile : SwirlTile({ Tile.Paste }) {
+  override val needs = RemoteRight.add
   @SuppressLint("StartActivityAndCollapseDeprecated") // Its successor starts with version 34, where it's used below.
   override fun press() {
     val intent = Intent(this, MainActivity::class.java).setAction(Actions.PASTE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -13,15 +13,20 @@ extension CloudProvider {
     case .gcs: "Google Cloud Storage"
     case .sftp: "SFTP"
     case .ftp: "FTP"
-    case .box: "Box"
-    case .oneDrive: "OneDrive for Business"
+    case .webdav: "WebDAV"
+    case .smb: "SMB"
+    // A connection that an earlier version saved for a service this one doesn't work with: `CloudAccount.retired` names it.
+    case .retired: String(localized: "No Longer Supported")
     }
   }
 
   /// The company's own logo. SFTP and FTP belong to no company, so they show a server.
   var logo: Image {
     switch self {
-    case .sftp, .ftp: Image(systemName: "server.rack")
+    case .sftp, .ftp, .smb: Image(systemName: "server.rack")
+    // A standard that belongs to no company, for Nextcloud, ownCloud and NAS devices, which keep their own names and logos.
+    case .webdav: Image(systemName: "externaldrive.connected.to.line.below")
+    case .retired: Image(systemName: "icloud.slash")
     default: Image("Cloud-\(rawValue)")
     }
   }
@@ -39,10 +44,12 @@ extension CloudProvider {
       String(localized: "In the Google Cloud console, open Cloud Storage › Settings › Interoperability and create an HMAC key for a service account.")
     case .sftp: String(localized: "Use your server’s user name with a password or a private key. If the key has a passphrase, enter it as the password.")
     case .ftp: String(localized: "Use the user name and password from your server or hosting provider.")
-    case .box:
-      String(localized: "In the Box Developer Console, create a custom app with Client Credentials Grant, choose Write all files, and have an admin authorize it.")
-    case .oneDrive:
-      String(localized: "In Microsoft Entra, register an app, give it the application permission Files.ReadWrite.All with admin consent, and add a client secret. Personal OneDrive accounts can only be used by signing in, so they aren’t supported.")
+    case .webdav:
+      String(localized: "For Nextcloud and ownCloud, the server’s address is enough. Create an app password in their security settings and use it instead of your password. With two-step verification, only an app password works. For a NAS, use the WebDAV address and port from its settings. Uploads to Nextcloud and ownCloud continue after an interruption. Other servers start the file again.")
+    case .smb:
+      String(localized: "For a shared folder on a computer or NAS at home. Sign in with an account on it. SMB is meant for the home network: from elsewhere, use a VPN. Swirl signs everything, and encrypts it when the server has SMB 3.")
+    // Never added, so there's nothing to get.
+    case .retired: ""
     }
   }
 
@@ -54,9 +61,8 @@ extension CloudProvider {
       case .s3: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html"
       case .azure: "https://learn.microsoft.com/azure/storage/common/storage-account-keys-manage"
       case .gcs: "https://cloud.google.com/storage/docs/authentication/hmackeys"
-      case .box: "https://developer.box.com/guides/authentication/client-credentials/"
-      case .oneDrive: "https://learn.microsoft.com/graph/auth-v2-service"
-      case .sftp, .ftp: nil
+      case .webdav: "https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html"
+      case .sftp, .ftp, .smb, .retired: nil
       }
     return text.flatMap(URL.init(string:))
   }
@@ -82,11 +88,9 @@ extension CloudProvider {
     case .username: String(localized: "User Name")
     case .password: String(localized: "Password")
     case .privateKey: String(localized: "Private Key")
-    case .clientID: String(localized: "Client ID")
-    case .clientSecret: String(localized: "Client Secret")
-    case .enterpriseID: String(localized: "Enterprise ID")
-    case .tenantID: String(localized: "Tenant ID")
-    case .userEmail: String(localized: "User’s Email")
+    case .share: String(localized: "Shared Folder")
+    case .folder: String(localized: "Folder")
+    case .domain: String(localized: "Domain")
     }
   }
 
@@ -95,11 +99,26 @@ extension CloudProvider {
     switch field {
     case .region: "us-east-1"
     case .bucket: "my-files"
-    case .host: "\(rawValue).example.com"
-    case .port: self == .sftp ? "22" : "21"
-    case .userEmail: "name@example.com"
+    case .host: self == .webdav ? "https://cloud.example.com" : self == .smb ? "nas.local" : "\(rawValue).example.com"
+    case .port: self == .sftp ? "22" : self == .smb ? "445" : "21"
+    case .share: "Media"
     default: ""
     }
+  }
+}
+
+extension SMBSecurity {
+  var title: String {
+    switch self {
+    case .automatic: String(localized: "Automatic (recommended)")
+    case .encrypted: String(localized: "Always encrypted")
+    case .guest: String(localized: "Guest without a password")
+    }
+  }
+
+  /// Shown while a guest share is chosen.
+  static var guestWarning: String {
+    String(localized: "As a guest, nothing is signed or encrypted, so others on the network could read and change your files on the way. Only use this for a shared folder that’s open to everyone, at home.")
   }
 }
 
@@ -122,7 +141,7 @@ struct CloudIcon: View {
     let shape = RoundedRectangle(cornerRadius: size * 0.24)
     Group {
       switch provider {
-      case .sftp, .ftp:
+      case .sftp, .ftp, .webdav, .smb, .retired:
         provider.logo.font(.system(size: size * 0.44, weight: .medium)).foregroundStyle(Color(white: 0.35))
       default:
         // Amazon's logo is a tile of its own.

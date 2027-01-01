@@ -1,0 +1,254 @@
+# Every night each entrance of the engine and of Swirl Server gets damaged input for a while, with AddressSanitizer on, and the
+# engine's tests run once with ThreadSanitizer and once with AddressSanitizer. On Linux, libFuzzer goes over the same entrances
+# with the engine for Linux. Each area's inputs are kept from one night to the next in the cache, with every input that broke
+# something, laid out as the regressions that the tests replay. Those, and how much of the code the inputs and the tests reached
+# (llvm-cov), are kept as artifacts too. It only reads the repository and publishes nothing.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds for each target
+        default: "600"
+      toolchain:
+        description: Address of a swift.org toolchain for macOS (a .pkg on download.swift.org), to fuzz with libFuzzer instead of the built-in driver
+        default: ""
+
+permissions:
+  contents: read
+
+# A night that runs long isn't cut short by the next one.
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.area }}
+    runs-on: xcode-27
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [TorrentCore, TorrentEngine, CloudStorage, NetworkRoute, DownloadKit, RemoteKit, SwirlServer]
+    env:
+      AREA: ${{ matrix.area }}
+      # Swirl Server's entrances are a package of their own, with the same commands.
+      FUZZ: ${{ matrix.area == 'SwirlServer' && 'Server/ServerFuzz' || 'Packages/TorrentKit/Fuzz' }}
+      SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
+      TOOLCHAIN: ${{ inputs.toolchain }}
+      SWIRL_FUZZ_WORK: ${{ github.workspace }}/build/fuzz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Tonight starts where the newest night before it ended: its inputs, and what broke something since.
+      - name: Restore the inputs of earlier nights
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/fuzz/corpus
+            build/fuzz/kept
+          key: fuzz-mac-${{ matrix.area }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-mac-${{ matrix.area }}-
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      # Xcode's toolchain has no libFuzzer. A swift.org one does, but it has to be as new as Xcode's Swift to read its SDK. Only
+      # swift.org's own packages are installed: from its download server, and signed with a Developer ID.
+      - name: Install the swift.org toolchain
+        if: env.TOOLCHAIN != ''
+        run: |
+          case "$TOOLCHAIN" in https://download.swift.org/*.pkg) ;; *) echo "The toolchain is a .pkg from https://download.swift.org/" >&2; exit 1 ;; esac
+          curl --fail --location --silent --show-error --proto '=https' --output "$RUNNER_TEMP/swift.pkg" "$TOOLCHAIN"
+          signature=$(pkgutil --check-signature "$RUNNER_TEMP/swift.pkg" || true)
+          echo "$signature"
+          grep -q 'signed by a developer certificate issued by Apple for distribution' <<< "$signature"
+          installer -pkg "$RUNNER_TEMP/swift.pkg" -target CurrentUserHomeDirectory
+          echo "TOOLCHAINS=$(plutil -extract CFBundleIdentifier raw ~/Library/Developer/Toolchains/swift-latest.xctoolchain/Info.plist)" >> "$GITHUB_ENV"
+
+      - name: Fuzz
+        working-directory: ${{ env.FUZZ }}
+        run: |
+          case "$SECONDS_PER_TARGET" in ''|*[!0-9]*) echo "Seconds are a number" >&2; exit 1 ;; esac
+          targets=$(./run.sh list | awk -F'\t' -v area="$AREA" '$2 == area { print $1 }')
+          [ -n "$targets" ] || { echo "No targets for $AREA" >&2; exit 1; }
+          # TorrentEngine has over 30 targets: an area gets at most 220 minutes, so that its builds and coverage fit the job too.
+          count=$(printf '%s\n' "$targets" | wc -l)
+          seconds=$(( SECONDS_PER_TARGET * count > 13200 ? 13200 / count : SECONDS_PER_TARGET ))
+          if [ -z "$TOOLCHAIN" ]; then exec ./run.sh area "$AREA" "$seconds"; fi
+          status=0
+          for target in $targets; do
+            ./run.sh libfuzzer "$target" "$seconds" || status=1
+          done
+          exit $status
+
+      - name: Measure what the inputs reach
+        if: always()
+        working-directory: ${{ env.FUZZ }}
+        run: |
+          for target in $(./run.sh list | awk -F'\t' -v area="$AREA" '$2 == area { print $1 }'); do
+            ./run.sh coverage "$target" || echo "No coverage for $target"
+          done
+
+      # Every input that broke something, beside those of earlier nights, as the tests' regressions are laid out: once it's
+      # fixed, its file goes into the Regressions folder of the package, under a name that says what it does.
+      - name: Keep what broke something
+        if: always()
+        working-directory: ${{ env.FUZZ }}
+        run: |
+          mkdir -p "$SWIRL_FUZZ_WORK/corpus" "$SWIRL_FUZZ_WORK/kept"
+          ./run.sh keep "$SWIRL_FUZZ_WORK/kept"
+
+      - name: Save the inputs for the next night
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/fuzz/corpus
+            build/fuzz/kept
+          key: fuzz-mac-${{ matrix.area }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fuzz-${{ matrix.area }}
+          path: |
+            build/fuzz/findings
+            build/fuzz/kept
+            build/fuzz/coverage
+            build/fuzz/stats.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  sanitizers:
+    name: Engine tests with ${{ matrix.sanitizer }}Sanitizer
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [Thread, Address]
+    env:
+      SANITIZER: ${{ matrix.sanitizer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode
+        run: |
+          sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27.*.app | grep -E '/Xcode_27\.[0-9]+\.app$' | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Test the engine
+        working-directory: Packages/TorrentKit
+        run: |
+          xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \
+            "-enable${SANITIZER}Sanitizer" YES -enableCodeCoverage YES -resultBundlePath ../../build/sanitizers/Tests.xcresult \
+            -derivedDataPath ../../build/sanitizers/derived LM_SKIP_METADATA_EXTRACTION=YES
+
+      - name: Report what the tests reach
+        if: always()
+        run: |
+          xcrun xccov view --report --only-targets build/sanitizers/Tests.xcresult > build/sanitizers/coverage.txt || true
+          xcrun xccov view --report --json build/sanitizers/Tests.xcresult > build/sanitizers/coverage.json || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sanitizers-${{ matrix.sanitizer }}
+          path: |
+            build/sanitizers/coverage.txt
+            build/sanitizers/coverage.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # libFuzzer, which the swift.org toolchain for Linux has (-sanitize=fuzzer,address), in check.yml's toolchain image: every
+  # target that the Linux build lists, with the engine for Linux (Swirl Server), and Swirl Server's own. Coverage reports
+  # stay with the Mac's job, whose llvm-cov comes with Xcode. Its inputs are kept apart from the Mac's, under keys of their own.
+  linux:
+    name: Fuzz ${{ matrix.area }} with libFuzzer on Linux
+    runs-on: ubuntu-24.04
+    container: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [TorrentCore, TorrentEngine, CloudStorage, NetworkRoute, DownloadKit, RemoteKit, SwirlServer]
+    env:
+      AREA: ${{ matrix.area }}
+      # Swirl Server runs on Linux, where its entrances meet libFuzzer too.
+      FUZZ: ${{ matrix.area == 'SwirlServer' && 'Server/ServerFuzz' || 'Packages/TorrentKit/Fuzz' }}
+      SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the inputs of earlier nights
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/fuzz/corpus
+            build/fuzz/kept
+          key: fuzz-linux-${{ matrix.area }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-linux-${{ matrix.area }}-
+
+      # OpenSSL's headers, for remote control's TLS on Linux (Linux/COpenSSL), as in check.yml: the targets link all of TorrentKit.
+      - name: Install OpenSSL's headers
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libssl-dev
+
+      - name: Fuzz
+        working-directory: ${{ env.FUZZ }}
+        run: |
+          # The container's own path of the workspace, which the artifacts below are relative to.
+          export SWIRL_FUZZ_WORK="$GITHUB_WORKSPACE/build/fuzz"
+          case "$SECONDS_PER_TARGET" in ''|*[!0-9]*) echo "Seconds are a number" >&2; exit 1 ;; esac
+          targets=$(./run.sh list | awk -F'\t' -v area="$AREA" '$2 == area { print $1 }')
+          if [ -z "$targets" ]; then
+            echo "No targets of $AREA build on Linux"
+            exit 0
+          fi
+          # As on the Mac: at most 220 minutes for an area.
+          count=$(printf '%s\n' "$targets" | wc -l)
+          seconds=$(( SECONDS_PER_TARGET * count > 13200 ? 13200 / count : SECONDS_PER_TARGET ))
+          status=0
+          for target in $targets; do
+            ./run.sh libfuzzer "$target" "$seconds" || status=1
+          done
+          exit $status
+
+      - name: Keep what broke something
+        if: always()
+        working-directory: ${{ env.FUZZ }}
+        run: |
+          export SWIRL_FUZZ_WORK="$GITHUB_WORKSPACE/build/fuzz"
+          mkdir -p "$SWIRL_FUZZ_WORK/corpus" "$SWIRL_FUZZ_WORK/kept"
+          ./run.sh keep "$SWIRL_FUZZ_WORK/kept"
+
+      - name: Save the inputs for the next night
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/fuzz/corpus
+            build/fuzz/kept
+          key: fuzz-linux-${{ matrix.area }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fuzz-linux-${{ matrix.area }}
+          path: |
+            build/fuzz/findings
+            build/fuzz/kept
+          if-no-files-found: ignore
+          retention-days: 30

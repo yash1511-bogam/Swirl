@@ -8,24 +8,36 @@ import Testing
 /// server program that comes with macOS, through a pipe instead of a network.
 @Suite("Cloud drives", .serialized, .timeLimit(.minutes(2)))
 struct DriveTests {
-  enum Kind: String, CaseIterable, Sendable { case s3, backblaze, azure, box, oneDrive, sftp }
+  enum Kind: String, CaseIterable, Sendable {
+    case s3, backblaze, r2, gcs, azure, sftp
+    /// Nextcloud, which takes files in parts, and a NAS, which takes each in one request.
+    case webdav, webdavPlain
+    /// A NAS with SMB, simulated in the test process.
+    case smb
+    /// The services that speak S3's language.
+    var isS3: Bool { [.s3, .backblaze, .r2, .gcs].contains(self) }
+  }
 
   private static let root = FileManager.default.temporaryDirectory.appending(path: "sftp-\(UUID().uuidString)")
   private static let s3 = SimulatedS3()
-  private static let backblaze = SimulatedS3(host: "b2.test", keepsVersions: true)
+  private static let backblaze = SimulatedS3(host: "b2.test", keepsVersions: true, refusesChecksums: true, refusesConditions: true)
+  private static let r2 = SimulatedS3(host: "r2.test", style: .cloudflare)
+  private static let gcs = SimulatedS3(host: "gcs.test", style: .google)
+  private static let smb = SimulatedSMB()
   private static let ready: Void = {
     SimulatedServices.add(s3, at: "s3.test")
     SimulatedServices.add(backblaze, at: "b2.test")
+    SimulatedServices.add(r2, at: "r2.test")
+    SimulatedServices.add(gcs, at: "gcs.test")
     SimulatedServices.add(SimulatedAzure(), at: "azure.test")
-    SimulatedServices.add(SimulatedBox(), at: "box.test")
-    SimulatedServices.add(SimulatedOneDrive(), at: "onedrive.test")
+    SimulatedServices.add(SimulatedWebDAV(host: "dav.test", style: .nextcloud), at: "dav.test")
+    SimulatedServices.add(SimulatedWebDAV(host: "nas.test", style: .plain), at: "nas.test")
     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
   }()
 
   private static func drive(_ kind: Kind, isWrong: Bool = false, bucket: String? = nil) -> any CloudDrive {
     _ = ready
     let secret = isWrong ? "d3Jvbmc=" : nil
-    let app: [CloudField: String] = [.clientID: "client", .clientSecret: secret ?? "good+/= &"]
     switch kind {
     case .s3:
       return S3Drive(
@@ -35,22 +47,30 @@ struct DriveTests {
       return S3Drive(
         CloudAccount(provider: .backblaze, name: "", values: [.keyID: "key", .secretKey: secret ?? "good"]), bucket: bucket ?? "films",
         endpoint: EndpointFinder(host: "b2.test", region: "auto"), partSize: 5 * 1_048_576)
+    case .r2:
+      return S3Drive(
+        CloudAccount(provider: .r2, name: "", values: [.keyID: "key", .secretKey: secret ?? "good"]), bucket: bucket ?? "films",
+        endpoint: EndpointFinder(host: "r2.test", region: "auto"), partSize: 5 * 1_048_576)
+    case .gcs:
+      return S3Drive(
+        CloudAccount(provider: .gcs, name: "", values: [.keyID: "key", .secretKey: secret ?? "good"]), bucket: bucket ?? "films",
+        endpoint: EndpointFinder(host: "gcs.test", region: "auto"), partSize: 5 * 1_048_576)
     case .azure:
       return AzureDrive(
         CloudAccount(provider: .azure, name: "", values: [.accountName: "films", .secretKey: secret ?? SimulatedAzure.key, .bucket: bucket ?? "container"]),
         endpoint: "https://azure.test", partSize: 1_048_576)
-    case .box:
-      return BoxDrive(
-        CloudAccount(provider: .box, name: "", values: app.merging([.enterpriseID: "42"]) { $1 }),
-        address: .init(api: "https://box.test", upload: "https://box.test"))
-    case .oneDrive:
-      return OneDriveDrive(
-        CloudAccount(provider: .oneDrive, name: "", values: app.merging([.tenantID: "tenant", .userEmail: "me@example.com"]) { $1 }),
-        address: .init(login: "https://onedrive.test", graph: "https://onedrive.test"))
     case .sftp:
       return SFTPDrive(CloudAccount(provider: .sftp, name: "")) { _ in
         try SSHSession.direct(URL(filePath: "/usr/libexec/sftp-server"), ["-d", root.path])
       }
+    case .webdav, .webdavPlain:
+      let address = kind == .webdav ? "dav.test" : "https://nas.test/dav"
+      return WebDAVDrive(
+        CloudAccount(provider: .webdav, name: "", values: [.host: address, .username: SimulatedWebDAV.user, .password: isWrong ? "wrong" : SimulatedWebDAV.password]),
+        partSize: 5 * 1_048_576)
+    case .smb:
+      let values: [CloudField: String] = [.host: "nas.local", .share: "Media", .username: "alice", .password: isWrong ? "wrong" : "Wonder land"]
+      return SMBDrive(CloudAccount(provider: .smb, name: "", values: values)) { _ in smb.connect() }
     }
   }
 
@@ -86,7 +106,8 @@ struct DriveTests {
     // An empty file, a small one, and one in several parts, written in uneven pieces while the network has hiccups.
     let sizes = ["empty.txt": 0, "small one.bin": 12_345, "large+big=100%.bin": 23_000_001]
     var contents: [String: Data] = [:]
-    for (name, size) in sizes {
+    // The large one first, so that the hiccups meet what an upload asks at its start, too.
+    for (name, size) in sizes.sorted(by: { $0.value > $1.value }) {
       let data = Self.random(size)
       contents[name] = data
       let counter = Counter()
@@ -122,17 +143,13 @@ struct DriveTests {
     await drive.close()
   }
 
-  /// Backblaze keeps older versions, and files that were deleted by their name. Both would still take up space.
+  /// Backblaze keeps older versions, and files that were deleted by their name. Both would still take up space. Swirl never
+  /// replaces a file, so the versions are made by someone else.
   @Test func deletesEveryVersion() async throws {
     let drive = Self.drive(.backblaze), hidden = Self.random(100)
-    func save(_ path: String, _ data: Data) async throws {
-      let writer = try await drive.write(to: path, size: Int64(data.count), resuming: nil) { _ in }
-      try await writer.write(data)
-      try await writer.finish()
-    }
-    for _ in 1...5 { try await save("clip.mp4", hidden) }
-    try await save("clip.mp4.txt", hidden)
-    try await save("clip", hidden)
+    for _ in 1...5 { Self.backblaze.put("clip.mp4", hidden) }
+    Self.backblaze.put("clip.mp4.txt", hidden)
+    Self.backblaze.put("clip", hidden)
     try await drive.delete(CloudItem(path: "clip.mp4", isFolder: false))
     #expect(Set(try await drive.list("").map(\.path)) == ["clip", "clip.mp4.txt"])
     #expect(Self.backblaze.storedVersions == 2)
@@ -140,8 +157,8 @@ struct DriveTests {
     #expect(Self.backblaze.storedVersions == 0)
   }
 
-  /// Box is left out: it needs the checksum of the whole file, so it starts again.
-  @Test(arguments: Kind.allCases.filter { $0 != .box }) func continuesAfterAnInterruption(_ kind: Kind) async throws {
+  /// A WebDAV server without parts is left out: what it was sent can't be continued, so it starts again.
+  @Test(arguments: Kind.allCases.filter { $0 != .webdavPlain }) func continuesAfterAnInterruption(_ kind: Kind) async throws {
     let data = Self.random(31_000_003), size = Int64(data.count)
     let first = Self.drive(kind)
     let writer = try await first.write(to: "again/file.bin", size: size, resuming: nil) { _ in }
@@ -158,6 +175,8 @@ struct DriveTests {
     #expect(start > 0 && start <= 24_000_000)
     try await next.write(Data(data.dropFirst(Int(start))))
     try await next.finish()
+    // The checksums of the whole file went on from the checkpoint: those that Azure and Nextcloud state are compared.
+    if [.azure, .webdav].contains(kind) { #expect(await next.verification == .checked) }
     let item = try #require(try await second.list("again").first)
     #expect(try await Self.download(second, item) == data)
     try await second.delete(CloudItem(path: "again", isFolder: true))
@@ -170,7 +189,7 @@ struct DriveTests {
     try await writer.write(Self.random(16_000_000))
     await writer.cancel()
     #expect((try? await drive.list("gone").isEmpty) ?? true)
-    if kind == .s3 { #expect(Self.s3.unfinishedUploads == 0) }
+    if let service = [Kind.s3: Self.s3, .backblaze: Self.backblaze, .r2: Self.r2, .gcs: Self.gcs][kind] { #expect(service.unfinishedUploads == 0) }
     for item in try await drive.list("") { try await drive.delete(item) }
     await drive.close()
   }
@@ -179,25 +198,28 @@ struct DriveTests {
     if kind != .sftp {
       await #expect(throws: CloudError.invalidCredentials) { _ = try await Self.drive(kind, isWrong: true).validate() }
     }
-    if kind == .s3 || kind == .backblaze || kind == .azure {
+    if kind.isS3 || kind == .azure {
       await #expect(throws: CloudError.bucketNotFound("nowhere")) { _ = try await Self.drive(kind, bucket: "nowhere").list("") }
     }
     // S3 says that something is deleted even if it never existed.
-    if kind != .s3 && kind != .backblaze {
+    if !kind.isS3 {
       await #expect(throws: CloudError.notFound("nothing.bin")) { try await Self.drive(kind).delete(CloudItem(path: "nothing.bin", isFolder: false)) }
     }
   }
 
-  /// A file, or a link, that someone else puts there while an upload is on its way. It used to be deleted.
+  /// A file, or a link, that someone else puts there while an upload is on its way. It used to be deleted. Now it stays,
+  /// and the upload gets another free name.
   @Test func neverReplacesWhatIsOnTheServer() async throws {
-    let drive = Self.drive(.sftp), file = Self.root.appending(path: "taken/film.bin")
+    let drive = Self.drive(.sftp), file = Self.root.appending(path: "taken/film.bin"), data = Self.random(100_000)
     let writer = try await drive.write(to: "taken/film.bin", size: 100_000, resuming: nil) { _ in }
-    try await writer.write(Self.random(100_000))
+    try await writer.write(data)
     try Data("Mine".utf8).write(to: file)
-    await #expect(throws: CloudError.alreadyExists("film.bin")) { try await writer.finish() }
-    await writer.cancel()
+    try await writer.finish()
+    #expect(await writer.receipt?.path == "taken/film 2.bin")
     #expect(try String(contentsOf: file, encoding: .utf8) == "Mine")
-    #expect(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path) == ["film.bin"])
+    #expect(try Data(contentsOf: Self.root.appending(path: "taken/film 2.bin")) == data)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).sorted() == ["film 2.bin", "film.bin"])
+    try FileManager.default.removeItem(at: Self.root.appending(path: "taken/film 2.bin"))
 
     // Listings leave out links, so nobody can know that the name is taken.
     let link = file.deletingLastPathComponent().appending(path: "link.bin")
@@ -227,18 +249,16 @@ struct DriveTests {
         CloudAccount(provider: .azure, name: "", values: [.accountName: "films", .secretKey: SimulatedAzure.key, .bucket: "container"]),
         endpoint: "https://careless.test"),
     ]
-    let link = try #require(URL(string: "https://careless.test/film.bin")), range: Range<Int64> = 100_000..<150_000
+    let range: Range<Int64> = 100_000..<150_000
     SimulatedServices.add(Careless(data: small, saysSize: saysSize), at: "careless.test")
     for drive in drives { #expect(try await drive.read(item, range: range) == small[100_000..<150_000]) }
-    #expect(try await HTTPClient.readRange(range, of: link, name: "film.bin") == small[100_000..<150_000])
 
     SimulatedServices.add(Careless(data: large, saysSize: saysSize), at: "careless.test")
     let tooMuch = CloudError.server("The server sent much more than expected.")
     for drive in drives { await #expect(throws: tooMuch) { _ = try await drive.read(item, range: range) } }
-    await #expect(throws: tooMuch) { _ = try await HTTPClient.readRange(range, of: link, name: "film.bin") }
   }
 
-  /// Without knowing the size, Box and OneDrive only take what fits in one go.
+  /// Files of unknown size arrive everywhere.
   @Test func acceptsFilesOfUnknownSize() async throws {
     for kind in Kind.allCases {
       let drive = Self.drive(kind), data = Self.random(17_000_000)
@@ -249,11 +269,6 @@ struct DriveTests {
       #expect(try await Self.download(drive, item) == data)
       try await drive.delete(item)
       await drive.close()
-    }
-    let writer = try await Self.drive(.box).write(to: "too large.bin", size: nil, resuming: nil) { _ in }
-    await #expect(throws: CloudError.sizeUnknown) {
-      try await writer.write(Data(count: 60_000_000))
-      try await writer.finish()
     }
   }
 }

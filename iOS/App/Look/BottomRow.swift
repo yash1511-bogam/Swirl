@@ -20,12 +20,15 @@ extension Metrics {
   /// Between neighbours in it.
   static let gap: CGFloat = 8
   static let widestOverview: CGFloat = 440
+  static let aboveCorner: CGFloat = 44
 
   /// What's between the row and the safe area, so that it's as far from the display's edge on every page. Above a tab bar it's a gap.
   /// Beside the strip of an iPhone that folds, the row ends on a line with the tabs in there. They reach into the safe area, and are a
   /// little narrower and higher up where the display is low, since it's closed and on its side. `FoldTests` compares them.
-  static func belowRow(_ safeArea: CGFloat, rail: HorizontalEdge?, isLow: Bool = false) -> CGFloat {
+  @MainActor static func belowRow(_ safeArea: CGFloat, rail: HorizontalEdge?, isLow: Bool = false) -> CGFloat {
     if rail != nil { return (isLow ? 26 : 24) - safeArea }
+    // A window on an iPad is resized at its corner. Any lower, holding the + and sliding to a choice took hold of that, too.
+    let margin = UIDevice.current.userInterfaceIdiom == .pad ? aboveCorner : margin
     return safeArea > 48 ? gap : max(margin - safeArea, 0)
   }
 }

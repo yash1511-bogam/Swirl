@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.bitrig.swirl.R
 import app.bitrig.swirl.system.Folders
+import app.bitrig.swirl.ui.AppModel
 import app.bitrig.swirl.ui.parts.ActionIcon
 import app.bitrig.swirl.ui.parts.Group
 import app.bitrig.swirl.ui.parts.Handle
@@ -57,10 +58,12 @@ private val help = listOf(
 )
 
 @Composable
-fun HelpPage(back: (() -> Unit)?) = ListPage(stringResource(Pane.help.title), back) {
+fun HelpPage(back: (() -> Unit)?, app: AppModel? = null) = ListPage(stringResource(Pane.help.title), back) {
   items(help) { (title, topics) ->
     Group(Modifier.readable(), stringResource(title)) { topics.forEach { topic -> row { Row(stringResource(topic.title), detail = stringResource(topic.detail), icon = topic.icon, iconColor = MaterialTheme.colorScheme.primary) } } }
   }
+  // Help's report is this phone's own, also while a server is shown: the Advanced page has the server's.
+  if (app != null) item { DiagnosticsGroup(app, isHere = true) }
 }
 
 /** @property file Which of the app's licence texts it has. */
@@ -73,6 +76,7 @@ private val projects = listOf(
   Project("QuickJS-ng", R.string.about_quickjs, "MIT", R.drawable.ic_code, "https://github.com/quickjs-ng/quickjs", "QuickJS"),
   Project("Python", R.string.about_python, "PSF 2.0", R.drawable.ic_text_file, "https://www.python.org", "Python"),
   Project("OpenSSL", R.string.about_openssl, "Apache 2.0", R.drawable.ic_lock, "https://www.openssl.org", "OpenSSL"),
+  Project("curl", R.string.about_curl, "curl", R.drawable.ic_cloud, "https://curl.se", "curl"),
   Project("Swift", R.string.about_swift, "Apache 2.0", R.drawable.ic_bolt, "https://swift.org", "Apache"),
   Project("Jetpack Compose, Media3, Glance", R.string.about_android, "Apache 2.0", R.drawable.ic_phone, "https://developer.android.com/jetpack", "Apache"),
   Project("Material Icons", R.string.about_icons, "Apache 2.0", R.drawable.ic_apps, "https://fonts.google.com/icons", "Apache"),
