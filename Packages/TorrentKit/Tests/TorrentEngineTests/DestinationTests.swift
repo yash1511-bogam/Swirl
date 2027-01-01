@@ -74,6 +74,8 @@ struct DestinationTests {
         try owner.state.withLock {
           // On a busy Mac, one that was stopped can get here only once the limit was raised for the next one.
           try Task.checkCancellation()
+          // Given up meanwhile: a real one takes nothing more then, either.
+          guard $0.unfinished[name] != nil else { throw CancellationError() }
           if let failure = $0.failure, $0.written + data.count > failure.after {
             $0.failure = nil
             throw failure.problem

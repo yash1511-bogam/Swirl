@@ -89,11 +89,9 @@ struct HandOffTests {
     #expect(try Data(contentsOf: try #require(status.file)) == TestServer.content(Int(Self.size)))
     #expect(await rig.engine.lent(request.id).isEmpty)
     // From then on, the download's own connections never asked for anything that was lent. One that had only just been opened
-    // is cut off, and its part is lent. Only iOS is lent anything, and elsewhere a request that was just being made then may
-    // still go out.
-    #if canImport(Darwin)
-    #expect(rig.server.requests(to: "files.example").dropFirst(before).compactMap(\.range).allSatisfy { !lent.contains($0.first) })
-    #endif
+    // is cut off, and its part is lent. At most one more was just being made then, and still goes out.
+    let later = rig.server.requests(to: "files.example").dropFirst(before).compactMap(\.range)
+    #expect(later.filter { lent.contains($0.first) }.count <= 1)
   }
 
   @Test func anAnswerThatIsntThePartIsGivenBackAndLoadedHere() async throws {

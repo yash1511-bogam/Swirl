@@ -24,6 +24,9 @@ struct DriveTests {
   private static let r2 = SimulatedS3(host: "r2.test", style: .cloudflare)
   private static let gcs = SimulatedS3(host: "gcs.test", style: .google)
   private static let smb = SimulatedSMB()
+  private static let hosts: [Kind: String] = [
+    .s3: "s3.test", .backblaze: "b2.test", .r2: "r2.test", .gcs: "gcs.test", .azure: "azure.test", .webdav: "dav.test", .webdavPlain: "nas.test",
+  ]
   private static let ready: Void = {
     SimulatedServices.add(s3, at: "s3.test")
     SimulatedServices.add(backblaze, at: "b2.test")
@@ -112,7 +115,7 @@ struct DriveTests {
       contents[name] = data
       let counter = Counter()
       let writer = try await drive.write(to: folder + "/" + name, size: Int64(size), resuming: nil) { counter.set($0) }
-      if size > 1_000_000 { SimulatedServices.hiccups.withLock { $0 = 2 } }
+      if size > 1_000_000, let host = Self.hosts[kind] { SimulatedServices.hiccups.withLock { $0[host] = 2 } }
       var rest = data[...]
       while !rest.isEmpty {
         let piece = Data(rest.prefix(Int.random(in: 1...900_000)))

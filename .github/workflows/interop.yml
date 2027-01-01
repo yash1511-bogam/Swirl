@@ -191,7 +191,7 @@ jobs:
       # TLS on Linux needs (Linux/COpenSSL). Nothing of it is written to this machine.
       - name: Test the driver
         if: matrix.client == 'all'
-        run: docker run --rm --workdir /src/Interop swirl-interop/build:local swift test
+        run: docker run --rm --workdir /src/TorrentKit/Interop swirl-interop/build:local swift test
 
       - name: Run the cells
         working-directory: Packages/TorrentKit/Interop

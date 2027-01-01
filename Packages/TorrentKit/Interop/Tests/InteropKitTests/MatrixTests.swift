@@ -41,7 +41,7 @@ struct MatrixTests {
     // Every combination of the core, in both directions.
     let core = cells.filter {
       $0.family == .v4 && $0.transport == .tcp && $0.discovery == .direct && $0.interruption == .none && $0.pieceLength == Matrix.basePieceLength
-        && $0.layout == .one && $0.line == .clean && $0.corruption == .none && $0.swirlEncryption == nil
+        && $0.layout == .one && $0.line == .clean && $0.corruption == .none && $0.swirlEncryption == nil && $0.proxy == nil
     }
     #expect(core.count == ClientKind.allCases.count * Direction.allCases.count * 3 * 2 * 3)
   }

@@ -12,7 +12,8 @@ FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d25
 # OpenSSL's headers for remote control's TLS (Linux/COpenSSL), which the package links on Linux. Ubuntu's archive keeps only
 # its newest build, so this one is the build day's, as in Server/Dockerfile; the system's own OpenSSL comes with it.
 RUN apt-get update && apt-get install -y --no-install-recommends libssl-dev && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
+# Swift knows the package next door by its folder's name, which Interop/Package.swift says.
+WORKDIR /src/TorrentKit
 COPY . .
 # Both programs in one build. Without Swift's own libraries in them, the driver also runs on a Linux machine without Swift
 # (it needs that system's libcurl, OpenSSL and libxml2, as Foundation does).

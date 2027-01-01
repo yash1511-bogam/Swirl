@@ -51,8 +51,9 @@ final class SimulatedServices: URLProtocol {
   protocol Service: Sendable { func answer(_ call: Call) -> Answer }
 
   private static let services = Mutex<[String: any Service]>([:])
-  /// Requests that fail once before they work, as happens on real networks.
-  static let hiccups = Mutex(0)
+  /// How many of a server's next requests fail before they work again, as happens on real networks. Each server has its own,
+  /// as tests of others run at the same time.
+  static let hiccups = Mutex<[String: Int]>([:])
   private let isStopped = Mutex(false)
 
   /// The way of cloud traffic while services are simulated: the shared route, which goes direct, and sessions that hand
@@ -79,9 +80,10 @@ final class SimulatedServices: URLProtocol {
       while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(contentsOf: buffer[..<count]) }
       stream.close()
     }
-    let fails = Self.hiccups.withLock { left in
-      defer { left = max(left - 1, 0) }
-      return left > 0
+    let fails = Self.hiccups.withLock { hiccups in
+      guard let host = url.host(), let left = hiccups[host], left > 0 else { return false }
+      hiccups[host] = left - 1
+      return true
     }
     if fails {
       client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
