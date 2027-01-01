@@ -25,6 +25,9 @@ struct DestinationTests {
       var limit = Int.max
       /// Forgets what was sent of unfinished files, as services do after a while.
       var losesUnfinished = false
+      /// Which sink an unfinished file belongs to: the one that opened it last. Like a service's uploads, what an earlier one
+      /// still does or gives up, which may take until then, doesn't touch it.
+      var owners: [String: ObjectIdentifier] = [:]
     }
     static let part = 50_000
     let state = Mutex(State())
@@ -39,7 +42,9 @@ struct DestinationTests {
         $0.unfinished[name] = Data(($0.unfinished[name] ?? Data()).prefix(start))
         if start > 0 { $0.continuedAt.append(Int64(start)) }
       }
-      return Sink(self, name, size, Int64(start))
+      let sink = Sink(self, name, size, Int64(start))
+      state.withLock { $0.owners[name] = ObjectIdentifier(sink) }
+      return sink
     }
 
     func delete(_ path: [String], size: Int64, place: String?) async throws {
@@ -74,8 +79,8 @@ struct DestinationTests {
         try owner.state.withLock {
           // On a busy Mac, one that was stopped can get here only once the limit was raised for the next one.
           try Task.checkCancellation()
-          // Given up meanwhile: a real one takes nothing more then, either.
-          guard $0.unfinished[name] != nil else { throw CancellationError() }
+          // Given up or opened anew meanwhile: a real one takes nothing more then, either.
+          guard $0.unfinished[name] != nil, $0.owners[name] == ObjectIdentifier(self) else { throw CancellationError() }
           if let failure = $0.failure, $0.written + data.count > failure.after {
             $0.failure = nil
             throw failure.problem
@@ -90,7 +95,9 @@ struct DestinationTests {
           #expect($0.files[name]?.count == Int(size))
         }
       }
-      func cancel() async { _ = owner.state.withLock { $0.unfinished.removeValue(forKey: name) } }
+      func cancel() async {
+        owner.state.withLock { if $0.owners[name] == ObjectIdentifier(self) { $0.unfinished[name] = nil } }
+      }
       func checkpoint() async -> Data? {
         let arrived = owner.state.withLock { $0.unfinished[name]?.count ?? 0 } / Destination.part * Destination.part
         return arrived == 0 ? nil : Data("\(arrived)".utf8)

@@ -267,7 +267,13 @@ struct ParallelFilesTests {
         while owner.state.withLock({ $0.held.contains(name) || ($0.unfinished[name]?.count ?? 0) + data.count > $0.limit }) {
           try await Task.sleep(for: .milliseconds(2))
         }
-        owner.state.withLock { $0.unfinished[name, default: Data()] += data }
+        let isTaken = owner.state.withLock { state in
+          // One that was stopped can get here only once the limit was raised for the next one.
+          guard !Task.isCancelled else { return false }
+          state.unfinished[name, default: Data()] += data
+          return true
+        }
+        guard isTaken else { throw CancellationError() }
       }
 
       func finish() async throws {

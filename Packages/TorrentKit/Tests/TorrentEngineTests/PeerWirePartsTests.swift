@@ -214,10 +214,14 @@ struct PeerWirePartsTests {
     try await honest.send(.haveAll)
     try await liar.send(.haveAll)
     try await LoopbackTransferTests.waitForCompletion(leech, id: id)
-    // Also when it's just sending and doesn't read: then it's cut off after a few seconds.
+    // Also when it's just sending and doesn't read: then it's cut off after a few seconds. It says something now and then, which
+    // only gets through to a connection that's still open.
     let deadline = ContinuousClock.now + .seconds(30)
-    while !liar.isClosed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
-    #expect(liar.isClosed)
+    while !liar.isClosed, ContinuousClock.now < deadline {
+      liar.probe()
+      try await Task.sleep(for: .milliseconds(200))
+    }
+    #expect(liar.isClosed, "\(liar.channel.connection.state), \(liar.received.count) messages, the honest one closed: \(honest.isClosed)")
     let details = try #require(await leech.details(for: id))
     #expect(details.hashFailures > 0)
     #expect(details.events.contains { $0.message.contains("::1") && $0.message.hasPrefix("Banned") })
@@ -414,6 +418,12 @@ final class PlayedPeer: Sendable {
   var received: [PeerMessage] { inbox.withLock { $0 } }
   /// Whether the other side ended the connection.
   var isClosed: Bool { ended.withLock { $0 } }
+
+  /// Says that it's still there. Where the other side has closed, that fails, which ends the connection here too.
+  func probe() {
+    let ended = self.ended
+    channel.enqueue(PeerMessage.keepAlive.encoded()) { error in if error != nil { ended.withLock { $0 = true } } }
+  }
 
   func send(_ message: PeerMessage) async throws { try await channel.send(message.encoded()) }
 

@@ -124,7 +124,7 @@ jobs:
         working-directory: Packages/TorrentKit
         env:
           # Whole sessions talk to each other in these tests. All at once, they take each other's time (Docs/BUILDING.md).
-          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "3"
         run: |
           set -o pipefail
           xcodebuild test -scheme TorrentKit-Package -destination platform=macOS,arch=arm64 \

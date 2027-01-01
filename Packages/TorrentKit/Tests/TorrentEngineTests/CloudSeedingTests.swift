@@ -67,7 +67,12 @@ struct CloudSeedingTests {
 
       func write(_ data: Data) async throws {
         while owner.state.withLock({ $0.held == name }) { try await Task.sleep(for: .milliseconds(10)) }
-        owner.state.withLock { $0.unfinished[name, default: Data()] += data }
+        let isTaken = owner.state.withLock { state in
+          guard !Task.isCancelled else { return false }
+          state.unfinished[name, default: Data()] += data
+          return true
+        }
+        guard isTaken else { throw CancellationError() }
       }
 
       func finish() async throws {
