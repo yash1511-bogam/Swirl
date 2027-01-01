@@ -245,7 +245,7 @@ struct Lane: Sendable {
   func transfer(_ cell: Cell, manifest: Manifest, folder: URL, observation: inout Observation) async throws -> SwirlNodeClient {
     try await driver.removeAll()
     try await docker.shape(kind, cell.line)
-    if cell.interruption != .none || cell.line == .breaks { try await pace(cell) }
+    if cell.interruption != .none || cell.line == .breaks || (cell.line == .clean && mustBeSeenConnected(cell)) { try await pace(cell) }
     try await driver.apply(ClientSettings(for: cell))
     let swirlConnects: PeerEndpoint
     if cell.proxy == nil {
@@ -322,6 +322,7 @@ struct Lane: Sendable {
     case .swirlReceives:
       try await driver.add(.file(torrent), id: key, savePath: inside(cell, "seed"), paused: false)
       try await waitForSender(key, timeout: timeout)
+      try await driver.share(key)
       var add = NodeRequest(id: 0, command: cell.start == .torrentFile ? .addTorrent : .addMagnet)
       if cell.start == .torrentFile { add.torrent = swirlTorrent } else { add.magnet = link }
       add.savePath = swirlPath(cell, "receive")
@@ -366,7 +367,7 @@ struct Lane: Sendable {
     }
     try await watch(cell, node: node, swirlID: swirlID, key: key, timeout: timeout, observation: &observation)
     // Found by what the cell is about, and nothing else: inside the network, Swirl was connected to the other client itself.
-    if options.placement == .network, [.tracker, .udpTracker, .dht, .pex, .lpd, .privateTracker].contains(cell.discovery) {
+    if mustBeSeenConnected(cell) {
       let client = Addresses.client(kind)
       guard observation.swirlPeerAddresses.contains(where: { $0.hasPrefix("\(client.v4):") || $0.hasPrefix("[\(client.v6)]:") }) else {
         throw Failure("Swirl was never connected to \(kind.displayName) itself; \(Capabilities.discoveryName(cell.discovery)) didn't bring them together")
@@ -688,7 +689,13 @@ struct Lane: Sendable {
     return (named, apart)
   }
 
-  /// Slows a clean line just enough, both ways, that a pause or a break lands in the middle of the transfer.
+  /// Whether the cell is about how the two find each other, which only shows while they're connected: on a line at full speed,
+  /// it's all over between two looks at Swirl's status.
+  func mustBeSeenConnected(_ cell: Cell) -> Bool {
+    options.placement == .network && [.tracker, .udpTracker, .dht, .pex, .lpd, .privateTracker].contains(cell.discovery)
+  }
+
+  /// Slows a clean line just enough, both ways, that a pause or a break lands in the middle of the transfer, or that it's seen.
   func pace(_ cell: Cell) async throws {
     for command in Lines.paced(cell.line == .breaks ? "4mbit" : "16mbit") {
       let result = try await Command.run(

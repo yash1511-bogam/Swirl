@@ -108,4 +108,15 @@ struct WireTests {
     #expect(TorrentKey(InfoHashes(v1: v1, v2: nil)).names == [v1.hexString])
     #expect(TorrentKey(InfoHashes(v1: nil, v2: v2)).names == [short])
   }
+
+  /// BiglyBT only finds a torrent by its hash in capitals, and says nothing when it doesn't. Transmission takes small letters.
+  @Test func biglyBTIsAskedInCapitalsToo() throws {
+    let key = TorrentKey(InfoHashes(v1: Data(repeating: 0xAB, count: 20), v2: nil))
+    func names(_ kind: ClientKind) -> [String] {
+      let endpoint = ClientEndpoint(kind: kind, apiHost: "127.0.0.1", apiPort: 1, addressV4: "127.0.0.1", addressV6: "::1", peerPort: 6881)
+      return TransmissionRPC(kind: kind, endpoint: endpoint, http: HTTPClient()).names(of: key)
+    }
+    #expect(names(.transmission) == [key.hex])
+    #expect(names(.biglybt) == [key.hex, key.hex.uppercased()])
+  }
 }

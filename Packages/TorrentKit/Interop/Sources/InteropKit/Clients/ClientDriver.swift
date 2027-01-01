@@ -88,6 +88,8 @@ public protocol ClientDriver: Sendable {
   func status(_ id: TorrentKey) async throws -> ClientTorrent?
   func pause(_ id: TorrentKey) async throws
   func resume(_ id: TorrentKey) async throws
+  /// Lets others have a torrent whose data is complete, for clients that would wait with it.
+  func share(_ id: TorrentKey) async throws
   /// Asks the client to connect to `address` ("host:port", "[v6]:port"). Only for clients that can.
   func connect(_ id: TorrentKey, to address: String) async throws
   /// Checks the data that's there again, for a sender that didn't check it by itself.
@@ -113,6 +115,9 @@ public struct TorrentKey: Sendable, Hashable, CustomStringConvertible {
 }
 
 extension ClientDriver {
+  /// Most clients share what they have as soon as they've checked it.
+  public func share(_ id: TorrentKey) async throws {}
+
   func poll(_ what: String, timeout: Duration, every interval: Duration = .milliseconds(500), _ attempt: () async throws -> Bool)
     async throws
   {

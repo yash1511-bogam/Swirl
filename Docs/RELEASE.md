@@ -201,7 +201,7 @@ repository, workflow, commit and run made it, on GitHub's machines. GitHub keeps
 with the GitHub CLI:
 
 ```sh
-gh attestation verify Swirl-0.31-android.apk --repo yash1511-bogam/Swirl \
+gh attestation verify Swirl-0.26-android.apk --repo yash1511-bogam/Swirl \
   --signer-workflow yash1511-bogam/Swirl/.github/workflows/build.yml
 ```
 
@@ -221,7 +221,7 @@ parts, and after the release joins both images under one name with the tags `<ve
 (`docker buildx imagetools create`) and signs where it comes from with `actions/attest-build-provenance`, kept in the registry:
 
 ```sh
-gh attestation verify oci://ghcr.io/yash1511-bogam/swirl-server:0.31 --repo yash1511-bogam/Swirl
+gh attestation verify oci://ghcr.io/yash1511-bogam/swirl-server:0.26 --repo yash1511-bogam/Swirl
 ```
 
 - **Tags stay**, so people go back to a version by its tag; never move or delete them. The package on GitHub's registry is public once
@@ -251,7 +251,7 @@ Anyone can build a release again from its commit and compare it with the publish
    `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`.
 2. Build with the release's build number, from the last line of its notes, `<!-- build N -->`: `Scripts/package-ci.sh N`,
    `Scripts/package-ios-ci.sh N` and `Scripts/package-android-ci.sh N`.
-3. Compare: `Scripts/compare-builds.sh Swirl-0.31-android.apk build/ci-android/output/Swirl-0.31-android.apk`, or two folders with a release's
+3. Compare: `Scripts/compare-builds.sh Swirl-0.26-android.apk build/ci-android/output/Swirl-0.26-android.apk`, or two folders with a release's
    files each. It names every file that differs, and fails then.
 
 ### Android's signing key

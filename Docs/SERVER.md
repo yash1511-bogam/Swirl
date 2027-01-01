@@ -10,8 +10,9 @@ the apps use to control it in [REMOTE.md](REMOTE.md).
 
 ## What it needs
 
-- Linux on x86_64 or arm64, with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), libcurl 4, libxml2 and
-  OpenSSL 3 (for remote control). Or any system that runs containers, such as a NAS.
+- Any system that runs containers, such as a NAS, on x86_64 or arm64. Or, as a system service, Linux with glibc 2.35 or later,
+  libcurl 4, libxml2 2.13 or older (`libxml2.so.2`) and OpenSSL 3 (for remote control): Ubuntu 22.04 and 24.04, Debian 12 and 13,
+  and Fedora 45 with its package `libxml2_2.13`. Ubuntu 26.04 only has a newer libxml2, so there it's the container.
 - 1 GB of memory is enough, also with files that go straight to the cloud: what's on its way to a destination waits in memory
   that the server shares between its people (see "Memory"), and only pieces that are still incomplete wait on the disk.
 - FFmpeg from the system (`apt install ffmpeg`), for video and audio and for converting films for other devices. The image has it.
@@ -20,13 +21,19 @@ the apps use to control it in [REMOTE.md](REMOTE.md).
 
 ## Installing
 
+The [README](../README.md#linux-server) has every step to copy, from an empty system to the first connected device. This is what
+they do, and what else there is.
+
 ### As a system service
 
-Download `swirl-server-<version>-linux-<arch>.tar.gz` from the release, unpack it and install it:
+Install what it needs: `curl libcurl4 libxml2 libssl3 ffmpeg` on Ubuntu and Debian, `curl libcurl libxml2_2.13 openssl3-libs
+ffmpeg-free` on Fedora 45. Then download `swirl-server-<version>-linux-<arch>.tar.gz` with its `.sha256` from the
+[release](https://github.com/yash1511-bogam/Swirl/releases/latest), check it, unpack it and install it. For version 0.26 on x86_64:
 
 ```sh
-tar -xzf swirl-server-0.31-linux-x86_64.tar.gz
-sudo swirl-server-0.31-linux-x86_64/install.sh
+sha256sum -c swirl-server-0.26-linux-x86_64.tar.gz.sha256
+tar -xzf swirl-server-0.26-linux-x86_64.tar.gz
+sudo ./swirl-server-0.26-linux-x86_64/install.sh
 sudo systemctl enable --now swirl
 ```
 
@@ -43,12 +50,13 @@ The image is `ghcr.io/yash1511-bogam/swirl-server`, for x86_64 and arm64, tagged
 docker run -d --name swirl --restart unless-stopped --read-only --tmpfs /tmp \
   -v swirl-data:/data -v /srv/media:/downloads \
   -p 51413:51413 -p 51413:51413/udp \
-  ghcr.io/yash1511-bogam/swirl-server:0.31
+  ghcr.io/yash1511-bogam/swirl-server:0.26
 ```
 
 - It runs as user 10001, never as root, and only writes to `/data` (libraries, settings, keys, cache) and `/downloads`. The folders
   you mount there have to be writable for user 10001.
-- Its settings are in `/etc/swirl/server.toml` (`Server/container.toml`). Mount your own file there to change them, read-only.
+- Its settings are in `/etc/swirl/server.toml` (`Server/container.toml`). Mount your own file there to change them, read-only; it has
+  to name the container's folders too: `data = "/data"`, `downloads = "/downloads"` and `cache = "/data/cache"`.
 - Its health check asks the status address inside the container (`swirl-server health`).
 - It stops within 8 seconds, so Docker's usual 10 are enough. With `stop-within` higher, give `--stop-timeout` more.
 - For peers to reach it, the listening port (51413 unless `listenPort` says otherwise) is published for TCP and UDP. Port forwarding on the
@@ -439,14 +447,14 @@ empty, a backslash, NUL, or a dot, slash or backslash written as an escape is re
 - **Packages:** install the new version with its `install.sh`. The one before stays in `/opt/swirl`, and
   `sudo /opt/swirl/current/install.sh rollback` goes back to it. `install.sh versions` lists them. Only the newest three stay.
 - **Containers:** every version has its own tag, and they stay: go back by starting the tag before, such as
-  `ghcr.io/yash1511-bogam/swirl-server:0.30`, with the same volumes.
+  `ghcr.io/yash1511-bogam/swirl-server:0.26`, with the same volumes.
 - **Libraries and settings keep working across versions**, as in the apps: a newer version reads what an older one wrote. Before a
   version opens a person's library for the first time, it keeps a copy of the library, the lists and the settings as the version
   before left them, in `<their data>/Earlier Versions/<version>` (the three latest). If an older version can't read what a newer one
   wrote, stop the server and put the copy back with `swirl-server restore <version>`, as the server's user:
   ```sh
   sudo systemctl stop swirl
-  sudo -u swirl /opt/swirl/current/bin/swirl-server restore 0.30
+  sudo -u swirl /opt/swirl/current/bin/swirl-server restore 0.26
   sudo systemctl start swirl
   ```
   What changed since that copy (transfers added since, for example) is gone then; downloaded files stay where they are.

@@ -111,16 +111,90 @@ leaves an updated copy of this page with its artifacts.
 
 <!-- interop: generated from a run; `interop report --docs` replaces everything until the end mark -->
 
-No run is recorded here yet. Until then, these cells are known not to run, for these reasons:
+Last run: 2027-01-01, the quick set, Swirl e64d81c61ebe with changes, inside the network. 29 passed, 0 failed, 2 deliberate errors caught, 0 missed, 0 not run.
 
-| Cells | Why |
-| --- | --- |
-| DHT over IPv6 with rTorrent | Its DHT is IPv4 only. |
-| DHT, peer exchange, Local Peer Discovery and holepunching, with Swirl on the Mac | They need Swirl inside the network. |
-| Holepunching with Deluge | Only qBittorrent has a copy behind the network's second router. |
-| BitTorrent v2 with Transmission, rTorrent and aria2 | They don't support v2 torrents; they take hybrid ones as v1. |
-| uTP with rTorrent and aria2 | They have no uTP. |
-| BitTorrent v2 magnet links with Deluge | It reads only v1 hashes from links. |
-| Local Peer Discovery with rTorrent and BiglyBT, holepunching with all but qBittorrent and Deluge, web seeds with rTorrent | They don't support it. |
+| Client | Version | Swirl sends | Swirl receives |
+| --- | --- | --- | --- |
+| qBittorrent | qBittorrent v5.3.2 (libtorrent 2.1.3.0) | 7 of 7 pass | 8 of 8 pass |
+| Transmission | Transmission 4.1.5 (004527f8d1) | 2 of 2 pass | 2 of 2 pass |
+| Deluge | Deluge 2.2.0 | 2 of 2 pass | 2 of 2 pass |
+| rTorrent | rTorrent 0.16.12 (libtorrent 0.16.12) | 1 of 1 pass | 1 of 1 pass |
+| BiglyBT | BiglyBT 4.2.0.0 (Web Remote 1.3.3) | 1 of 1 pass | 1 of 1 pass |
+| aria2 | aria2 1.37.0 | 1 of 1 pass | 1 of 1 pass |
+
+### qBittorrent
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+| magnet | pass | pass |
+| v2 | pass | pass |
+| v1 | pass | pass |
+| tracker | pass | pass |
+| private-tracker | pass | pass |
+| Swirl's encryption required | pass | pass |
+| socks5 proxy | – | pass |
+| encryption off, corrupt piece-data | caught | – |
+| encryption off, corrupt request | – | caught |
+
+### Transmission
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+| magnet | pass | pass |
+
+### Deluge
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+| encryption required | pass | pass |
+
+### rTorrent
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+
+### BiglyBT
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+
+### aria2
+
+| Combination | Swirl sends | Swirl receives |
+| --- | --- | --- |
+| base | pass | pass |
+
+**Images**
+
+- swirl-interop-aria2-1: `swirl-interop/aria2:local sha256:7a452ef2d068177e5e2635e4b01cdeb61fffe81424a774495eafc4234e92ff18`
+- swirl-interop-biglybt-1: `swirl-interop/biglybt:local sha256:14a827eb0207090db2b86fcc7ee208b22750e09b98b324059939b7a355fd0ec7`
+- swirl-interop-deluge-1: `linuxserver/deluge: sha256:be7e2533d8dab5dca054352016393033a333c7162e7a3e5fb2c84104af21dae3`
+- swirl-interop-dht-router-1: `swirl-interop/relay:local sha256:a84081ea5b46490b788d2b502b329626034fd545f7e4855aa12a714ac3ec4877`
+- swirl-interop-gateway-1: `swirl-interop/relay:local sha256:a84081ea5b46490b788d2b502b329626034fd545f7e4855aa12a714ac3ec4877`
+- swirl-interop-httpsproxy-1: `swirl-interop/httpsproxy:local sha256:791ffe477f293a68f3149190eae89e76e12d4a61ea48c73254b69af97b146a0e`
+- swirl-interop-link-aria2-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-biglybt-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-deluge-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-qbittorrent-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-qbittorrent-home-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-rtorrent-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-link-transmission-1: `swirl-interop/link:local sha256:b6028ba86ce3526fc35f3b911bca38d1caa16ecf63fb8dcb0e8b9e81343d934a`
+- swirl-interop-qbittorrent-1: `qbittorrentofficial/qbittorrent-nox: sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643`
+- swirl-interop-qbittorrent-helper-1: `qbittorrentofficial/qbittorrent-nox: sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643`
+- swirl-interop-qbittorrent-home-1: `qbittorrentofficial/qbittorrent-nox: sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643`
+- swirl-interop-router1-1: `swirl-interop/router:local sha256:26b938107e6928ce4ad41d899bf45b1cbac2248c7f95ae3117157c74629bbde7`
+- swirl-interop-router2-1: `swirl-interop/router:local sha256:26b938107e6928ce4ad41d899bf45b1cbac2248c7f95ae3117157c74629bbde7`
+- swirl-interop-rtorrent-1: `swirl-interop/rtorrent:local sha256:745a01a9367341ec986409ca6eff39024e915cda7e75118e8db25358547f852d`
+- swirl-interop-socks-1: `swirl-interop/socks:local sha256:48d90c08d13550af26bd78681f9bb8bb867e391fb161d09c6ac2c13e7c7c6353`
+- swirl-interop-tracker4-1: `swirl-interop/tracker:local sha256:6f094f49970e8dfd81e60333f0340f7cb3faa190eec19d2853af16afe2436fb3`
+- swirl-interop-tracker6-1: `swirl-interop/tracker:local sha256:6f094f49970e8dfd81e60333f0340f7cb3faa190eec19d2853af16afe2436fb3`
+- swirl-interop-transmission-1: `linuxserver/transmission: sha256:53e08c2847a9208e8b94c554d92c115b1b4f0c72a74918b980ed8e6b1471ed62`
+- swirl-interop-webproxy-1: `swirl-interop/webproxy:local sha256:bba3a1b643d83ec83ffdecf0036c7b3a47c0b9ecadeb9493f5a096c57f06e35e`
+- swirl-interop-webseed-1: `nginx: sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce`
 
 <!-- interop: end -->

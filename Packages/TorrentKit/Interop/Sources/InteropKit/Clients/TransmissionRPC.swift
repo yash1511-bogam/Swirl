@@ -47,7 +47,7 @@ public struct TransmissionRPC: ClientDriver {
   public func version() async throws -> String {
     let arguments = try await call("session-get")
     let version = JSON.string(arguments["version"]) ?? "?"
-    return kind == .transmission ? "Transmission \(version)" : version.contains("BiglyBT") ? version : "BiglyBT \(version)"
+    return kind == .transmission ? "Transmission \(version)" : version.contains("BiglyBT") ? version : "BiglyBT (Web Remote \(version))"
   }
 
   public func apply(_ settings: ClientSettings) async throws {
@@ -86,13 +86,17 @@ public struct TransmissionRPC: ClientDriver {
     }
   }
 
+  /// What the client is asked for a torrent by. BiglyBT writes hashes in capitals and only finds them that way; with others, it
+  /// answers as if all went well and does nothing.
+  func names(of id: TorrentKey) -> [String] { kind == .biglybt ? id.names + id.names.map { $0.uppercased() } : id.names }
+
   static let fields = [
     "hashString", "status", "percentDone", "leftUntilDone", "sizeWhenDone", "error", "errorString", "metadataPercentComplete", "peers",
   ]
 
   public func status(_ id: TorrentKey) async throws -> ClientTorrent? {
     // Transmission names a hybrid torrent by its v1 hash; BiglyBT is asked by both names, in case it goes by the other.
-    let answer = try await call("torrent-get", ["ids": id.names, "fields": Self.fields])
+    let answer = try await call("torrent-get", ["ids": names(of: id), "fields": Self.fields])
     guard let torrents = answer["torrents"] as? [[String: Any]],
       let torrent = torrents.first(where: { id.names.contains(JSON.string($0["hashString"])?.lowercased() ?? "") })
     else { return nil }
@@ -117,9 +121,9 @@ public struct TransmissionRPC: ClientDriver {
       state: "status \(status)")
   }
 
-  public func pause(_ id: TorrentKey) async throws { _ = try await call("torrent-stop", ["ids": id.names]) }
+  public func pause(_ id: TorrentKey) async throws { _ = try await call("torrent-stop", ["ids": names(of: id)]) }
 
-  public func verify(_ id: TorrentKey) async throws { _ = try await call("torrent-verify", ["ids": id.names]) }
+  public func verify(_ id: TorrentKey) async throws { _ = try await call("torrent-verify", ["ids": names(of: id)]) }
 
   /// Transmission refuses a reannounce until the tracker's minimum interval has passed, which opentracker sets to a quarter of
   /// an hour. Stopped and started, the torrent announces at once.
@@ -129,7 +133,14 @@ public struct TransmissionRPC: ClientDriver {
     try await resume(id)
   }
 
-  public func resume(_ id: TorrentKey) async throws { _ = try await call("torrent-start", ["ids": id.names]) }
+  public func resume(_ id: TorrentKey) async throws { _ = try await call("torrent-start", ["ids": names(of: id)]) }
+
+  /// BiglyBT queues what's complete (5) by rules of its own, and lets nobody have it until it's their turn (6).
+  public func share(_ id: TorrentKey) async throws {
+    guard kind == .biglybt else { return }
+    _ = try await call("torrent-start-now", ["ids": names(of: id)])
+    try await poll("sharing", timeout: .seconds(30)) { try await status(id)?.state == "status 6" }
+  }
 
   public func connect(_ id: TorrentKey, to address: String) async throws {
     throw InteropError.client("\(kind.displayName) can't be told to connect to a peer")

@@ -4,7 +4,7 @@
 
 # Swirl
 
-**A native BitTorrent client and media downloader for Mac, iPhone, iPad and Android.**
+**A native BitTorrent client and media downloader for Mac, iPhone, iPad and Android, with a server for Linux.**
 
 One engine in Swift, and an app made for each system. No Electron, no web views.
 
@@ -13,11 +13,12 @@ One engine in Swift, and an app made for each system. No Electron, no web views.
 ![macOS 26 or later](https://img.shields.io/badge/macOS-26%20or%20later-1f6feb)
 ![iOS 26 or later](https://img.shields.io/badge/iOS-26%20or%20later-1f6feb)
 ![Android 10 or later](https://img.shields.io/badge/Android-10%20or%20later-3ddc84)
+![Linux server](https://img.shields.io/badge/Linux-server-f2b134)
 ![Swift 6](https://img.shields.io/badge/Swift-6-f05138)
 
 ### [Download the latest version](https://github.com/yash1511-bogam/Swirl/releases/latest)
 
-[A look inside](#a-look-inside) · [Features](#features) · [Install](#install) · [Security](#security) · [Build from source](#build-from-source) · [Contributing](#contributing)
+[A look inside](#a-look-inside) · [Features](#features) · [Install](#install) · [Linux server](#linux-server) · [Security](#security) · [Build from source](#build-from-source) · [Contributing](#contributing)
 
 </div>
 
@@ -414,13 +415,130 @@ signed with your own Apple Account:
 
 With Xcode you can also [build it](#build-from-source) and run it on your iPhone.
 
-### Swirl Server
-For a computer that's always on, such as a NAS or a rented server: Swirl's engine without windows, for Linux on x86_64 and arm64,
-as a system service or a container image (`ghcr.io/yash1511-bogam/swirl-server`). It keeps downloading, seeding and uploading to
-the cloud while your phone is off, with transfers, folders, limits and space of their own for each person, a status address
-with numbers for Prometheus, and films that play on other devices while they download. Turn on remote control in its settings
-file, pair your devices with `swirl-server pair` (a QR code in the terminal, or eight digits to type), and the apps control it from
-the home network or through Tailscale, each person's devices with rights of their own. See [Swirl Server](Docs/SERVER.md).
+### Linux server
+**Swirl Server** is Swirl without windows, for a computer that's always on: a home server, a NAS or a rented server with Linux on
+x86_64 or arm64. You control it from Swirl on your other devices, from any browser, or with the command `swirl`.
+
+There are two ways to install it. Take the first one unless you'd rather not use Docker.
+
+| | Works on |
+| --- | --- |
+| **1. With Docker** | Every Linux with [Docker](https://docs.docker.com/engine/install/), and NAS devices that run containers |
+| **2. As a system service** | Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora 45. Not Ubuntu 26.04, which no longer has a library it needs: use Docker there |
+
+#### 1. With Docker
+Put in your server's own address instead of `192.168.1.20` (`hostname -I` shows it), and run this on the server:
+
+```sh
+address=192.168.1.20
+
+sudo mkdir -p /srv/swirl/data /srv/swirl/downloads
+sudo tee /srv/swirl/server.toml > /dev/null <<END
+[server]
+data = "/data"
+downloads = "/downloads"
+cache = "/data/cache"
+
+[keys]
+file = "/data/keys/vault.key"
+
+[remote]
+enabled = true
+addresses = ["$address:7443"]
+
+[web]
+enabled = true
+names = ["$address"]
+END
+sudo chown -R 10001:10001 /srv/swirl
+
+sudo docker run -d --name swirl --restart unless-stopped --read-only --tmpfs /tmp \
+  -v /srv/swirl/data:/data -v /srv/swirl/downloads:/downloads \
+  -v /srv/swirl/server.toml:/etc/swirl/server.toml:ro \
+  -p 51413:51413 -p 51413:51413/udp -p 7443:7443 -p 7444:7444 \
+  ghcr.io/yash1511-bogam/swirl-server:latest
+```
+
+Your downloads are in `/srv/swirl/downloads`. `sudo docker logs swirl` shows what the server says. Go on with
+[Connect to your server](#connect-to-your-server).
+
+#### 2. As a system service
+First what it needs from the system. On Ubuntu and Debian:
+
+```sh
+sudo apt update && sudo apt install -y curl libcurl4 libxml2 libssl3 ffmpeg
+```
+
+On Fedora 45:
+
+```sh
+sudo dnf install -y curl libcurl libxml2_2.13 openssl3-libs
+sudo dnf install -y ffmpeg-free
+```
+
+FFmpeg is for converting video and audio. Everything else works without it, and you can add it later.
+
+Then download the newest version, check it and install it:
+
+```sh
+latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/yash1511-bogam/Swirl/releases/latest)
+name=swirl-server-${latest##*/v}-linux-$(uname -m | sed s/aarch64/arm64/)
+curl -fLO "${latest/tag/download}/$name.tar.gz"
+curl -fLO "${latest/tag/download}/$name.tar.gz.sha256"
+sha256sum -c "$name.tar.gz.sha256" && tar -xzf "$name.tar.gz" && sudo "./$name/install.sh"
+```
+
+Turn on the web page and the control from your devices, and start it:
+
+```sh
+sudo sed -i -e '/^\[remote\]/,/^\[/ s/^#enabled = true/enabled = true/' \
+  -e '/^\[web\]/,/^\[/ s/^#enabled = true/enabled = true/' /etc/swirl/server.toml
+sudo systemctl enable --now swirl
+```
+
+Your downloads are in `/var/lib/swirl/downloads`, the settings in `/etc/swirl/server.toml`. `sudo journalctl -u swirl` shows what
+the server says.
+
+#### Connect to your server
+Each command shows a QR code, a link or eight digits, which work once and for five minutes.
+
+| To connect | With Docker | As a system service |
+| --- | --- | --- |
+| **A browser** | `sudo docker exec swirl swirl-server invite owner --rights manage` | `sudo -u swirl /opt/swirl/current/bin/swirl-server invite owner --rights manage` |
+| **Swirl on a phone, tablet or Mac** | `sudo docker exec -it swirl swirl-server pair` | `sudo -u swirl /opt/swirl/current/bin/swirl-server pair` |
+
+- **Browser:** open the link. The server makes its own certificate, so the browser warns you the first time; go on anyway. Then
+  choose a password and scan the code with an authenticator app.
+- **Swirl:** point the camera of the phone or tablet at the QR code. Or type the address and the digits: on iPhone and iPad, tap
+  **This iPhone** or **This iPad** at the top of Transfers, on the Mac click **This Mac** at the top of the sidebar, and choose
+  **Pair with a Server…**. On Android, it's **Settings › Remote Control › Add a Server…**.
+- **Terminal:** `sudo swirl status` and `sudo swirl add <link>` work on the server itself, with Docker as `sudo docker exec swirl swirl status`.
+
+`--rights manage` also lets a browser change the settings. Without it, it can add and control downloads.
+
+#### If it doesn't connect
+- **Firewall:** let your home network reach ports 7443 and 7444, and everyone reach 51413. With ufw:
+  ```sh
+  sudo ufw allow from 192.168.0.0/16 to any port 7443,7444 proto tcp
+  sudo ufw allow 51413
+  ```
+- **A rented server, or from outside your home:** Swirl only answers your home network unless you say otherwise. The safe way is
+  [Tailscale](https://tailscale.com) on the server and on your devices: add `reach = "homeAndVPN"` under `[remote]`, use the
+  server's Tailscale address in the steps above, and start the server again.
+
+#### Updating and removing
+| | With Docker | As a system service |
+| --- | --- | --- |
+| **Update** | `sudo docker pull ghcr.io/yash1511-bogam/swirl-server:latest`, `sudo docker rm -f swirl`, then the `docker run` from above | Download and install the newest version as above. `sudo /opt/swirl/current/install.sh rollback` goes back |
+| **Remove** | `sudo docker rm -f swirl` | `sudo systemctl disable --now swirl` |
+
+Your downloads and settings stay both times. Everything else, such as several people, HTTPS with a name of your own and every
+setting, is in [Swirl Server](Docs/SERVER.md).
+
+#### What it can do
+It keeps downloading, seeding and uploading to the cloud while your phone is off, with transfers, folders, limits and space of their
+own for each person, a status address with numbers for Prometheus, and films that play on other devices while they download. The
+apps control it from the home network or through Tailscale, each person's devices with rights of their own.
 
 Programs made for **Transmission or qBittorrent**, such as Sonarr, Radarr, browser extensions and phone apps, can control Swirl
 Server too, through the same interfaces those clients have. They're off until you turn them on, answer only your home network
@@ -442,11 +560,6 @@ keyboard and screen readers, and speaks the 11 languages. It shows the last know
 change at once, taken back if the server says no. Turn it on with `[web]` in the settings file, and invite a browser with
 `swirl-server invite <name>`, or from a device that manages: a link and a code that work once, for five minutes. Each browser
 is a device in the list, with its own rights, and removing it signs it out at once ([The web page](Docs/SERVER.md#the-web-page)).
-
-```sh
-docker run -d --read-only --tmpfs /tmp -v swirl-data:/data -v /srv/media:/downloads \
-  -p 51413:51413 -p 51413:51413/udp ghcr.io/yash1511-bogam/swirl-server
-```
 
 ## Security
 

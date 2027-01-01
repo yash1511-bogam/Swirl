@@ -2,7 +2,7 @@
 # Swirl Server's container image (Docs/SERVER.md, "In a container"), from the repository's root, on the processor it's
 # built on: x86_64 or arm64.
 #
-#   docker build -f Server/Dockerfile --build-arg VERSION=0.31 -t swirl-server .
+#   docker build -f Server/Dockerfile --build-arg VERSION=0.26 -t swirl-server .
 #
 # It runs as user 10001, not as root, and only writes to /data and /downloads, so it runs with a read-only system:
 #   docker run -d --read-only --tmpfs /tmp -v swirl-data:/data -v /srv/media:/downloads -p 51413:51413 -p 51413:51413/udp swirl-server
