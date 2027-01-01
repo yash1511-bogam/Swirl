@@ -1,6 +1,7 @@
 // Swirl Server's program builds on Linux only (Glibc, the engine's Linux part), and so do its tests.
 #if os(Linux)
 import Foundation
+import CLinux
 import Glibc
 import Testing
 
