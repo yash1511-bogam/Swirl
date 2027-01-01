@@ -214,7 +214,8 @@ struct PeerWirePartsTests {
     try await honest.send(.haveAll)
     try await liar.send(.haveAll)
     try await LoopbackTransferTests.waitForCompletion(leech, id: id)
-    let deadline = ContinuousClock.now + .seconds(10)
+    // Also when it's just sending and doesn't read: then it's cut off after a few seconds.
+    let deadline = ContinuousClock.now + .seconds(30)
     while !liar.isClosed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
     #expect(liar.isClosed)
     let details = try #require(await leech.details(for: id))

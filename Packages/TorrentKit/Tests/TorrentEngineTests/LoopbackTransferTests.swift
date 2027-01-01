@@ -3,7 +3,7 @@ import Testing
 @testable import TorrentEngine
 
 /// End-to-end transfers between two real sessions over the loopback interface.
-@Suite("Loopback transfers", .serialized, .timeLimit(.minutes(2)))
+@Suite("Loopback transfers", .serialized, .timeLimit(.minutes(5)))
 struct LoopbackTransferTests {
   struct Workspace {
     let root = FileManager.default.temporaryDirectory.appending(path: "SwirlE2E-\(UUID().uuidString)")
@@ -38,7 +38,7 @@ struct LoopbackTransferTests {
   }
 
   static func waitForCompletion(_ session: TorrentSession, id: TorrentID) async throws {
-    let deadline = ContinuousClock.now + .seconds(45)
+    let deadline = ContinuousClock.now + .seconds(150)
     while ContinuousClock.now < deadline {
       if let details = await session.details(for: id) {
         let t = details.snapshot

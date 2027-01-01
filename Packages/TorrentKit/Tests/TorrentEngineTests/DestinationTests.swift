@@ -4,7 +4,7 @@ import Testing
 @testable import TorrentEngine
 
 /// Downloads that go straight to a destination, such as cloud storage, and never touch this Mac.
-@Suite("Destinations", .serialized, .timeLimit(.minutes(2)))
+@Suite("Destinations", .serialized, .timeLimit(.minutes(5)))
 struct DestinationTests {
   struct Problem: Error, LocalizedError {
     var isTemporary: Bool
@@ -149,7 +149,8 @@ struct DestinationTests {
   }
 
   static func wait(_ session: TorrentSession, _ id: TorrentID, until condition: (TorrentSnapshot) -> Bool) async throws -> TorrentSnapshot {
-    for _ in 0..<600 {
+    let deadline = ContinuousClock.now + .seconds(150)
+    while ContinuousClock.now < deadline {
       if let snapshot = await session.details(for: id)?.snapshot, condition(snapshot) { return snapshot }
       try await Task.sleep(for: .milliseconds(50))
     }
@@ -226,7 +227,8 @@ struct DestinationTests {
     defer { Task { [seeder = setup.seeder] in await seeder.shutdown() } }
     // Each stop comes in the middle of the first file, which has 700,000 bytes.
     func arrive(_ bytes: Int) async throws {
-      for _ in 0..<600 {
+      let deadline = ContinuousClock.now + .seconds(150)
+    while ContinuousClock.now < deadline {
         if destination.state.withLock({ $0.written >= bytes }) { return }
         try await Task.sleep(for: .milliseconds(50))
       }

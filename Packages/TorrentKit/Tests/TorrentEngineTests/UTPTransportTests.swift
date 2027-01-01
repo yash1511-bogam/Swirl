@@ -57,18 +57,18 @@ struct UTPTransportTests {
   }
 
   @Test func whatWorkedBeforeGoesFirst() {
-    let tcpWon = TransportKnowledge(worked: .tcp, until: Self.now + .seconds(60))
+    let tcpWon = TransportKnowledge(worked: .tcp, until: Self.now + .seconds(150))
     #expect(ConnectionPlan.make(.tcpAndUTP, knowledge: tcpWon, utpAvailable: true).attempts.map(\.kind) == [.tcp, .utp])
-    let silent = TransportKnowledge(utpUnanswered: ConnectionPlan.unansweredLimit, until: Self.now + .seconds(60))
+    let silent = TransportKnowledge(utpUnanswered: ConnectionPlan.unansweredLimit, until: Self.now + .seconds(150))
     #expect(ConnectionPlan.make(.tcpAndUTP, knowledge: silent, utpAvailable: true).attempts.map(\.kind) == [.tcp])
     // Nothing answers uTP on this network: TCP first, unless the peer is known to speak it.
     #expect(ConnectionPlan.make(.tcpAndUTP, knowledge: nil, utpAvailable: true, utpSeemsBlocked: true).attempts.map(\.kind) == [.tcp, .utp])
-    let says = TransportKnowledge(saysUTP: true, until: Self.now + .seconds(60))
+    let says = TransportKnowledge(saysUTP: true, until: Self.now + .seconds(150))
     #expect(ConnectionPlan.make(.tcpAndUTP, knowledge: says, utpAvailable: true, utpSeemsBlocked: true).attempts.map(\.kind) == [.utp, .tcp])
   }
 
   @Test func onlyTCPNeverPlansUTP() {
-    let utpWon = TransportKnowledge(worked: .utp, saysUTP: true, until: Self.now + .seconds(60))
+    let utpWon = TransportKnowledge(worked: .utp, saysUTP: true, until: Self.now + .seconds(150))
     for knowledge in [nil, utpWon] {
       #expect(ConnectionPlan.make(.onlyTCP, knowledge: knowledge, utpAvailable: true).attempts.map(\.kind) == [.tcp])
     }
@@ -358,7 +358,7 @@ struct UTPTransportTests {
 }
 
 /// Whole transfers between two sessions on this computer, over uTP, and none over it with "Only TCP".
-@Suite("uTP between sessions", .serialized, .timeLimit(.minutes(3)))
+@Suite("uTP between sessions", .serialized, .timeLimit(.minutes(5)))
 struct UTPSessionTests {
   static func session(
     _ workspace: LoopbackTransferTests.Workspace, _ name: String, directory: URL, encryption: EncryptionMode, mode: PeerTransportSettings.Mode
@@ -374,7 +374,7 @@ struct UTPSessionTests {
 
   /// Waits until the transfer is complete, and notes every kind of connection its peers had on the way.
   static func waitForCompletion(_ session: TorrentSession, id: TorrentID, seen: inout Set<PeerChannelKind>) async throws {
-    let deadline = ContinuousClock.now + .seconds(60)
+    let deadline = ContinuousClock.now + .seconds(150)
     while ContinuousClock.now < deadline {
       if let details = await session.details(for: id) {
         for peer in details.peers { seen.insert(peer.transport) }

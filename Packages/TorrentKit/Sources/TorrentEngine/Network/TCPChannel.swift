@@ -95,7 +95,7 @@ final class TCPChannel: PeerChannel {
         if let immediate { continuation.resume(with: immediate) }
       }
     } onCancel: {
-      connection.cancel()
+      end()
     }
   }
 
@@ -108,7 +108,7 @@ final class TCPChannel: PeerChannel {
     for waiter in waiters {
       if let failure { waiter.resume(throwing: ChannelError.refused(failure)) } else { waiter.resume() }
     }
-    if transitioned, failure != nil { connection.cancel() }
+    if transitioned, failure != nil { end() }
   }
 
   /// Receives exactly `count` bytes.
@@ -129,7 +129,7 @@ final class TCPChannel: PeerChannel {
         }
       }
     } onCancel: {
-      connection.cancel()
+      end()
     }
   }
 
@@ -159,7 +159,7 @@ final class TCPChannel: PeerChannel {
         }
       }
     } onCancel: {
-      connection.cancel()
+      end()
     }
   }
 
@@ -197,6 +197,18 @@ final class TCPChannel: PeerChannel {
 
   func close() {
     connection.stateUpdateHandler = nil
+    end()
+  }
+
+  /// How long the other side has to hang up too.
+  private static let patience: TimeInterval = 5
+
+  /// Ends the connection in an orderly way, so that what was sent last still arrives. That waits for the other side, and someone
+  /// who sends without ever reading, such as a peer that was just banned, would keep it open. So it's cut off after a while. Elsewhere it ends at once.
+  private func end() {
     connection.cancel()
+    #if canImport(Darwin)
+    queue.asyncAfter(deadline: .now() + Self.patience) { [connection] in connection.forceCancel() }
+    #endif
   }
 }

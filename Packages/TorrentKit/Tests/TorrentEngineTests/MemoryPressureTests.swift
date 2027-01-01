@@ -84,6 +84,8 @@ struct MemoryPressureTests {
     budget.resetPeak()
     #expect(budget.limit == 24 * Self.mb)
     // A whole piece doesn't fit next to that any more, so the next ones wait on this device instead of not at all.
+    // It hears of the warning in a moment of its own.
+    for _ in 0..<3_000 where await storage.window().first != 1 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(await storage.window().first == 1)
     var delivered: Set<Int> = [0]
     while destination.arrived < 4 * pieceLength {

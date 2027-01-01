@@ -57,7 +57,8 @@ struct PortMappingTests {
     router.restart()
     router.announce(to: environment.announcePort)
     #expect(await Self.eventually { router.mappings.count == 2 })
-    #expect(mapper.status.phase == .open)
+    // It hears the router's answers a moment later.
+    #expect(await Self.eventually { mapper.status.phase == .open })
     await mapper.shutdown()
     #expect(router.mappings.isEmpty)
   }

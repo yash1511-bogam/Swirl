@@ -25,6 +25,8 @@ struct ParallelFilesTests {
     service.release("Zeros/0.bin")
     #expect(try await Self.run(storage, info) { service.hasArrived(["Zeros/0.bin"]) })
     for (index, length) in Self.lengths.enumerated() { #expect(service.file("Zeros/\(index).bin") == Data(count: length)) }
+    // The service has a file a moment before it's noted here.
+    for _ in 0..<3_000 where await storage.progress.finished.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
     let progress = await storage.progress
     #expect(progress.finished == [0, 1, 2] && progress.onTheirWay.isEmpty)
     #expect(budget.usage.peak <= budget.ceiling)

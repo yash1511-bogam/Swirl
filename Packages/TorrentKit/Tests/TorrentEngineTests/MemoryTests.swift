@@ -386,6 +386,8 @@ struct MemoryTests {
     _ = try await DestinationTests.wait(session, setup.id) { $0.isComplete }
     #expect(session.memoryBudget.usage.peak <= 32 * Self.mb)
     await session.remove([setup.id, otherID], deleteData: false)
+    // Peers that were just let go of give back theirs a moment later.
+    for _ in 0..<3_000 where session.memoryBudget.reserved != 0 { try await Task.sleep(for: .milliseconds(10)) }
     // Only uTP keeps its promise, for as long as the session runs.
     #expect(session.memoryBudget.reserved == 0 && session.memoryBudget.usage.promised == UTPMemory.guaranteed)
     await session.shutdown()

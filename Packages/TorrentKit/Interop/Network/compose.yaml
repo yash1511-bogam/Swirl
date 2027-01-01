@@ -37,8 +37,11 @@ networks:
     enable_ipv6: true
     ipam:
       config:
+        # Who gets an address by itself gets it from these, never one that's given to someone below and only starts later.
         - subnet: 10.66.0.0/24
+          ip_range: 10.66.0.128/25
         - subnet: fd66::/64
+          ip_range: fd66::1:0/112
   door:
     ipam:
       config:
